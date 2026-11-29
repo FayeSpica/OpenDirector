@@ -127,7 +127,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         return args, env
     if runtime == 'pi':
         args = pi.command(binary, session_dir=work.parent.parent / 'pi-sessions' / 'native',
-                          system=SYSTEM, model=model)
+                          system=instructions, model=model)
         return args, env
     if runtime == 'codex':
         settings = ['features.shell_tool=true', 'features.apply_patch_freeform=false', 'web_search="disabled"',

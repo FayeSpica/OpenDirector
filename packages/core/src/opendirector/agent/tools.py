@@ -111,7 +111,7 @@ def runtime_instructions(runtime: str) -> str:
     # These are native readers. Their ability to return pixels depends on the
     # selected model and stays under the runtime's own capability checks.
     reader = {
-        'default': 'read', 'opencode': 'read', 'codex': 'view_image',
+        'default': 'read', 'opencode': 'read', 'pi': 'read', 'codex': 'view_image',
         'claude': 'Read', 'deepseek': 'read_image', 'jiuwenswarm': 'read_file',
     }[runtime]
     return SYSTEM + (

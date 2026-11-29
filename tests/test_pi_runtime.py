@@ -90,12 +90,12 @@ def cli(tmp_path, monkeypatch):
     return record
 
 
-def run(tmp_path, *, messages=None, thinking='auto', selected=(), conversation=None):
+def run(tmp_path, *, messages=None, thinking='auto', selected=(), skills=(), conversation=None):
     return RunContext(runtime='pi', project_id=uuid4(), turn_id=uuid4(), session='test',
         conversation_id=conversation or uuid4(), directory=tmp_path / 'project', config=None,
         messages=messages or [{'role': 'user', 'content': 'Make a video'}],
         runtime_model='acme/think-fast', thinking=thinking, selected_skills=list(selected),
-        skills=[])
+        skills=list(skills))
 
 
 def collect(context):
@@ -173,13 +173,18 @@ def test_turn_streams_argv_and_finalizes_text_once(cli, tmp_path):
     assert '--thinking' not in argv
     system = argv[argv.index('--append-system-prompt') + 1]
     assert 'opendirector' in system and 'text and images only' in system
+    assert 'use the native read tool on image files' in system
     assert record['session_dir_exists']
     assert Path(argv[argv.index('--session-dir') + 1]).name == 'native'
     assert 'Make a video' in record['prompt']
 
 
 def test_thinking_and_skill_reach_the_cli(cli, tmp_path):
-    collect(run(tmp_path, thinking='high', selected=['example']))
+    entry = tmp_path / 'example' / 'SKILL.md'
+    entry.parent.mkdir()
+    entry.write_text('---\nname: example\ndescription: An example skill.\n---\nInspect the project.\n', encoding='utf-8')
+    collect(run(tmp_path, thinking='high', selected=['example'],
+        skills=[{'name': 'example', 'filePath': str(entry)}]))
     argv = json.loads(cli.read_text())['argv']
     assert argv[argv.index('--thinking') + 1] == 'high'
     prompt = json.loads(cli.read_text())['prompt']
