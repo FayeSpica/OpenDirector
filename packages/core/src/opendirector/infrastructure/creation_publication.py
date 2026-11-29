@@ -1,10 +1,14 @@
 """Publish one already-decided commit and finish a pending journal on read.
 
 The journal is written before any project file changes. ``project.json`` is the
-commit point. Recovery finishes that intent; it does not choose a new command.
+commit point. Ordinary commits publish under a project lock. Recovery finishes
+abandoned intents, and directory-changing commands keep catalog coordination.
 """
 from collections.abc import Callable
+import os
+from uuid import UUID
 
+from filelock import FileLock, Timeout
 from pydantic import ValidationError
 
 from opendirector.domain.creation.base import digest
@@ -37,19 +41,20 @@ class CommitPublication:
     def replay(self, command):
         """Resolve an already committed command before reading upload handles."""
         self._await_current_warm(command.projectId)
-        with self.local.transaction() as db:
-            self._recover()
-            return self._replay(self._load(db, command.projectId)[2], command)
+        return self._replay(self.records(command.projectId), command)
 
     def commit(self, command: Command,
                apply: Callable[[ProjectSnapshot], ProjectSnapshot] | Callable[[ProjectSnapshot, tuple[CommitRecord, ...]], ProjectSnapshot], *,
                session=None, source='ui', files=(), deletes=(), with_history=False):
         if source not in {'ui', 'agent', 'background', 'external'}:
             raise ProjectError('无效的命令来源。')
-        self._await_current_warm(command.projectId)
-        with self.local.transaction() as db:
-            self._recover()
-            path, manifest, records = self._load(db, command.projectId)
+        if command.type in {'project.rename', 'project.trash'}:
+            return self._commit(command, apply, session, source, files, deletes, with_history)
+        with self._publication_lock(command.projectId):
+            return self._commit(command, apply, session, source, files, deletes, with_history)
+
+    def _commit(self, command, apply, session, source, files, deletes, with_history):
+        with self._write_basis(command.projectId) as (db, path, manifest, records):
             replay = self._replay(records, command)
             if replay:
                 return replay
@@ -76,7 +81,7 @@ class CommitPublication:
                 validate_published_plans(command, before, snapshot)
                 changed = object_changes(before, snapshot, command)
                 operations = command.payload.operations if command.type == 'creation.batch' else (command,)
-                organize_runs = any(operation.type == 'canvas.layoutRuns' for operation in operations)
+                organize_runs = any(operation.type in {'canvas.layoutRuns', 'canvas.layoutPipelines'} for operation in operations)
                 if organize_runs or any(item['version'].objectType == 'canvas_item' for item in changed):
                     # All service writes passed their original CAS above. Only the
                     # geometry derived from the locked current snapshot is exempt.
@@ -101,9 +106,16 @@ class CommitPublication:
                 snapshot = ProjectSnapshot.model_validate({**snapshot.model_dump(), 'eventCursor': before.eventCursor + 1})
             record = self._make_record(command, manifest.head, snapshot, changed, source, issue)
             to_name = snapshot.project.name if command.type == 'project.rename' and changed else path.name
-            return self._publish(CommitIntent(fromName=path.name, toName=to_name,
-                                beforeFingerprint=digest(before), record=record, files=files if changed and issue is None else (),
-                                deletes=deletes if changed and issue is None else ()), validated_history=True)
+            intent = CommitIntent(
+                fromName=path.name, toName=to_name, beforeFingerprint=digest(before),
+                record=record, files=files if changed and issue is None else (),
+                deletes=deletes if changed and issue is None else ())
+            if command.type in {'project.rename', 'project.trash'}:
+                return self._publish(intent, validated_history=True)
+            # The current version and editor were checked while coordination
+            # was held. The durable intent fences further work on this project.
+            self._write_intent(intent)
+        return self._publish_intent(intent, validated_history=True)
 
     @staticmethod
     def _make_record(command, head, snapshot, changed, source, issue=None):
@@ -117,7 +129,24 @@ class CommitPublication:
         return CommitRecord(command=command, previousHead=head, snapshot=snapshot, receipt=receipt, event=event)
 
     def _journal(self, project_id):
-        return child(directory(self.intents), f'{project_id}.json')
+        base = directory(self.intents).resolve()
+        filename = f'{UUID(str(project_id))}.json'
+        path = child(base, filename)
+        normalized = os.path.normpath(str(path))
+        if not normalized.startswith(os.path.normpath(str(base)) + os.sep):
+            raise ProjectError('工程标识无效。', 400)
+        return path
+
+    def _publication_lock(self, project_id):
+        key = identifier(str(project_id))
+        with self._publication_locks_guard:
+            lock = self._publication_locks.get(key)
+            if lock is None:
+                folder = directory(child(self.state_dir, 'creation-publication-locks'))
+                folder.mkdir(exist_ok=True)
+                lock = FileLock(child(folder, f'{key}.lock'), timeout=15)
+                self._publication_locks[key] = lock
+            return lock
 
     def _temporary(self, intent):
         # Compact UUIDs retain both identities while keeping Windows staging
@@ -125,6 +154,10 @@ class CommitPublication:
         return child(self.root, f'.opendirector-creation-{intent.record.command.projectId.hex}-{intent.record.command.commandId.hex}')
 
     def _publish(self, intent, *, validated_history=False):
+        self._write_intent(intent)
+        return self._publish_intent(intent, validated_history=validated_history)
+
+    def _write_intent(self, intent):
         self.intents.mkdir(exist_ok=True)
         sync_directory(self.state_dir)
         temporary = self._temporary(intent)
@@ -134,6 +167,8 @@ class CommitPublication:
         if journal.exists():
             raise ProjectError('工程已有待恢复的提交。', 409, code='storage_unavailable')
         durable_json(journal, intent.model_dump(mode='json'))
+
+    def _publish_intent(self, intent, *, validated_history):
         self._checkpoint('journaled')
         self._finish(intent, validated_history=validated_history)
         return intent.record.receipt
@@ -253,10 +288,17 @@ class CommitPublication:
                 self._warnings.append('发现无法识别的提交日志，文件已保留。')
                 continue
             try:
-                intent = CommitIntent.model_validate(read_json(child(self.intents, file.name)))
-                if str(intent.record.command.projectId) != project_id:
-                    raise ValueError('Journal filename differs from its project')
-                self._finish(intent)
+                # An active writer owns only its project. Never wait for it
+                # while holding the catalog lock, including across processes.
+                with self._publication_lock(project_id).acquire(timeout=0):
+                    if not file.exists():
+                        continue
+                    intent = CommitIntent.model_validate(read_json(child(self.intents, file.name)))
+                    if str(intent.record.command.projectId) != project_id:
+                        raise ValueError('Journal filename differs from its project')
+                    self._finish(intent)
+            except Timeout:
+                continue
             except (OSError, ValueError, TypeError, KeyError, ProjectError):
                 self._blocked[project_id] = True
                 self._warnings.append(f'工程 {project_id} 的提交需要恢复，相关文件已保留。')

@@ -571,6 +571,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     !activeAction &&
     single &&
     (!["image", "video", "audio", "file"].includes(single.type) ||
+      (single.type === "video" && rt.activePipeline) ||
       (single.data.src && single.data.assetState !== "missing")),
   );
   const mediaBounds = single
@@ -633,7 +634,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
   };
   useCanvasWheelBoundary(root, selectionPresentation.userNavigation);
   const managedRunIds = useMemo(
-    () => new Set(doc.nodes.filter((node) => node.autoLayout === "run").map((node) => node.id)),
+    () => new Set(doc.nodes.filter((node) => node.autoLayout).map((node) => node.id)),
     [doc.nodes],
   );
   const flowNodes: FlowNode[] = useMemo(
@@ -903,7 +904,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     if (action.type === "edit-text" || action.type === "nudge")
       event.stopPropagation();
     if (action.type === "edit-text") {
-      if (single?.type === "text") setTextEditingId(single.id);
+      if (single?.type === "text" && (!single.data.backendAssetId || single.data.assetState === "ready")) setTextEditingId(single.id);
     } else if (action.type === "history") replayHistory(action.forward);
     else if (action.type === "select-all")
       setSelected(canvasSelectAllIds(doc.nodes));
@@ -1155,6 +1156,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     isLocked: (id: string) => lockedIds.has(id),
     getNode: (id: string) => doc.nodes.find((node) => node.id === id),
     generationActivity: (id: string) => generationByNode.get(id),
+    pipelineStep: (id: string) => rt.pipelineStepByNode?.get(id),
     isArriving: (id: string) => arrivingNodes.has(id),
     cycleStack: (id: string, delta: number) => {
       const node = doc.nodes.find((node) => node.id === id),

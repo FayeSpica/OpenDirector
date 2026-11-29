@@ -15,6 +15,7 @@ import type {
   ProjectSnapshot,
   ReferenceInput,
   TimelineResource,
+  ViewState,
 } from "../contracts/generated.ts";
 import {
   AUDIO_CARD_SIZE,
@@ -48,7 +49,10 @@ import {
 } from "./creationClient.ts";
 import { assetSource } from "./assetSource.ts";
 import { sameJsonValue } from "./sameJsonValue.ts";
-import { classifyImportFile, readEditorResource } from "../canvas/editorMedia.ts";
+import {
+  classifyImportFile,
+  readEditorResource,
+} from "../canvas/editorMedia.ts";
 
 /** Every comparison here is over a document that carries its media inline, so
  * it reads the values instead of serializing both sides to compare strings. */
@@ -571,6 +575,12 @@ export class CreationProjection {
     const update = (nodes: CanvasNode[]) => {
       let changed = false;
       const next = nodes.map((node) => {
+        if (node.type === "text" && node.data.assetState === "loading" && node.data.backendAssetId) {
+          const body = this.client.projectedText(node.data.backendAssetId);
+          if (!body || body.state === "loading") return node;
+          changed = true;
+          return { ...node, data: { ...node.data, text: body.text, assetState: body.state } };
+        }
         if (
           !node.data.backendAssetId ||
           !["image", "video", "audio"].includes(node.type)
@@ -614,9 +624,14 @@ export class CreationProjection {
       id: snapshot.project.id,
       defaultNameIndex: snapshot.project.defaultNameIndex,
     };
-    const view = await this.client.view();
+    const savedView = await this.client.view();
+    const draft = this.pendingView;
+    const view = draft ? {
+      ...savedView, ...draft,
+      generationCounts: { ...savedView.generationCounts, ...draft.generationCounts },
+    } : savedView;
     document.viewport = view.viewport;
-    document.viewPersisted = this.client.hasPersistedView();
+    document.viewPersisted = Boolean(draft) || this.client.hasPersistedView();
     const visible = visibleItems(snapshot);
     // Canvas visibility changes the projection, never the accepted business inputs.
     const currentReferences = snapshot.references.filter((ref) => ref.active);
@@ -643,12 +658,16 @@ export class CreationProjection {
         const asset = currentAsset(snapshot, item);
         if (asset) {
           try {
-            if (asset.kind === "text")
-              node.data.text = await this.client.textContent(asset.id);
-            else node.data.src = assetSource(snapshot.project.id, asset.id);
-            node.data.assetState = this.client.mediaUnavailable(asset.id)
-              ? "missing"
-              : "ready";
+            const deferred = asset.kind === "text" ? this.client.projectedText(asset.id) : undefined;
+            if (deferred) {
+              node.data.text = deferred.text;
+              node.data.assetState = deferred.state;
+            } else {
+              if (asset.kind === "text")
+                node.data.text = await this.client.textContent(asset.id);
+              else node.data.src = assetSource(snapshot.project.id, asset.id);
+              node.data.assetState = this.client.mediaUnavailable(asset.id) ? "missing" : "ready";
+            }
           } catch {
             node.data.assetState = "missing";
           }
@@ -801,6 +820,7 @@ export class CreationProjection {
                         ? "auto"
                         : spec.parameters.size,
                     imagePreset: spec.parameters.preset,
+                    faceEmphasis: spec.parameters.faceEmphasis === true,
                     imageQuality: spec.parameters.quality ?? "auto",
                   }
                 : {}),
@@ -938,10 +958,20 @@ export class CreationProjection {
     }
     for (const item of snapshot.canvasItems) {
       const asset = currentAsset(snapshot, item);
-      const timelineSources = asset?.provenance.source === "rendered" && asset.provenance.editorDocumentId
-        ? snapshot.canvasItems.filter((source) => source.kind === "timeline" && source.binding.role === "editor" && source.binding.objectRef.id === asset.provenance.editorDocumentId)
-        : [];
-      const sourceId = asset?.provenance.sourceItemId ?? (timelineSources.length === 1 ? timelineSources[0].id : undefined);
+      const timelineSources =
+        asset?.provenance.source === "rendered" &&
+        asset.provenance.editorDocumentId
+          ? snapshot.canvasItems.filter(
+              (source) =>
+                source.kind === "timeline" &&
+                source.binding.role === "editor" &&
+                source.binding.objectRef.id ===
+                  asset.provenance.editorDocumentId,
+            )
+          : [];
+      const sourceId =
+        asset?.provenance.sourceItemId ??
+        (timelineSources.length === 1 ? timelineSources[0].id : undefined);
       if (sourceId && snapshot.canvasItems.some((i) => i.id === sourceId))
         document.edges.push({
           id: `publication:${item.id}:${asset!.id}`,
@@ -1031,6 +1061,9 @@ export class CreationProjection {
                 ? null
                 : node.data.settings.aspectRatio,
             preset: node.data.settings?.imagePreset ?? "none",
+            ...(node.data.settings?.faceEmphasis
+              ? { faceEmphasis: true }
+              : {}),
             ...(node.data.settings?.imageQuality &&
             node.data.settings.imageQuality !== "auto"
               ? { quality: node.data.settings.imageQuality }
@@ -2167,7 +2200,7 @@ export class CreationProjection {
     }
     // Business acknowledgement cannot be undone by a view preference failure.
     this.basis = this.client.snapshot;
-    this.baseline = document;
+    this.baseline = this.withMediaAvailability(document);
     this.pendingSpecIds.clear();
     if (options.saveView === false) return operations.length > 0;
     await this.saveView(document);
@@ -2175,32 +2208,38 @@ export class CreationProjection {
   }
 
   /** View state is independent of the business commit; panning only needs this. */
-  async saveView(document: CanvasDocument) {
-    this.viewError = "";
-    try {
-      const view = await this.client.view();
-      const generationCounts = {
-        ...view.generationCounts,
-        ...Object.fromEntries(
-          document.nodes
-            .filter((node) => node.data.settings)
-            .map((node) => [node.id, node.data.settings!.count ?? 1]),
-        ),
-      };
-      // Autosave, switch flushes and open all end here. Rewriting an unchanged
-      // viewport delays the next document without persisting any new fact.
-      const unchangedCounts =
-        Object.keys(view.generationCounts).length ===
+  private viewWrites = Promise.resolve();
+  private pendingView?: Pick<ViewState, "viewport" | "generationCounts">;
+
+  saveView(document: CanvasDocument) {
+    const draft = {
+      viewport: document.viewport,
+      generationCounts: Object.fromEntries(
+        document.nodes
+          .filter((node) => node.data.settings)
+          .map((node) => [node.id, node.data.settings?.count ?? 1]),
+      ),
+    };
+    this.pendingView = draft;
+    const write = this.viewWrites.then(async () => {
+      if (this.pendingView !== draft) return;
+      this.viewError = "";
+      try {
+        const view = await this.client.view();
+        const generationCounts = { ...view.generationCounts, ...draft.generationCounts };
+        const unchangedCounts = Object.keys(view.generationCounts).length ===
           Object.keys(generationCounts).length &&
-        same(
-          Object.entries(view.generationCounts).sort(),
-          Object.entries(generationCounts).sort(),
-        );
-      if (same(view.viewport, document.viewport) && unchangedCounts) return;
-      await this.client.view({ viewport: document.viewport, generationCounts });
-    } catch (error) {
-      this.viewError = error instanceof Error ? error.message : String(error);
-    }
+          Object.entries(generationCounts).every(([id, count]) => view.generationCounts[id] === count);
+        if (!same(view.viewport, draft.viewport) || !unchangedCounts)
+          await this.client.view({ viewport: draft.viewport, generationCounts });
+        if (this.pendingView === draft) this.pendingView = undefined;
+      } catch (error) {
+        if (this.pendingView === draft)
+          this.viewError = error instanceof Error ? error.message : String(error);
+      }
+    });
+    this.viewWrites = write;
+    return write;
   }
 }
 

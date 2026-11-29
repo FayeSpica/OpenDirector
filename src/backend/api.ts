@@ -1,3 +1,4 @@
+import { PriorityLimiter } from "./priorityLimiter.ts";
 /** Requests to the local OpenDirector API started by scripts/opendirector.py. */
 import { detectLocale } from "../i18n/locale.ts";
 import type { Locale } from "../i18n/types.ts";
@@ -96,7 +97,22 @@ export function setLeaseRecovery(recover: LeaseRecovery | undefined) {
 
 const PROJECT_PATH = /^\/creation\/projects\/([^/?]+)\//;
 
-export async function request<T>(
+// Leave connection capacity for opening projects and accepting commands.
+const backgroundReads = new PriorityLimiter(2);
+export function backgroundRead<T>(task: () => Promise<T>, signal?: AbortSignal) {
+  return backgroundReads.run(task, { signal });
+}
+
+const BACKGROUND_PROJECT_READ = /^\/creation\/projects\/[^/]+\/(?:assistant(?:\/[^?]*)?|reference-catalog|reference-evidence|canvas-texts|history|version-counts)(?:\?|$)/;
+
+export function request<T>(path: string, options: RequestInit = {}, leaseRenewed = false): Promise<T> {
+  const run = () => requestNow<T>(path, options, leaseRenewed);
+  if ((options.method === undefined || options.method === "GET") && BACKGROUND_PROJECT_READ.test(path))
+    return backgroundRead(run, options.signal ?? undefined);
+  return run();
+}
+
+async function requestNow<T>(
   path: string,
   options: RequestInit = {},
   leaseRenewed = false,
@@ -126,7 +142,7 @@ export async function request<T>(
       !options.signal?.aborted &&
       (await leaseRecovery(projectId).catch(() => false))
     ) {
-      if (requestedSession === sessionId) return request<T>(path, options, true);
+      if (requestedSession === sessionId) return requestNow<T>(path, options, true);
     }
     throw error;
   }

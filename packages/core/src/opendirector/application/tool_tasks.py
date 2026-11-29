@@ -183,8 +183,13 @@ class ToolTasks(ToolTaskLifecycle):
                 self.projects._lease(db, project_id, path, session)
             return path
 
+    def _read_directory(self, project_id):
+        path, manifest = self.projects._published_manifest(project_id)
+        self.projects._current(None, project_id, path, manifest)
+        return path
+
     def list(self, project_id):
-        folder = self._folder(self._directory(project_id), create=False)
+        folder = self._folder(self._read_directory(project_id), create=False)
         tasks = [self._read_task(project_id, gateway().child(folder, path.name)) for path in folder.glob('*.json')]
         return sorted(tasks, key=lambda task: (task['createdAt'], task['id']), reverse=True)
 
@@ -223,7 +228,9 @@ class ToolTasks(ToolTaskLifecycle):
     def get(self, project_id, task_id, session=None):
         identifier(project_id)
         identifier(task_id)
-        path = gateway().child(self._folder(self._directory(project_id, session), create=False), task_id + '.json')
+        directory = (self._read_directory(project_id) if session is None
+                     else self._directory(project_id, session))
+        path = gateway().child(self._folder(directory, create=False), task_id + '.json')
         return self._read_task(project_id, path, session)
 
     def _read_task(self, project_id, path, session=None):

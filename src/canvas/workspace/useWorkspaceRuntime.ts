@@ -83,7 +83,7 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
     () => ({ projectId: doc.id, sources: liveCanvasSources(doc) }),
     [doc],
   );
-  const versionCounts = useNodeVersionCounts(doc.id);
+  const versionCounts = useNodeVersionCounts(doc.id, ready && !store.switching);
   const switchPending = useRef(false);
   const revealCreatedNodes = useRef<(nodes: CanvasNode[], allNodes: CanvasNode[]) => void>(() => {});
   const viewportMoving = useRef(false);
@@ -243,7 +243,7 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
     () => incomingNodes(doc, composerNodeId),
     [doc.nodes, doc.hiddenNodes, doc.edges, composerNodeId],
   );
-  const referenceAssets = useProjectMentionAssets(doc.id, ready);
+  const referenceAssets = useProjectMentionAssets(doc.id, ready && Boolean(composerNodeId));
   const actionSource = actionSession
     ? validateNodeActionSource(doc, actionSession)
     : null;

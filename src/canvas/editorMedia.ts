@@ -23,6 +23,7 @@ const mediaExtensions: Readonly<Record<string, string>> = {
   avif: "image/avif",
   mp4: "video/mp4",
   mov: "video/quicktime",
+  mkv: "video/x-matroska",
   webm: "video/webm",
   m4v: "video/mp4",
   mp3: "audio/mpeg",

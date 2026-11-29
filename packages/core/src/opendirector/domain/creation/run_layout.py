@@ -118,12 +118,12 @@ def layout_runs(data: dict):
 
     runs, fixed, locked_runs = [], [], []
     for item in children[None]:
-        if item['kind'] == 'group' and item.get('autoLayout') == 'run' and not item['locked']:
+        if item['kind'] == 'group' and item.get('autoLayout') in {'run', 'pipeline'} and not item['locked']:
             _layout_contents(item, children)
             runs.append((item, _footprint(item, children)))
         else:
             bounds = _positioned(item, _footprint(item, children))
-            if item.get('autoLayout') == 'run':
+            if item.get('autoLayout') in {'run', 'pipeline'}:
                 for other, other_bounds in locked_runs:
                     if bounds.overlaps(other_bounds, 0):
                         raise ContractError('canvas_run_layout_conflict', '已锁定的 Run 区域重叠，请解锁其中一个后重试。',
@@ -167,7 +167,7 @@ _LAYOUT_FIELDS = ('position', 'width', 'height', 'parentId', 'visible', 'locked'
 
 
 def reflow_runs(before: ProjectSnapshot, edited: ProjectSnapshot, *, force=False) -> tuple[ProjectSnapshot, set[UUID]]:
-    managed = {str(item.id) for item in edited.canvasItems if item.kind == 'group' and item.autoLayout == 'run'}
+    managed = {str(item.id) for item in edited.canvasItems if item.kind == 'group' and item.autoLayout in {'run', 'pipeline'}}
     if not managed:
         return edited, set()
     canvas = [item.model_dump(mode='json') for item in edited.canvasItems]

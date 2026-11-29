@@ -1,9 +1,10 @@
 """File-authoritative creation projects, using LocalProjects coordination.
 
 An immutable commit contains the snapshot, command receipt and outbox event.
-A durable intent precedes every filesystem mutation. Publishing project.json
-is the commit point; reads first finish pending intents under the catalog lock.
-SQLite coordinates leases only and is never used to roll back file writes.
+A durable intent precedes every filesystem mutation. Project publication
+atomically replaces project.json. Reads can use that complete version while
+a live writer holds a project lock. Recovery completes abandoned intents.
+SQLite coordinates leases and is never used to roll back file writes.
 
 Catalog scans, commit history, and publication live in sibling modules.
 Command dispatch lives in ``application.creation_commands``. ``execute`` delegates
@@ -13,6 +14,9 @@ import os
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
 from uuid import UUID
 
 from opendirector.domain.creation.base import digest
@@ -57,7 +61,10 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
         self.intents = directory(child(self.state_dir, 'creation-commits'))
         self._blocked = {}
         self._warnings = []
-        self._invalid = []
+        self._manifest_cache = {}
+        self._navigation_index = None
+        self._publication_locks = {}
+        self._publication_locks_guard = threading.Lock()
         self._records_cache = OrderedDict()
         self._records_cache_bytes = 0
         # Windows ctime is creation time. Verify bytes there before reusing a
@@ -71,6 +78,9 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
         self._warm_lock = threading.Lock()
         # (project id, head) -> Event. A save waits only for the head it will read.
         self._warming = {}
+        # (path, head) -> Event. Concurrent cold history reads coalesce instead of
+        # parsing the same commit chain in parallel and starving the GIL.
+        self._history_inflight = {}
         # (project id, head) -> True after that head's ancestry was proved.
         # A failed attempt is absent so the next open can try again.
         self._warmed = OrderedDict()
@@ -103,46 +113,92 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
         if tools.exists() and any(read_json(child(tools, item.name)).get('status') in {'queued', 'running'} for item in tools.glob('*.json')):
             raise ProjectError(f'工程仍有工具任务，请等待或取消任务后再{verb}。', 409)
 
-    def view(self, project_id, client_id, value=None, *, session=None, missing_ok=False):
-        with self.local.transaction() as db:
-            self._recover()
-            path, _ = self._find(db, project_id)
-            folder = directory(child(path, 'views'))
-            file = child(folder, f'{UUID(str(client_id))}.json')
-            if value is not None:
+    def view(self, project_id, client_id, value=None, *, session=None, missing_ok=False, resolved_path=None):
+        filename = f'{UUID(str(client_id))}.json'
+        if value is None:
+            path = resolved_path
+            if path is None:
+                path, _ = self._published_manifest(project_id)
+            file = child(directory(child(path, 'views')), filename)
+            try:
+                stored = read_json(file)
+            except FileNotFoundError:
+                return None if missing_ok else ViewState(projectId=project_id, clientId=client_id)
+            view = ViewState.model_validate(stored)
+            if view.projectId != UUID(str(project_id)) or view.clientId != UUID(str(client_id)):
+                raise ProjectError('视图不属于当前工程或客户端。')
+            return view
+        value = ViewState.model_validate(value)
+        if str(value.projectId) != str(project_id) or str(value.clientId) != str(client_id):
+            raise ProjectError('视图不属于当前工程或客户端。')
+        if self._journal(project_id).exists() or str(project_id) in self._blocked:
+            with self.local.transaction():
+                self._recover()
+        while True:
+            (path, manifest), version = self._navigation_basis(project_id)
+            with self.local.transaction() as db:
+                self._recover()
+                if version != self._directory_version() or self._manifest(path) != manifest:
+                    self._navigation_index = None
+                    continue
+                if str(project_id) in self._blocked or self._journal(project_id).exists():
+                    path, _ = self._find(db, project_id)
                 self._lease(db, project_id, path, session)
-                value = ViewState.model_validate(value)
-                if str(value.projectId) != str(project_id) or str(value.clientId) != str(client_id):
-                    raise ProjectError('视图不属于当前工程或客户端。')
+                folder = directory(child(path, 'views'))
                 folder.mkdir(exist_ok=True)
-                durable_json(file, value.model_dump(mode='json'))
+                durable_json(child(folder, filename), value.model_dump(mode='json'))
                 return value
-            if file.exists():
-                return ViewState.model_validate(read_json(file))
-            return None if missing_ok else ViewState(projectId=project_id, clientId=client_id)
+
+    def canvas_read_basis(self, project_id):
+        # A background canvas read uses the same published project identity
+        # as navigation. Pending recovery still follows the normal read path.
+        if self._journal(project_id).exists() or str(project_id) in self._blocked:
+            path, manifest = self._published_manifest(project_id)
+        else:
+            (path, manifest), _ = self._navigation_basis(project_id)
+        record, _ = self._current_record(None, project_id, path, manifest)
+        return record.snapshot, path
 
     def open_canvas(
         self, project_id: UUID | str, session: str, *, allow_preview: bool, persistent: bool = False,
+        after_response: Callable[[Callable[[], None]], None] | None = None,
+        on_resolved: Callable[[Path], None] | None = None,
+        copy_snapshot: bool = True,
     ) -> tuple[ProjectSnapshot, dict[str, str | None]]:
-        with self.local.transaction() as db:
-            self._recover()
-            path, manifest = self._find(db, project_id)
-            project = dict(id=str(project_id), path=str(path))
-            if allow_preview:
-                editor = self.local.editor(db, str(project_id))
-                if editor and editor['id'] != session:
-                    db.execute("DELETE FROM sessions WHERE id=?", (session,))
-                else:
-                    self.local.acquire_edit_lease(db, project, session, persistent=True)
+        if self._journal(project_id).exists():
+            with self.local.transaction():
+                self._recover()
+        while True:
+            (path, manifest), version = self._navigation_basis(project_id)
+            with self.local.transaction() as db:
+                self._recover()
+                if version != self._directory_version():
+                    continue
+                if str(project_id) in self._blocked or self._journal(project_id).exists():
+                    with self._publication_lock(project_id).acquire(timeout=0):
+                        if str(project_id) in self._blocked:
+                            raise ProjectError('工程提交需要恢复；请检查磁盘及工程文件后重试。', 409, code='storage_unavailable')
+                if self._manifest(path) != manifest:
+                    self._navigation_index = None
+                    continue
+                project = dict(id=str(project_id), path=str(path))
+                editing = self.local.acquire_edit_lease(
+                    db, project, session, persistent=allow_preview or persistent,
+                    allow_preview=allow_preview,
+                )
+                state = {"mode": "edit" if editing else "preview"}
+                record, validated = self._current_record(db, project_id, path, manifest)
+            break
+        if on_resolved is not None:
+            on_resolved(path)
+        if not validated:
+            warm = partial(self._schedule_warm, path, manifest)
+            if after_response is None:
+                warm()
             else:
-                self.local.acquire_edit_lease(db, project, session, persistent=persistent)
-            state = self.local.editing_state(db, str(project_id), session)
-            record, validated = self._current_record(db, project_id, path, manifest)
-            if not validated:
-                # The canvas is open now; prove the ancestry in the background
-                # so the first autosave does not replay it under the lock.
-                self._schedule_warm(path, manifest)
-            return record.snapshot.model_copy(deep=True), state
+                after_response(warm)
+        snapshot = record.snapshot.model_copy(deep=True) if copy_snapshot else record.snapshot
+        return snapshot, state
 
     def open(self, project_id: UUID | str, session: str, *, persistent=False) -> ProjectSnapshot:
         snapshot, _ = self.open_canvas(project_id, session, allow_preview=False, persistent=persistent)
@@ -168,7 +224,7 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
         name = project_name(command.payload.name)
         with self.local.transaction() as db:
             self._recover()
-            grouped, _, _, _, _ = self._scan()
+            grouped, _, _, _, _, _ = self._scan()
             if str(command.projectId) in self._blocked:
                 self._find(db, command.projectId)
             if str(command.projectId) in grouped:

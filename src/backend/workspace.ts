@@ -1,4 +1,3 @@
-import { getEditingState } from "./editSession.ts";
 import { type CanvasDocument } from "../canvas/model.ts";
 import type {
   CommandReceipt,
@@ -61,6 +60,7 @@ export interface WorkspaceCleanupResult {
 const lastKey = "opendirector.lastUnifiedFilesystemProject";
 /** The project selector opens and closes often; the list is cheap to reuse. */
 const PROJECTS_KEY = "workspace:projects";
+const NAVIGATION_KEY = "workspace:projects:navigation";
 const projectCatalogChanges = new EventTarget();
 
 export function subscribeWorkspaceProjects(onChange: () => void) {
@@ -76,18 +76,24 @@ function invalidateWorkspaceProjects() {
 export const listWorkspaceProjects = (read: { fresh?: boolean } = {}) =>
   cachedRequest<WorkspaceProjectList>(
     PROJECTS_KEY,
-    () => request<WorkspaceProjectList>("/creation/projects"),
+    () => request<WorkspaceProjectList>("/creation/projects", { priority: "high" }),
     read,
   );
 
-/** Rows already fetched for this page, for a selector that opens instantly. */
+const readWorkspaceNavigation = () =>
+  request<WorkspaceProjectList>("/creation/projects?navigation=true", { priority: "high" });
+
+export const listWorkspaceNavigation = () => {
+  const catalog = peekCached<WorkspaceProjectList>(PROJECTS_KEY);
+  return catalog ? Promise.resolve(catalog) : cachedRequest(NAVIGATION_KEY, readWorkspaceNavigation);
+};
+
 export const peekWorkspaceProjects = () =>
-  peekCached<WorkspaceProjectList>(PROJECTS_KEY);
+  peekCached<WorkspaceProjectList>(PROJECTS_KEY) ??
+  peekCached<WorkspaceProjectList>(NAVIGATION_KEY);
 
 export function prefetchWorkspaceProjects() {
-  prefetchRequest(PROJECTS_KEY, () =>
-    request<WorkspaceProjectList>("/creation/projects"),
-  );
+  prefetchRequest(NAVIGATION_KEY, readWorkspaceNavigation);
 }
 
 export const cleanupUnreadableWorkspaceProjects = () =>
@@ -99,11 +105,11 @@ export const cleanupUnreadableWorkspaceProjects = () =>
 export const projectDeleteMode = () =>
   request<{ projectDelete: "recycle_bin" | "permanent" }>("/creation/storage");
 
-export async function readWorkspaceDocument(project: WorkspaceProject) {
+export async function readWorkspaceDocument(project: Pick<WorkspaceProject, "id">) {
   return workspaceProjection(project.id).open();
 }
 
-export async function openWorkspaceProject(project: WorkspaceProject) {
+export async function openWorkspaceProject(project: Pick<WorkspaceProject, "id">) {
   // Read first: invalid content cannot take the lease away from the old project.
   // The read itself acquires the session lease, so no second open is needed.
   const document = await openBackendProjectCanvas(project.id, () =>
@@ -229,27 +235,36 @@ export function openExampleWorkspaceProject(
   return pending;
 }
 
+let routedOpening: Promise<CanvasDocument> | undefined;
+
+export function primeRoutedWorkspace() {
+  const project = window.location.pathname.split("/ai-canvas/")[1];
+  if (!project || routedOpening) return;
+  routedOpening = Promise.resolve().then(() =>
+    openWorkspaceProject({ id: decodeURIComponent(project) }),
+  );
+  void routedOpening.catch(() => {});
+}
+
 let initialization: Promise<CanvasDocument> | undefined;
 export function initializeWorkspace() {
   // StrictMode's concurrent mount effects share in-flight work. A later mount
   // must reread the current project, not reinstall the first empty document.
   initialization ??= (async () => {
+    const routeProject = window.location.pathname.split("/ai-canvas/")[1];
+    if (routeProject) {
+      primeRoutedWorkspace();
+      const opened = routedOpening!;
+      routedOpening = undefined;
+      return opened;
+    }
     let { projects } = await listWorkspaceProjects();
-    let selected: string | undefined =
-      window.location.pathname.split("/ai-canvas/")[1];
-    if (selected) {
-      selected = decodeURIComponent(selected);
-      if (!projects.some((project) => project.id === selected)) {
-        // Ask the authoritative store for the precise missing/unsupported-format error.
-        await request(creationPath(selected));
-        throw new Error(tNow("errors.backend.projectNotOpen"));
-      }
-    } else
-      try {
-        selected = localStorage.getItem(lastKey) ?? undefined;
-      } catch {
-        /* Optional hint. */
-      }
+    let selected: string | undefined;
+    try {
+      selected = localStorage.getItem(lastKey) ?? undefined;
+    } catch {
+      /* Optional hint. */
+    }
     if (!projects.length) {
       const id = crypto.randomUUID();
       try {
@@ -281,7 +296,6 @@ export function initializeWorkspace() {
     const document = await openWorkspaceProject(
       projects.find((project) => project.id === selected) ?? projects[0]!,
     );
-    if (getEditingState(document.id)?.mode !== "preview") await saveWorkspaceDocument(document);
     return document;
   })().finally(() => {
     initialization = undefined;

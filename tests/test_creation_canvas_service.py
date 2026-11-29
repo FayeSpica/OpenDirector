@@ -91,16 +91,16 @@ def test_projection_reuses_read_basis_checks_each_asset_once_and_rechecks_change
         reference=dict(id=uuid4(), projectId=pid, binding='follow_current', source=dict(id=source.id), targetSpecId=spec.id)).status == 'applied'
     canvas = CreationCanvas(store)
     loads, checks = [], []
-    load, check = store._load, canvas.assets.reference_available
+    load, check = store._load, canvas.assets.check_reference_media
     def loading(*args, **kwargs):
         loads.append(1)
         return load(*args, **kwargs)
-    def checking(project_id, asset_id, **kwargs):
-        checks.append(asset_id)
-        assert kwargs['snapshot'].project.id == pid
-        return check(project_id, asset_id, **kwargs)
+    def checking(stream, asset):
+        checks.append(asset.id)
+        assert asset.projectId == pid
+        return check(stream, asset)
     monkeypatch.setattr(store, '_load', loading)
-    monkeypatch.setattr(canvas.assets, 'reference_available', checking)
+    monkeypatch.setattr(canvas.assets, 'check_reference_media', checking)
     projection = canvas.projection(pid)
     # The command above just published this head, so it may already be in hand;
     # the invariant is that a projection never loads the project more than once.

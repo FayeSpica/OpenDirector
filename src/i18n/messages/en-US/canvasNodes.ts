@@ -67,6 +67,19 @@ export const canvasNodes = {
   "canvasNodes.video.mute": "Mute",
   "canvasNodes.video.exitFullscreen": "Exit full screen",
   "canvasNodes.video.fullscreen": "Full screen",
+  "canvasNodes.video.compat.unsupportedAudio":
+    "{codecs} audio detected; browser playback may be silent",
+  "canvasNodes.video.compat.mkvUnverifiedAudio":
+    "MKV audio may be silent in browser playback",
+  "canvasNodes.video.compat.playbackError":
+    "This video format cannot play directly in the browser",
+  "canvasNodes.video.compat.convertAction": "Convert",
+  "canvasNodes.video.compat.retryAction": "Retry",
+  "canvasNodes.video.compat.converting": "Converting to compatible version…",
+  "canvasNodes.video.compat.lockedHint": "Unlock node to convert",
+  "canvasNodes.video.compat.dismiss": "Dismiss compatibility tip",
+  "canvasNodes.video.compat.notAdopted":
+    "Compatible video saved, but the node changed or was locked so it was not replaced",
 
   "canvasNodes.reference.aria": "Referenced media: {name}",
   "canvasNodes.reference.remove": "Remove reference: {name}",

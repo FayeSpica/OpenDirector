@@ -5,6 +5,8 @@ from base64 import b64encode
 from hashlib import sha256
 from io import BytesIO
 import asyncio
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 import json
 import re
 from urllib.parse import quote, unquote
@@ -13,13 +15,14 @@ from fastapi import APIRouter, Header, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from filelock import Timeout
-from starlette.background import BackgroundTask
+from starlette.background import BackgroundTask, BackgroundTasks
 from starlette.concurrency import run_in_threadpool
 
 from opendirector.application.creation_assets import CreationAssets
 from opendirector.application.creation_canvas import CreationCanvas
 from opendirector.application.creation_history import CreationHistory
 from opendirector.application.creation_timeline_packages import CreationTimelinePackages
+from opendirector.application.creation_video_compatibility import CreationVideoCompatibility, VideoConversionTask
 from opendirector.domain.creation.timeline_packages import TimelinePackageImportRequest, TimelinePackageImportReceipt
 from opendirector.domain.creation.assets import Asset, UploadInfo
 from opendirector.domain.creation.base import MediaKind
@@ -81,10 +84,24 @@ async def preview_until_disconnect(request: Request, operation):
 
 def creation_routes(projects: CreationProjects, generation=None, prompt_optimization=None):
     router = APIRouter(prefix='/api/creation', tags=['Unified creation projects'])
+    reference_checks = asyncio.Semaphore(2)
     assets = CreationAssets(projects)
     canvas = CreationCanvas(projects)
     history = CreationHistory(projects, assets=assets)
     timeline_packages = CreationTimelinePackages(projects)
+    video_compat = CreationVideoCompatibility(projects)
+
+    def localized_video_task(request: Request, task: VideoConversionTask) -> VideoConversionTask:
+        if not task.error:
+            return task
+        return task.model_copy(update={
+            'error': localized_error_for_language(
+                request.headers.get('accept-language'),
+                chinese=task.error,
+                status=422,
+                code=task.errorCode,
+            ),
+        })
 
     @router.post('/fonts/inspect', response_model=FontCoverageResponse)
     async def inspect_preview_font(request: Request, response: Response,
@@ -109,8 +126,8 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                 value.preferredModelId, value.assistantModel))
 
     @router.get('/projects')
-    def list_projects():
-        return projects.list_projects()
+    def list_projects(navigation: bool = False):
+        return projects.list_projects(navigation=navigation)
 
     @router.post('/projects/cleanup')
     def cleanup_unreadable_projects():
@@ -134,21 +151,58 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return projects.open(project_id, str(x_opendirector_session))
 
     @router.post('/projects/{project_id}/open-canvas')
-    def open_project_canvas(project_id: UUID, x_opendirector_session: UUID = Header(),
-                            x_opendirector_allow_preview: bool = Header(default=False)):
-        # The canvas needs its reference edges and text on first render too. Reuse the
-        # single snapshot this open read already published instead of making the
-        # page read the same project again through GET /canvas. The no-flag
-        # route above still returns a bare ProjectSnapshot.
-        session = str(x_opendirector_session)
-        editing = {}
-        if x_opendirector_allow_preview:
-            snapshot, state = projects.open_canvas(project_id, session, allow_preview=True)
-            editing['editing'] = state
-        else:
-            snapshot = projects.open(project_id, session)
-        return {'snapshot': snapshot, 'edges': canvas.reference_edges(project_id, snapshot),
-                'texts': canvas.text_contents(snapshot), **editing}
+    async def open_project_canvas(project_id: UUID, x_opendirector_session: UUID = Header(),
+                            x_opendirector_allow_preview: bool = Header(default=False),
+                            x_opendirector_defer_reference_checks: bool = Header(default=False),
+                            x_opendirector_defer_texts: bool = Header(default=False),
+                            x_opendirector_view_client: UUID | None = Header(default=None)):
+        def open_canvas():
+            session = str(x_opendirector_session)
+            background = BackgroundTasks()
+            editing = {}
+            resolved: list[Path] = []
+            if x_opendirector_allow_preview:
+                snapshot, state = projects.open_canvas(
+                    project_id, session, allow_preview=True, after_response=background.add_task,
+                    on_resolved=resolved.append, copy_snapshot=False)
+                editing['editing'] = state
+            else:
+                snapshot = projects.open(project_id, session)
+            defer_checks = x_opendirector_defer_reference_checks and any(ref.active for ref in snapshot.references)
+            edges = ([{'referenceId': ref.id, 'state': 'unknown'} for ref in snapshot.references if ref.active]
+                     if defer_checks else canvas.reference_edges(project_id, snapshot))
+            texts = {} if x_opendirector_defer_texts else canvas.text_contents(snapshot, resolved_path=resolved[0] if resolved else None)
+            if x_opendirector_view_client is not None:
+                view = projects.view(project_id, x_opendirector_view_client, missing_ok=True,
+                                     resolved_path=resolved[0] if resolved else None)
+                editing['view'] = view.model_dump(mode='json') if view is not None else None
+            encoded = dict(
+                snapshot=snapshot.model_dump(mode='json'),
+                edges=jsonable_encoder(edges),
+                referenceChecksDeferred=defer_checks,
+                texts=texts,
+                textsDeferred=x_opendirector_defer_texts,
+                **editing,
+            )
+            return JSONResponse(encoded, background=background)
+        return await run_in_threadpool(open_canvas)
+
+    @router.get('/projects/{project_id}/canvas-texts')
+    def canvas_texts(project_id: UUID, cursor: int = Query(ge=1)):
+        snapshot, folder = projects.canvas_read_basis(project_id)
+        return {'cursor': snapshot.eventCursor, 'texts': (
+            canvas.text_contents(snapshot, resolved_path=folder)
+            if snapshot.eventCursor == cursor else {})}
+
+    @router.get('/projects/{project_id}/reference-evidence')
+    async def reference_evidence(project_id: UUID, cursor: int = Query(ge=1)):
+        def read():
+            snapshot = projects.snapshot(project_id)
+            return {'cursor': snapshot.eventCursor, 'edges': (
+                canvas.reference_edges(project_id, snapshot) if cursor == snapshot.eventCursor else [])}
+
+        async with reference_checks:
+            return await run_in_threadpool(read)
 
     @router.get('/projects/{project_id}/edit-session')
     def edit_session(project_id: UUID, x_opendirector_session: UUID = Header()):
@@ -184,7 +238,9 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         imported_from = x_canvas_import if x_canvas_import in {'generated', 'edited'} else None
         if x_canvas_import is not None and imported_from is None:
             raise ProjectError('归档来源必须是 generated 或 edited。', 400)
-        if value.type in {'generation.submit', 'job.cancel', 'job.recover'}:
+        if value.type in {'generation.submit', 'job.cancel', 'job.recover',
+                          'pipeline.start', 'pipeline.pause', 'pipeline.resume',
+                          'pipeline.cancel', 'pipeline.retry', 'pipeline.adopt'}:
             if generation is None:
                 raise ProjectError('任务服务不可用。', 503)
             receipt = await generation.execute(value, session=session)
@@ -228,6 +284,17 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
     async def query(project_id: UUID, value: CreationQuery):
         if value.projectId != project_id:
             raise ProjectError('查询不属于当前工程。')
+        if value.type in {'pipeline.plan', 'pipeline.execution.get', 'pipeline.executions.list'}:
+            executor = getattr(generation, 'pipelines', None)
+            if executor is None:
+                raise ProjectError('流水线执行服务不可用。', 503, code='pipeline_unavailable')
+            if value.type == 'pipeline.plan':
+                return await executor.plan(
+                    project_id, value.scope, cache_policy=value.cachePolicy, force_from_item_id=value.forceFromItemId,
+                )
+            if value.type == 'pipeline.executions.list':
+                return {'executions': await executor.history(project_id, value.groupId)}
+            return await executor.status(project_id, value.objectId)
         result = await canvas.query(value)
         if value.type == 'asset.preview' and 'preview' in result:
             result['preview'].pop('path')
@@ -261,6 +328,20 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
     @router.get('/projects/{project_id}/items/{item_id}/versions')
     def node_versions(project_id: UUID, item_id: UUID):
         return history.node_versions(project_id, item_id)
+
+    @router.post('/projects/{project_id}/items/{item_id}/video-compatibility', response_model=VideoConversionTask)
+    def start_video_compatibility(project_id: UUID, item_id: UUID, request: Request,
+                                  x_opendirector_session: UUID = Header()):
+        task = video_compat.start(project_id, item_id, session=str(x_opendirector_session), source='ui')
+        return localized_video_task(request, task)
+
+    @router.get('/projects/{project_id}/video-compatibility', response_model=list[VideoConversionTask])
+    def list_video_compatibility(project_id: UUID, request: Request, item_id: UUID | None = Query(default=None)):
+        return [localized_video_task(request, task) for task in video_compat.list(project_id, item_id=item_id)]
+
+    @router.get('/projects/{project_id}/video-compatibility/{task_id}', response_model=VideoConversionTask)
+    def video_compatibility_task(project_id: UUID, task_id: UUID, request: Request):
+        return localized_video_task(request, video_compat.get(project_id, task_id))
 
     @router.get('/projects/{project_id}/asset-list')
     def asset_list(project_id: UUID, text: str = Query(default='', max_length=1000),

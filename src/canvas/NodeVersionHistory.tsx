@@ -37,12 +37,14 @@ interface VersionListing {
 }
 
 /** One inventory request per content change, never per node or pointer movement. */
-export function useNodeVersionCounts(projectId: string) {
+export function useNodeVersionCounts(projectId: string, enabled: boolean) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   useEffect(() => {
+    if (!enabled) return;
     const client = creationClient(projectId);
     let key = "",
       active = true,
+      loaded = false,
       ticket = 0;
     let timer: ReturnType<typeof setTimeout>;
     const abort = new AbortController();
@@ -64,12 +66,15 @@ export function useNodeVersionCounts(projectId: string) {
           { signal: abort.signal },
         )
           .then((value) => {
-            if (active && sequence === ticket) setCounts(value.counts);
+            if (active && sequence === ticket) {
+              loaded = true;
+              setCounts(value.counts);
+            }
           })
           .catch(() => {
             if (active && sequence === ticket) key = "";
           });
-      }, 180);
+      }, loaded ? 180 : 1500);
     };
     const unsubscribe = client.listen(update);
     if (client.snapshot) update(client.snapshot);
@@ -79,7 +84,7 @@ export function useNodeVersionCounts(projectId: string) {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [projectId]);
+  }, [projectId, enabled]);
   return counts;
 }
 

@@ -13,10 +13,21 @@ from filelock import FileLock
 from opendirector.domain.projects import ProjectError, identifier
 
 def child(directory: Path, name: str) -> Path:
-    path = directory / name
-    if path.is_symlink():
-        raise ProjectError("项目内部文件不能是符号链接。", 409)
-    return path
+    # The name often comes from a request, so the join is checked in three steps:
+    # reduce it to a base name, normalize the joined path, then confirm the
+    # normalized path keeps the directory as its parent. Every path handed back
+    # has passed all three, and callers only ever see the normalized form.
+    base = os.path.basename(name)
+    if base != name or base in ('', '.', '..'):
+        raise ProjectError("项目内部文件必须位于项目目录内。", 409)
+    root = Path(os.path.abspath(directory))
+    target = os.path.abspath(root / base)
+    if target.startswith(os.path.join(str(root), '')):
+        path = Path(target)
+        if path.is_symlink():
+            raise ProjectError("项目内部文件不能是符号链接。", 409)
+        return path
+    raise ProjectError("项目内部文件必须位于项目目录内。", 409)
 
 
 def read_json(path: Path):
@@ -89,6 +100,7 @@ class LocalProjects:
                     id TEXT PRIMARY KEY, project_id TEXT NOT NULL, expires REAL NOT NULL,
                     path TEXT NOT NULL DEFAULT ''
                 );
+                CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id);
             """)
             db.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
 
@@ -122,22 +134,32 @@ class LocalProjects:
                 raise ProjectError("该位置已有同名文件或文件夹，请使用其他名称。", 409)
 
 
-    def acquire_edit_lease(self, db: sqlite3.Connection, project: dict[str, str], session: str, *, persistent=False) -> None:
+    def acquire_edit_lease(self, db: sqlite3.Connection, project: dict[str, str], session: str, *,
+                           persistent=False, allow_preview=False) -> bool:
         identifier(session)
-        project_id = project["id"]
-        if db.execute("SELECT 1 FROM sessions WHERE project_id=? AND id<>? AND id NOT LIKE ? AND expires>?",
-                      (project_id, session, self._AGENT_SESSION_PREFIX + "%", time.time())).fetchone():
-            raise ProjectError("该项目正在其他窗口中打开，请先关闭后再试。", 409, code="project_open_elsewhere")
-        lease = db.execute("SELECT path, expires FROM sessions WHERE id=? AND project_id=? AND expires>?", (session, project_id, time.time())).fetchone()
-        if lease and lease["path"] != project["path"]:
-            raise ProjectError("项目目录已在应用外改名或移动，请复制未保存内容并刷新页面。", 409)
-        expires = float("inf") if persistent or (lease and lease["expires"] == float("inf")) else time.time() + self.LEASE_SECONDS
-        db.execute("INSERT INTO sessions(id,project_id,expires,path) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,expires=excluded.expires,path=excluded.path", (session, project_id, expires, project["path"]))
-
+        now = time.time()
+        editor = self.editor(db, project["id"], now=now)
+        if editor and editor["id"] != session:
+            if not allow_preview:
+                raise ProjectError("该项目正在其他窗口中打开，请先关闭后再试。", 409, code="project_open_elsewhere")
+            db.execute("DELETE FROM sessions WHERE id=?", (session,))
+            return False
+        if editor:
+            if editor["path"] != project["path"]:
+                raise ProjectError("项目目录已在应用外改名或移动，请复制未保存内容并刷新页面。", 409)
+            if editor["expires"] == float("inf"):
+                return True
+        expires = float("inf") if persistent else now + self.LEASE_SECONDS
+        db.execute(
+            "INSERT INTO sessions(id,project_id,expires,path) VALUES (?,?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,expires=excluded.expires,path=excluded.path",
+            (session, project["id"], expires, project["path"]),
+        )
+        return True
 
     def editor(self, db, project_id, *, now=None):
         return db.execute(
-            "SELECT id FROM sessions WHERE project_id=? AND id NOT LIKE ? AND expires>?",
+            "SELECT id, path, expires FROM sessions WHERE project_id=? AND id NOT LIKE ? AND expires>? LIMIT 1",
             (project_id, self._AGENT_SESSION_PREFIX + "%", time.time() if now is None else now),
         ).fetchone()
 

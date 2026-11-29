@@ -37,6 +37,7 @@ import { exampleFailureText, examplePercent } from "./example/exampleFailure.ts"
 import { useExampleImport } from "./example/useExampleImport.ts";
 
 import { AssistantPanel } from "../AssistantPanel";
+import { AssetMediaActive } from "../useAssetMedia.tsx";
 import { CanvasActionsContext } from "../CanvasActionsContext";
 import { CanvasConnectionLine, CanvasConnectionPreview, CanvasInteractionOverlay } from "../CanvasConnections";
 
@@ -75,10 +76,12 @@ import { LocalMediaEditor } from "../LocalMediaEditor";
 import { canAddReference, MAX_ZOOM, MIN_ZOOM } from "../model";
 import { gridSplitImage } from "../nodeActionWorkflow";
 import { NodeComposer } from "../NodeComposer";
-import { pinnedPrecheckNodes } from "../workspaceInteraction.ts";
+import { incomingReferenceNodes } from "../generationReferenceContent.ts";
+import { pinnedPrecheckNodes, presetReferenceSources } from "../workspaceInteraction.ts";
 
 import { NodeInfoButton } from "../NodeInfoButton";
 import { NodeSelectionToolbar } from "../NodeSelectionToolbar";
+import { PipelineDrawer } from "../PipelineDrawer";
 import { TextNodeWindow } from "../TextNodeWindow";
 import { SelectionBarAnchor } from "../SelectionBarAnchor";
 import { NodeTaskPanel } from "../NodeTaskPanel";
@@ -101,6 +104,7 @@ import "../themes.css";
 import { TimelineEditor } from "../TimelineEditor";
 import { TimelineOutputShortcut, useTimelineOutput } from "../TimelineOutput";
 import { CANVAS_TOOLS, createCanvasToolTask, initialToolParameters } from "../toolCatalog";
+import { imagePresetsFromFields } from "../promptSkill.ts";
 
 import { translateToolText } from "../toolText.ts";
 import { ToolEditor } from "../ToolEditor";
@@ -173,6 +177,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     downloadNode,
     downloadGroup,
     runGroupWorkflow,
+    activePipeline,
+    selectedGroupPipeline,
+    controlPipeline,
+    pipelineControlBusy,
     editProjectNameId,
     editing,
     editorMode,
@@ -457,10 +465,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   }, [outputState?.output.id]);
 
   const [workflowGroups, setWorkflowGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const runWorkflow = (groupId: string) => {
+  const [pipelineDrawerOpen, setPipelineDrawerOpen] = useState(false);
+  const runWorkflow = (groupId: string, cachePolicy: "reuse" | "force_all" = "reuse") => {
     if (workflowGroups.has(groupId)) return;
+    setPipelineDrawerOpen(true);
     setWorkflowGroups((current) => new Set(current).add(groupId));
-    void (runGroupWorkflow(groupId) as Promise<void>).finally(() =>
+    void (runGroupWorkflow(groupId, cachePolicy) as Promise<void>).finally(() =>
       setWorkflowGroups((current) => {
         const next = new Set(current);
         next.delete(groupId);
@@ -468,6 +478,15 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       }),
     );
   };
+  const groupPipelineStatus = selectedGroupPipeline?.status;
+  const groupPipelineActive = groupPipelineStatus === "queued" || groupPipelineStatus === "running" || groupPipelineStatus === "pausing";
+  const groupPipelinePaused = groupPipelineStatus === "paused";
+  const groupPipelineCanRetry = groupPipelineStatus === "failed" || groupPipelineStatus === "cancelled";
+  const runPrimaryAction = single?.type === "group"
+    ? groupPipelinePaused && selectedGroupPipeline
+      ? () => void controlPipeline(selectedGroupPipeline.executionId, "resume")
+      : () => runWorkflow(single.id, "reuse")
+    : undefined;
 
   // Canvas locking is no longer offered. Locks saved while it was available are
   // released the first time this browser opens the project, parents first (a
@@ -533,7 +552,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   const runLayoutGroup = doc.nodes.find(
     (node) => node.id === menu?.nodeId && node.type === "group" && !node.parentId,
   );
-  const hasManagedRuns = doc.nodes.some((node) => node.autoLayout === "run");
+  const hasManagedRuns = doc.nodes.some((node) => Boolean(node.autoLayout));
   const applyRunLayout = async (action:
     | { kind: "organize" }
     | { kind: "toggle" | "lock"; group: CanvasNode },
@@ -553,14 +572,14 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       )) || !stillOpen()) return;
       const client = creationClient(projectId);
       if (action.kind === "organize") {
-        await client.command("canvas.layoutRuns", {});
+        await client.command("canvas.layoutPipelines", {});
         return;
       }
       const { group } = action;
       const item = client.snapshot.canvasItems.find((item) => item.id === group.id);
       if (
         item?.kind !== "group" || item.parentId || item.locked || !item.visible ||
-        (item.autoLayout === "run") !== (group.autoLayout === "run")
+        (Boolean(item.autoLayout)) !== (Boolean(group.autoLayout))
       ) {
         notify(t("canvas.workspace.menu.runGroupChanged"));
         return;
@@ -568,7 +587,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       await client.command("canvas.update", {
         itemId: item.id,
         ...(action.kind === "lock" ? { locked: true } : {
-          autoLayout: group.autoLayout === "run" ? "free" : "run",
+          autoLayout: Boolean(group.autoLayout) ? "free" : "pipeline",
         }),
       }, [objectVersion("canvas_item", item)]);
     } catch (error) {
@@ -745,6 +764,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         }
       >
         <CanvasActionsContext.Provider value={actions}>
+          <AssetMediaActive.Provider value={!switching}>
           <CanvasFlowSurface
             ref={flowSurface}
             documentNodes={doc.nodes}
@@ -834,6 +854,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               )
                 return;
               setSelected([node.id]);
+              if (node.type === "text" && node.data.backendAssetId && node.data.assetState !== "ready") return;
               if (readOnly) {
                 const item = doc.nodes.find((entry) => entry.id === node.id);
                 if (item) void openEditor(item);
@@ -1062,6 +1083,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 ))}
             </ViewportPortal>
           </CanvasFlowSurface>
+          </AssetMediaActive.Provider>
         </CanvasActionsContext.Provider>
       </CanvasPlaybackProvider>
 
@@ -1600,6 +1622,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         <div
           ref={toolbarElement}
           className="cw-node-toolbar-anchor"
+          data-published-run={false}
           style={{
             ...selectionPresentation.placement?.toolbar,
             maxWidth: selectionPresentation.toolbarMaxWidth,
@@ -1666,7 +1689,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               )
             }
             onEdit={(mode) => {
-              if (single.type === "text") setTextEditingId(single.id);
+              if (single.type === "text" && (!single.data.backendAssetId || single.data.assetState === "ready")) setTextEditingId(single.id);
               else if (single.type === "video") {
                 if (mode === "extract-audio")
                   void runQuickAction(
@@ -1690,8 +1713,20 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             onDownload={() =>
               single.type === "group" ? void downloadGroup(single) : downloadNode(single)
             }
-            onRunWorkflow={single.type === "group" ? () => runWorkflow(single.id) : undefined}
-            workflowRunning={workflowGroups.has(single.id)}
+            onRunWorkflow={runPrimaryAction}
+            workflowRunning={workflowGroups.has(single.id) || groupPipelineActive}
+            pipelinePaused={groupPipelinePaused}
+            pipelineBusy={Boolean(pipelineControlBusy)}
+            onPauseWorkflow={selectedGroupPipeline && (groupPipelineStatus === "queued" || groupPipelineStatus === "running")
+              ? () => void controlPipeline(selectedGroupPipeline.executionId, "pause") : undefined}
+            onCancelPipeline={selectedGroupPipeline && (groupPipelineActive || groupPipelinePaused)
+              ? () => void controlPipeline(selectedGroupPipeline.executionId, "cancel") : undefined}
+            onRetryPipeline={selectedGroupPipeline && groupPipelineCanRetry
+              ? () => void controlPipeline(selectedGroupPipeline.executionId, "retry") : undefined}
+            onForceRerunPipeline={single.type === "group" && !groupPipelineActive
+              ? () => runWorkflow(single.id, "force_all") : undefined}
+            onOpenPipelineDrawer={selectedGroupPipeline
+              ? () => setPipelineDrawerOpen((open) => !open) : undefined}
             onViewGroupPlan={planNode ? () => setTextWindowId(planNode.id) : undefined}
             onUngroup={single.type === "group" ? ungroup : undefined}
             onLayout={
@@ -1717,7 +1752,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             }
             onAssistant={showAssistant}
             onExpand={
-              single.type === "text"
+              single.type === "text" && (!single.data.backendAssetId || single.data.assetState === "ready")
                 ? () => setTextWindowId(single.id)
                 : undefined
             }
@@ -1725,6 +1760,23 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           />
         </div>
       )}
+      {pipelineDrawerOpen && activePipeline && (() => {
+        const groupId = activePipeline.scope.kind === "group" ? activePipeline.scope.groupId : undefined;
+        return (
+          <PipelineDrawer
+            execution={activePipeline}
+            titleForItem={(itemId) => doc.nodes.find((node) => node.id === itemId)?.data.title ?? itemId.slice(0, 8)}
+            busy={Boolean(pipelineControlBusy)}
+            onControl={(action) => void controlPipeline(activePipeline.executionId, action)}
+            onForceRerun={groupId ? () => runWorkflow(groupId, "force_all") : undefined}
+            onFocusNode={(itemId) => {
+              setSelected([itemId]);
+              focusSelection([itemId]);
+            }}
+            onClose={() => setPipelineDrawerOpen(false)}
+          />
+        );
+      })()}
       {activeAction && actionNode && (
         <>
           <div
@@ -2039,11 +2091,22 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 key={`${composerNode.id}:${toolRevision}`}
                 selectedNode={composerNode}
                 incomingNodes={composerIncoming}
+                imagePresets={imagePresetsFromFields(
+                  toolCatalog.capabilities["image-presets"]?.fields,
+                )}
                 pinnedPrecheck={pinnedPrecheckNodes({
                   node: composerNode,
                   incoming: composerIncoming,
                   assets: typeof submissionAssets === "function" ? submissionAssets() : [],
                 })}
+                presetSources={composerNode.type === "image" &&
+                  (composerNode.data.settings?.imagePreset ?? "none") !== "none"
+                  ? presetReferenceSources({
+                      node: composerNode,
+                      incoming: incomingReferenceNodes(doc, composerNode.id, true),
+                      assets: typeof submissionAssets === "function" ? submissionAssets() : [],
+                    })
+                  : undefined}
                 referenceControls={generationReferenceControls(composerNode)}
                 onUpdate={(patch) =>
                   command({
@@ -2169,13 +2232,13 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               {menuButton(t("canvas.workspace.menu.ungroup"), "group", ungroup, "⌘ ⇧ G")}
               {runLayoutGroup && !lockedIds.has(runLayoutGroup.id) &&
                 menuButton(
-                  t(runLayoutGroup.autoLayout === "run"
+                  t(Boolean(runLayoutGroup.autoLayout)
                     ? "canvas.workspace.menu.disableRunLayout"
                     : "canvas.workspace.menu.enableRunLayout"),
                   "map",
                   () => void applyRunLayout({ kind: "toggle", group: runLayoutGroup }),
                 )}
-              {runLayoutGroup?.autoLayout === "run" && !lockedIds.has(runLayoutGroup.id) &&
+              {runLayoutGroup?.autoLayout && !lockedIds.has(runLayoutGroup.id) &&
                 menuButton(t("canvas.workspace.menu.lockRun"), "lock", () =>
                   void applyRunLayout({ kind: "lock", group: runLayoutGroup }))}
               {menuButton(t("canvas.workspace.selection.autoArrange"), "map", () =>

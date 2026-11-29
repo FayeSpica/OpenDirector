@@ -9,6 +9,7 @@ from .base import CanvasColor, Contract, Digest, GenerationKind, MediaKind, Obje
 from .segment_run import SegmentRunPlan
 from .canvas import GroupAssembly, CanvasItem
 from .editors import EditorDocument
+from .pipeline import PipelineCachePolicy, PipelineScope
 from opendirector.domain.rule_facts import PROMPT_MAX_LENGTH
 from .generation import GenerationSpec, Job, PromptPart, Reference
 
@@ -146,8 +147,8 @@ class CanvasPresentationUpdate(Contract):
     color: CanvasColor | None = Field(default=None, exclude_if=lambda value: value is None, description="Group background color in #RRGGBB format, or '' for the default.")
     parentId: UUID | None = Field(default=None, description='Parent canvas group ID, or null for the root.')
     # Presence of parentId distinguishes retaining a group from ungrouping.
-    autoLayout: Literal['run', 'free'] | None = Field(default=None, exclude_if=lambda value: value is None,
-        description='Enable Run layout for a top-level group, or use free to return it to manual layout.')
+    autoLayout: Literal['run', 'pipeline', 'free'] | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Enable Pipeline layout for a top-level group, or use free to return it to manual layout.')
 
 
 class CanvasHide(Contract):
@@ -165,6 +166,33 @@ class CanvasApplyEdit(Contract):
     source: AssetRef = Field(description='Input source or recorded provenance.')
     asset: AssetRef = Field(description='Immutable asset version.')
     editorId: UUID = Field(description='Editable document ID.')
+
+
+class PipelineStart(Contract):
+    scope: PipelineScope = Field(description='Target canvas scope to compile and execute.')
+    cachePolicy: PipelineCachePolicy = Field(default='reuse', description='Cache reuse strategy for unchanged nodes.')
+    forceFromItemId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Optional step ID from which to force re-execution when cachePolicy is force_from_node.')
+    stopOnFailure: bool = Field(default=False, description='Whether to cancel remaining pending steps after the first failure.')
+    maxConcurrency: Annotated[int, Field(strict=True, ge=1, le=16)] = Field(default=4,
+        description='Maximum number of independent pipeline steps executed concurrently.')
+
+
+class PipelineControl(Contract):
+    executionId: UUID = Field(description='Target Pipeline execution ID.')
+
+
+class PipelineRetry(Contract):
+    executionId: UUID = Field(description='Target settled Pipeline execution ID to retry.')
+    stopOnFailure: bool = Field(default=False, description='Whether to cancel remaining pending steps after the first failure.')
+    maxConcurrency: Annotated[int, Field(strict=True, ge=1, le=16)] = Field(default=4,
+        description='Maximum number of independent pipeline steps executed concurrently.')
+
+
+class PipelineAdopt(Contract):
+    executionId: UUID = Field(description='Target Pipeline execution ID awaiting candidate adoption.')
+    itemId: UUID = Field(description='Canvas item ID whose candidate is being adopted.')
+    jobId: UUID = Field(description='Succeeded candidate job ID to adopt.')
 
 
 class TimelinePublishRender(Contract):
@@ -378,12 +406,19 @@ _COMMANDS = (
     ('CanvasShowCommand', 'canvas.show', CanvasShow, 'Create or restore a canvas display item.'),
     ('CanvasMoveCommand', 'canvas.move', CanvasMove, 'Move one or more canvas items.'),
     ('CanvasUpdateCommand', 'canvas.update', CanvasPresentationUpdate, 'Update canvas presentation, grouping or lock state.'),
-    ('CanvasLayoutRunsCommand', 'canvas.layoutRuns', EmptyPayload, 'Arrange the current canvas Run groups and their children without moving locked groups.'),
+    ('CanvasLayoutRunsCommand', 'canvas.layoutRuns', EmptyPayload, 'Arrange the current canvas Run groups.'),
+    ('CanvasLayoutPipelinesCommand', 'canvas.layoutPipelines', EmptyPayload, 'Arrange the current canvas Pipeline groups and their children without moving locked groups.'),
     ('CanvasHideCommand', 'canvas.hide', CanvasHide, 'Remove a canvas item; preserves project contents. Remove all visible items to clear the canvas.'),
     ('CanvasMaterializeCommand', 'canvas.materialize', CanvasMaterialize, 'Bind an asset to an empty or material canvas item.'),
     ('CanvasApplyEditCommand', 'canvas.applyEdit', CanvasApplyEdit, 'Apply an editor result to a canvas item.'),
     ('CanvasPublishMediaCommand', 'canvas.publishMedia', CanvasPublishMedia, 'Publish edited media outputs with their editor snapshot.'),
     ('TimelinePublishRenderCommand', 'timeline.publishRender', TimelinePublishRender, 'Publish a rendered timeline result.'),
+    ('PipelineStartCommand', 'pipeline.start', PipelineStart, 'Compile and start a durable concurrent Pipeline execution in the background.'),
+    ('PipelinePauseCommand', 'pipeline.pause', PipelineControl, 'Pause an active Pipeline execution after its in-flight steps finish.'),
+    ('PipelineResumeCommand', 'pipeline.resume', PipelineControl, 'Resume a paused Pipeline execution.'),
+    ('PipelineCancelCommand', 'pipeline.cancel', PipelineControl, 'Cancel pending steps and request cancellation of running steps in a Pipeline execution.'),
+    ('PipelineRetryCommand', 'pipeline.retry', PipelineRetry, 'Retry failed or skipped steps of a settled Pipeline execution while reusing succeeded steps.'),
+    ('PipelineAdoptCommand', 'pipeline.adopt', PipelineAdopt, 'Adopt a candidate job for an awaiting Pipeline step and continue downstream execution.'),
     ('NodeVersionApplyCommand', 'canvas.applyVersion', NodeVersionApply, 'Apply a historical asset version and its reference policy to a canvas item.'),
     ('CanvasConfigureCommand', 'canvas.configure', CanvasConfigure, 'Bind a generation configuration to a canvas item.'),
     ('CanvasEditorAttachCommand', 'canvas.attachEditor', CanvasEditorAttach, 'Attach an editor document to a canvas item.'),
@@ -413,7 +448,7 @@ for _name, _type, _payload, _description in _COMMANDS:
     COMMAND_MODELS[_type] = _model
     globals()[_name] = _model
 
-_BATCH_TYPES = {'canvas.show', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.hide', 'canvas.materialize', 'canvas.applyEdit',
+_BATCH_TYPES = {'canvas.show', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.layoutPipelines', 'canvas.hide', 'canvas.materialize', 'canvas.applyEdit',
                 'canvas.configure', 'canvas.attachEditor', 'canvas.detachEditor', 'generationSpec.create', 'generationSpec.update',
                 'reference.add', 'reference.update', 'reference.restore', 'reference.remove', 'editor.create', 'editor.save', 'result.select', 'generationSpec.setPrompt'}
 _OPERATIONS = tuple(create_model(name + 'Operation', __base__=Contract,
@@ -488,6 +523,8 @@ class CommandReceipt(Contract):
     jobIds: tuple[UUID, ...] = Field(default=(), description='Generation jobs associated with this operation.')
     issues: tuple[ContractIssue, ...] = Field(default=(), description='Validation or execution issues.')
     eventCursor: int | None = Field(default=None, strict=True, ge=0, description='Latest committed project event cursor.')
+    pipelineExecutionId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Durable execution created or updated by a Pipeline command.')
 
     @model_validator(mode='after')
     def outcome(self):
@@ -553,8 +590,28 @@ class AssetPreviewQuery(QueryBase):
     objectId: UUID = Field(description='Asset ID.')
 
 
+class PipelinePlanQuery(QueryBase):
+    type: Literal['pipeline.plan'] = Field(description='Compile a Pipeline DAG read-only and preview cache hits, dependencies, and issues.')
+    scope: PipelineScope = Field(description='Target canvas scope to compile.')
+    cachePolicy: PipelineCachePolicy = Field(default='reuse', description='Cache reuse strategy to preview.')
+    forceFromItemId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Optional step ID from which to force re-execution when cachePolicy is force_from_node.')
+
+
+class PipelineExecutionQuery(QueryBase):
+    type: Literal['pipeline.execution.get'] = Field(description='Read a durable Pipeline execution.')
+    objectId: UUID = Field(description='Pipeline execution ID returned by pipeline.start.')
+
+
+class PipelineExecutionsQuery(QueryBase):
+    type: Literal['pipeline.executions.list'] = Field(description='List Pipeline execution history for the project or one group.')
+    groupId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Optional canvas group ID filter.')
+
+
 Query = Annotated[ProjectQuery | ObjectQuery | VersionsQuery | AssetSearchQuery | AssetUsageQuery |
-                  CanvasStatusQuery | JobStatusQuery | AssetPreviewQuery, Field(discriminator='type')]
+                  CanvasStatusQuery | JobStatusQuery | AssetPreviewQuery | PipelinePlanQuery |
+                  PipelineExecutionQuery | PipelineExecutionsQuery, Field(discriminator='type')]
 
 
 class ChangedObject(Contract):

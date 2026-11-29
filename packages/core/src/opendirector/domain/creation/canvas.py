@@ -227,8 +227,8 @@ class GroupAssembly(Contract):
 
 class GroupCanvasItem(CanvasItemBase):
     kind: Literal['group'] = Field(description='Business object or media type.')
-    autoLayout: Literal['run'] | None = Field(default=None, exclude_if=lambda value: value is None,
-        description='Set to run to opt this top-level group into shared Run layout. Put its plan, clips and timeline under this group ID.')
+    autoLayout: Literal['run', 'pipeline'] | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Opt this top-level group into automatic layout for Runs or Pipelines.')
     runPlan: SegmentRunPlan | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Frozen plan assigned only by the Run publication command.')
     draftRunPlan: SegmentRunPlan | None = Field(default=None, exclude_if=lambda value: value is None,

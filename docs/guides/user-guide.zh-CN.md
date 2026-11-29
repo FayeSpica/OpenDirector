@@ -12,7 +12,7 @@
 
 首次打开时，在欢迎页选择「开始设置」。为内置助手配置一个语言模型，或选择已有的 Harness。接着勾选一项或多项任务。每个勾选项可以选用已有模型，缺模型时直接显示对应的配置表单。点击「开始创作」后，画布会为每项任务添加一个节点。点「导入素材」可直接选文件，点「打开示例画布」可直接进入可编辑的示例项目，下载进度在第二步显示。取消时会保留已勾选的任务。之后可随时在设置中添加其他模型。
 
-选择外部 Agent harness（Codex、OpenCode、Claude Code、DeepSeek Harness 和 JiuwenSwarm）时，OpenDirector 优先检查后端的 `PATH`，再查找常见 CLI 安装目录，包括用户命令目录、npm/nvm、Bun、Volta、Windows Scoop 与 Python Scripts，以及 macOS Homebrew 和用户 Python 命令目录。同时检查 Codex 桌面版、OpenCode 的 `.opencode/bin`、Claude 的 `.claude/local`，以及配置的 npm、pipx 和 uv 命令目录。检测仅访问已知目录，不扫描整个磁盘；找到 CLI 后仍需检查认证与配置是否就绪。其他安装位置可加入后端的 `PATH`，然后重启后端。Default Agent 仍使用应用内置的 OpenCode。
+选择外部 Agent harness（Codex、OpenCode、Claude Code、DeepSeek Harness、JiuwenSwarm 和 Pi）时，OpenDirector 优先检查后端的 `PATH`，再查找常见 CLI 安装目录，包括用户命令目录、npm/nvm、Bun、Volta、Windows Scoop 与 Python Scripts，以及 macOS Homebrew 和用户 Python 命令目录。同时检查 Codex 桌面版、OpenCode 的 `.opencode/bin`、Claude 的 `.claude/local`，Pi 的 `~/.pi/agent/bin`，以及配置的 npm、pipx 和 uv 命令目录。检测仅访问已知目录，不扫描整个磁盘；找到 CLI 后仍需检查认证与配置是否就绪。其他安装位置可加入后端的 `PATH`，然后重启后端。Default Agent 仍使用应用内置的 OpenCode。
 
 点击左下角齿轮进入“设置”，打开“模型接入”，按用途添加对话、图片、视频或音频模型。
 
@@ -58,6 +58,8 @@ HTTP 400。
 在设置的“通用”页中可切换主题、调整去除水印选项。水印设置仅影响后续生成的内容，实际效果取决于模型服务是否支持。
 
 vLLM-Omni 视频连接支持直接输入小数秒，例如 `6.583333`。CLI 可使用 `opendirector video create --duration 6.583333` 并填写其余必需参数。先运行 `opendirector video create --help` 和 `opendirector model list`；`inputRules.fractionalDuration` 表示支持小数秒，各输出规格的时长列表定义允许范围。H3 可能按模型支持的帧数对齐，拼接分段前应核对结果的实际时长。
+
+使用 Pika Flex Turbo 等少步数 H3 适配器（每个请求都需要 LoRA 和对应的步数），或想用一个 vLLM-Omni 服务提供多个这样的变体时，参见随 OpenDirector 一起启动的[视频转发层](video-gateway.zh-CN.md)。
 
 ## 制作第一支短片
 
@@ -176,6 +178,7 @@ Codex 网页检索引用在具有匹配来源时显示为编号链接；复制�
 
 - **图片**：裁剪、旋转、翻转、调色、图层、文字、形状、标注和选区编辑。
 - **视频与音频**：取帧、裁剪、音轨提取和片段处理。
+  使用「时长修剪」时，可在「保存格式」中选择 WebM（默认）或 MP4。如果模型要求参考视频为 MP4，请选择 MP4。
 - **AI 工具**：扩图、消除、抠图、智能改图、超清等，是否可用取决于已接入模型。
 
 需要局部修改时先标记区域或创建选区，再填写要求并确认执行。缺少所需模型能力时，按工具提示补充配置；灰色入口以悬停提示为准。

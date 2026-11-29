@@ -4,6 +4,8 @@ Opening a project serves the head commit. Ancestry is proved by history reads
 and by a bounded background warm, never by trusting a bare timestamp.
 """
 import threading
+import time
+from contextlib import contextmanager
 from hashlib import sha256
 
 from opendirector.domain.projects import ProjectError
@@ -17,7 +19,7 @@ from opendirector.infrastructure.local_projects import child, read_json
 # that, each read reparses every record from disk and holds the catalog lock
 # long enough to expire sessions and interrupt running jobs.
 RECORD_CACHE_ENTRIES = 4096
-RECORD_CACHE_BYTES = 512 * 1024 * 1024
+RECORD_CACHE_BYTES = 1024 * 1024 * 1024
 # Only the validated head of each open project is kept, so this stays small.
 CURRENT_CACHE_ENTRIES = 16
 # A head served without replaying its ancestry is validated in the background
@@ -77,19 +79,20 @@ class CommitLog:
                 if content != cached[2]:
                     raise ValueError('Commit content changed')
                 return cached[1]
-            raw = file.read_bytes() if self._verify_record_bytes else None
-            content = sha256(raw).digest() if raw is not None else None
-            if raw is not None and _file_signature(file) != before:
+            raw = file.read_bytes()
+            content = sha256(raw).digest() if self._verify_record_bytes else None
+            if self._verify_record_bytes and _file_signature(file) != before:
                 raise ValueError('Commit changed during read')
-            if cached and cached[0] == before and cached[2] == content:
-                self._records_cache.move_to_end(file)
+            if cached and cached[0] == before and self._verify_record_bytes and cached[2] == content:
+                with self._cache_lock:
+                    self._records_cache.move_to_end(file)
                 return cached[1]
             if cached:
                 with self._cache_lock:
                     removed = self._records_cache.pop(file, None)
                     if removed is not None:
                         self._records_cache_bytes -= removed[0][2]
-            record = CommitRecord.model_validate_json(raw) if raw is not None else CommitRecord.model_validate(read_json(file))
+            record = CommitRecord.model_validate_json(raw)
             if _file_signature(file) != before:
                 raise ValueError('Commit changed during read')
             if before[2] <= 8 * 1024 * 1024:
@@ -111,6 +114,7 @@ class CommitLog:
 
     def _history(self, path, manifest):
         records, seen, head = [], set(), manifest.head
+        last_yield = time.perf_counter()
         while head is not None:
             if head in seen:
                 raise ProjectError('工程提交历史存在循环，原文件已保留。', 409, code='storage_unavailable')
@@ -124,6 +128,12 @@ class CommitLog:
                     raise ProjectError('工程变更游标不连续，原文件已保留。', 409, code='storage_unavailable')
             records.append(record)
             head = record.previousHead
+            now = time.perf_counter()
+            if now - last_yield >= 0.025:
+                # Periodically release the GIL during long cold-history parses so
+                # the ASGI event loop can keep serving static assets and opens.
+                time.sleep(0.001)
+                last_yield = time.perf_counter()
         if (not records or records[-1].command.type != 'project.create' or records[-1].snapshot.eventCursor != 1
                 or records[0].snapshot.project.name != manifest.name):
             raise ProjectError('工程提交历史与清单不一致，原文件已保留。', 409, code='storage_unavailable')
@@ -210,7 +220,7 @@ class CommitLog:
         if not inflight:
             return
         try:
-            head = self.head(project_id)
+            head = self._published_manifest(project_id)[1].head
         except ProjectError:
             return
         self._await_warm(project_id, head, timeout)
@@ -285,10 +295,16 @@ class CommitLog:
         return self._current_record(db, project_id, path, manifest)[0]
 
     def snapshot(self, project_id):
-        with self.local.transaction() as db:
-            self._recover()
-            path, manifest = self._find(db, project_id)
-            return self._current(db, project_id, path, manifest).snapshot.model_copy(deep=True)
+        path, manifest = self._published_manifest(project_id)
+        while True:
+            try:
+                record, _ = self._current_record(None, project_id, path, manifest)
+                return record.snapshot.model_copy(deep=True)
+            except (OSError, ProjectError):
+                current = self._published_manifest(project_id)
+                if current == (path, manifest):
+                    raise
+                path, manifest = current
 
     def head(self, project_id):
         """The current head commit, cheap enough to gate content-addressed caches.
@@ -310,6 +326,32 @@ class CommitLog:
             self._recover()
             return self._find(db, project_id)
 
+    @contextmanager
+    def _write_basis(self, project_id):
+        while True:
+            path, manifest = self._read_manifest(project_id)
+            self._await_warm(project_id, manifest.head)
+            signature = _head_signature(path, manifest.head, self._verify_record_bytes)
+            try:
+                records = self._history(path, manifest)
+            except (OSError, ProjectError):
+                if (path, manifest) != self._read_manifest(project_id):
+                    continue
+                raise
+            with self.local.transaction() as db:
+                self._recover()
+                if (path, manifest) != self._find(db, project_id):
+                    continue
+                if signature is None or signature != _head_signature(path, manifest.head, self._verify_record_bytes):
+                    raise ProjectError('工程提交身份不一致，原文件已保留。', 409, code='storage_unavailable')
+                yield db, path, manifest, records
+                return
+
+    def records_with_path(self, project_id):
+        """Private commit records plus the resolved project directory for read-only scans."""
+        path, manifest = self._published_manifest(project_id)
+        return self._read_history_with_path(project_id, path, manifest)
+
     def records(self, project_id):
         """Private commit records for read-only scans; callers must not mutate them.
 
@@ -317,8 +359,38 @@ class CommitLog:
         around. Scans that only count versions or owners would copy hundreds of
         megabytes for long histories, so they read the shared records directly.
         """
-        path, manifest = self._read_manifest(project_id)
-        return tuple(self._history(path, manifest))
+        return self.records_with_path(project_id)[0]
+
+    def _read_history_with_path(self, project_id, path, manifest):
+        while True:
+            self._await_warm(project_id, manifest.head)
+            key = (str(path), str(manifest.head))
+            leader = False
+            with self._warm_lock:
+                inflight = self._history_inflight.get(key)
+                if inflight is None:
+                    inflight = threading.Event()
+                    self._history_inflight[key] = inflight
+                    leader = True
+            if not leader:
+                inflight.wait(30)
+            try:
+                return tuple(self._history(path, manifest)), path
+            except (OSError, ProjectError):
+                # The immutable files can move together when a project is renamed.
+                current = self._published_manifest(project_id)
+                if current == (path, manifest):
+                    raise
+                path, manifest = current
+            finally:
+                if leader:
+                    with self._warm_lock:
+                        if self._history_inflight.get(key) is inflight:
+                            self._history_inflight.pop(key, None)
+                    inflight.set()
+
+    def _read_history(self, project_id, path, manifest):
+        return list(self._read_history_with_path(project_id, path, manifest)[0])
 
     def history(self, project_id):
         records = self.records(project_id)
@@ -328,8 +400,7 @@ class CommitLog:
 
     def history_index(self, project_id):
         """Small detached event metadata; toolbar queries need no snapshots."""
-        path, manifest = self._read_manifest(project_id)
-        records = self._history(path, manifest)
+        records = self.records(project_id)
         return records[0].snapshot.undoClearedThrough, tuple(dict(
             commandId=r.command.commandId, type=r.command.type,
             cursor=r.event.cursor, source=r.event.source,
@@ -337,13 +408,11 @@ class CommitLog:
         ) for r in records if r.event is not None)
 
     def receipt(self, project_id, command_id):
-        with self.local.transaction() as db:
-            self._recover()
-            records = self._load(db, project_id)[2]
-            found = next((record.receipt for record in records if str(record.command.commandId) == str(command_id)), None)
-            if found is None:
-                raise ProjectError('没有该命令的已提交回执。', 404)
-            return found.model_copy(deep=True)
+        records = self.records(project_id)
+        found = next((record.receipt for record in records if str(record.command.commandId) == str(command_id)), None)
+        if found is None:
+            raise ProjectError('没有该命令的已提交回执。', 404)
+        return found.model_copy(deep=True)
 
     def changes(self, project_id, *, after=0, limit=100):
         if type(after) is not int or after < 0 or type(limit) is not int or not 1 <= limit <= 200:
@@ -352,25 +421,18 @@ class CommitLog:
         # catalog lock keeps a caught-up subscriber from replaying the same
         # chain while the lock is held.
         self._await_current_warm(project_id)
-        with self.local.transaction() as db:
-            self._recover()
-            path, manifest = self._find(db, project_id)
-            # A subscriber that is already caught up is the common polling
-            # path. Replaying the commit chain here held the catalog lock for
-            # about a second per poll on Windows and starved saves/heartbeats.
-            head, validated = self._current_record(db, project_id, path, manifest)
-            cursor = head.snapshot.eventCursor
-            if after > cursor:
-                raise ProjectError('变更游标超出当前工程，请重新读取快照。', 409)
-            if after == cursor:
-                if not validated:
-                    # A head served by the fast path has not proven its ancestry
-                    # yet; the outbox is derived from the chain, so validate it
-                    # before claiming there are no events.
-                    self._history(path, manifest)
-                return dict(events=[], nextCursor=after, currentCursor=cursor, hasMore=False)
-            records = self._history(path, manifest)
-            events = [record.event for record in reversed(records) if record.event and record.event.cursor > after][:limit]
-            events = [event.model_copy(deep=True) for event in events]
-            return dict(events=events, nextCursor=events[-1].cursor if events else after,
-                        currentCursor=cursor, hasMore=bool(events and events[-1].cursor < cursor))
+        path, manifest = self._published_manifest(project_id)
+        head, validated = self._current_record(None, project_id, path, manifest)
+        cursor = head.snapshot.eventCursor
+        if after > cursor:
+            raise ProjectError('变更游标超出当前工程，请重新读取快照。', 409)
+        if after == cursor and validated:
+            return dict(events=[], nextCursor=after, currentCursor=cursor, hasMore=False)
+        records = self._read_history(project_id, path, manifest)
+        cursor = records[0].snapshot.eventCursor
+        if after > cursor:
+            raise ProjectError('变更游标超出当前工程，请重新读取快照。', 409)
+        events = [record.event for record in reversed(records) if record.event and record.event.cursor > after][:limit]
+        events = [event.model_copy(deep=True) for event in events]
+        return dict(events=events, nextCursor=events[-1].cursor if events else after,
+                    currentCursor=cursor, hasMore=bool(events and events[-1].cursor < cursor))

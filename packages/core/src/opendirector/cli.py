@@ -58,6 +58,7 @@ GROUP_HELP = {
     "result": "Select a generated result for adoption.",
     "editor": "Create and save editable media documents.",
     "timeline": "Discover resources for editable timelines.",
+    "pipeline": "Plan, run, pause, resume, cancel and retry canvas Pipelines.",
     "group": "Save and publish segment run plans.",
     "history": "Undo or redo reversible project operations.",
     "creation": "Apply multiple project operations atomically.",
@@ -351,6 +352,11 @@ class LogLevel(str, Enum):
 
 PortOption = Annotated[int, typer.Option(min=1, max=65535, help="Local API port.")]
 WebPortOption = Annotated[int, typer.Option(min=1, max=65535, help="Vite development port.")]
+VideoGatewayOption = Annotated[Path | None, typer.Option(
+    "--video-gateway", exists=True, dir_okay=False, readable=True,
+    help="Video gateway configuration to start with the application; defaults to .opendirector/video-gateway.yaml in the "
+         "data directory when that file exists. / 随应用启动的视频转发层配置；默认使用数据目录中已存在的 "
+         ".opendirector/video-gateway.yaml。")]
 
 
 @app.command("desktop", help="Open the desktop application installed with this terminal command. / 打开此终端命令所属的桌面应用。")
@@ -362,15 +368,17 @@ def desktop():
 
 
 @app.command("serve", help="Start the API and serve the built application.")
-def serve(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info):
+def serve(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info,
+          video_gateway: VideoGatewayOption = None):
     from opendirector.launcher import start
-    raise typer.Exit(start("serve", port, web_port, log_level.value))
+    raise typer.Exit(start("serve", port, web_port, log_level.value, video_gateway))
 
 
 @app.command("dev", help="Start the API and Vite development server.")
-def dev(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info):
+def dev(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info,
+        video_gateway: VideoGatewayOption = None):
     from opendirector.launcher import start
-    raise typer.Exit(start("dev", port, web_port, log_level.value))
+    raise typer.Exit(start("dev", port, web_port, log_level.value, video_gateway))
 
 
 def emit(value):
@@ -568,6 +576,27 @@ def add_material(ctx: typer.Context, asset: Annotated[UUID, typer.Option(help="R
         "kind": source["kind"], "position": {"x": x, "y": y},
         "binding": {"role": "material", "objectRef": reference},
     }}))
+
+
+@group("canvas").command("convert-compatible",
+    help="Convert an incompatible video node (e.g. MKV with AC-3 audio) into a browser-compatible MP4 version while keeping the original in node history.")
+def convert_compatible(ctx: typer.Context,
+                       item: Annotated[UUID, typer.Option(help="Target video canvas item UUID.")],
+                       wait: Annotated[bool, typer.Option(help="Wait until conversion finishes.")] = True,
+                       timeout: Annotated[float, typer.Option(help="Maximum seconds to wait when --wait is enabled.")] = 600.0):
+    client = ctx.obj
+    client.command = ctx.command_path
+    task = client.request("POST", client.path(f"/items/{item}/video-compatibility"))
+    if wait:
+        deadline = time.monotonic() + timeout
+        while task.get("status") in {"queued", "running"}:
+            if time.monotonic() >= deadline:
+                raise ProjectError("Timed out waiting for compatible video conversion.", 504)
+            time.sleep(0.5)
+            task = client.request("GET", client.path(f"/video-compatibility/{task['id']}"))
+        if task.get("status") == "failed":
+            raise ProjectError(task.get("error") or "Video conversion failed.", 422)
+    emit(task)
 
 
 text_app = typer.Typer(no_args_is_help=True,

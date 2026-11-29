@@ -54,7 +54,7 @@ export function useAssetMedia(
   active?: boolean,
 ): { src?: string; state: AssetMediaState; retry: () => void } {
   const inherited = useContext(AssetMediaActive);
-  const enabled = active ?? inherited;
+  const enabled = inherited && (active ?? true);
   const asset = parseAssetSource(source);
   const [loaded, setLoaded] = useState<{
     source: string;
@@ -74,8 +74,9 @@ export function useAssetMedia(
       .then((src) => {
         if (!controller.signal.aborted) setLoaded({ source: source!, src });
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setLoaded({ source: source! });
+      .catch((error) => {
+        if (!controller.signal.aborted && !(error instanceof DOMException && error.name === "AbortError"))
+          setLoaded({ source: source! });
       });
     return () => controller.abort();
   }, [source, projectId, assetId, enabled, attempt]);

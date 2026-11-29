@@ -14,7 +14,7 @@ import {
   backUpLibrarySubject,
   copyLibrarySubjects,
 } from "../../backend/subjectLibrary.ts";
-import { importWorkspaceDocument, workspaceProjection } from "../../backend/workspace";
+import { importWorkspaceDocument, prefetchWorkspaceProjects, workspaceProjection } from "../../backend/workspace";
 import { downloadFile, downloadFilename } from "../assets";
 import { referenceIssueText, referenceIssue } from "../connectionPolicy";
 
@@ -71,6 +71,7 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     importAbort,
     lockedIds,
     notify,
+    panel,
     pasteCount,
     pasting,
     persist,
@@ -98,10 +99,11 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
   } = rt;
 
   useEffect(() => {
-    // Warm the library and the project selector after this canvas settles, so
-    // both open from cache; switching projects warms the next one the same way.
-    if (ready) prefetchLibrary(doc.id);
-  }, [ready, doc.id]);
+    if (ready) prefetchWorkspaceProjects();
+  }, [ready]);
+  useEffect(() => {
+    if (ready && panel === "assets") prefetchLibrary(doc.id);
+  }, [ready, panel, doc.id]);
 
   /** Copies a picked resource onto the current canvas as independent nodes. */
   const importCanvasResource = async (resource: CanvasResource) => {
@@ -498,7 +500,11 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       void pasteFromProject(fragment, media);
       return;
     }
-    insertFragment(fragment, 40 * (duplicate ? 1 : ++pasteCount.current));
+    insertFragment(
+      fragment,
+      40 * (duplicate ? 1 : ++pasteCount.current),
+      duplicate ? "duplicate" : "paste",
+    );
   };
   const pasteFromProject = async (
     fragment: CanvasFragment,
@@ -540,12 +546,13 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       pasting.current = false;
     }
   };
-  const insertFragment = (fragment: CanvasFragment, distance: number) => {
+  const insertFragment = (
+    fragment: CanvasFragment,
+    distance: number,
+    mode: "paste" | "duplicate" = "paste",
+  ) => {
     const before = historyRef.current.present;
-    const result = pasteFragment(before, fragment, {
-      x: distance,
-      y: distance,
-    });
+    const result = pasteFragment(before, fragment, { x: distance, y: distance }, mode);
     change(() => result.document);
     // Keep each paste in its own durable undo step, even inside the autosave debounce.
     void persist(before, false);

@@ -115,13 +115,14 @@ def test_turn_resolves_to_its_own_conversation_including_archived(assistant):
     assert client.get(path + '/conversations').json()['activeId'] == second
 
 
-def test_trace_cursor_reads_appended_bytes_and_preserves_original_export(assistant, tmp_path):
+@pytest.mark.parametrize('source', ['deepseek', 'pi'])
+def test_trace_cursor_reads_appended_bytes_and_preserves_original_export(assistant, tmp_path, source):
     client, path, _ = assistant
     conversation = client.get(path).json()['conversationId']
     send(client, path, conversation, '轨迹')
     turn = client.get(f'{path}/conversations/{conversation}/trace').json()['turns'][0]['id']
-    url = f'{path}/traces/{turn}/deepseek'
-    file = conversation_file(tmp_path).parent / f'{turn}.deepseek.jsonl'
+    url = f'{path}/traces/{turn}/{source}'
+    file = conversation_file(tmp_path).parent / f'{turn}.{source}.jsonl'
     first = '{"text":"第一条"}\n'.encode()
     second = '{"text":"第二条"}\n'.encode()
     file.write_bytes(first)

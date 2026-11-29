@@ -1,6 +1,7 @@
 import { createClaudeTraceProjection } from "./claudeTrace.ts";
 import { createCodexTraceProjection } from "./codexTrace.ts";
 import { createDeepseekTraceProjection } from "./deepseekTrace.ts";
+import { createPiTraceProjection } from "./piTrace.ts";
 
 function rawProjection() {
   const rows: unknown[] = [];
@@ -20,6 +21,7 @@ function projectionFor(source: string) {
     case "claude": return createClaudeTraceProjection();
     case "codex": return createCodexTraceProjection();
     case "deepseek": return createDeepseekTraceProjection();
+    case "pi": return createPiTraceProjection();
     default: return rawProjection();
   }
 }

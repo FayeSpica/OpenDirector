@@ -260,7 +260,9 @@ def tools() -> list[dict]:
          'additionalProperties': False}))
     query_schema = TypeAdapter(Query).json_schema()
     query_schema['type'] = 'object'
-    for definition in query_schema['$defs'].values():
+    for branch in query_schema['oneOf']:
+        name = branch['$ref'].removeprefix('#/$defs/')
+        definition = query_schema['$defs'][name]
         for field in ('queryId', 'projectId'):
             definition['properties'].pop(field)
             definition['required'].remove(field)
@@ -389,6 +391,17 @@ class AgentTools:
                 # A rejected query must name the accepted types rather than echo a
                 # tag list the model has to reinterpret.
                 raise ProjectError(query_guidance(failure)) from None
+            if query.type in {'pipeline.plan', 'pipeline.execution.get', 'pipeline.executions.list'}:
+                executor = getattr(self.generation, 'pipelines', None)
+                if executor is None:
+                    raise ProjectError('流水线执行服务不可用。', 503, code='pipeline_unavailable')
+                if query.type == 'pipeline.plan':
+                    return await executor.plan(
+                        project_id, query.scope, cache_policy=query.cachePolicy, force_from_item_id=query.forceFromItemId,
+                    )
+                if query.type == 'pipeline.executions.list':
+                    return {'executions': await executor.history(project_id, query.groupId)}
+                return await executor.status(project_id, query.objectId)
             result = await CreationCanvas(self.projects).query(query)
             if query.type == 'asset.preview' and 'preview' in result:
                 with self.projects.local.transaction() as db:
@@ -470,7 +483,8 @@ class AgentTools:
             raise ProjectError('批量命令包含未开放的 Agent 操作。', 403)
         if command.type == 'generation.submit':
             receipt = await self.generation.execute(command, session=session, source='agent', agent_origin=(turn_id, call_id))
-        elif command.type in {'job.cancel', 'job.recover'}:
+        elif command.type in {'job.cancel', 'job.recover', 'pipeline.start', 'pipeline.pause',
+                              'pipeline.resume', 'pipeline.cancel', 'pipeline.retry', 'pipeline.adopt'}:
             receipt = await self.generation.execute(command, session=session, source='agent')
         elif command.type in {'asset.writeText', 'artifact.publish'}:
             if config is not None:

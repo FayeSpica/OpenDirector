@@ -50,11 +50,13 @@ export function uploadPickerPlan(input: {
           ? "image/*,.heic,.heif"
           : input.subjectSlot === "voice"
             ? "audio/*"
-            : "image/*,.heic,.heif,video/*"
+            : "image/*,.heic,.heif,video/*,.mkv"
         : input.nodeType && ["image", "video", "audio"].includes(input.nodeType)
           ? input.nodeType === "image"
             ? "image/*,.heic,.heif"
-            : `${input.nodeType}/*`
+            : input.nodeType === "video"
+              ? "video/*,.mkv"
+              : `${input.nodeType}/*`
           : "";
   return { blocked: null, multiple: !input.hasTarget, accept };
 }

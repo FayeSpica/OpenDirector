@@ -34,3 +34,28 @@ test("a live DeepSeek cursor merges split updates, retains snapshots and drains 
     "/traces/turn/deepseek?cursor=1%3A2%3A200",
   ]);
 });
+
+test("a Pi cursor updates one tool row across chunks without mutating earlier snapshots", async (context) => {
+  const responses = [
+    new Response(JSON.stringify({ native: {
+      type: "tool_execution_start", toolCallId: "call-1", toolName: "read", args: { path: "scene.txt" },
+    } }) + "\n", { headers: { "X-Trace-Cursor": "1:2:100", "X-Trace-Running": "1" } }),
+    new Response(JSON.stringify({ native: {
+      type: "tool_execution_end", toolCallId: "call-1",
+      result: { content: [{ type: "text", text: "scene" }] },
+    } }) + "\n", { headers: { "X-Trace-Cursor": "1:2:200", "X-Trace-Running": "0" } }),
+  ];
+  context.mock.method(globalThis, "fetch", async () => responses.shift());
+  const cursor = createTraceCursor("pi");
+  const initial = await cursor.read("/traces/turn", {}, true);
+  const final = await cursor.read("/traces/turn", {}, true);
+  assert.equal(final.snapshot.rows.length, 1);
+  assert.partialDeepStrictEqual(initial.snapshot.rows[0], {
+    native: { type: "tool_use", part: { state: { status: "in_progress" } } },
+  });
+  assert.partialDeepStrictEqual(final.snapshot.rows[0], {
+    native: { type: "tool_use", part: { tool: "read", state: {
+      status: "completed", input: { path: "scene.txt" }, output: "scene",
+    } } },
+  });
+});
