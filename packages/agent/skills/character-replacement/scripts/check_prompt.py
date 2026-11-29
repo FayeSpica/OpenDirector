@@ -8,8 +8,9 @@ from pathlib import Path
 
 
 SHOT = re.compile(r"\[(?:Shot\s+|镜头\s*)(\d+)\]", re.IGNORECASE)
-LINK = r"<Subject \d+>\s*->\s*<Picture \d+>"
-MAPPING = re.compile(rf"(?:{LINK})(?:\s*,\s*{LINK})*\.?")
+SUBJECT = r"<Subject ([1-9][0-9]*)>"
+VISIBLE = re.compile(rf"{SUBJECT} as {SUBJECT}")
+SHOT_BODY = re.compile(r"Visible: (.+)\. Out of frame: (.+)\.")
 TIMECODE = re.compile(r"(?<!\d)(?:\d{1,2}:)?\d{1,2}:[0-5]\d(?:[.,]\d+)?(?!\d)")
 
 
@@ -50,22 +51,52 @@ def structure_errors(prompt: str):
 
 def errors(prompt: str):
     yield from structure_errors(prompt)
+    definitions = prompt.partition("subject_definitions:")[2].partition("summary:")[0]
+    count = len([line for line in definitions.splitlines() if SUBJECT_PREFIX.fullmatch(line)])
+    targets = count // 2
+    sources = set(range(targets + 1, count + 1))
+    summary = prompt.partition("summary:")[2].partition("retention_analysis:")[0]
+    if not targets or count % 2 or any(
+        f"Replace <Subject {targets + i}> with <Subject {i}>." not in summary
+        or f"<Subject {i}>: The target identity from <Picture {i}>, with " not in definitions
+        for i in range(1, targets + 1)
+    ):
+        yield "define separate portrait and source subjects and map each source to its target"
     expected_shot = 1
-    for number, line in enumerate(prompt.splitlines(), 1):
+    seen = set()
+    lines = prompt.splitlines()
+    for number, line in enumerate(lines, 1):
         if TIMECODE.search(line):
             yield f"line {number}: move timecodes to the segment plan"
         markers = list(SHOT.finditer(line))
         if not markers:
             continue
         marker = markers[0]
-        body = line[marker.end():].strip()
-        unassigned = "No assigned person is visible."
-        if (len(markers) != 1 or line[:marker.start()].strip()
-                or (body != unassigned and not MAPPING.fullmatch(body))):
-            yield f"line {number}: use a track-to-picture mapping or the fixed unassigned-shot sentence"
-        elif int(marker.group(1)) != expected_shot:
+        if int(marker.group(1)) != expected_shot:
             yield f"line {number}: expected [Shot {expected_shot}], found {marker.group(0)}"
         expected_shot += 1
+        body = SHOT_BODY.fullmatch(line[marker.end():].strip())
+        if len(markers) != 1 or line[:marker.start()].strip() or not body:
+            yield f"line {number}: state who is visible and who is out of frame"
+            continue
+        visible = [] if body[1] == "none" else [VISIBLE.fullmatch(part) for part in body[1].split(", ")]
+        offscreen = [] if body[2] == "none" else [re.fullmatch(SUBJECT, part) for part in body[2].split(", ")]
+        if (any(not pair or int(pair[1]) != targets + int(pair[2]) or not 1 <= int(pair[2]) <= targets
+                for pair in visible) or any(not row for row in offscreen)):
+            yield f"line {number}: use defined source subjects and their assigned target identities"
+            continue
+        shown = [int(pair[1]) for pair in visible]
+        listed = shown + [int(row[1]) for row in offscreen]
+        if len(listed) != len(sources) or set(listed) != sources:
+            yield f"line {number}: list each source subject exactly once as visible or out of frame"
+        seen.update(shown)
+        visual = lines[number] if number < len(lines) else ""
+        if (not re.match(r"Source framing: .+\. Source background: .+\.", visual)
+                or any(f"Keep <Subject {source}> as <Subject {source - targets}>" not in visual
+                       for source in shown)):
+            yield f"line {number}: specify source framing, background and each visible identity's appearance"
+    if expected_shot == 1 or seen != sources:
+        yield "shot visibility must cover every bound source subject"
 
 
 def read_prompts(path: Path) -> dict[str, str]:

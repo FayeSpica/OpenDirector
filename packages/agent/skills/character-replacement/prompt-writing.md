@@ -16,7 +16,7 @@ For new footage or a new multi-segment workflow, complete the [shot timeline, pe
 
 Inspect the source video and the references in request order. If you cannot inspect the media, state the limitation and use the user's explicit mapping. Ask if the mapping is ambiguous.
 
-- Use one `<Subject N>:` row per bound portrait. Name the assigned picture and the verified source performer in the same row. State the replacement scope and source performance to retain in the summary.
+- Define the target portrait identity and its original source performer with separate Subject IDs. Define targets in portrait order, then identify each bound performer by verified source cues. In the summary, map each source Subject to its target Subject.
 - Record a frame that identifies each source person. Ground left and right in a verified shared shot and use cues such as hair or eyewear. A source feature can identify a person even when the corresponding portrait feature replaces it. Keep the assignment through cuts, single-person shots and re-entry. For a solo shot, identify the visible person by their verified source features. Use left or right from a shared shot only in the plan's identity map.
 - If several people in one picture make the target ambiguous, use a crop that isolates the target, preserves the requested features and fits the model's input dimensions. Probe the final crop before binding it. FastH3 reference images require both sides to be 256–5760 pixels and a width-to-height ratio of 0.4–2.5. Use a clearer reference if needed. Multiple views of one person define one target identity.
 
@@ -47,17 +47,18 @@ When a cut changes which selected people are visible, state each visible source 
 Run `opendirector skill-script character-replacement/scripts/build_head_prompts.py prompt-inputs.json > prompts.json` (or pass `-` to read the same JSON from stdin). It writes a JSON map from segment IDs to complete prompts on stdout:
 
 ```json
-{"S1":{"tracks":["left performer in a green jacket","right performer in a red jacket"],"sourceAudio":true,"shotSubjects":[[],[1,2]],"timelineGuides":false}}
+{"S1":{"tracks":["opening left performer with long black hair","opening right performer with reddish-brown hair"],"targetAppearances":["short light-brown hair and no glasses","short gray hair and thin-framed glasses"],"sourceAudio":true,"shotSubjects":[[1,2],[2]],"shotVisuals":[{"framing":"low-angle bedroom two-shot","background":"original warm lamp and bookshelf"},{"framing":"tight close-up of the original right performer","background":"original dim bedroom and warm lamp"}]}}
 ```
 
-- `tracks`: In portrait binding order, give each source person a short, distinctive noun phrase. Use a verified visible feature plus their position or depth relative to the other people in a shared shot when available. Anchor the spatial cue to that shot (such as the opening two-shot) so crossings and close-ups do not relabel people. Subject definitions identify the source person. The summary specifies the replacement mapping and scope.
+- `tracks`: In portrait binding order, give each source person a short, distinctive noun phrase. Use a verified visible feature plus their position or depth relative to the other people in a shared shot when available. Anchor the spatial cue to that shot (such as the opening two-shot) so crossings and close-ups do not relabel people. The template defines a separate target Subject for each corresponding portrait.
 - `scope`: `face_only`, `head` (default: face, hairstyle and eyewear), or `appearance` (also clothing and worn accessories).
 - `sourceAudio`: describes whether `<Video 1>` carries synchronized source audio. `timelineGuides`: `true` only when the segment has configured guides.
-- `dialogueBinding` (optional): one-based integer `shot` and `subject`. Set it only when synchronized source audio is present and the speaker is verified in that shot. The subject must be assigned in the corresponding `shotSubjects` entry.
-- `portraitAppearanceOnly` (optional boolean): after a take reproduces a reference photograph as a shot, set this on the affected segment to explicitly restrict portraits to appearance and preserve source framing and background.
+- For clips with synchronized source audio, use the fixed baseline wording: “Use the synchronized source audio in <Video 1> for speech timing and action rhythm.” Keep speaker and mouth-movement observations in the review notes.
 - `completeHairReplacement` (optional): set the one-based subject number for a controlled retry when source hair remains behind the ears or at the nape. Requires a scope that replaces hair.
 - `targetHairOutline` (optional): use the one-based subject number when testing an exposed-ear and exposed-neck hairstyle verified in its portrait. This replaces the `completeHairReplacement` trial wording.
-- `shotSubjects`: derived from the inspected shots in actual input order, mapping each visible track ID to its 1-based index in the segment's ordered portrait bindings. List only the confirmed track in a solo close-up and use `[]` when nobody is assigned. Omit only after verifying the input is one shot containing all bound tracks.
+- `shotSubjects` (required): list the visible replacement tracks for every shot in playback order, using 1-based indices into `tracks`. Supply a list even for a single shot. Use `[]` when no assigned track is visible. The template marks omitted assigned tracks out of frame. Other source people remain as shown in the source.
+- `targetAppearances` (required): one verified portrait phrase per track, limited to features within the edit scope. The template repeats it in the identity definition and each shot where the performer is visible.
+- `shotVisuals` (required): one original `framing` cue and one original `background` cue per shot, in the same order as `shotSubjects`. When source audio is present, use synchronized source audio. Bind the portrait face explicitly from the first frame where the performer is visible. When the same track is visible in adjacent shots, the template derives continuity from the visibility lists and carries the same face forward from the previous shot.
 - `eyewear` (optional): one boolean per bound picture when replacing eyewear (`scope` is `head` or `appearance`).
 - `foregroundOccluder` (optional): short object name only when an inspected source frame shows it covering the edited area. Omit if it passes without covering that area.
 - `preservedPeople` (optional): list of short verified source cues for unselected people whose own appearance and visibility must stay tied to `<Video 1>` during crossings or occlusions.
@@ -67,13 +68,13 @@ The tool owns all six section headers, numbering, and sentence patterns. Save th
 
 The template emits these fixed forms in `detailed_description` in input playback order:
 
-For this section, supply only `shotSubjects`. The template renders the shot mappings, preserves the existing cuts, and links a later solo shot to the same opening source track. Occlusion, eyewear and guides use their structured fields in retention analysis.
+The template identifies visible source tracks and their rendered identities, and explicitly lists offscreen tracks in each shot. A close-up keeps the same source track ID and preserves the source framing.
 
 ```text
-[Shot 1] <Subject 1> -> <Picture 1>, <Subject 2> -> <Picture 2>.
-[Shot 2] <Subject 2> -> <Picture 2>.
-Preserve the original cut between these shots in <Video 1>.
-Shot 2 stays on <Subject 2>, the same source performer as in the opening shot.
+[Shot 1] Visible: <Subject 3> as <Subject 1>, <Subject 4> as <Subject 2>. Out of frame: none.
+Source framing: low-angle bedroom two-shot. Source background: original warm lamp and bookshelf. Keep <Subject 3> as <Subject 1> from the first visible frame through this shot, with the face from <Picture 1>. The appearance on this track includes short light-brown hair and no glasses. Keep <Subject 4> as <Subject 2> from the first visible frame through this shot, with the face from <Picture 2>. The appearance on this track includes short gray hair and thin-framed glasses.
+[Shot 2] Visible: <Subject 4> as <Subject 2>. Out of frame: <Subject 3>.
+Source framing: tight close-up of the original right performer. Source background: original dim bedroom and warm lamp. Keep <Subject 4> as <Subject 2> from the first visible frame through this shot, with the same face from <Picture 2> established on this source performer in Shot 1. The appearance on this track includes short gray hair and thin-framed glasses.
 ```
 
 ## Segment prompts

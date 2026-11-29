@@ -307,6 +307,12 @@ def test_prompt_builder_and_checker_work_without_external_dependencies(tmp_path:
             'scope': 'head',
             'sourceAudio': True,
             'shotSubjects': [[], [1, 2], [1]],
+            'targetAppearances': ['short brown hair', 'short gray hair'],
+            'shotVisuals': [
+                {'framing': 'phone insert', 'background': 'checkered fabric'},
+                {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf'},
+                {'framing': 'performer close-up', 'background': 'bedroom and warm lamp'},
+            ],
             'eyewear': [True, False],
             'foregroundOccluder': 'microphone',
             'preservedPeople': ['foreground passer in a blue coat'],

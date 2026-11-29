@@ -16,7 +16,7 @@
 
 检查源视频和实际按顺序传入的参考图。无法检查素材时，说明限制，按用户明确指定的对应关系填写。有歧义时请用户确认。
 
-- 每张实际绑定的肖像对应一个 `<Subject N>:`。同一行同时写明目标肖像和源人物的已核实识别线索，摘要说明替换范围以及沿用源片表演。
+- 为目标肖像身份和原片人物分别定义 Subject，使用不同编号。先按肖像顺序定义目标身份，再用原片可见线索定义各自绑定的原片人物。在摘要中明确写出从原片 Subject 到目标 Subject 的一对一映射。
 - 为每位源人物记录一个能辨认身份的帧。只在核实过的同框镜头中用左右定位，并辅以发型、眼镜等线索。即使特征要由肖像替换，也可以用原特征辨认源人物。切镜、单人镜头和重新入画时沿用同一对应关系。单人镜头用已核实的源人物特征指认当前可见的人；双人镜头里的左右位置只记录在计划的人物映射中。
 - 同一张图有多人且目标不明确时，裁出指定人物，保留所需特征，并满足模型的输入尺寸要求。绑定前检查最终裁剪图，FastH3 参考图的两边须为 256–5760 像素，宽高比须为 0.4–2.5。必要时使用更清楚的参考图。同一人的多个视角只定义一个目标身份。
 
@@ -49,17 +49,18 @@
 运行 `opendirector skill-script character-replacement/scripts/build_head_prompts.py prompt-inputs.json > prompts.json`（传入 `-` 可从标准输入读取同一份 JSON）。标准输出返回片段 ID 到完整提示词的映射，例如：
 
 ```json
-{"S1":{"tracks":["left performer in a green jacket","right performer in a red jacket"],"sourceAudio":true,"shotSubjects":[[],[1,2]],"timelineGuides":false}}
+{"S1":{"tracks":["opening left performer with long black hair","opening right performer with reddish-brown hair"],"targetAppearances":["short light-brown hair and no glasses","short gray hair and thin-framed glasses"],"sourceAudio":true,"shotSubjects":[[1,2],[2]],"shotVisuals":[{"framing":"low-angle bedroom two-shot","background":"original warm lamp and bookshelf"},{"framing":"tight close-up of the original right performer","background":"original dim bedroom and warm lamp"}]}}
 ```
 
-- `tracks`：按肖像绑定顺序，为每个源人物写一条可区分的名词短语。优先用核实过的可见特征，并在有同框画面时补上相对位置或前后景。把方位限定在对应镜头（如开场双人镜头），人物换位或切到特写后仍沿用原轨迹。Subject 定义只说明源片里是谁，替换关系和范围写在 summary。
+- `tracks`：按肖像绑定顺序，为每个源人物写一条可区分的名词短语。优先用核实过的可见特征，并在有同框画面时补上相对位置或前后景。把方位限定在对应镜头（如开场双人镜头），人物换位或切到特写后仍沿用原轨迹。模板另为每张对应肖像定义目标 Subject。
 - `scope`：`face_only`（仅脸）、`head`（默认：脸、发型、眼镜）或 `appearance`（再含服装和穿戴配件）。
 - `sourceAudio`：按 `<Video 1>` 是否含同步原声填写。`timelineGuides` 仅在片段已配置导帧时设为 `true`。
-- `dialogueBinding`（可选）：填入从 1 开始的整数 `shot` 和 `subject`。仅在源片有同步原声且核实该镜头的说话人时填写；该人物必须出现在对应的 `shotSubjects` 中。
-- `portraitAppearanceOnly`（可选布尔值）：若候选把参考照生成成镜头，可在受影响片段开启，明确肖像只提供外观，构图与背景沿用源片。
+- 输入带同步原声时，声音段固定沿用手写基线原句：“Use the synchronized source audio in <Video 1> for speech timing and action rhythm.” 说话人及口型观察记在审阅记录里。
 - `completeHairReplacement`（可选）：当耳后或后颈残留源人物发型时，可填从 1 开始的人物编号进行单变量复测。仅适用于包含发型替换的范围。
 - `targetHairOutline`（可选）：核实肖像发型露出耳朵和颈部后，可填从 1 开始的人物编号，测试该轮廓。此字段取代 `completeHairReplacement` 的试验措辞。
-- `shotSubjects`：从逐镜头源片检查记录按实际输入顺序生成，将可见轨迹 ID 映射为该段有序肖像绑定中的 1-based 编号。单人特写只填该人物，无待换人物填 `[]`。只有确认输入是单镜头且包含所有绑定人物时才可省略。
+- `shotSubjects`（必填）：按实际播放顺序为每个镜头列出可见的待替换人物，使用从 1 开始的 `tracks` 编号。单镜头也要填写。无待换人物时填 `[]`，模板将未列出的待替换人物标为离画。原片里的其他人物保持原样。
+- `targetAppearances`（必填）：按 `tracks` 顺序填写已核实的肖像外观短语，只描述替换范围内的特征。模板在目标定义和每次可见的镜头中复用。
+- `shotVisuals`（必填）：与 `shotSubjects` 逐镜头对应，每项填写原片 `framing`（景别、机位或取景）和 `background`（可辨认的场景或灯光）。音频有原声时仅要求沿用同步原声。 逐镜头从人物第一次可见的帧起明确绑定肖像里的脸。同一轨迹在相邻镜头持续可见时，模板从可见性清单推导上一镜，并明确延续同一张脸。
 - `eyewear`（可选）：替换眼镜（`scope` 为 `head` 或 `appearance`）时，用与肖像等长的布尔数组标明每张肖像是否戴眼镜。
 - `foregroundOccluder`（可选）：仅在源帧确认前景物件遮住待替换区域时填写简短物件名称；经过画面但未遮住替换区域时省略。
 - `preservedPeople`（可选）：未选中人物在交叉或遮挡时容易被改写外观，传入已核实的源人物识别短语数组，为其补充沿用 `<Video 1>` 外观和可见性的保护句。
@@ -69,13 +70,13 @@
 
 模板在 `detailed_description` 中按输入顺序生成下列固定句式：
 
-在这一栏只提供 `shotSubjects`，由模板输出镜头映射、原切镜和同一源人物轨迹。遮挡、眼镜与导帧仍由各自的结构化字段进入保留段。
+模板逐镜头写明哪些原片轨迹可见、它们显示为何种目标身份、哪些轨迹离画。特写使用前一镜头的同一轨迹编号，并保留原片取景。
 
 ```text
-[Shot 1] <Subject 1> -> <Picture 1>, <Subject 2> -> <Picture 2>.
-[Shot 2] <Subject 2> -> <Picture 2>.
-Preserve the original cut between these shots in <Video 1>.
-Shot 2 stays on <Subject 2>, the same source performer as in the opening shot.
+[Shot 1] Visible: <Subject 3> as <Subject 1>, <Subject 4> as <Subject 2>. Out of frame: none.
+Source framing: low-angle bedroom two-shot. Source background: original warm lamp and bookshelf. Keep <Subject 3> as <Subject 1> from the first visible frame through this shot, with the face from <Picture 1>. The appearance on this track includes short light-brown hair and no glasses. Keep <Subject 4> as <Subject 2> from the first visible frame through this shot, with the face from <Picture 2>. The appearance on this track includes short gray hair and thin-framed glasses.
+[Shot 2] Visible: <Subject 4> as <Subject 2>. Out of frame: <Subject 3>.
+Source framing: tight close-up of the original right performer. Source background: original dim bedroom and warm lamp. Keep <Subject 4> as <Subject 2> from the first visible frame through this shot, with the same face from <Picture 2> established on this source performer in Shot 1. The appearance on this track includes short gray hair and thin-framed glasses.
 ```
 
 ## 分段提示词

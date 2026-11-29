@@ -36,8 +36,8 @@ def is_short_phrase(value: object, limit: int) -> bool:
 def build_prompt(spec: object) -> str:
     allowed = {
         "tracks", "sourceAudio", "foregroundOccluder", "eyewear",
-        "scope", "timelineGuides", "shotSubjects",
-        "preservedPeople", "retainedDetails", "dialogueBinding", "portraitAppearanceOnly", "completeHairReplacement", "targetHairOutline",
+        "scope", "timelineGuides", "shotSubjects", "shotVisuals", "targetAppearances",
+        "preservedPeople", "retainedDetails", "completeHairReplacement", "targetHairOutline",
     }
     if not isinstance(spec, dict):
         raise ValueError("expected a segment object")
@@ -90,20 +90,27 @@ def build_prompt(spec: object) -> str:
         normalized_details = [None] * len(tracks)
 
     subjects = set(range(1, len(tracks) + 1))
-    shots = spec.get("shotSubjects", [sorted(subjects)])
+    shots = spec.get("shotSubjects")
     if not isinstance(shots, list) or not shots or any(
         not isinstance(shot, list)
         or any(type(subject) is not int or subject not in subjects for subject in shot)
         or len(set(shot)) != len(shot)
         for shot in shots
     ):
-        raise ValueError("shotSubjects must contain ordered shot lists of unique bound subject numbers")
+        raise ValueError("shotSubjects is required and must contain ordered shot lists of unique bound subject numbers")
     if {subject for shot in shots for subject in shot} != subjects:
         raise ValueError("shotSubjects must cover every bound subject")
 
-    portrait_appearance_only = spec.get("portraitAppearanceOnly", False)
-    if type(portrait_appearance_only) is not bool:
-        raise ValueError("portraitAppearanceOnly must be a boolean")
+    appearances = spec.get("targetAppearances")
+    if (not isinstance(appearances, list) or len(appearances) != len(tracks)
+            or any(not is_short_phrase(value, 160) for value in appearances)):
+        raise ValueError("targetAppearances requires one verified portrait appearance phrase per track")
+    visuals = spec.get("shotVisuals")
+    if (not isinstance(visuals, list) or len(visuals) != len(shots) or any(
+        not isinstance(shot, dict) or shot.keys() != {"framing", "background"}
+        or any(not is_short_phrase(value, 160) for value in shot.values()) for shot in visuals
+    )):
+        raise ValueError("shotVisuals requires verified framing and background for every shot")
 
     hair_subject = spec.get("completeHairReplacement")
     if "completeHairReplacement" in spec and (
@@ -116,29 +123,23 @@ def build_prompt(spec: object) -> str:
             or type(hair_outline) is not int or hair_outline not in subjects):
         raise ValueError("targetHairOutline requires a bound subject and replaces the generic hair clause")
 
-    dialogue = spec.get("dialogueBinding")
-    if "dialogueBinding" in spec:
-        if (not source_audio or not isinstance(dialogue, dict)
-                or dialogue.keys() != {"shot", "subject"}
-                or type(dialogue["shot"]) is not int or not 1 <= dialogue["shot"] <= len(shots)
-                or type(dialogue["subject"]) is not int
-                or dialogue["subject"] not in shots[dialogue["shot"] - 1]):
-            raise ValueError("dialogueBinding requires source audio and a subject assigned to the specified shot")
-
     return PROMPT_TEMPLATE.render(
         tracks=normalized_tracks,
         appearance=APPEARANCE[scope],
-        shots=shots,
+        shots=[
+            (shot, sorted(subjects.difference(shot)), visual)
+            for shot, visual in zip(shots, visuals, strict=True)
+        ],
+        target_appearances=[value.strip() for value in appearances],
+        target_count=len(tracks),
         eyewear=eyewear or [],
         occluder=occluder.strip() if occluder else None,
         preserved_people=[person.strip() for person in (preserved_people or [])],
         retained_details=normalized_details,
         guides=guides,
         source_audio=source_audio,
-        dialogue=dialogue,
         hair_subject=hair_subject,
         hair_outline=hair_outline,
-        portrait_appearance_only=portrait_appearance_only,
     )
 
 

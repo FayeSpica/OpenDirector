@@ -36,7 +36,7 @@ A matched retry that changed only the cut sentence to explicitly request the sou
 
 A longer real input window may bring back a hard cut but leave the solo performer unchanged. Verify the cut frame and replacement coverage independently; a visible cut alone does not pass.
 
-When a generated shot reproduces a portrait photograph, try only the structured `portraitAppearanceOnly` constraint first. With identical references, seed and sampling, this restored both replacements and kept the source framing through the retained interval in a matched retry. Review the full retained interval and the join before applying it elsewhere.
+When a generated shot reproduces a portrait photograph, check and strengthen the original framing and background cues in `shotVisuals` first. With identical references, seed and sampling, this restored both replacements and kept the source framing through the retained interval in a matched retry. Review the full retained interval and the join before applying it elsewhere.
 
 The portrait appearance constraint can fix photo leakage without fixing a later shot that retains the original performer. If a multi-shot window replaces only the opening shot, verify replacement and timing on both sides of each cut. Test a separate generation window for the affected delivery interval before adding more prompt clauses.
 

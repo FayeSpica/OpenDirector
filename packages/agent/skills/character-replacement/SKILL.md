@@ -7,7 +7,7 @@ description: Replace people in source footage with H3 in OpenDirector. Plan segm
 
 > For Chinese requests, read [SKILL.zh.md](SKILL.zh.md) and its linked `.zh.md` guides.
 
-**[Governing prompt principle](prompt-writing.md#governing-principle)** — Specify which source person gets which portrait and which features to replace, let the source video determine the performance, camera and scene, and describe a critical existing occlusion in one sentence about what stays in front.
+**[Governing prompt principle](prompt-writing.md#governing-principle)** — Specify which source person gets which portrait and which features to replace, let the source video determine the performance, camera and scene, and describe a critical existing occlusion in one sentence about what stays in front. Define the source performer and portrait identity as separate Subjects. For every shot, record which assigned source tracks are visible and which are out of frame.
 
 ## Choose the path
 
