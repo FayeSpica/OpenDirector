@@ -125,7 +125,10 @@ class CreationUploads:
 
     def _scope(self, db, project_id, session, trusted=False):
         self.projects._recover()
-        path, manifest = self.projects._find(db, project_id)
+        # Staging writes to a separately locked upload handle. The catalog
+        # transaction protects project moves and the lease, while a live
+        # publication can leave us on the last complete manifest.
+        path, manifest = self.projects._find(None, project_id)
         if not trusted:
             self.projects._lease(db, project_id, path, session)
         return self.projects._current(db, project_id, path, manifest).snapshot

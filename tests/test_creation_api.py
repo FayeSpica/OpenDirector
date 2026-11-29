@@ -691,3 +691,37 @@ def test_canvas_owner_survives_expiry_and_server_restart_until_takeover(api, mon
         assert other.post(path + '/commands', json=rename(command), headers=editor).status_code == 409
         assert other.delete('/api/creation/sessions/' + preview).is_success
         assert other.post(path + '/open-canvas', headers={**allow_preview, **editor}).json()['editing'] == {'mode': 'edit'}
+
+
+def test_uploads_can_be_staged_during_project_publication(api, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    client, _ = api
+    path, command, _ = create(client)
+    assert client.post(path + '/open').status_code == 200
+    publishing, resume = Event(), Event()
+
+    def pause(self, stage):
+        if stage == 'bundle_written':
+            publishing.set()
+            assert resume.wait(10)
+
+    monkeypatch.setattr(CreationProjects, '_checkpoint', pause)
+    change = dict(type='asset.writeText', commandId=str(uuid4()), projectId=command['projectId'],
+                  payload=dict(name='Published.txt', text='content'))
+    upload = f'{path}/uploads/{uuid4()}'
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(client.post, path + '/commands', json=change)
+        try:
+            assert publishing.wait(5)
+            response = client.put(upload, content=b'upload content', headers={'X-Asset-Name': 'upload.bin'})
+            assert response.status_code == 200, response.text
+            assert response.json()['status'] == 'ready'
+            assert client.get(upload).json() == response.json()
+            denied = client.get(upload, headers={'X-OpenDirector-Session': str(uuid4())})
+            assert denied.status_code == 409 and denied.json()['code'] == 'session_expired'
+            assert not pending.done()
+        finally:
+            resume.set()
+        assert pending.result(timeout=5).json()['status'] == 'applied'
