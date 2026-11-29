@@ -106,8 +106,9 @@ class CreationHistory:
         return states
 
     def reference_catalog(self, project_id):
-        snapshot = self.projects.snapshot(project_id)
-        current, _, historical = self._inventory(snapshot)
+        records, path = self.projects.records_with_path(project_id)
+        snapshot = records[0].snapshot
+        current, _, historical = self._inventory(snapshot, records=records)
         listed = {a.id for a in snapshot.assets if a.id not in historical or a.id in current}
         owners = {}
         for item in snapshot.canvasItems:
@@ -120,12 +121,14 @@ class CreationHistory:
                     if ref:
                         owners.setdefault(ref.assetId, []).append(dict(nodeId=str(item.id), nodeTitle=item.title, sourceRole=role))
         from opendirector.application.creation_assets import CreationAssets
-        service = CreationAssets(self.projects)
+        service = self.assets or CreationAssets(self.projects)
+        reader = service.snapshot_media_reader(snapshot, resolved_path=path)
         result = []
         for asset in snapshot.assets:
             file_available = True
             try:
-                service.reference_available(project_id, asset.id, snapshot=snapshot)
+                stream, checked = reader(asset.id)
+                service.check_reference_media(stream, checked)
             except (ContractError, ProjectError, OSError, ValueError):
                 file_available = False
             available = file_available and (asset.id in listed or asset.id in owners)
@@ -142,12 +145,12 @@ class CreationHistory:
                 for key in reversed(states)]
 
     def versions(self, project_id, spec_id):
-        snapshot = self.projects.snapshot(project_id)
+        records = self.projects.records(project_id)
+        snapshot = records[0].snapshot
         spec = next((s for s in snapshot.generationSpecs if str(s.id) == str(spec_id)), None)
         if spec is None:
             raise ContractError('missing_object', '生成配置不存在。', UUID(str(spec_id)))
         configurations, last = [], None
-        records = self.projects.history(project_id)
         accepted = {job_id: record.command.commandId for record in records for job_id in record.receipt.jobIds}
         for record in reversed(records):
             value = next((s for s in record.snapshot.generationSpecs if s.id == spec.id), None)
@@ -156,12 +159,12 @@ class CreationHistory:
                 identity = dict(spec=value.model_dump(exclude={'revision', 'currentResultId'}),
                     references=[r.model_dump(exclude={'revision'}) for r in refs])
                 if identity != last:
-                    configurations.append(dict(commandId=record.command.commandId, spec=value,
-                        references=refs))
+                    configurations.append(dict(commandId=record.command.commandId, spec=value.model_copy(deep=True),
+                        references=[r.model_copy(deep=True) for r in refs]))
                     last = identity
-        return dict(spec=spec, configurations=list(reversed(configurations)),
-            jobs=[dict(job=j, configurationCommandId=accepted.get(j.id)) for j in snapshot.jobs if j.inputSnapshot.spec.id == spec.id],
-            results=[dict(result=r, job=next(j for j in snapshot.jobs if j.id == r.jobId), configurationCommandId=accepted.get(r.jobId))
+        return dict(spec=spec.model_copy(deep=True), configurations=list(reversed(configurations)),
+            jobs=[dict(job=j.model_copy(deep=True), configurationCommandId=accepted.get(j.id)) for j in snapshot.jobs if j.inputSnapshot.spec.id == spec.id],
+            results=[dict(result=r.model_copy(deep=True), job=next(j for j in snapshot.jobs if j.id == r.jobId).model_copy(deep=True), configurationCommandId=accepted.get(r.jobId))
                      for r in reversed(snapshot.results) if r.specId == spec.id])
 
     def execute(self, command, *, session=None, source='ui'):
@@ -393,7 +396,7 @@ class CreationHistory:
                            *(output['id'] for output in task.get('outputs', []))}
                     for key in ids & asset_keys.keys():
                         statuses[asset_keys[key]]['reasons'].append(dict(type='tool_task', id=task['id']))
-        records = self.projects.history(snapshot.project.id) if records is None else records
+        records = self.projects.records(snapshot.project.id) if records is None else records
         historical_pins = {}
         for record in records:
             for ref in record.snapshot.references:
@@ -477,7 +480,7 @@ class CreationHistory:
         historical.update(source.assetId for asset in snapshot.assets for source in asset.provenance.sources)
         # Every adopted manual/uploaded sibling is a version, including a newer
         # sibling after applying an older version. Hidden current owners stay live.
-        for record in self.projects.history(snapshot.project.id) if records is None else records:
+        for record in self.projects.records(snapshot.project.id) if records is None else records:
             historical.update(asset.id for item in record.snapshot.canvasItems if (asset := current_asset(record.snapshot, item)) is not None)
             for doc in record.snapshot.editorDocuments:
                 if doc.kind == 'subject':
@@ -491,7 +494,7 @@ class CreationHistory:
         return current, current_results, historical
 
     def asset_list(self, project_id, *, text='', usage='all', visibility='all', category='all', offset=0, limit=100):
-        records = self.projects.history(project_id)
+        records = self.projects.records(project_id)
         snapshot = records[0].snapshot
         current, current_results, historical = self._inventory(snapshot, records=records)
         visible = visible_item_ids(snapshot)

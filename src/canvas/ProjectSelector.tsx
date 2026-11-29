@@ -6,6 +6,8 @@ import { ProjectNameDialog } from "./ProjectNameDialog";
 import {
   cleanupUnreadableWorkspaceProjects,
   listWorkspaceProjects,
+  listWorkspaceNavigation,
+  peekWorkspaceProjects,
   projectDeleteMode,
   type UnreadableWorkspaceProject,
   type WorkspaceProject,
@@ -113,6 +115,19 @@ export function ProjectSelector({
       return null;
     });
   }, []);
+  useEffect(() => {
+    if (!deleteTarget && !cleanupOpen) return;
+    let active = true;
+    void projectDeleteMode()
+      .then((mode) => {
+        if (active) setRecycleBin(mode.projectDelete === "recycle_bin");
+      })
+      .catch(() => {
+        // The prompt stays on the permanent wording when the mode is unknown.
+        if (active) setRecycleBin(false);
+      });
+    return () => { active = false; };
+  }, [deleteTarget, cleanupOpen]);
   const loadProjects = useCallback(async () => {
     const result = await listWorkspaceProjects();
     setProjects(result.projects);
@@ -172,18 +187,15 @@ export function ProjectSelector({
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setLoading(true);
+    const cached = peekWorkspaceProjects();
+    if (cached) {
+      setProjects(cached.projects);
+      setUnreadable(cached.unreadable);
+    }
+    setLoading(!cached);
     setError("");
     setNotice("");
-    void projectDeleteMode()
-      .then((mode) => {
-        if (active) setRecycleBin(mode.projectDelete === "recycle_bin");
-      })
-      .catch(() => {
-        // The prompt stays on the permanent wording when the mode is unknown.
-        if (active) setRecycleBin(false);
-      });
-    void listWorkspaceProjects()
+    void listWorkspaceNavigation()
       .then((result) => {
         if (active) {
           setProjects(result.projects);
@@ -399,7 +411,7 @@ export function ProjectSelector({
             aria-busy={loading || busy}
             onScroll={() => closeActions(false)}
           >
-            {loading ? (
+            {loading && projects.length === 0 ? (
               <p className="cw-project-placeholder" role="status">
                 {t("canvas.project.loading")}
               </p>

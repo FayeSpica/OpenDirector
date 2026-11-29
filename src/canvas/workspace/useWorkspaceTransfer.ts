@@ -14,7 +14,7 @@ import {
   backUpLibrarySubject,
   copyLibrarySubjects,
 } from "../../backend/subjectLibrary.ts";
-import { importWorkspaceDocument, workspaceProjection } from "../../backend/workspace";
+import { importWorkspaceDocument, prefetchWorkspaceProjects, workspaceProjection } from "../../backend/workspace";
 import { downloadFile, downloadFilename } from "../assets";
 import { referenceIssueText, referenceIssue } from "../connectionPolicy";
 
@@ -71,6 +71,7 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     importAbort,
     lockedIds,
     notify,
+    panel,
     pasteCount,
     pasting,
     persist,
@@ -98,10 +99,11 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
   } = rt;
 
   useEffect(() => {
-    // Warm the library and the project selector after this canvas settles, so
-    // both open from cache; switching projects warms the next one the same way.
-    if (ready) prefetchLibrary(doc.id);
-  }, [ready, doc.id]);
+    if (ready) prefetchWorkspaceProjects();
+  }, [ready]);
+  useEffect(() => {
+    if (ready && panel === "assets") prefetchLibrary(doc.id);
+  }, [ready, panel, doc.id]);
 
   /** Copies a picked resource onto the current canvas as independent nodes. */
   const importCanvasResource = async (resource: CanvasResource) => {

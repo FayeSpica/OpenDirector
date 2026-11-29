@@ -81,6 +81,7 @@ export function useWorkspaceEditor(rt: WorkspaceRuntime, readOnly: boolean) {
     [doc.nodes],
   );
   const openEditor = async (node: CanvasNode, mode: EditorMode = "default") => {
+    if (node.type === "text" && node.data.backendAssetId && node.data.assetState !== "ready") return;
     if (readOnly) {
       if (node.type === "timeline") {
         setEditorMode("default");

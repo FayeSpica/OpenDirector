@@ -213,6 +213,41 @@ def test_leases_expiry_external_moves_and_closed_rename_guards(projects):
     assert projects.snapshot(created.projectId).project.name == 'Renamed'
 
 
+def test_reopening_a_persistent_editor_reuses_the_lease(projects):
+    created = create(projects)
+    session = str(uuid4())
+    projects.open(created.projectId, session, persistent=True)
+    with projects.local.transaction() as db:
+        project = dict(id=str(created.projectId), path=str(projects.root / 'Example'))
+        assert projects.local.acquire_edit_lease(db, project, session, persistent=True)
+        assert db.total_changes == 0
+    _, state = projects.open_canvas(created.projectId, str(uuid4()), allow_preview=True)
+    assert state == {"mode": "preview"}
+    assert projects.editing_state(created.projectId, session) == {"mode": "edit"}
+
+
+def test_navigation_reuses_index_and_rechecks_external_directory_changes(projects, monkeypatch):
+    created = create(projects, 'Indexed')
+    projects.list_projects(navigation=True)
+    original = projects._scan
+    scans = []
+
+    def scan():
+        scans.append(True)
+        return original()
+
+    monkeypatch.setattr(projects, '_scan', scan)
+    session = str(uuid4())
+    opened, _ = projects.open_canvas(created.projectId, session, allow_preview=True)
+    assert opened.project.id == created.projectId and scans == []
+    copy = projects.root / 'External copy'
+    copy.mkdir()
+    shutil.copyfile(projects.root / 'Indexed' / 'project.json', copy / 'project.json')
+    with pytest.raises(ProjectError) as conflict:
+        projects.open_canvas(created.projectId, session, allow_preview=True)
+    assert conflict.value.status == 409 and scans
+
+
 def test_duplicate_ids_unknown_projects_and_legacy_formats_are_rejected(projects):
     legacy = legacy_project(projects.local)
     legacy_before = (Path(legacy['path']) / 'project.json').read_bytes()
@@ -788,14 +823,89 @@ def test_list_projects_scans_directories_and_manifests_once(projects, monkeypatc
 
     monkeypatch.setattr(creation_projects.CreationProjects, '_scan', scanning)
     monkeypatch.setattr(creation_catalog, 'read_json', reading)
-    first = projects.list_projects()
+    cold = restarted(projects)
+    first = cold.list_projects()
     assert len(first['projects']) == 8
-    # One directory scan and one manifest read per project, never per project pair.
     assert len(scans) == 1 and len(manifests) == 8
     scans.clear(), manifests.clear()
-    second = projects.list_projects()
-    assert len(second['projects']) == 8
-    assert len(scans) == 1 and len(manifests) == 8
+    assert cold.list_projects() == first
+    assert len(scans) == 1 and len(manifests) == (8 if os.name == 'nt' else 0)
+
+
+def test_unrelated_canvas_reads_during_journaled_commit(projects, monkeypatch):
+    from threading import Event
+
+    writing = create(projects, 'Writing')
+    reading = create(projects, 'Reading')
+    journaled, resume = Event(), Event()
+
+    def pause(stage):
+        if stage == 'journaled':
+            journaled.set()
+            assert resume.wait(10)
+
+    monkeypatch.setattr(projects, '_checkpoint', pause)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        change = pool.submit(projects.execute, rename(writing, 'After publication'))
+        try:
+            assert journaled.wait(5)
+            snapshot = pool.submit(projects.snapshot, reading.projectId).result(timeout=2)
+            assert snapshot.project.name == 'Reading' and snapshot.eventCursor == 1
+            view = pool.submit(projects.view, reading.projectId, uuid4()).result(timeout=2)
+            assert view.projectId == reading.projectId
+        finally:
+            resume.set()
+        assert change.result(timeout=5).status == 'applied'
+    assert projects.snapshot(writing.projectId).project.name == 'After publication'
+
+
+def test_publication_pause_allows_another_process_to_open_and_save(projects, monkeypatch):
+    from filelock import Timeout
+    from threading import Event
+
+    writing = create(projects, 'Writing')
+    reading = create(projects, 'Reading')
+    other = restarted(projects)
+    session_a, session_b = str(uuid4()), str(uuid4())
+    projects.open(writing.projectId, session_a)
+
+    def show(project):
+        return request(project.projectId, 'canvas.show', item=dict(
+            id=uuid4(), projectId=project.projectId, kind='text',
+            title='Saved', binding=dict(role='empty')))
+
+    command_a, command_b = show(writing), show(reading)
+    journaled, resume = Event(), Event()
+
+    def pause(stage):
+        if stage == 'bundle_written':
+            journaled.set()
+            assert resume.wait(10)
+
+    monkeypatch.setattr(projects, '_checkpoint', pause)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        change = pool.submit(projects.execute, command_a, session=session_a)
+        try:
+            assert journaled.wait(5)
+            assert not change.done()
+            assert other._manifest(projects.root / 'Writing').head == writing.commandId
+            opened, state = other.open_canvas(reading.projectId, session_b, allow_preview=True)
+            assert state['mode'] == 'edit' and opened.eventCursor == 1
+            assert other.execute(command_b, session=session_b).status == 'applied'
+            assert other.snapshot(reading.projectId).canvasItems[0].title == 'Saved'
+            assert not change.done()
+
+            stable = other.snapshot(writing.projectId)
+            assert stable.eventCursor == 1 and not stable.canvasItems
+            with pytest.raises(Timeout):
+                other.open_canvas(writing.projectId, session_b, allow_preview=True)
+        finally:
+            resume.set()
+        receipt = change.result(timeout=5)
+
+    assert receipt.status == 'applied'
+    assert other.snapshot(writing.projectId).canvasItems[0].title == 'Saved'
+    assert other.execute(command_a, session=session_a) == receipt
 
 
 def test_list_projects_still_checks_the_manifest_name_against_the_head(projects):

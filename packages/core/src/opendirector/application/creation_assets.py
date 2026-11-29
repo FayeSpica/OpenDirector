@@ -50,6 +50,10 @@ class CreationAssets:
 
     def reference_available(self, project_id, asset_id, *, snapshot=None):
         stream, asset = self.open_media(project_id, asset_id, snapshot=snapshot)
+        return self.check_reference_media(stream, asset)
+
+    @staticmethod
+    def check_reference_media(stream, asset):
         with stream:
             if asset.kind == 'text' and not stream.read().decode('utf-8-sig').strip():
                 raise ContractError('reference_invalid', '空白文本不能作为参考。', asset.id)
@@ -201,30 +205,51 @@ class CreationAssets:
             raise ProjectError('素材不在当前工程中。', 404) from None
 
     def open_media(self, project_id, asset_id, *, snapshot=None):
-        """Pin the descriptor under the catalog lock, then verify outside it.
+        """Pin and verify bytes against a checked, immutable snapshot.
 
         Trusted queries may reuse a snapshot verified earlier in the same read.
-        Resolve the current path under the lock even then: a project rename must
-        never retarget media. No HTTP parameter can supply this read basis.
         """
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            if snapshot is not None and snapshot.project.id != UUID(str(project_id)):
+        if snapshot is not None:
+            if snapshot.project.id != UUID(str(project_id)):
                 raise ProjectError('素材读取快照不属于当前工程。', 409)
-            path, manifest = self.projects._find(db, project_id)
-            if snapshot is None:
-                # A head whose chain was already proven needs no replay per read.
-                record, validated = self.projects._current_record(db, project_id, path, manifest)
-                snapshot = (record if validated else self.projects._load(db, project_id)[2][0]).snapshot
-            try:
-                asset = self._asset(snapshot, asset_id)
-            except ContractError:
-                raise ProjectError('素材不在当前工程中。', 404) from None
-            file = gateway().child(gateway().directory(gateway().child(path, 'assets')), str(asset.id))
-            try:
-                stream = os.fdopen(os.open(file, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)), 'rb')
-            except FileNotFoundError:
-                raise ProjectError('素材文件缺失，元信息与历史已保留，请恢复文件。', 409, code='storage_unavailable') from None
+            return self.snapshot_media_reader(snapshot)(asset_id)
+        path, manifest = self.projects._published_manifest(project_id)
+        record, validated = self.projects._current_record(None, project_id, path, manifest)
+        if not validated:
+            record = self.projects._read_history(project_id, path, manifest)[0]
+        try:
+            asset = self._asset(record.snapshot, asset_id)
+        except ContractError:
+            raise ProjectError('素材不在当前工程中。', 404) from None
+        # A rename can move the project while its immutable history is read.
+        # Retry path resolution only if the file has actually moved.
+        try:
+            stream = self._pin_asset_file(path, asset)
+        except (OSError, ProjectError):
+            current_path, _ = self.projects._published_manifest(project_id)
+            if current_path == path:
+                raise
+            stream = self._pin_asset_file(current_path, asset)
+        return self._verify_media(stream, asset)
+
+    def snapshot_media_reader(self, snapshot, *, resolved_path=None):
+        """Resolve the project directory once for a batch of display reads."""
+        path = resolved_path
+        if path is None:
+            path, _ = self.projects._published_manifest(snapshot.project.id)
+        folder = gateway().directory(gateway().child(path, 'assets'))
+        assets = {asset.id: asset for asset in snapshot.assets}
+
+        def read(asset_id):
+            asset = assets.get(UUID(str(asset_id)))
+            if asset is None:
+                raise ProjectError('素材不在当前工程中。', 404)
+            stream = self._open_asset_file(folder, asset)
+            return self._verify_media(stream, asset)
+
+        return read
+
+    def _verify_media(self, stream, asset):
         try:
             def signature():
                 stat = os.fstat(stream.fileno())
@@ -245,6 +270,19 @@ class CreationAssets:
         except BaseException:
             stream.close()
             raise
+
+    @staticmethod
+    def _pin_asset_file(path, asset):
+        folder = gateway().directory(gateway().child(path, 'assets'))
+        return CreationAssets._open_asset_file(folder, asset)
+
+    @staticmethod
+    def _open_asset_file(folder, asset):
+        file = gateway().child(folder, str(asset.id))
+        try:
+            return os.fdopen(os.open(file, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)), 'rb')
+        except FileNotFoundError:
+            raise ProjectError('素材文件缺失，元信息与历史已保留，请恢复文件。', 409, code='storage_unavailable') from None
 
     def preview(self, project_id: UUID, asset_id: UUID, target: Path) -> dict:
         stream, asset = self.open_media(project_id, asset_id)

@@ -903,7 +903,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     if (action.type === "edit-text" || action.type === "nudge")
       event.stopPropagation();
     if (action.type === "edit-text") {
-      if (single?.type === "text") setTextEditingId(single.id);
+      if (single?.type === "text" && (!single.data.backendAssetId || single.data.assetState === "ready")) setTextEditingId(single.id);
     } else if (action.type === "history") replayHistory(action.forward);
     else if (action.type === "select-all")
       setSelected(canvasSelectAllIds(doc.nodes));

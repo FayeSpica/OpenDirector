@@ -103,17 +103,40 @@ def test_storage_reports_how_a_deleted_project_leaves_the_disk(api):
     assert response.json()['projectDelete'] in {'recycle_bin', 'permanent'}
 
 
+def test_navigation_catalog_defers_commit_checks_to_open(api):
+    client, local = api
+    path, command, _ = create(client)
+    head = local.root / 'New project' / 'commits' / f"{command['commandId']}.json"
+    head.unlink()
+    navigation = client.get('/api/creation/projects', params={'navigation': 'true'})
+    assert navigation.is_success
+    assert [row['id'] for row in navigation.json()['projects']] == [command['projectId']]
+    assert client.post(path + '/open-canvas').status_code == 409
+    full = client.get('/api/creation/projects').json()
+    assert full['projects'] == []
+    assert full['unreadable'][0]['id'] == command['projectId']
+
+
+
 def test_lock_timeout_has_a_retryable_code_without_hiding_other_conflicts(api, monkeypatch):
     from filelock import FileLock
     client, local = api
     path = local.state_dir / 'catalog.lock'
     monkeypatch.setattr(local, 'lock', FileLock(path, timeout=.05))
+    project_id = str(uuid4())
+    project = f'/api/creation/projects/{project_id}'
+    command = dict(type='project.create', commandId=str(uuid4()), projectId=project_id,
+                   payload=dict(name='Read during publication'))
+    assert client.post(project + '/commands', json=command).is_success
     with FileLock(path):
-        response = client.get('/api/creation/projects')
+        assert client.get('/api/creation/projects').status_code == 200
+        assert client.get(project).json()['project']['id'] == project_id
+        assert client.get(project + f'/views/{uuid4()}').status_code == 204
+        response = client.post(project + '/open-canvas')
     assert response.status_code == 409
     assert response.json()['code'] == 'storage_busy'
     assert response.headers['retry-after'] == '1'
-    assert client.get('/api/creation/projects').status_code == 200
+    assert client.post(project + '/open-canvas').status_code == 200
 
 
 def test_unknown_and_legacy_projects_are_not_reinitialized(api):
@@ -302,6 +325,32 @@ def test_open_canvas_returns_one_snapshot_with_authoritative_reference_edges(api
     assert body['edges'] == [dict(referenceId=reference['id'], sourceItemId=source_item,
                                   targetSpecId=target_spec, state='pending')]
     assert body['texts'] == {asset['id']: 'v1'}
+    deferred = client.post(path + '/open-canvas',
+                           headers={'x-opendirector-defer-reference-checks': 'true'}).json()
+    assert deferred['snapshot'] == body['snapshot']
+    assert deferred['texts'] == body['texts']
+    assert deferred['referenceChecksDeferred']
+    assert deferred['edges'] == [{'referenceId': reference['id'], 'state': 'unknown'}]
+    cursor = body['snapshot']['eventCursor']
+    lazy = client.post(path + '/open-canvas', headers={
+        'x-opendirector-allow-preview': 'true',
+        'x-opendirector-defer-texts': 'true',
+        'x-opendirector-view-client': str(uuid4()),
+    }).json()
+    assert lazy['snapshot'] == body['snapshot']
+    assert lazy['textsDeferred'] and lazy['texts'] == {} and lazy['view'] is None
+    assert client.get(path + '/canvas-texts', params={'cursor': cursor}).json() == {
+        'cursor': cursor, 'texts': body['texts'],
+    }
+    assert client.get(path + '/canvas-texts', params={'cursor': cursor + 1}).json() == {
+        'cursor': cursor, 'texts': {},
+    }
+    assert client.get(path + '/reference-evidence', params={'cursor': cursor}).json() == {
+        'cursor': cursor, 'edges': body['edges'],
+    }
+    assert client.get(path + '/reference-evidence', params={'cursor': cursor + 1}).json() == {
+        'cursor': cursor, 'edges': [],
+    }
     # The no-flag open keeps its established bare snapshot response.
     plain = client.post(path + '/open').json()
     assert plain == body['snapshot']

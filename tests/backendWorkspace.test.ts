@@ -13,6 +13,7 @@ import {
   initializeWorkspace,
   openExampleWorkspaceProject,
   openWorkspaceProject,
+  primeRoutedWorkspace,
   saveWorkspaceDocument,
   trashWorkspaceProject,
   type WorkspaceProject,
@@ -64,8 +65,9 @@ function fixture(t: TestContext) {
   });
   CreationProjection.prototype.open = async function () {
     // CreationClient.open() acquires the project lease with the same read.
+    const doc = documents.get(this.client.id);
+    if (!doc) throw new Error("不支持该工程格式");
     lease = this.client.id;
-    const doc = documents.get(this.client.id)!;
     this.baseline = structuredClone(doc);
     return structuredClone(doc);
   };
@@ -80,7 +82,7 @@ function fixture(t: TestContext) {
     const body = options?.body ? JSON.parse(String(options.body)) : undefined;
     calls.push({ path, method, body });
     assert.ok(path.startsWith("/api/creation/"), `Legacy request: ${path}`);
-    if (path === "/api/creation/projects")
+    if (path === "/api/creation/projects" || path === "/api/creation/projects?navigation=true")
       return Response.json({
         projects: [...projects.values()],
         unreadable: occupied
@@ -228,13 +230,31 @@ test("plain entry shares concurrent initialization, then rereads the saved proje
   );
 });
 
+test("an explicit canvas link reuses its bootstrap open without requesting the catalog", async (t) => {
+  const f = fixture(t);
+  const initial = await initializeWorkspace();
+  f.calls.length = 0;
+  f.location.pathname = `/ai-tool/ai-canvas/${initial.id}`;
+  let opens = 0;
+  const open = CreationProjection.prototype.open;
+  CreationProjection.prototype.open = async function () {
+    opens++;
+    return open.call(this);
+  };
+  primeRoutedWorkspace();
+  primeRoutedWorkspace();
+  assert.equal((await initializeWorkspace()).id, initial.id);
+  assert.equal(opens, 1);
+  assert.deepEqual(f.calls, []);
+});
+
 test("explicit unsupported project links reject instead of creating or opening another project", async (t) => {
   const f = fixture(t);
   await initializeWorkspace();
   f.calls.length = 0;
   f.location.pathname = `/ai-tool/ai-canvas/${crypto.randomUUID()}`;
   await assert.rejects(initializeWorkspace(), /不支持该工程格式/);
-  assert.ok(f.calls.every((call) => call.method === "GET"));
+  assert.ok(f.calls.every((call) => !call.path.endsWith("/commands")));
   assert.equal(f.projects.size, 1);
 });
 

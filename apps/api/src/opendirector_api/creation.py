@@ -5,6 +5,8 @@ from base64 import b64encode
 from hashlib import sha256
 from io import BytesIO
 import asyncio
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 import json
 import re
 from urllib.parse import quote, unquote
@@ -13,7 +15,7 @@ from fastapi import APIRouter, Header, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from filelock import Timeout
-from starlette.background import BackgroundTask
+from starlette.background import BackgroundTask, BackgroundTasks
 from starlette.concurrency import run_in_threadpool
 
 from opendirector.application.creation_assets import CreationAssets
@@ -81,6 +83,7 @@ async def preview_until_disconnect(request: Request, operation):
 
 def creation_routes(projects: CreationProjects, generation=None, prompt_optimization=None):
     router = APIRouter(prefix='/api/creation', tags=['Unified creation projects'])
+    reference_checks = asyncio.Semaphore(2)
     assets = CreationAssets(projects)
     canvas = CreationCanvas(projects)
     history = CreationHistory(projects, assets=assets)
@@ -109,8 +112,8 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                 value.preferredModelId, value.assistantModel))
 
     @router.get('/projects')
-    def list_projects():
-        return projects.list_projects()
+    def list_projects(navigation: bool = False):
+        return projects.list_projects(navigation=navigation)
 
     @router.post('/projects/cleanup')
     def cleanup_unreadable_projects():
@@ -134,21 +137,58 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return projects.open(project_id, str(x_opendirector_session))
 
     @router.post('/projects/{project_id}/open-canvas')
-    def open_project_canvas(project_id: UUID, x_opendirector_session: UUID = Header(),
-                            x_opendirector_allow_preview: bool = Header(default=False)):
-        # The canvas needs its reference edges and text on first render too. Reuse the
-        # single snapshot this open read already published instead of making the
-        # page read the same project again through GET /canvas. The no-flag
-        # route above still returns a bare ProjectSnapshot.
-        session = str(x_opendirector_session)
-        editing = {}
-        if x_opendirector_allow_preview:
-            snapshot, state = projects.open_canvas(project_id, session, allow_preview=True)
-            editing['editing'] = state
-        else:
-            snapshot = projects.open(project_id, session)
-        return {'snapshot': snapshot, 'edges': canvas.reference_edges(project_id, snapshot),
-                'texts': canvas.text_contents(snapshot), **editing}
+    async def open_project_canvas(project_id: UUID, x_opendirector_session: UUID = Header(),
+                            x_opendirector_allow_preview: bool = Header(default=False),
+                            x_opendirector_defer_reference_checks: bool = Header(default=False),
+                            x_opendirector_defer_texts: bool = Header(default=False),
+                            x_opendirector_view_client: UUID | None = Header(default=None)):
+        def open_canvas():
+            session = str(x_opendirector_session)
+            background = BackgroundTasks()
+            editing = {}
+            resolved: list[Path] = []
+            if x_opendirector_allow_preview:
+                snapshot, state = projects.open_canvas(
+                    project_id, session, allow_preview=True, after_response=background.add_task,
+                    on_resolved=resolved.append, copy_snapshot=False)
+                editing['editing'] = state
+            else:
+                snapshot = projects.open(project_id, session)
+            defer_checks = x_opendirector_defer_reference_checks and any(ref.active for ref in snapshot.references)
+            edges = ([{'referenceId': ref.id, 'state': 'unknown'} for ref in snapshot.references if ref.active]
+                     if defer_checks else canvas.reference_edges(project_id, snapshot))
+            texts = {} if x_opendirector_defer_texts else canvas.text_contents(snapshot, resolved_path=resolved[0] if resolved else None)
+            if x_opendirector_view_client is not None:
+                view = projects.view(project_id, x_opendirector_view_client, missing_ok=True,
+                                     resolved_path=resolved[0] if resolved else None)
+                editing['view'] = view.model_dump(mode='json') if view is not None else None
+            encoded = dict(
+                snapshot=snapshot.model_dump(mode='json'),
+                edges=jsonable_encoder(edges),
+                referenceChecksDeferred=defer_checks,
+                texts=texts,
+                textsDeferred=x_opendirector_defer_texts,
+                **editing,
+            )
+            return JSONResponse(encoded, background=background)
+        return await run_in_threadpool(open_canvas)
+
+    @router.get('/projects/{project_id}/canvas-texts')
+    def canvas_texts(project_id: UUID, cursor: int = Query(ge=1)):
+        snapshot, folder = projects.canvas_read_basis(project_id)
+        return {'cursor': snapshot.eventCursor, 'texts': (
+            canvas.text_contents(snapshot, resolved_path=folder)
+            if snapshot.eventCursor == cursor else {})}
+
+    @router.get('/projects/{project_id}/reference-evidence')
+    async def reference_evidence(project_id: UUID, cursor: int = Query(ge=1)):
+        def read():
+            snapshot = projects.snapshot(project_id)
+            return {'cursor': snapshot.eventCursor, 'edges': (
+                canvas.reference_edges(project_id, snapshot) if cursor == snapshot.eventCursor else [])}
+
+        async with reference_checks:
+            return await run_in_threadpool(read)
 
     @router.get('/projects/{project_id}/edit-session')
     def edit_session(project_id: UUID, x_opendirector_session: UUID = Header()):

@@ -216,7 +216,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   src?: string;
   mimeType?: string;
   text?: string;
-  assetState?: "ready" | "missing";
+  assetState?: "ready" | "missing" | "loading";
   /** Imported/derived assets have editing controls, not an automatic generator.
    * Omitted in older documents; keep their existing generator behavior. */
   mediaRole?: "asset" | "generation";

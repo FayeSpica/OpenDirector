@@ -201,24 +201,18 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
       try {
         if (getEditingState(snapshot.id)?.mode === "preview") return false;
         const projection = workspaceProjection(snapshot.id);
-        // A preceding write can change the baseline while this save waits.
-        if (
-          saveView &&
-          projection.baseline &&
-          sameCanvasContent(snapshot, projection.baseline)
-        ) {
-          await projection.saveView(snapshot);
-        } else {
-          await saveWorkspaceDocument(snapshot, { saveView });
-        }
+        // Business saves share a barrier with navigation. View saves carry
+        // tab preferences and can finish independently of that barrier.
+        if (!projection.baseline || !sameCanvasContent(snapshot, projection.baseline))
+          await saveWorkspaceDocument(snapshot, { saveView: false });
         saveError.current = "";
-        if (historyRef.current.present === snapshot) {
-          const warning = workspaceProjection(snapshot.id).viewError;
-          setSaveStatus(
-            warning
-              ? { state: "savedViewFailed", warning }
-              : { state: "saved" },
-          );
+        if (historyRef.current.present === snapshot)
+          setSaveStatus({ state: "saved" });
+        if (saveView) {
+          void projection.saveView(snapshot).then(() => {
+            if (historyRef.current.present !== snapshot || !projection.viewError) return;
+            setSaveStatus({ state: "savedViewFailed", warning: projection.viewError });
+          });
         }
         return true;
       } catch (error) {
@@ -295,6 +289,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
       uploadTarget.current = null;
       setArrivingNodes(new Set());
       setHistory(createHistory(next));
+      setSaveStatus({ state: "saved" });
       setMeasurements({});
       setSelected([]);
       setComposerNodeId(null);
@@ -327,7 +322,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         );
       }
     },
-    [flow],
+    [flow, setSaveStatus],
   );
 
   const switchDocument = useCallback(
@@ -339,6 +334,9 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
       if (switchPending.current) return false;
       switchPending.current = true;
       setSwitching(true);
+      const source = creationClient(historyRef.current.present.id);
+      source.pauseDisplayReads();
+      let installed = false;
       // The workspace is inert until saving and loading finish, so later edits cannot be lost.
       importAbort.current?.abort();
       try {
@@ -354,6 +352,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         }
         const next = await read();
         installDocument(next, fit);
+        installed = true;
         return true;
       } catch (error) {
         try {
@@ -371,6 +370,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         notify(error instanceof Error ? error.message : t("canvas.workspace.error.openCanvasFailed"));
         return false;
       } finally {
+        if (!installed) source.resumeDisplayReads();
         switchPending.current = false;
         setSwitching(false);
       }
@@ -622,7 +622,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
   useEffect(() => {
     if (!ready) return;
     const projection = workspaceProjection(doc.id);
-    return creationClient(doc.id).listenMedia(() => {
+    const updateMedia = () => {
       if (projection.baseline)
         projection.baseline = projection.withMediaAvailability(projection.baseline);
       const apply = (document: CanvasDocument) =>
@@ -634,32 +634,45 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         future: history.future.map(apply),
         transaction: history.transaction ? apply(history.transaction) : null,
       }));
-    });
+    };
+    const unsubscribe = creationClient(doc.id).listenMedia(updateMedia);
+    updateMedia();
+    return unsubscribe;
   }, [doc.id, ready]);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || switching) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
     let active = true,
+      loaded = false,
       sequence = 0;
     const refresh = () => {
       const ticket = ++sequence;
-      void creationClient(doc.id)
-        .history()
-        .then((entries) => {
-          if (active && sequence === ticket)
-            setBusinessHistory({
-              undo: entries.some((entry) => entry.state === "applied"),
-              redo: entries.some((entry) => entry.state === "undone"),
-            });
-        })
-        .catch((error) => active && notify(errorMessage(error)));
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        void creationClient(doc.id)
+          .history(abort.signal)
+          .then((entries) => {
+            if (active && sequence === ticket) {
+              loaded = true;
+              setBusinessHistory({
+                undo: entries.some((entry) => entry.state === "applied"),
+                redo: entries.some((entry) => entry.state === "undone"),
+              });
+            }
+          })
+          .catch((error) => active && notify(errorMessage(error)));
+      }, loaded ? 0 : 1500);
     };
     const unsubscribe = creationClient(doc.id).listen(refresh);
     refresh();
     return () => {
       active = false;
+      clearTimeout(timer);
+      abort.abort();
       unsubscribe();
     };
-  }, [doc.id, ready, notify]);
+  }, [doc.id, ready, switching, notify]);
   useEffect(() => {
     const epoch = autosaveEpoch.current;
     const canPersist = !editorSaving.current;

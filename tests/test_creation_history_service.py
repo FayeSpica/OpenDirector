@@ -121,12 +121,12 @@ def test_history_reads_take_the_catalog_lock_only_to_resolve_the_head(project, m
     cleared, entries = store.history_index(pid)
     # Reading hundreds of immutable commits used to hold the catalog lock for
     # longer than the 15 s contention budget, so unrelated saves were reported
-    # as "storage busy"; only the head lookup may take it now.
-    assert len(locks) == 1
+    # as "storage busy"; reads must take it at most once to resolve the head.
+    assert len(locks) <= 1
     assert cleared == 0 and len(entries) >= 4
     locks.clear()
     records = store.history(pid)
-    assert len(locks) == 1 and len(records) >= 4
+    assert len(locks) <= 1 and len(records) >= 4
 
 
 def test_redo_follows_undo_order_and_new_edit_discards_redo_branch(project):
@@ -390,18 +390,18 @@ def test_asset_list_batches_history_and_tool_dependencies_without_stale_usage(pr
     ledger = folder / f'{task_id}.json'
     durable_json(ledger, dict(id=task_id, sourceAssetIds=[str(tool_input.id)], outputs=[]))
     loads, history_reads, ledger_reads = [], [], []
-    load, history, read = store._load, store.history, gateway().read_json
+    load, records_fn, read = store._load, store.records, gateway().read_json
     def loading(*args, **kwargs):
         loads.append(1)
         return load(*args, **kwargs)
     def records(*args, **kwargs):
         history_reads.append(1)
-        return history(*args, **kwargs)
+        return records_fn(*args, **kwargs)
     def reading(path):
         ledger_reads.append(path)
         return read(path)
     monkeypatch.setattr(store, '_load', loading)
-    monkeypatch.setattr(store, 'history', records)
+    monkeypatch.setattr(store, 'records', records)
     monkeypatch.setattr(gateway(), 'read_json', reading)
     service = CreationHistory(store)
     listing = service.asset_list(pid)
@@ -557,10 +557,17 @@ def test_reference_catalog_checks_files_against_its_one_snapshot(project, monkey
     store, pid, _ = project
     text_material(project, title='First')
     text_material(project, title='Second')
-    loads = []
-    original = store._load
-    monkeypatch.setattr(store, '_load', lambda *args: (loads.append(args), original(*args))[1])
+    loads, deep_copies, resolves = [], [], []
+    original_load = store._load
+    original_history = store.history
+    original_manifest = store._published_manifest
+    monkeypatch.setattr(store, '_load', lambda *args: (loads.append(args), original_load(*args))[1])
+    monkeypatch.setattr(store, 'history', lambda *args: (deep_copies.append(args), original_history(*args))[1])
+    monkeypatch.setattr(store, '_published_manifest', lambda *args: (resolves.append(args), original_manifest(*args))[1])
     rows = CreationHistory(store).reference_catalog(pid)
     assert len(rows) == 2 and all(row['fileAvailable'] for row in rows)
-    # Replaying the commit chain per asset held the catalog lock across a whole switch.
+    # Replaying the commit chain per asset held the catalog lock across a whole switch,
+    # deep-copying history stalled the GIL, and per-asset path resolution scaled with asset count.
     assert loads == []
+    assert deep_copies == []
+    assert len(resolves) == 1

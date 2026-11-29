@@ -824,12 +824,15 @@ class CreationCanvas:
         A projection shares one checker across reference edges and capabilities.
         """
         availability = {}
+        read = None
 
         def check_asset(asset):
+            nonlocal read
             if asset.id not in availability:
                 try:
-                    availability[asset.id] = self.assets.reference_available(
-                        asset.projectId, asset.id, snapshot=snapshot)
+                    if read is None:
+                        read = self.assets.snapshot_media_reader(snapshot)
+                    availability[asset.id] = self.assets.check_reference_media(*read(asset.id))
                 except (ContractError, ProjectError, OSError) as error:
                     availability[asset.id] = error
             value = availability[asset.id]
@@ -839,18 +842,21 @@ class CreationCanvas:
 
         return check_asset
 
-    def text_contents(self, snapshot):
+    def text_contents(self, snapshot, *, resolved_path=None):
         """Text shown by canvas items, read with the snapshot that opens the canvas.
 
         An unreadable body is left out so only that item reports it.
         """
         contents = {}
+        read = None
         for item in snapshot.canvasItems:
             asset = current_asset(snapshot, item)
             if asset is None or asset.kind != 'text' or str(asset.id) in contents:
                 continue
             try:
-                stream, _ = self.assets.open_media(asset.projectId, asset.id, snapshot=snapshot)
+                if read is None:
+                    read = self.assets.snapshot_media_reader(snapshot, resolved_path=resolved_path)
+                stream, _ = read(asset.id)
                 with stream:
                     contents[str(asset.id)] = stream.read().decode('utf-8-sig', 'replace')
             except (ContractError, ProjectError, OSError):

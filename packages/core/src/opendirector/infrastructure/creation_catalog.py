@@ -1,6 +1,10 @@
 """Project directory scan, catalog listing, and unreadable-folder cleanup."""
+import os
+import stat
 import time
 from pathlib import Path
+
+from filelock import Timeout
 
 from opendirector.domain.projects import ProjectError, identifier, project_name
 from opendirector.infrastructure import recycle
@@ -31,38 +35,97 @@ class ProjectCatalog:
     def _scan(self):
         self.local._check_root()
         grouped, manifests, unsupported, warnings = {}, {}, set(), list(self._warnings)
-        self._invalid = []
-        if self.root.is_dir():
-            for path in sorted(self.root.iterdir()):
-                if path.is_symlink() or not path.is_dir() or path.name.startswith('.opendirector-'):
-                    continue
-                manifest_path = path / 'project.json'
-                if not manifest_path.exists() and not manifest_path.is_symlink():
-                    continue
-                try:
-                    project_name(path.name)
-                    raw = read_json(child(path, 'project.json'))
-                    project_id = identifier(raw['id'])
-                    grouped.setdefault(project_id, []).append(path)
-                    if raw.get('format') != 'opendirector-project' or raw.get('formatVersion') != 2:
-                        unsupported.add(project_id)
-                    else:
-                        # Parsed once per scan; callers never reread project.json.
-                        manifests[project_id] = raw
-                except (OSError, ValueError, TypeError, KeyError, ProjectError):
-                    warning = f'工程“{path.name}”的清单无法读取，原文件已保留。'
-                    warnings.append(warning)
-                    self._invalid.append((path, warning))
+        invalid = []
+        previous = self._manifest_cache
+        scanned = {}
+        try:
+            with os.scandir(self.root) as entries:
+                folders = sorted(
+                    (entry for entry in entries if not entry.name.startswith('.opendirector-')
+                     and entry.is_dir(follow_symlinks=False)),
+                    key=lambda entry: entry.name,
+                )
+        except FileNotFoundError:
+            folders = []
+        for folder in folders:
+            path = Path(folder.path)
+            file = path / 'project.json'
+            try:
+                metadata = file.stat(follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                metadata = None
+            try:
+                project_name(folder.name)
+                if metadata is None or not stat.S_ISREG(metadata.st_mode):
+                    raise ValueError('Invalid project manifest file')
+                signature = (metadata.st_dev, metadata.st_ino, metadata.st_size,
+                             metadata.st_mtime_ns, metadata.st_ctime_ns)
+                cached = previous.get(file)
+                # Windows ctime does not detect an external rewrite with restored mtime.
+                if os.name != 'nt' and cached and cached[0] == signature:
+                    raw = cached[1]
+                else:
+                    raw = read_json(file)
+                scanned[file] = (signature, raw)
+                project_id = identifier(raw['id'])
+                grouped.setdefault(project_id, []).append(path)
+                if raw.get('format') != 'opendirector-project' or raw.get('formatVersion') != 2:
+                    unsupported.add(project_id)
+                else:
+                    # Parsed once per scan; callers never reread project.json.
+                    manifests[project_id] = raw
+            except (OSError, ValueError, TypeError, KeyError, ProjectError):
+                warning = f'工程“{path.name}”的清单无法读取，原文件已保留。'
+                warnings.append(warning)
+                invalid.append((path, warning))
         conflicts = {key for key, paths in grouped.items() if len(paths) > 1}
         for key in sorted(conflicts):
             warnings.append(f'工程标识重复：{key}；请移走重复目录后重试。')
-        return grouped, manifests, unsupported, conflicts, warnings
+        self._manifest_cache = scanned
+        return grouped, manifests, unsupported, conflicts, warnings, invalid
+
+    def _directory_version(self):
+        try:
+            info = self.root.stat()
+            return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns
+        except FileNotFoundError:
+            return None
+
+    def _navigation_basis(self, project_id):
+        key = identifier(str(project_id))
+        while True:
+            version = self._directory_version()
+            index = self._navigation_index
+            if index is None or index[0] != version or time.monotonic() - index[1] > 10:
+                grouped, _, _, _, _, _ = self._scan()
+                if self._directory_version() != version:
+                    continue
+                index = (version, time.monotonic(), grouped)
+                self._navigation_index = index
+            paths = index[2].get(key, ())
+            if len(paths) != 1:
+                return self._find(None, key), version
+            try:
+                manifest = self._manifest(paths[0])
+            except (OSError, ProjectError):
+                self._navigation_index = None
+                return self._find(None, key), version
+            if str(manifest.id) == key:
+                return (paths[0], manifest), version
+            self._navigation_index = None
 
     def _find(self, db, project_id):
         project_id = identifier(str(project_id))
         if project_id in self._blocked:
             raise ProjectError('工程提交需要恢复；请检查磁盘及工程文件后重试。', 409, code='storage_unavailable')
-        grouped, manifests, unsupported, conflicts, _ = self._scan()
+        if db is not None and self._journal(project_id).exists():
+            # An incomplete intent cannot be used as a writable basis.
+            # The publication lock must never be awaited under catalog.lock.
+            with self._publication_lock(project_id).acquire(timeout=0):
+                pass
+        grouped, manifests, unsupported, conflicts, _, _ = self._scan()
         if project_id in conflicts:
             raise ProjectError('projects 中存在同标识工程，请移走重复目录后重试。', 409)
         if project_id in unsupported:
@@ -80,11 +143,13 @@ class ProjectCatalog:
     def _unreadable_item(path, reason, project_id=None):
         return dict(id=project_id, name=path.name, path=str(path), reason=reason)
 
-    def _catalog(self, db):
+    def _catalog(self, *, navigation=False):
         # One directory scan for the whole listing: resolving each project with
         # _find() reread every project.json once per project (O(N^2)).
-        grouped, manifests, unsupported, conflicts, warnings = self._scan()
-        invalid = list(self._invalid)
+        version = self._directory_version()
+        grouped, manifests, unsupported, conflicts, warnings, invalid = self._scan()
+        if version == self._directory_version():
+            self._navigation_index = (version, time.monotonic(), grouped)
         projects = []
         unreadable = [self._unreadable_item(path, reason) for path, reason in invalid]
         for project_id in sorted(grouped):
@@ -105,6 +170,10 @@ class ProjectCatalog:
                 path = paths[0]
                 raw = manifests.get(project_id)
                 manifest = self._manifest(path) if raw is None else self._parse_manifest(raw)
+                if navigation:
+                    # Opening a row validates the authoritative head before granting a lease.
+                    projects.append(dict(id=project_id, name=manifest.name, path=str(path)))
+                    continue
                 # Parsing the head alone proves the project still opens, and the
                 # manifest already carries the name it must agree with; a full
                 # chain replay just to list a name cost about a second.
@@ -123,10 +192,39 @@ class ProjectCatalog:
         unreadable.sort(key=lambda item: (item['name'].casefold(), item['name']))
         return dict(projects=projects, unreadable=unreadable, warnings=warnings)
 
-    def list_projects(self):
+    def list_projects(self, *, navigation=False):
+        # Head records are immutable. Catalogue validation must not hold storage
+        # coordination for the time it takes to decode every project's head.
+        directory(self.intents)
+        if not navigation and (self._warnings or next(self.intents.glob('*.json'), None) is not None):
+            with self.local.transaction():
+                self._recover()
+        return self._catalog(navigation=navigation)
+
+    def _published_manifest(self, project_id):
+        project_id = identifier(str(project_id))
+        journal = self._journal(project_id)
+        if not journal.exists() and project_id not in self._blocked:
+            try:
+                current = self._find(None, project_id)
+            except ProjectError as error:
+                # A rename can briefly hide a directory during publication.
+                if not journal.exists() and error.status != 404:
+                    raise
+            else:
+                if not journal.exists():
+                    return current
+        if journal.exists() and project_id not in self._blocked:
+            try:
+                with self._publication_lock(project_id).acquire(timeout=0):
+                    pass
+            except Timeout:
+                # Ordinary publication leaves the directory in place. Its
+                # atomic manifest still names a complete immutable commit.
+                return self._find(None, project_id)
         with self.local.transaction() as db:
             self._recover()
-            return self._catalog(db)
+            return self._find(db, project_id)
 
     @staticmethod
     def _cleanup_blocker(db, project_id, path):
@@ -151,12 +249,12 @@ class ProjectCatalog:
         """Remove only directories that a fresh catalog read still cannot open."""
         with self.local.transaction() as db:
             self._recover()
-            candidates = self._catalog(db)['unreadable']
+            candidates = self._catalog()['unreadable']
         removed, failed = [], []
         for candidate in candidates:
             with self.local.transaction() as db:
                 self._recover()
-                current = next((item for item in self._catalog(db)['unreadable']
+                current = next((item for item in self._catalog()['unreadable']
                                 if item['path'] == candidate['path']), None)
                 if current is None:
                     continue
@@ -187,4 +285,6 @@ class ProjectCatalog:
                     db.execute('DELETE FROM sessions WHERE project_id=?', (current['id'],))
         if removed:
             sync_directory(self.root)
+            with self.local.transaction():
+                self._recover()
         return dict(removed=removed, failed=failed)
