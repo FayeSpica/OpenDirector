@@ -571,6 +571,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime) {
     !activeAction &&
     single &&
     (!["image", "video", "audio", "file"].includes(single.type) ||
+      (single.type === "video" && rt.activePipeline) ||
       (single.data.src && single.data.assetState !== "missing")),
   );
   const mediaBounds = single
@@ -633,7 +634,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime) {
   };
   useCanvasWheelBoundary(root, selectionPresentation.userNavigation);
   const managedRunIds = useMemo(
-    () => new Set(doc.nodes.filter((node) => node.autoLayout === "run").map((node) => node.id)),
+    () => new Set(doc.nodes.filter((node) => node.autoLayout === "pipeline").map((node) => node.id)),
     [doc.nodes],
   );
   const flowNodes: FlowNode[] = useMemo(
@@ -1149,6 +1150,7 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime) {
     isLocked: (id: string) => lockedIds.has(id),
     getNode: (id: string) => doc.nodes.find((node) => node.id === id),
     generationActivity: (id: string) => generationByNode.get(id),
+    pipelineStep: (id: string) => rt.pipelineStepByNode?.get(id),
     isArriving: (id: string) => arrivingNodes.has(id),
     cycleStack: (id: string, delta: number) => {
       const node = doc.nodes.find((node) => node.id === id),

@@ -21,6 +21,7 @@ from opendirector.application.generation_runtime import GenerationRuntime, _self
 from opendirector.domain.creation.assets import AssetProvenance
 from opendirector.domain.creation.canvas import TextCanvasItem, ImageCanvasItem, VideoCanvasItem, AudioCanvasItem
 from opendirector.domain.creation.base import ObjectVersion
+from opendirector.domain.creation.commands import CommandReceipt, command_fingerprint
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.generation import (DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec,
                                                      reference_music_seconds, validate_generation)
@@ -438,6 +439,31 @@ class CreationGeneration(GenerationRuntime):
         return self.projects.commit(command, accept, session=session, source=source)
 
     async def execute(self, command, *, session=None, source='ui', agent_origin=None):
+        if command.type in {'pipeline.start', 'pipeline.pause', 'pipeline.resume',
+                            'pipeline.cancel', 'pipeline.retry', 'pipeline.adopt'}:
+            executor = getattr(self, 'pipelines', None)
+            if executor is None:
+                raise ProjectError('流水线执行服务不可用。', 503, code='pipeline_unavailable')
+            fingerprint = command_fingerprint(command)
+            if command.type == 'pipeline.start':
+                execution = await executor.submit(
+                    command.projectId, command.payload, command.commandId, session, input_fingerprint=fingerprint,
+                )
+            else:
+                method = {
+                    'pipeline.pause': 'pause',
+                    'pipeline.resume': 'resume',
+                    'pipeline.cancel': 'cancel',
+                    'pipeline.retry': 'retry',
+                    'pipeline.adopt': 'adopt',
+                }[command.type]
+                execution = await getattr(executor, method)(
+                    command.projectId, command.payload, session,
+                    operation_id=command.commandId, input_fingerprint=fingerprint,
+                )
+            return CommandReceipt(commandId=command.commandId, projectId=command.projectId,
+                                  inputFingerprint=fingerprint, status='applied',
+                                  pipelineExecutionId=execution['executionId'])
         if command.type == 'generation.submit':
             pending = asyncio.create_task(asyncio.to_thread(self.prepare, command, session=session, source=source, agent_origin=agent_origin))
             async def finish():

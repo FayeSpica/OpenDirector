@@ -47,9 +47,16 @@ export interface NodeSelectionToolbarProps {
   onRename?: () => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
-  /** Group actions: run the members' generation workflow, ungroup, arrange, recolor. */
+  /** Group actions: run the members' pipeline, ungroup, arrange, recolor. */
   onRunWorkflow?: () => void;
   workflowRunning?: boolean;
+  pipelinePaused?: boolean;
+  onPauseWorkflow?: () => void;
+  onForceRerunPipeline?: () => void;
+  onCancelPipeline?: () => void;
+  onRetryPipeline?: () => void;
+  onOpenPipelineDrawer?: () => void;
+  pipelineBusy?: boolean;
   onUngroup?: () => void;
   onLayout?: (layout: GroupLayout) => void;
   onGroupColor?: (color: string) => void;
@@ -71,6 +78,7 @@ type Action = {
   id: string;
   label: string;
   icon: string;
+  tooltip?: string;
   /** Solid tool glyph; tool actions outweigh the line icons used for chrome. */
   glyph?: ToolGlyphName;
   run?: () => void;
@@ -147,6 +155,13 @@ export function NodeSelectionToolbar({
   onDelete,
   onRunWorkflow,
   workflowRunning = false,
+  pipelinePaused = false,
+  onPauseWorkflow,
+  onForceRerunPipeline,
+  onCancelPipeline,
+  onRetryPipeline,
+  onOpenPipelineDrawer,
+  pipelineBusy = false,
   onUngroup,
   onLayout,
   onGroupColor,
@@ -158,7 +173,8 @@ export function NodeSelectionToolbar({
   const hasMedia = Boolean(node.data.src) && node.data.assetState !== "missing";
   useEffect(() => setOpenMenu(null), [node.id, node.type, locked, hasMedia]);
   const mediaKind = ["image", "video", "audio", "file"].includes(node.type);
-  if (mediaKind && !hasMedia) return null;
+  const hasNodeActions = !mediaKind || hasMedia;
+  if (!hasNodeActions) return null;
 
   const editing: Action[] = [];
   if (node.type === "timeline" && onOutput) {
@@ -219,13 +235,59 @@ export function NodeSelectionToolbar({
       });
   };
   if (node.type === "group") {
-    if (onRunWorkflow)
+    if (onRunWorkflow) {
+      const label: MessageKey = workflowRunning
+        ? "canvas.selection.group.running"
+        : pipelinePaused
+          ? "canvas.pipeline.action.resume"
+          : "canvas.pipeline.action.run";
       editing.push({
         id: "run-workflow",
-        label: workflowRunning ? t("canvas.selection.group.running") : t("canvas.selection.group.run"),
+        label: t(label),
         icon: "play",
         run: onRunWorkflow,
-        disabled: workflowRunning || locked,
+        disabled: Boolean(workflowRunning || pipelineBusy || locked),
+      });
+    }
+    if (onPauseWorkflow && !pipelinePaused)
+      editing.push({
+        id: "pause-workflow",
+        label: t("canvas.pipeline.action.pause"),
+        icon: "pause",
+        run: onPauseWorkflow,
+        disabled: Boolean(pipelineBusy),
+      });
+    if (onCancelPipeline)
+      editing.push({
+        id: "cancel-pipeline",
+        label: t("canvas.pipeline.action.cancel"),
+        icon: "close",
+        run: onCancelPipeline,
+        disabled: Boolean(pipelineBusy),
+        destructive: true,
+      });
+    if (onRetryPipeline)
+      editing.push({
+        id: "retry-pipeline",
+        label: t("canvas.pipeline.action.retryFailed"),
+        icon: "rotate",
+        run: onRetryPipeline,
+        disabled: Boolean(pipelineBusy || locked),
+      });
+    if (onForceRerunPipeline)
+      editing.push({
+        id: "force-rerun-pipeline",
+        label: t("canvas.pipeline.action.forceAll"),
+        icon: "rotate",
+        run: onForceRerunPipeline,
+        disabled: Boolean(workflowRunning || pipelineBusy || locked),
+      });
+    if (onOpenPipelineDrawer)
+      editing.push({
+        id: "pipeline-drawer",
+        label: t("canvas.pipeline.action.details"),
+        icon: "history",
+        run: onOpenPipelineDrawer,
       });
     if (onUngroup)
       editing.push({ id: "ungroup", label: t("canvas.selection.group.ungroup"), icon: "group", run: onUngroup, disabled: locked });
@@ -327,7 +389,7 @@ export function NodeSelectionToolbar({
       ],
       "tools",
     );
-  } else if (node.type === "video") {
+  } else if (node.type === "video" && hasMedia) {
     for (const [tool, labelKey, icon] of videoTools)
       addTool(tool, t(labelKey), icon);
     addMenu(
@@ -414,7 +476,7 @@ export function NodeSelectionToolbar({
   } else if (editLabels[node.type]) {
     addEditor("edit", t(editLabels[node.type]!), node.type, "default");
   }
-  if (onAssistant && node.type !== "group")
+  if (onAssistant && node.type !== "group" && hasNodeActions)
     editing.push({
       id: "assistant",
       label: t("canvas.selection.assistant"),
@@ -446,7 +508,7 @@ export function NodeSelectionToolbar({
 
   const organization: Action[] = [];
   // A group's bar holds only its own actions; rename and delete stay in the context menu.
-  if (onRename && node.type !== "group")
+  if (onRename && node.type !== "group" && hasNodeActions)
     organization.push({
       id: "rename",
       label: t("common.rename"),
@@ -455,7 +517,7 @@ export function NodeSelectionToolbar({
       iconOnly: true,
       disabled: locked,
     });
-  if (onDuplicate && node.type !== "group")
+  if (onDuplicate && node.type !== "group" && hasNodeActions)
     organization.push({
       id: "duplicate",
       label: t("canvas.selection.duplicate"),
@@ -463,7 +525,7 @@ export function NodeSelectionToolbar({
       run: onDuplicate,
       iconOnly: true,
     });
-  if (onDelete && node.type !== "group")
+  if (onDelete && node.type !== "group" && hasNodeActions)
     organization.push({
       id: "delete",
       label: t("canvas.selection.deleteNode"),
@@ -562,11 +624,11 @@ export function NodeSelectionToolbar({
                 label={
                   action.disabled && locked
                     ? t("canvas.selection.locked", { label: action.label })
-                    : action.label
+                    : action.tooltip ?? action.label
                 }
                 tooltipSide="top"
                 // Labelled buttons already show their text; only icons and lock reasons need a tooltip.
-                showTooltip={Boolean(action.iconOnly || (action.disabled && locked))}
+                showTooltip={Boolean(action.tooltip || action.iconOnly || (action.disabled && locked))}
                 className={`${action.iconOnly ? "is-icon-only" : ""}${action.destructive ? " is-destructive" : ""}`}
                 disabled={action.disabled}
                 onClick={(event) => {

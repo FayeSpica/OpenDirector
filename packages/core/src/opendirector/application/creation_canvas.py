@@ -523,11 +523,11 @@ class CreationCanvas:
                 if (ref and str(ref.get('id')) == str(obj['id'])) or attached:
                     self._editable(data, item['id'])
             old.update(obj)
-        elif kind == 'canvas.layoutRuns':
+        elif kind == 'canvas.layoutPipelines':
             pass  # The commit arranges the authoritative canvas after validating edits.
         elif kind == 'canvas.show':
             obj = payload.item.model_dump(mode='json')
-            if obj.get('autoLayout') == 'run' and obj['parentId'] is not None:
+            if obj.get('autoLayout') == 'pipeline' and obj['parentId'] is not None:
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.item.id)
             if str(obj['projectId']) != str(data['project']['id']):
                 raise ContractError('invalid_input', '节点不属于当前工程。')
@@ -563,12 +563,12 @@ class CreationCanvas:
             layout = value.pop('autoLayout', None)
             if layout is not None and item['kind'] != 'group':
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.itemId)
-            if layout == 'run':
-                item['autoLayout'] = 'run'
+            if layout == 'pipeline':
+                item['autoLayout'] = 'pipeline'
             elif layout == 'free':
                 item.pop('autoLayout', None)
             item.update({key: val for key, val in value.items() if key != 'itemId' and (val is not None or key == 'parentId')})
-            if item.get('autoLayout') == 'run' and item['parentId'] is not None:
+            if item.get('autoLayout') == 'pipeline' and item['parentId'] is not None:
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.itemId)
             if item.get('color') == '':
                 item.pop('color')
@@ -680,8 +680,14 @@ class CreationCanvas:
             allowed = downstream_kinds(snapshot, source_item) if source_item else DOWNSTREAM.get(source_kind, set())
             if spec['kind'] not in allowed:
                 raise ContractError('reference_invalid', '该节点类型不能作为目标节点的参考。', payload.reference.id)
-            for value in resolve_reference(snapshot, payload.reference):
-                self._available(next(asset for asset in snapshot.assets if asset.id == value.asset.assetId))
+            pending_generation = (
+                ref['binding'] == 'follow_current' and source_item is not None
+                and source_item.binding.role == 'generation'
+                and current_asset(snapshot, source_item) is None
+            )
+            if not pending_generation:
+                for value in resolve_reference(snapshot, payload.reference):
+                    self._available(next(asset for asset in snapshot.assets if asset.id == value.asset.assetId))
         elif kind == 'reference.remove':
             ref = self._get(data, 'reference', payload.referenceId)
             spec = self._get(data, 'generation_spec', ref['targetSpecId'])

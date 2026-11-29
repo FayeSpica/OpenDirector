@@ -25,6 +25,12 @@ import {
   type WorkspaceState,
 } from "./state.ts";
 import type { ServiceRun } from "./workspaceChrome.tsx";
+import type {
+  PipelineCachePolicy,
+  PipelineControlAction,
+  PipelineExecution,
+  PipelineStep,
+} from "./useWorkspaceGeneration.ts";
 
 export type WorkspaceFlowNode = Node<CanvasNodeData, CanvasNodeKind>;
 
@@ -51,6 +57,12 @@ export interface WorkspaceRuntime extends WorkspaceState, WorkspaceSetters {
   setJobs: Dispatch<SetStateAction<GenerationJob[]>>;
   readJobs: (signal?: AbortSignal) => Promise<GenerationJob[]>;
   recoverServiceTask: (job: GenerationJob) => Promise<void>;
+  activePipeline?: PipelineExecution | null;
+  selectedGroupPipeline?: PipelineExecution | null;
+  pipelineStepByNode: ReadonlyMap<string, PipelineStep>;
+  pipelineControlBusy?: boolean;
+  runFromNodePipeline: (itemId: string, groupId?: string) => Promise<void>;
+  controlPipeline: (executionId: string, action: PipelineControlAction) => Promise<boolean>;
   command: (value: CanvasCommand) => void;
   commitCanvasCommand: (value: CanvasCommand, failureMessage: string) => Promise<void>;
   change: (fn: (document: CanvasDocument) => CanvasDocument) => void;

@@ -3,6 +3,7 @@ import type { CanvasNode, CanvasNodeData } from "./model";
 import type { NodeGenerationActivity } from "./generationActivity";
 import type { TextSelections } from "./TextNodeEditor";
 import type { SubjectMediaSlot } from "./subjectMedia.ts";
+import type { PipelineStep } from "./workspace/useWorkspaceGeneration.ts";
 
 export interface CanvasActions {
   select: (id: string, event: MouseEvent) => void;
@@ -35,6 +36,7 @@ export interface CanvasActions {
   isLocked: (id: string) => boolean;
   getNode: (id: string) => CanvasNode | undefined;
   generationActivity: (id: string) => NodeGenerationActivity | undefined;
+  pipelineStep?: (id: string) => PipelineStep | undefined;
   isArriving: (id: string) => boolean;
   referenceTargetState?: (id: string) => "valid" | "invalid" | null;
   removeReference?: (id: string) => void;

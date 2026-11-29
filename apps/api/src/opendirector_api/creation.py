@@ -139,7 +139,9 @@ def creation_routes(projects: CreationProjects, generation=None):
         imported_from = x_canvas_import if x_canvas_import in {'generated', 'edited'} else None
         if x_canvas_import is not None and imported_from is None:
             raise ProjectError('归档来源必须是 generated 或 edited。', 400)
-        if value.type in {'generation.submit', 'job.cancel', 'job.recover'}:
+        if value.type in {'generation.submit', 'job.cancel', 'job.recover',
+                          'pipeline.start', 'pipeline.pause', 'pipeline.resume',
+                          'pipeline.cancel', 'pipeline.retry', 'pipeline.adopt'}:
             if generation is None:
                 raise ProjectError('任务服务不可用。', 503)
             receipt = await generation.execute(value, session=session)
@@ -183,6 +185,17 @@ def creation_routes(projects: CreationProjects, generation=None):
     async def query(project_id: UUID, value: CreationQuery):
         if value.projectId != project_id:
             raise ProjectError('查询不属于当前工程。')
+        if value.type in {'pipeline.plan', 'pipeline.execution.get', 'pipeline.executions.list'}:
+            executor = getattr(generation, 'pipelines', None)
+            if executor is None:
+                raise ProjectError('流水线执行服务不可用。', 503, code='pipeline_unavailable')
+            if value.type == 'pipeline.plan':
+                return await executor.plan(
+                    project_id, value.scope, cache_policy=value.cachePolicy, force_from_item_id=value.forceFromItemId,
+                )
+            if value.type == 'pipeline.executions.list':
+                return {'executions': await executor.history(project_id, value.groupId)}
+            return await executor.status(project_id, value.objectId)
         result = await canvas.query(value)
         if value.type == 'asset.preview' and 'preview' in result:
             result['preview'].pop('path')

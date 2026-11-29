@@ -1,9 +1,15 @@
-import { useEffect, useRef } from "react";
-import { errorMessage } from "../../backend/api.ts";
-import { creationClient } from "../../backend/creationClient.ts";
+import { useEffect, useRef, useState } from "react";
+import { errorMessage, json, storageRequest } from "../../backend/api.ts";
+import { creationClient, creationPath } from "../../backend/creationClient.ts";
 import { type GenerationRequest } from "../../backend/generation.ts";
+import { readDelay, resilientRead } from "../../backend/resilientRead.ts";
+import { sameJsonValue } from "../../backend/sameJsonValue.ts";
 import { modelLabel } from "../../backend/rules.ts";
 import { workspaceProjection } from "../../backend/workspace.ts";
+import type {
+  PipelineExecutionQuery,
+  PipelineExecutionsQuery,
+} from "../../contracts/generated.ts";
 
 import { deliverTool, pendingToolDelivery } from "../../backend/toolDeliveries";
 import { acknowledgeToolPlacement, cancelToolTask, submitToolTask, ToolSubmissionError } from "../../backend/tools.ts";
@@ -15,8 +21,6 @@ import { lockedNodeIds } from "../hierarchy";
 import { imageAnnotationPayload } from "../imageActionPayload";
 import { appendPendingResult, removePendingResult, validateNodeActionSource, type GenerationResultMode, type LinkedMediaResult, type ResultSource } from "../linkedResults";
 import { type CanvasNode } from "../model";
-import { groupDescendants } from "../operations";
-import { runWorkflowSteps } from "../groupWorkflow";
 import { getNodeGenerationSettings } from "../NodeComposer";
 import { serviceGenerationPlan, textGenerationPlan } from "../workspaceInteraction.ts";
 import { generationPrepareBlock } from "./entryPoints.ts";
@@ -28,6 +32,71 @@ import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 import { toolOutputKind, jobTime, incomingNodes } from "./workspaceChrome.tsx";
 import type { ServiceRun } from "./workspaceChrome.tsx";
 
+export type PipelineCachePolicy = "reuse" | "force_from_node" | "force_all";
+export type PipelineExecutionStatus =
+  | "queued"
+  | "running"
+  | "pausing"
+  | "paused"
+  | "awaiting_input"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+export type PipelineStepStatus =
+  | "pending"
+  | "cached"
+  | "ready"
+  | "running"
+  | "awaiting_input"
+  | "succeeded"
+  | "failed"
+  | "skipped"
+  | "cancelled";
+export type PipelineStep = {
+  itemId: string;
+  kind: "generation" | "assembly";
+  upstreamItemIds: readonly string[];
+  inputFingerprint: string;
+  status: PipelineStepStatus;
+  jobId: string | null;
+  assetId: string | null;
+  issue: { code: string; message: string; itemId?: string | null } | null;
+};
+export type PipelineExecution = {
+  executionId: string;
+  projectId: string;
+  scope: { kind: "group"; groupId: string } | { kind: "selection"; itemIds: readonly string[] } | { kind: "from_node"; itemId: string; groupId?: string };
+  cachePolicy: PipelineCachePolicy;
+  status: PipelineExecutionStatus;
+  steps: readonly PipelineStep[];
+  issue: { code: string; message: string; itemId?: string | null } | null;
+  createdAt?: number;
+  updatedAt?: number;
+};
+export type PipelineControlAction = "pause" | "resume" | "cancel" | "retry";
+
+function isPipelineActive(status: PipelineExecutionStatus) {
+  return status === "queued" || status === "running" || status === "pausing";
+}
+
+function readPipelineExecution(query: PipelineExecutionQuery, signal?: AbortSignal): Promise<PipelineExecution> {
+  return resilientRead((attemptSignal) => storageRequest<PipelineExecution>(
+    `${creationPath(query.projectId)}/queries`, { ...json("POST", query), signal: attemptSignal },
+  ), { signal });
+}
+
+export async function readPipelineHistory(projectId: string, groupId?: string, signal?: AbortSignal) {
+  const query: PipelineExecutionsQuery = {
+    type: "pipeline.executions.list",
+    queryId: crypto.randomUUID(),
+    projectId,
+    ...(groupId ? { groupId } : {}),
+  };
+  const result = await resilientRead((attemptSignal) => storageRequest<{ executions: readonly PipelineExecution[] }>(
+    `${creationPath(projectId)}/queries`, { ...json("POST", query), signal: attemptSignal },
+  ), { signal });
+  return result.executions;
+}
 
 export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
   const {
@@ -644,127 +713,166 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
     );
     return none;
   };
-  /** Latest render's generation entry point; a workflow outlives the render that started it. */
-  const prepareLatest = useRef(prepareGeneration);
-  prepareLatest.current = prepareGeneration;
-  /**
-   * Resolves once every job is terminal (true when one succeeded), or false
-   * when the canvas has switched to another project.
-   */
-  const awaitJobs = (documentId: string, jobIds: readonly string[]) =>
-    new Promise<boolean>((resolve) => {
-      const client = creationClient(documentId);
-      const terminal = ["succeeded", "failed", "cancelled", "interrupted"];
-      let finish = () => {};
-      const check = () => {
-        if (!mounted.current || historyRef.current.present.id !== documentId) {
-          finish();
-          resolve(false);
-          return;
+  const onRunCanvas = (projectId: string) => mounted.current && historyRef.current.present.id === projectId;
+  const pipelineObservers = useRef(new Map<string, { controller: AbortController; pending: Promise<void> }>());
+  const pipelineControlLock = useRef(new Set<string>());
+  const [pipelineExecutions, setPipelineExecutions] = useState<ReadonlyMap<string, PipelineExecution>>(new Map());
+  const [latestGroupPipelines, setLatestGroupPipelines] = useState<ReadonlyMap<string, string>>(new Map());
+  const [activePipelineId, setActivePipelineId] = useState<string | null>(null);
+  const [pipelineControlBusy, setPipelineControlBusy] = useState(false);
+
+  const rememberPipeline = (projectId: string, execution: PipelineExecution) => {
+    const key = `${projectId}/${execution.executionId}`;
+    setPipelineExecutions((previous) => sameJsonValue(previous.get(key), execution)
+      ? previous : new Map(previous).set(key, execution));
+    if (execution.scope.kind === "group") {
+      const groupKey = `${projectId}/${execution.scope.groupId}`;
+      setLatestGroupPipelines((previous) => previous.get(groupKey) === execution.executionId
+        ? previous : new Map(previous).set(groupKey, execution.executionId));
+    }
+    setActivePipelineId(execution.executionId);
+  };
+
+  const observePipeline = (projectId: string, executionId: string) => {
+    const observerKey = `${projectId}/${executionId}`;
+    const existing = pipelineObservers.current.get(observerKey);
+    if (existing) return existing.pending;
+    const controller = new AbortController();
+    const pending = (async () => {
+      while (onRunCanvas(projectId) && !controller.signal.aborted) {
+        const execution = await readPipelineExecution({
+          type: "pipeline.execution.get",
+          queryId: crypto.randomUUID(),
+          projectId,
+          objectId: executionId,
+        }, controller.signal);
+        if (!onRunCanvas(projectId) || controller.signal.aborted) return;
+        rememberPipeline(projectId, execution);
+        if (isPipelineActive(execution.status)) {
+          await readDelay(1000, controller.signal);
+          continue;
         }
-        const states = jobIds.map(
-          (id) => client.snapshot.jobs.find((job) => job.id === id)?.status,
-        );
-        if (!states.every((status) => status && terminal.includes(status))) return;
-        finish();
-        resolve(states.includes("succeeded"));
-      };
-      const stop = client.listen(check);
-      const poll = setInterval(check, 1000);
-      finish = () => {
-        stop();
-        clearInterval(poll);
-      };
-      check();
-    });
-  /**
-   * Waits until the canvas shows the result the service adopted for the node,
-   * so a downstream step reads the new content (for example generated text
-   * used as its prompt). Resolves false when no result was adopted (a
-   * candidate-only result, or inputs edited while running), after three
-   * minutes, or when the canvas switched project.
-   */
-  const awaitDisplayed = (documentId: string, nodeId: string, jobIds: readonly string[]) =>
-    new Promise<boolean>((resolve) => {
-      const snapshot = creationClient(documentId).snapshot;
-      const adopted = new Set(
-        snapshot.jobs.filter((job) => jobIds.includes(job.id) && job.adopted).map((job) => job.id),
-      );
-      const assets = new Set(
-        snapshot.results
-          .filter((result) => adopted.has(result.jobId))
-          .map((result) => result.asset.assetId),
-      );
-      if (!assets.size) {
-        resolve(false);
+        await syncServiceResults().catch(() => undefined);
+        if (!onRunCanvas(projectId)) return;
+        const succeeded = execution.steps.filter((s) => s.status === "succeeded").length;
+        const cached = execution.steps.filter((s) => s.status === "cached").length;
+        const failed = execution.steps.filter((s) => s.status === "failed").length;
+        const skipped = execution.steps.filter((s) => s.status === "skipped").length;
+        if (execution.status === "succeeded") {
+          notify(cached > 0
+            ? t("canvas.workspace.pipeline.doneWithCache", { succeeded, cached })
+            : t("canvas.workspace.pipeline.done", { count: succeeded }));
+        } else if (execution.status === "paused") {
+          notify(t("canvas.workspace.pipeline.paused"));
+        } else if (execution.status === "cancelled") {
+          notify(t("canvas.workspace.pipeline.cancelled"));
+        } else if (execution.status === "failed") {
+          notify(t("canvas.workspace.pipeline.incomplete", { succeeded: succeeded + cached, failed, skipped }));
+        }
         return;
       }
-      const started = Date.now();
-      const check = () => {
-        const present = historyRef.current.present;
-        const node = present.nodes.find((candidate) => candidate.id === nodeId);
-        const done =
-          present.id === documentId && node && assets.has(node.data.backendAssetId ?? "")
-            ? true
-            : !mounted.current || present.id !== documentId || !node || Date.now() - started > 180_000
-              ? false
-              : undefined;
-        if (done === undefined) return;
-        clearInterval(poll);
-        resolve(done);
-      };
-      const poll = setInterval(check, 200);
-      check();
+    })().catch(() => {
+      // Transient polling errors do not cancel the backend execution.
+    }).finally(() => {
+      if (pipelineObservers.current.get(observerKey)?.controller === controller) {
+        pipelineObservers.current.delete(observerKey);
+      }
     });
-  /**
-   * Runs a group's generation nodes. A node waits for the members it
-   * references, directly or through non-generating nodes, and is skipped when
-   * one of them fails; independent nodes run concurrently. Submissions go one
-   * at a time, as the project's command queue would serialize them anyway, so
-   * each starts from the canvas the previous one left behind.
-   */
-  const runGroupWorkflow = async (groupId: string) => {
-    const document = historyRef.current.present;
-    const steps = groupDescendants(document.nodes, groupId).filter((node) =>
-      isWorkflowStep(
-        node,
-        document.edges.some(
-          (edge) => edge.target === node.id && edge.intent !== "post_edit_result",
-        ),
-      ),
-    );
-    if (!steps.length) {
-      notify(t("canvas.workspace.group.noRunnableNodes"));
-      return;
-    }
-    notify(t("canvas.workspace.group.workflowStarted", { count: steps.length }));
-    let submissions: Promise<unknown> = Promise.resolve();
-    const result = await runWorkflowSteps(
-      steps.map((node) => node.id),
-      document.edges,
-      async (id) => {
-        const submitted = submissions.then(() =>
-          historyRef.current.present.id === document.id
-            ? prepareLatest.current(id)
-            : [],
-        );
-        submissions = submitted.catch(() => undefined);
-        const jobIds = await submitted;
-        if (!jobIds.length || !(await awaitJobs(document.id, jobIds))) return false;
-        return awaitDisplayed(document.id, id, jobIds);
-      },
-    );
-    if (historyRef.current.present.id !== document.id) return;
-    notify(
-      result.failed.length || result.skipped.length
-        ? t("canvas.workspace.group.workflowIncomplete", {
-            succeeded: result.succeeded.length,
-            failed: result.failed.length,
-            skipped: result.skipped.length,
-          })
-        : t("canvas.workspace.group.workflowDone", { count: steps.length }),
-    );
+    pipelineObservers.current.set(observerKey, { controller, pending });
+    return pending;
   };
+
+  useEffect(() => {
+    const projectId = doc.id;
+    let cancelled = false;
+    void readPipelineHistory(projectId).then((executions) => {
+      if (cancelled || !onRunCanvas(projectId) || !executions.length) return;
+      const latest = executions[0];
+      rememberPipeline(projectId, latest);
+      if (isPipelineActive(latest.status)) void observePipeline(projectId, latest.executionId);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      for (const [key, observer] of pipelineObservers.current) {
+        if (!key.startsWith(`${projectId}/`)) continue;
+        observer.controller.abort();
+        pipelineObservers.current.delete(key);
+      }
+    };
+  }, [doc.id]);
+
+  const startPipeline = async (
+    scope: PipelineExecution["scope"],
+    cachePolicy: PipelineCachePolicy = "reuse",
+  ) => {
+    const document = historyRef.current.present;
+    const projectId = document.id;
+    const client = creationClient(projectId);
+    const executionId = crypto.randomUUID();
+    try {
+      const receipt = await client.command(
+        "pipeline.start",
+        { scope, cachePolicy },
+        [],
+        undefined,
+        executionId,
+      );
+      if (!onRunCanvas(projectId)) return;
+      const resolvedId = receipt.pipelineExecutionId ?? executionId;
+      notify(t("canvas.workspace.pipeline.started"));
+      await observePipeline(projectId, resolvedId);
+    } catch (error) {
+      if (onRunCanvas(projectId)) {
+        notify(t("canvas.workspace.pipeline.startFailed", { error: errorMessage(error) }));
+      }
+    }
+  };
+
+  const runGroupWorkflow = async (groupId: string, cachePolicy: PipelineCachePolicy = "reuse") =>
+    startPipeline({ kind: "group", groupId }, cachePolicy);
+
+  const runFromNodePipeline = async (itemId: string, groupId?: string) =>
+    startPipeline({ kind: "from_node", itemId, ...(groupId ? { groupId } : {}) }, "force_all");
+
+  const controlPipeline = async (executionId: string, action: PipelineControlAction): Promise<boolean> => {
+    const projectId = historyRef.current.present.id;
+    if (pipelineControlLock.current.has(executionId)) return false;
+    pipelineControlLock.current.add(executionId);
+    setPipelineControlBusy(true);
+    try {
+      const client = creationClient(projectId);
+      const commandType = `pipeline.${action}` as const;
+      await client.command(commandType, { executionId });
+      if (!onRunCanvas(projectId)) return false;
+      if (action === "pause") notify(t("canvas.workspace.pipeline.pauseRequested"));
+      else if (action === "resume") notify(t("canvas.workspace.pipeline.resumed"));
+      else if (action === "cancel") notify(t("canvas.workspace.pipeline.cancelled"));
+      else if (action === "retry") notify(t("canvas.workspace.pipeline.retrying"));
+      void observePipeline(projectId, executionId);
+      return true;
+    } catch (error) {
+      if (onRunCanvas(projectId)) {
+        notify(t("canvas.workspace.pipeline.actionFailed", { error: errorMessage(error) }));
+      }
+      return false;
+    } finally {
+      pipelineControlLock.current.delete(executionId);
+      if (mounted.current) setPipelineControlBusy(pipelineControlLock.current.size > 0);
+    }
+  };
+
+  const activePipeline = activePipelineId
+    ? pipelineExecutions.get(`${doc.id}/${activePipelineId}`) ?? null
+    : null;
+  const selectedGroupPipelineId = rt.single?.type === "group"
+    ? latestGroupPipelines.get(`${doc.id}/${rt.single.id}`)
+    : undefined;
+  const selectedGroupPipeline = selectedGroupPipelineId
+    ? pipelineExecutions.get(`${doc.id}/${selectedGroupPipelineId}`) ?? null
+    : null;
+  const pipelineStepByNode = new Map<string, PipelineStep>(
+    (activePipeline?.steps ?? []).map((step) => [step.itemId, step]),
+  );
   const importActionResultFiles = async (files: File[]) => {
     const binding = resultBinding.current;
     resultBinding.current = null;
@@ -838,17 +946,12 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
   rt.cancelServiceRuns = cancelServiceRuns;
   rt.prepareGeneration = prepareGeneration;
   rt.runGroupWorkflow = runGroupWorkflow;
+  rt.runFromNodePipeline = runFromNodePipeline;
+  rt.controlPipeline = controlPipeline;
+  rt.activePipeline = activePipeline;
+  rt.selectedGroupPipeline = selectedGroupPipeline;
+  rt.pipelineStepByNode = pipelineStepByNode;
+  rt.pipelineControlBusy = pipelineControlBusy;
   rt.importActionResultFiles = importActionResultFiles;
   rt.cancelResultImport = cancelResultImport;
-}
-
-/**
- * Group members a workflow run generates: nodes with a configured model and a
- * prompt (media may instead take their prompt from connected references).
- */
-function isWorkflowStep(node: CanvasNode, referenced: boolean): boolean {
-  const prompt = Boolean(node.data.prompt?.trim() || node.data.promptContent?.length);
-  if (node.type === "text") return Boolean(node.data.agentSettings?.modelConfigId && prompt);
-  if (!["image", "video", "audio"].includes(node.type)) return false;
-  return Boolean(node.data.settings?.modelConfigId && (prompt || referenced));
 }

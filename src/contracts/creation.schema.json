@@ -1540,7 +1540,7 @@
                   "canvas.configure": "#/$defs/CanvasConfigureCommandOperation",
                   "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommandOperation",
                   "canvas.hide": "#/$defs/CanvasHideCommandOperation",
-                  "canvas.layoutRuns": "#/$defs/CanvasLayoutRunsCommandOperation",
+                  "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommandOperation",
                   "canvas.materialize": "#/$defs/CanvasMaterializeCommandOperation",
                   "canvas.move": "#/$defs/CanvasMoveCommandOperation",
                   "canvas.show": "#/$defs/CanvasShowCommandOperation",
@@ -1569,7 +1569,7 @@
                   "$ref": "#/$defs/CanvasUpdateCommandOperation"
                 },
                 {
-                  "$ref": "#/$defs/CanvasLayoutRunsCommandOperation"
+                  "$ref": "#/$defs/CanvasLayoutPipelinesCommandOperation"
                 },
                 {
                   "$ref": "#/$defs/CanvasHideCommandOperation"
@@ -2546,9 +2546,9 @@
         "title": "CanvasItemVersion",
         "type": "object"
       },
-      "CanvasLayoutRunsCommand": {
+      "CanvasLayoutPipelinesCommand": {
         "additionalProperties": false,
-        "description": "Arrange the current canvas Run groups and their children without moving locked groups.",
+        "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups.",
         "properties": {
           "commandId": {
             "description": "Stable command ID for idempotent replay.",
@@ -2563,7 +2563,7 @@
             "type": "string"
           },
           "type": {
-            "const": "canvas.layoutRuns",
+            "const": "canvas.layoutPipelines",
             "description": "Command discriminator.",
             "title": "Type",
             "type": "string"
@@ -2593,7 +2593,7 @@
           },
           "payload": {
             "$ref": "#/$defs/EmptyPayload",
-            "description": "Arrange the current canvas Run groups and their children without moving locked groups."
+            "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups."
           }
         },
         "required": [
@@ -2602,29 +2602,29 @@
           "type",
           "payload"
         ],
-        "title": "CanvasLayoutRunsCommand",
+        "title": "CanvasLayoutPipelinesCommand",
         "type": "object"
       },
-      "CanvasLayoutRunsCommandOperation": {
+      "CanvasLayoutPipelinesCommandOperation": {
         "additionalProperties": false,
-        "description": "Arrange the current canvas Run groups and their children without moving locked groups.",
+        "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups.",
         "properties": {
           "type": {
-            "const": "canvas.layoutRuns",
+            "const": "canvas.layoutPipelines",
             "description": "Operation discriminator.",
             "title": "Type",
             "type": "string"
           },
           "payload": {
             "$ref": "#/$defs/EmptyPayload",
-            "description": "Arrange the current canvas Run groups and their children without moving locked groups."
+            "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups."
           }
         },
         "required": [
           "type",
           "payload"
         ],
-        "title": "CanvasLayoutRunsCommandOperation",
+        "title": "CanvasLayoutPipelinesCommandOperation",
         "type": "object"
       },
       "CanvasMaterialize": {
@@ -2966,7 +2966,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "run",
+                  "pipeline",
                   "free"
                 ],
                 "type": "string"
@@ -2976,7 +2976,7 @@
               }
             ],
             "default": null,
-            "description": "Enable Run layout for a top-level group, or use free to return it to manual layout.",
+            "description": "Enable Pipeline layout for a top-level group, or use free to return it to manual layout.",
             "title": "Autolayout"
           }
         },
@@ -3829,6 +3829,20 @@
             "default": null,
             "description": "Latest committed project event cursor.",
             "title": "Eventcursor"
+          },
+          "pipelineExecutionId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Durable execution created or updated by a Pipeline command.",
+            "title": "Pipelineexecutionid"
           }
         },
         "required": [
@@ -3838,6 +3852,178 @@
           "status"
         ],
         "title": "CommandReceipt",
+        "type": "object"
+      },
+      "CompiledPipelineGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Requested execution scope.",
+            "discriminator": {
+              "mapping": {
+                "from_node": "#/$defs/FromNodePipelineScope",
+                "group": "#/$defs/GroupPipelineScope",
+                "selection": "#/$defs/SelectionPipelineScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GroupPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/SelectionPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/FromNodePipelineScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "cachePolicy": {
+            "description": "Cache reuse policy applied during compilation.",
+            "enum": [
+              "reuse",
+              "force_from_node",
+              "force_all"
+            ],
+            "title": "Cachepolicy",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "description": "Compiled pipeline steps in topological order.",
+            "items": {
+              "$ref": "#/$defs/CompiledPipelineStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "topologicalOrder": {
+            "default": [],
+            "description": "Deterministic topological execution order of step item IDs.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Topologicalorder",
+            "type": "array"
+          },
+          "issues": {
+            "default": [],
+            "description": "Pre-flight validation or cycle issues.",
+            "items": {
+              "$ref": "#/$defs/PipelineStepIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "plannedNewJobs": {
+            "default": 0,
+            "description": "Number of non-cached steps that will submit new jobs.",
+            "minimum": 0,
+            "title": "Plannednewjobs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectId",
+          "scope",
+          "cachePolicy"
+        ],
+        "title": "CompiledPipelineGraph",
+        "type": "object"
+      },
+      "CompiledPipelineStep": {
+        "additionalProperties": false,
+        "properties": {
+          "itemId": {
+            "description": "Canvas item ID for this execution step.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Execution step category.",
+            "enum": [
+              "generation",
+              "assembly"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "upstreamItemIds": {
+            "default": [],
+            "description": "Direct upstream step item IDs in this pipeline.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Upstreamitemids",
+            "type": "array"
+          },
+          "inputFingerprint": {
+            "description": "Deterministic fingerprint of this step inputs and upstream chain.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Inputfingerprint",
+            "type": "string"
+          },
+          "cached": {
+            "default": false,
+            "description": "Whether an existing adopted result satisfies this step without re-running.",
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "cacheCandidateJobId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Existing succeeded job ID reused when cached is true.",
+            "title": "Cachecandidatejobid"
+          },
+          "cacheCandidateAssetId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Existing adopted asset ID reused when cached is true.",
+            "title": "Cachecandidateassetid"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Optimistic concurrency versions captured at compile time.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "itemId",
+          "kind",
+          "inputFingerprint"
+        ],
+        "title": "CompiledPipelineStep",
         "type": "object"
       },
       "ContainerBinding": {
@@ -4185,7 +4371,7 @@
                 "canvas.createGeneration": "#/$defs/CanvasCreateGenerationCommand",
                 "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommand",
                 "canvas.hide": "#/$defs/CanvasHideCommand",
-                "canvas.layoutRuns": "#/$defs/CanvasLayoutRunsCommand",
+                "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommand",
                 "canvas.materialize": "#/$defs/CanvasMaterializeCommand",
                 "canvas.move": "#/$defs/CanvasMoveCommand",
                 "canvas.publishMedia": "#/$defs/CanvasPublishMediaCommand",
@@ -4204,6 +4390,12 @@
                 "job.cancel": "#/$defs/JobCancelCommand",
                 "job.checkpoint": "#/$defs/JobCheckpointCommand",
                 "job.recover": "#/$defs/JobRecoverCommand",
+                "pipeline.adopt": "#/$defs/PipelineAdoptCommand",
+                "pipeline.cancel": "#/$defs/PipelineCancelCommand",
+                "pipeline.pause": "#/$defs/PipelinePauseCommand",
+                "pipeline.resume": "#/$defs/PipelineResumeCommand",
+                "pipeline.retry": "#/$defs/PipelineRetryCommand",
+                "pipeline.start": "#/$defs/PipelineStartCommand",
                 "project.create": "#/$defs/ProjectCreateCommand",
                 "project.rename": "#/$defs/ProjectRenameCommand",
                 "project.restore": "#/$defs/ProjectRestoreCommand",
@@ -4258,7 +4450,7 @@
                 "$ref": "#/$defs/CanvasUpdateCommand"
               },
               {
-                "$ref": "#/$defs/CanvasLayoutRunsCommand"
+                "$ref": "#/$defs/CanvasLayoutPipelinesCommand"
               },
               {
                 "$ref": "#/$defs/CanvasHideCommand"
@@ -4274,6 +4466,24 @@
               },
               {
                 "$ref": "#/$defs/TimelinePublishRenderCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineStartCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelinePauseCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineResumeCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineCancelCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineRetryCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineAdoptCommand"
               },
               {
                 "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -4361,6 +4571,9 @@
                 "job.get": "#/$defs/ObjectQuery",
                 "job.status": "#/$defs/JobStatusQuery",
                 "object.get": "#/$defs/ObjectQuery",
+                "pipeline.execution.get": "#/$defs/PipelineExecutionQuery",
+                "pipeline.executions.list": "#/$defs/PipelineExecutionsQuery",
+                "pipeline.plan": "#/$defs/PipelinePlanQuery",
                 "project.get": "#/$defs/ProjectQuery"
               },
               "propertyName": "type"
@@ -4389,6 +4602,15 @@
               },
               {
                 "$ref": "#/$defs/AssetPreviewQuery"
+              },
+              {
+                "$ref": "#/$defs/PipelinePlanQuery"
+              },
+              {
+                "$ref": "#/$defs/PipelineExecutionQuery"
+              },
+              {
+                "$ref": "#/$defs/PipelineExecutionsQuery"
               }
             ],
             "title": "Query"
@@ -5604,6 +5826,43 @@
         "title": "FollowingSource",
         "type": "object"
       },
+      "FromNodePipelineScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "from_node",
+            "description": "Run from one node through its downstream dependents.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Starting canvas item ID.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional group boundary limiting downstream traversal.",
+            "title": "Groupid"
+          }
+        },
+        "required": [
+          "kind",
+          "itemId"
+        ],
+        "title": "FromNodePipelineScope",
+        "type": "object"
+      },
       "GenerationBinding": {
         "additionalProperties": false,
         "description": "Displays a generation configuration and its adopted result.",
@@ -6141,7 +6400,7 @@
           "autoLayout": {
             "anyOf": [
               {
-                "const": "run",
+                "const": "pipeline",
                 "type": "string"
               },
               {
@@ -6149,7 +6408,7 @@
               }
             ],
             "default": null,
-            "description": "Set to run to opt this top-level group into shared Run layout. Put its plan, clips and timeline under this group ID.",
+            "description": "Set to pipeline to opt this top-level group into shared Pipeline layout.",
             "title": "Autolayout"
           },
           "binding": {
@@ -6163,6 +6422,29 @@
           "kind"
         ],
         "title": "GroupCanvasItem",
+        "type": "object"
+      },
+      "GroupPipelineScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "group",
+            "description": "Run all executable nodes inside a canvas group.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "groupId": {
+            "description": "Target canvas group ID.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "groupId"
+        ],
+        "title": "GroupPipelineScope",
         "type": "object"
       },
       "HistoryRedoCommand": {
@@ -10043,6 +10325,707 @@
         "title": "PinnedReferenceSource",
         "type": "object"
       },
+      "PipelineAdopt": {
+        "additionalProperties": false,
+        "properties": {
+          "executionId": {
+            "description": "Target Pipeline execution ID awaiting candidate adoption.",
+            "format": "uuid",
+            "title": "Executionid",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Canvas item ID whose candidate is being adopted.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "Succeeded candidate job ID to adopt.",
+            "format": "uuid",
+            "title": "Jobid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "executionId",
+          "itemId",
+          "jobId"
+        ],
+        "title": "PipelineAdopt",
+        "type": "object"
+      },
+      "PipelineAdoptCommand": {
+        "additionalProperties": false,
+        "description": "Adopt a candidate job for an awaiting Pipeline step and continue downstream execution.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.adopt",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineAdopt",
+            "description": "Adopt a candidate job for an awaiting Pipeline step and continue downstream execution."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "PipelineAdoptCommand",
+        "type": "object"
+      },
+      "PipelineCancelCommand": {
+        "additionalProperties": false,
+        "description": "Cancel pending steps and request cancellation of running steps in a Pipeline execution.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.cancel",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineControl",
+            "description": "Cancel pending steps and request cancellation of running steps in a Pipeline execution."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "PipelineCancelCommand",
+        "type": "object"
+      },
+      "PipelineControl": {
+        "additionalProperties": false,
+        "properties": {
+          "executionId": {
+            "description": "Target Pipeline execution ID.",
+            "format": "uuid",
+            "title": "Executionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "executionId"
+        ],
+        "title": "PipelineControl",
+        "type": "object"
+      },
+      "PipelineExecutionQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "queryId": {
+            "description": "Caller-supplied query ID.",
+            "format": "uuid",
+            "title": "Queryid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.execution.get",
+            "description": "Read a durable Pipeline execution.",
+            "title": "Type",
+            "type": "string"
+          },
+          "objectId": {
+            "description": "Pipeline execution ID returned by pipeline.start.",
+            "format": "uuid",
+            "title": "Objectid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "queryId",
+          "projectId",
+          "type",
+          "objectId"
+        ],
+        "title": "PipelineExecutionQuery",
+        "type": "object"
+      },
+      "PipelineExecutionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "queryId": {
+            "description": "Caller-supplied query ID.",
+            "format": "uuid",
+            "title": "Queryid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.executions.list",
+            "description": "List Pipeline execution history for the project or one group.",
+            "title": "Type",
+            "type": "string"
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional canvas group ID filter.",
+            "title": "Groupid"
+          }
+        },
+        "required": [
+          "queryId",
+          "projectId",
+          "type"
+        ],
+        "title": "PipelineExecutionsQuery",
+        "type": "object"
+      },
+      "PipelinePauseCommand": {
+        "additionalProperties": false,
+        "description": "Pause an active Pipeline execution after its in-flight steps finish.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.pause",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineControl",
+            "description": "Pause an active Pipeline execution after its in-flight steps finish."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "PipelinePauseCommand",
+        "type": "object"
+      },
+      "PipelinePlanQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "queryId": {
+            "description": "Caller-supplied query ID.",
+            "format": "uuid",
+            "title": "Queryid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.plan",
+            "description": "Compile a Pipeline DAG read-only and preview cache hits, dependencies, and issues.",
+            "title": "Type",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Target canvas scope to compile.",
+            "discriminator": {
+              "mapping": {
+                "from_node": "#/$defs/FromNodePipelineScope",
+                "group": "#/$defs/GroupPipelineScope",
+                "selection": "#/$defs/SelectionPipelineScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GroupPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/SelectionPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/FromNodePipelineScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "cachePolicy": {
+            "default": "reuse",
+            "description": "Cache reuse strategy to preview.",
+            "enum": [
+              "reuse",
+              "force_from_node",
+              "force_all"
+            ],
+            "title": "Cachepolicy",
+            "type": "string"
+          },
+          "forceFromItemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional step ID from which to force re-execution when cachePolicy is force_from_node.",
+            "title": "Forcefromitemid"
+          }
+        },
+        "required": [
+          "queryId",
+          "projectId",
+          "type",
+          "scope"
+        ],
+        "title": "PipelinePlanQuery",
+        "type": "object"
+      },
+      "PipelineResumeCommand": {
+        "additionalProperties": false,
+        "description": "Resume a paused Pipeline execution.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.resume",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineControl",
+            "description": "Resume a paused Pipeline execution."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "PipelineResumeCommand",
+        "type": "object"
+      },
+      "PipelineRetry": {
+        "additionalProperties": false,
+        "properties": {
+          "executionId": {
+            "description": "Target settled Pipeline execution ID to retry.",
+            "format": "uuid",
+            "title": "Executionid",
+            "type": "string"
+          },
+          "stopOnFailure": {
+            "default": false,
+            "description": "Whether to cancel remaining pending steps after the first failure.",
+            "title": "Stoponfailure",
+            "type": "boolean"
+          },
+          "maxConcurrency": {
+            "default": 4,
+            "description": "Maximum number of independent pipeline steps executed concurrently.",
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Maxconcurrency",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "executionId"
+        ],
+        "title": "PipelineRetry",
+        "type": "object"
+      },
+      "PipelineRetryCommand": {
+        "additionalProperties": false,
+        "description": "Retry failed or skipped steps of a settled Pipeline execution while reusing succeeded steps.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.retry",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineRetry",
+            "description": "Retry failed or skipped steps of a settled Pipeline execution while reusing succeeded steps."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "PipelineRetryCommand",
+        "type": "object"
+      },
+      "PipelineStart": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "description": "Target canvas scope to compile and execute.",
+            "discriminator": {
+              "mapping": {
+                "from_node": "#/$defs/FromNodePipelineScope",
+                "group": "#/$defs/GroupPipelineScope",
+                "selection": "#/$defs/SelectionPipelineScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GroupPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/SelectionPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/FromNodePipelineScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "cachePolicy": {
+            "default": "reuse",
+            "description": "Cache reuse strategy for unchanged nodes.",
+            "enum": [
+              "reuse",
+              "force_from_node",
+              "force_all"
+            ],
+            "title": "Cachepolicy",
+            "type": "string"
+          },
+          "forceFromItemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional step ID from which to force re-execution when cachePolicy is force_from_node.",
+            "title": "Forcefromitemid"
+          },
+          "stopOnFailure": {
+            "default": false,
+            "description": "Whether to cancel remaining pending steps after the first failure.",
+            "title": "Stoponfailure",
+            "type": "boolean"
+          },
+          "maxConcurrency": {
+            "default": 4,
+            "description": "Maximum number of independent pipeline steps executed concurrently.",
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Maxconcurrency",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "PipelineStart",
+        "type": "object"
+      },
+      "PipelineStartCommand": {
+        "additionalProperties": false,
+        "description": "Compile and start a durable concurrent Pipeline execution in the background.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.start",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineStart",
+            "description": "Compile and start a durable concurrent Pipeline execution in the background."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "PipelineStartCommand",
+        "type": "object"
+      },
+      "PipelineStepIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable issue code.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "description": "Human-readable issue summary.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Canvas item associated with this issue, if applicable.",
+            "title": "Itemid"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PipelineStepIssue",
+        "type": "object"
+      },
       "Playhead": {
         "additionalProperties": false,
         "properties": {
@@ -11659,6 +12642,34 @@
           "height"
         ],
         "title": "SelectionBox",
+        "type": "object"
+      },
+      "SelectionPipelineScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "selection",
+            "description": "Run an explicit set of canvas nodes.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "itemIds": {
+            "description": "Selected canvas item IDs.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Itemids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "itemIds"
+        ],
+        "title": "SelectionPipelineScope",
         "type": "object"
       },
       "SpecCreateCommand": {
@@ -15861,7 +16872,7 @@
             "canvas.createGeneration": "#/$defs/CanvasCreateGenerationCommand",
             "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommand",
             "canvas.hide": "#/$defs/CanvasHideCommand",
-            "canvas.layoutRuns": "#/$defs/CanvasLayoutRunsCommand",
+            "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommand",
             "canvas.materialize": "#/$defs/CanvasMaterializeCommand",
             "canvas.move": "#/$defs/CanvasMoveCommand",
             "canvas.publishMedia": "#/$defs/CanvasPublishMediaCommand",
@@ -15880,6 +16891,12 @@
             "job.cancel": "#/$defs/JobCancelCommand",
             "job.checkpoint": "#/$defs/JobCheckpointCommand",
             "job.recover": "#/$defs/JobRecoverCommand",
+            "pipeline.adopt": "#/$defs/PipelineAdoptCommand",
+            "pipeline.cancel": "#/$defs/PipelineCancelCommand",
+            "pipeline.pause": "#/$defs/PipelinePauseCommand",
+            "pipeline.resume": "#/$defs/PipelineResumeCommand",
+            "pipeline.retry": "#/$defs/PipelineRetryCommand",
+            "pipeline.start": "#/$defs/PipelineStartCommand",
             "project.create": "#/$defs/ProjectCreateCommand",
             "project.rename": "#/$defs/ProjectRenameCommand",
             "project.restore": "#/$defs/ProjectRestoreCommand",
@@ -15934,7 +16951,7 @@
             "$ref": "#/$defs/CanvasUpdateCommand"
           },
           {
-            "$ref": "#/$defs/CanvasLayoutRunsCommand"
+            "$ref": "#/$defs/CanvasLayoutPipelinesCommand"
           },
           {
             "$ref": "#/$defs/CanvasHideCommand"
@@ -15950,6 +16967,24 @@
           },
           {
             "$ref": "#/$defs/TimelinePublishRenderCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineStartCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelinePauseCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineResumeCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineCancelCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineRetryCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineAdoptCommand"
           },
           {
             "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -16037,6 +17072,9 @@
             "job.get": "#/$defs/ObjectQuery",
             "job.status": "#/$defs/JobStatusQuery",
             "object.get": "#/$defs/ObjectQuery",
+            "pipeline.execution.get": "#/$defs/PipelineExecutionQuery",
+            "pipeline.executions.list": "#/$defs/PipelineExecutionsQuery",
+            "pipeline.plan": "#/$defs/PipelinePlanQuery",
             "project.get": "#/$defs/ProjectQuery"
           },
           "propertyName": "type"
@@ -16065,6 +17103,15 @@
           },
           {
             "$ref": "#/$defs/AssetPreviewQuery"
+          },
+          {
+            "$ref": "#/$defs/PipelinePlanQuery"
+          },
+          {
+            "$ref": "#/$defs/PipelineExecutionQuery"
+          },
+          {
+            "$ref": "#/$defs/PipelineExecutionsQuery"
           }
         ],
         "title": "Query"
@@ -17790,7 +18837,7 @@
                   "canvas.configure": "#/$defs/CanvasConfigureCommandOperation",
                   "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommandOperation",
                   "canvas.hide": "#/$defs/CanvasHideCommandOperation",
-                  "canvas.layoutRuns": "#/$defs/CanvasLayoutRunsCommandOperation",
+                  "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommandOperation",
                   "canvas.materialize": "#/$defs/CanvasMaterializeCommandOperation",
                   "canvas.move": "#/$defs/CanvasMoveCommandOperation",
                   "canvas.show": "#/$defs/CanvasShowCommandOperation",
@@ -17819,7 +18866,7 @@
                   "$ref": "#/$defs/CanvasUpdateCommandOperation"
                 },
                 {
-                  "$ref": "#/$defs/CanvasLayoutRunsCommandOperation"
+                  "$ref": "#/$defs/CanvasLayoutPipelinesCommandOperation"
                 },
                 {
                   "$ref": "#/$defs/CanvasHideCommandOperation"
@@ -18821,9 +19868,9 @@
         "title": "CanvasItemVersion",
         "type": "object"
       },
-      "CanvasLayoutRunsCommand": {
+      "CanvasLayoutPipelinesCommand": {
         "additionalProperties": false,
-        "description": "Arrange the current canvas Run groups and their children without moving locked groups.",
+        "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups.",
         "properties": {
           "commandId": {
             "description": "Stable command ID for idempotent replay.",
@@ -18838,7 +19885,7 @@
             "type": "string"
           },
           "type": {
-            "const": "canvas.layoutRuns",
+            "const": "canvas.layoutPipelines",
             "description": "Command discriminator.",
             "title": "Type",
             "type": "string"
@@ -18868,7 +19915,7 @@
           },
           "payload": {
             "$ref": "#/$defs/EmptyPayload",
-            "description": "Arrange the current canvas Run groups and their children without moving locked groups."
+            "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups."
           }
         },
         "required": [
@@ -18879,29 +19926,29 @@
           "expectedPreview",
           "payload"
         ],
-        "title": "CanvasLayoutRunsCommand",
+        "title": "CanvasLayoutPipelinesCommand",
         "type": "object"
       },
-      "CanvasLayoutRunsCommandOperation": {
+      "CanvasLayoutPipelinesCommandOperation": {
         "additionalProperties": false,
-        "description": "Arrange the current canvas Run groups and their children without moving locked groups.",
+        "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups.",
         "properties": {
           "type": {
-            "const": "canvas.layoutRuns",
+            "const": "canvas.layoutPipelines",
             "description": "Operation discriminator.",
             "title": "Type",
             "type": "string"
           },
           "payload": {
             "$ref": "#/$defs/EmptyPayload",
-            "description": "Arrange the current canvas Run groups and their children without moving locked groups."
+            "description": "Arrange the current canvas Pipeline groups and their children without moving locked groups."
           }
         },
         "required": [
           "type",
           "payload"
         ],
-        "title": "CanvasLayoutRunsCommandOperation",
+        "title": "CanvasLayoutPipelinesCommandOperation",
         "type": "object"
       },
       "CanvasMaterialize": {
@@ -19248,7 +20295,7 @@
             "anyOf": [
               {
                 "enum": [
-                  "run",
+                  "pipeline",
                   "free"
                 ],
                 "type": "string"
@@ -19258,7 +20305,7 @@
               }
             ],
             "default": null,
-            "description": "Enable Run layout for a top-level group, or use free to return it to manual layout.",
+            "description": "Enable Pipeline layout for a top-level group, or use free to return it to manual layout.",
             "title": "Autolayout"
           }
         },
@@ -20135,6 +21182,20 @@
             "default": null,
             "description": "Latest committed project event cursor.",
             "title": "Eventcursor"
+          },
+          "pipelineExecutionId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Durable execution created or updated by a Pipeline command.",
+            "title": "Pipelineexecutionid"
           }
         },
         "required": [
@@ -20148,6 +21209,185 @@
           "eventCursor"
         ],
         "title": "CommandReceipt",
+        "type": "object"
+      },
+      "CompiledPipelineGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Requested execution scope.",
+            "discriminator": {
+              "mapping": {
+                "from_node": "#/$defs/FromNodePipelineScope",
+                "group": "#/$defs/GroupPipelineScope",
+                "selection": "#/$defs/SelectionPipelineScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GroupPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/SelectionPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/FromNodePipelineScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "cachePolicy": {
+            "description": "Cache reuse policy applied during compilation.",
+            "enum": [
+              "reuse",
+              "force_from_node",
+              "force_all"
+            ],
+            "title": "Cachepolicy",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "description": "Compiled pipeline steps in topological order.",
+            "items": {
+              "$ref": "#/$defs/CompiledPipelineStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "topologicalOrder": {
+            "default": [],
+            "description": "Deterministic topological execution order of step item IDs.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Topologicalorder",
+            "type": "array"
+          },
+          "issues": {
+            "default": [],
+            "description": "Pre-flight validation or cycle issues.",
+            "items": {
+              "$ref": "#/$defs/PipelineStepIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "plannedNewJobs": {
+            "default": 0,
+            "description": "Number of non-cached steps that will submit new jobs.",
+            "minimum": 0,
+            "title": "Plannednewjobs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectId",
+          "scope",
+          "cachePolicy",
+          "steps",
+          "topologicalOrder",
+          "issues",
+          "plannedNewJobs"
+        ],
+        "title": "CompiledPipelineGraph",
+        "type": "object"
+      },
+      "CompiledPipelineStep": {
+        "additionalProperties": false,
+        "properties": {
+          "itemId": {
+            "description": "Canvas item ID for this execution step.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Execution step category.",
+            "enum": [
+              "generation",
+              "assembly"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "upstreamItemIds": {
+            "default": [],
+            "description": "Direct upstream step item IDs in this pipeline.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Upstreamitemids",
+            "type": "array"
+          },
+          "inputFingerprint": {
+            "description": "Deterministic fingerprint of this step inputs and upstream chain.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Inputfingerprint",
+            "type": "string"
+          },
+          "cached": {
+            "default": false,
+            "description": "Whether an existing adopted result satisfies this step without re-running.",
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "cacheCandidateJobId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Existing succeeded job ID reused when cached is true.",
+            "title": "Cachecandidatejobid"
+          },
+          "cacheCandidateAssetId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Existing adopted asset ID reused when cached is true.",
+            "title": "Cachecandidateassetid"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Optimistic concurrency versions captured at compile time.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "itemId",
+          "kind",
+          "upstreamItemIds",
+          "inputFingerprint",
+          "cached",
+          "expectedVersions"
+        ],
+        "title": "CompiledPipelineStep",
         "type": "object"
       },
       "ContainerBinding": {
@@ -20497,7 +21737,7 @@
                 "canvas.createGeneration": "#/$defs/CanvasCreateGenerationCommand",
                 "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommand",
                 "canvas.hide": "#/$defs/CanvasHideCommand",
-                "canvas.layoutRuns": "#/$defs/CanvasLayoutRunsCommand",
+                "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommand",
                 "canvas.materialize": "#/$defs/CanvasMaterializeCommand",
                 "canvas.move": "#/$defs/CanvasMoveCommand",
                 "canvas.publishMedia": "#/$defs/CanvasPublishMediaCommand",
@@ -20516,6 +21756,12 @@
                 "job.cancel": "#/$defs/JobCancelCommand",
                 "job.checkpoint": "#/$defs/JobCheckpointCommand",
                 "job.recover": "#/$defs/JobRecoverCommand",
+                "pipeline.adopt": "#/$defs/PipelineAdoptCommand",
+                "pipeline.cancel": "#/$defs/PipelineCancelCommand",
+                "pipeline.pause": "#/$defs/PipelinePauseCommand",
+                "pipeline.resume": "#/$defs/PipelineResumeCommand",
+                "pipeline.retry": "#/$defs/PipelineRetryCommand",
+                "pipeline.start": "#/$defs/PipelineStartCommand",
                 "project.create": "#/$defs/ProjectCreateCommand",
                 "project.rename": "#/$defs/ProjectRenameCommand",
                 "project.restore": "#/$defs/ProjectRestoreCommand",
@@ -20570,7 +21816,7 @@
                 "$ref": "#/$defs/CanvasUpdateCommand"
               },
               {
-                "$ref": "#/$defs/CanvasLayoutRunsCommand"
+                "$ref": "#/$defs/CanvasLayoutPipelinesCommand"
               },
               {
                 "$ref": "#/$defs/CanvasHideCommand"
@@ -20586,6 +21832,24 @@
               },
               {
                 "$ref": "#/$defs/TimelinePublishRenderCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineStartCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelinePauseCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineResumeCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineCancelCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineRetryCommand"
+              },
+              {
+                "$ref": "#/$defs/PipelineAdoptCommand"
               },
               {
                 "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -20673,6 +21937,9 @@
                 "job.get": "#/$defs/ObjectQuery",
                 "job.status": "#/$defs/JobStatusQuery",
                 "object.get": "#/$defs/ObjectQuery",
+                "pipeline.execution.get": "#/$defs/PipelineExecutionQuery",
+                "pipeline.executions.list": "#/$defs/PipelineExecutionsQuery",
+                "pipeline.plan": "#/$defs/PipelinePlanQuery",
                 "project.get": "#/$defs/ProjectQuery"
               },
               "propertyName": "type"
@@ -20701,6 +21968,15 @@
               },
               {
                 "$ref": "#/$defs/AssetPreviewQuery"
+              },
+              {
+                "$ref": "#/$defs/PipelinePlanQuery"
+              },
+              {
+                "$ref": "#/$defs/PipelineExecutionQuery"
+              },
+              {
+                "$ref": "#/$defs/PipelineExecutionsQuery"
               }
             ],
             "title": "Query"
@@ -21971,6 +23247,43 @@
         "title": "FollowingSource",
         "type": "object"
       },
+      "FromNodePipelineScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "from_node",
+            "description": "Run from one node through its downstream dependents.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Starting canvas item ID.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional group boundary limiting downstream traversal.",
+            "title": "Groupid"
+          }
+        },
+        "required": [
+          "kind",
+          "itemId"
+        ],
+        "title": "FromNodePipelineScope",
+        "type": "object"
+      },
       "GenerationBinding": {
         "additionalProperties": false,
         "description": "Displays a generation configuration and its adopted result.",
@@ -22523,7 +23836,7 @@
           "autoLayout": {
             "anyOf": [
               {
-                "const": "run",
+                "const": "pipeline",
                 "type": "string"
               },
               {
@@ -22531,7 +23844,7 @@
               }
             ],
             "default": null,
-            "description": "Set to run to opt this top-level group into shared Run layout. Put its plan, clips and timeline under this group ID.",
+            "description": "Set to pipeline to opt this top-level group into shared Pipeline layout.",
             "title": "Autolayout"
           },
           "binding": {
@@ -22556,6 +23869,29 @@
           "binding"
         ],
         "title": "GroupCanvasItem",
+        "type": "object"
+      },
+      "GroupPipelineScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "group",
+            "description": "Run all executable nodes inside a canvas group.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "groupId": {
+            "description": "Target canvas group ID.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "groupId"
+        ],
+        "title": "GroupPipelineScope",
         "type": "object"
       },
       "HistoryRedoCommand": {
@@ -26578,6 +27914,725 @@
         "title": "PinnedReferenceSource",
         "type": "object"
       },
+      "PipelineAdopt": {
+        "additionalProperties": false,
+        "properties": {
+          "executionId": {
+            "description": "Target Pipeline execution ID awaiting candidate adoption.",
+            "format": "uuid",
+            "title": "Executionid",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Canvas item ID whose candidate is being adopted.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "Succeeded candidate job ID to adopt.",
+            "format": "uuid",
+            "title": "Jobid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "executionId",
+          "itemId",
+          "jobId"
+        ],
+        "title": "PipelineAdopt",
+        "type": "object"
+      },
+      "PipelineAdoptCommand": {
+        "additionalProperties": false,
+        "description": "Adopt a candidate job for an awaiting Pipeline step and continue downstream execution.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.adopt",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineAdopt",
+            "description": "Adopt a candidate job for an awaiting Pipeline step and continue downstream execution."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "PipelineAdoptCommand",
+        "type": "object"
+      },
+      "PipelineCancelCommand": {
+        "additionalProperties": false,
+        "description": "Cancel pending steps and request cancellation of running steps in a Pipeline execution.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.cancel",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineControl",
+            "description": "Cancel pending steps and request cancellation of running steps in a Pipeline execution."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "PipelineCancelCommand",
+        "type": "object"
+      },
+      "PipelineControl": {
+        "additionalProperties": false,
+        "properties": {
+          "executionId": {
+            "description": "Target Pipeline execution ID.",
+            "format": "uuid",
+            "title": "Executionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "executionId"
+        ],
+        "title": "PipelineControl",
+        "type": "object"
+      },
+      "PipelineExecutionQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "queryId": {
+            "description": "Caller-supplied query ID.",
+            "format": "uuid",
+            "title": "Queryid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.execution.get",
+            "description": "Read a durable Pipeline execution.",
+            "title": "Type",
+            "type": "string"
+          },
+          "objectId": {
+            "description": "Pipeline execution ID returned by pipeline.start.",
+            "format": "uuid",
+            "title": "Objectid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "queryId",
+          "projectId",
+          "type",
+          "objectId"
+        ],
+        "title": "PipelineExecutionQuery",
+        "type": "object"
+      },
+      "PipelineExecutionsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "queryId": {
+            "description": "Caller-supplied query ID.",
+            "format": "uuid",
+            "title": "Queryid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.executions.list",
+            "description": "List Pipeline execution history for the project or one group.",
+            "title": "Type",
+            "type": "string"
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional canvas group ID filter.",
+            "title": "Groupid"
+          }
+        },
+        "required": [
+          "queryId",
+          "projectId",
+          "type"
+        ],
+        "title": "PipelineExecutionsQuery",
+        "type": "object"
+      },
+      "PipelinePauseCommand": {
+        "additionalProperties": false,
+        "description": "Pause an active Pipeline execution after its in-flight steps finish.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.pause",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineControl",
+            "description": "Pause an active Pipeline execution after its in-flight steps finish."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "PipelinePauseCommand",
+        "type": "object"
+      },
+      "PipelinePlanQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "queryId": {
+            "description": "Caller-supplied query ID.",
+            "format": "uuid",
+            "title": "Queryid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.plan",
+            "description": "Compile a Pipeline DAG read-only and preview cache hits, dependencies, and issues.",
+            "title": "Type",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Target canvas scope to compile.",
+            "discriminator": {
+              "mapping": {
+                "from_node": "#/$defs/FromNodePipelineScope",
+                "group": "#/$defs/GroupPipelineScope",
+                "selection": "#/$defs/SelectionPipelineScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GroupPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/SelectionPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/FromNodePipelineScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "cachePolicy": {
+            "default": "reuse",
+            "description": "Cache reuse strategy to preview.",
+            "enum": [
+              "reuse",
+              "force_from_node",
+              "force_all"
+            ],
+            "title": "Cachepolicy",
+            "type": "string"
+          },
+          "forceFromItemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional step ID from which to force re-execution when cachePolicy is force_from_node.",
+            "title": "Forcefromitemid"
+          }
+        },
+        "required": [
+          "queryId",
+          "projectId",
+          "type",
+          "scope",
+          "cachePolicy"
+        ],
+        "title": "PipelinePlanQuery",
+        "type": "object"
+      },
+      "PipelineResumeCommand": {
+        "additionalProperties": false,
+        "description": "Resume a paused Pipeline execution.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.resume",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineControl",
+            "description": "Resume a paused Pipeline execution."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "PipelineResumeCommand",
+        "type": "object"
+      },
+      "PipelineRetry": {
+        "additionalProperties": false,
+        "properties": {
+          "executionId": {
+            "description": "Target settled Pipeline execution ID to retry.",
+            "format": "uuid",
+            "title": "Executionid",
+            "type": "string"
+          },
+          "stopOnFailure": {
+            "default": false,
+            "description": "Whether to cancel remaining pending steps after the first failure.",
+            "title": "Stoponfailure",
+            "type": "boolean"
+          },
+          "maxConcurrency": {
+            "default": 4,
+            "description": "Maximum number of independent pipeline steps executed concurrently.",
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Maxconcurrency",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "executionId",
+          "stopOnFailure",
+          "maxConcurrency"
+        ],
+        "title": "PipelineRetry",
+        "type": "object"
+      },
+      "PipelineRetryCommand": {
+        "additionalProperties": false,
+        "description": "Retry failed or skipped steps of a settled Pipeline execution while reusing succeeded steps.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.retry",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineRetry",
+            "description": "Retry failed or skipped steps of a settled Pipeline execution while reusing succeeded steps."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "PipelineRetryCommand",
+        "type": "object"
+      },
+      "PipelineStart": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "description": "Target canvas scope to compile and execute.",
+            "discriminator": {
+              "mapping": {
+                "from_node": "#/$defs/FromNodePipelineScope",
+                "group": "#/$defs/GroupPipelineScope",
+                "selection": "#/$defs/SelectionPipelineScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GroupPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/SelectionPipelineScope"
+              },
+              {
+                "$ref": "#/$defs/FromNodePipelineScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "cachePolicy": {
+            "default": "reuse",
+            "description": "Cache reuse strategy for unchanged nodes.",
+            "enum": [
+              "reuse",
+              "force_from_node",
+              "force_all"
+            ],
+            "title": "Cachepolicy",
+            "type": "string"
+          },
+          "forceFromItemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional step ID from which to force re-execution when cachePolicy is force_from_node.",
+            "title": "Forcefromitemid"
+          },
+          "stopOnFailure": {
+            "default": false,
+            "description": "Whether to cancel remaining pending steps after the first failure.",
+            "title": "Stoponfailure",
+            "type": "boolean"
+          },
+          "maxConcurrency": {
+            "default": 4,
+            "description": "Maximum number of independent pipeline steps executed concurrently.",
+            "maximum": 16,
+            "minimum": 1,
+            "title": "Maxconcurrency",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scope",
+          "cachePolicy",
+          "stopOnFailure",
+          "maxConcurrency"
+        ],
+        "title": "PipelineStart",
+        "type": "object"
+      },
+      "PipelineStartCommand": {
+        "additionalProperties": false,
+        "description": "Compile and start a durable concurrent Pipeline execution in the background.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "pipeline.start",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/PipelineStart",
+            "description": "Compile and start a durable concurrent Pipeline execution in the background."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "PipelineStartCommand",
+        "type": "object"
+      },
+      "PipelineStepIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Stable machine-readable issue code.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "description": "Human-readable issue summary.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Canvas item associated with this issue, if applicable.",
+            "title": "Itemid"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PipelineStepIssue",
+        "type": "object"
+      },
       "Playhead": {
         "additionalProperties": false,
         "properties": {
@@ -28245,6 +30300,34 @@
           "height"
         ],
         "title": "SelectionBox",
+        "type": "object"
+      },
+      "SelectionPipelineScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "selection",
+            "description": "Run an explicit set of canvas nodes.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "itemIds": {
+            "description": "Selected canvas item IDs.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Itemids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "itemIds"
+        ],
+        "title": "SelectionPipelineScope",
         "type": "object"
       },
       "SpecCreateCommand": {
@@ -32634,7 +34717,7 @@
             "canvas.createGeneration": "#/$defs/CanvasCreateGenerationCommand",
             "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommand",
             "canvas.hide": "#/$defs/CanvasHideCommand",
-            "canvas.layoutRuns": "#/$defs/CanvasLayoutRunsCommand",
+            "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommand",
             "canvas.materialize": "#/$defs/CanvasMaterializeCommand",
             "canvas.move": "#/$defs/CanvasMoveCommand",
             "canvas.publishMedia": "#/$defs/CanvasPublishMediaCommand",
@@ -32653,6 +34736,12 @@
             "job.cancel": "#/$defs/JobCancelCommand",
             "job.checkpoint": "#/$defs/JobCheckpointCommand",
             "job.recover": "#/$defs/JobRecoverCommand",
+            "pipeline.adopt": "#/$defs/PipelineAdoptCommand",
+            "pipeline.cancel": "#/$defs/PipelineCancelCommand",
+            "pipeline.pause": "#/$defs/PipelinePauseCommand",
+            "pipeline.resume": "#/$defs/PipelineResumeCommand",
+            "pipeline.retry": "#/$defs/PipelineRetryCommand",
+            "pipeline.start": "#/$defs/PipelineStartCommand",
             "project.create": "#/$defs/ProjectCreateCommand",
             "project.rename": "#/$defs/ProjectRenameCommand",
             "project.restore": "#/$defs/ProjectRestoreCommand",
@@ -32707,7 +34796,7 @@
             "$ref": "#/$defs/CanvasUpdateCommand"
           },
           {
-            "$ref": "#/$defs/CanvasLayoutRunsCommand"
+            "$ref": "#/$defs/CanvasLayoutPipelinesCommand"
           },
           {
             "$ref": "#/$defs/CanvasHideCommand"
@@ -32723,6 +34812,24 @@
           },
           {
             "$ref": "#/$defs/TimelinePublishRenderCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineStartCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelinePauseCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineResumeCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineCancelCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineRetryCommand"
+          },
+          {
+            "$ref": "#/$defs/PipelineAdoptCommand"
           },
           {
             "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -32810,6 +34917,9 @@
             "job.get": "#/$defs/ObjectQuery",
             "job.status": "#/$defs/JobStatusQuery",
             "object.get": "#/$defs/ObjectQuery",
+            "pipeline.execution.get": "#/$defs/PipelineExecutionQuery",
+            "pipeline.executions.list": "#/$defs/PipelineExecutionsQuery",
+            "pipeline.plan": "#/$defs/PipelinePlanQuery",
             "project.get": "#/$defs/ProjectQuery"
           },
           "propertyName": "type"
@@ -32838,6 +34948,15 @@
           },
           {
             "$ref": "#/$defs/AssetPreviewQuery"
+          },
+          {
+            "$ref": "#/$defs/PipelinePlanQuery"
+          },
+          {
+            "$ref": "#/$defs/PipelineExecutionQuery"
+          },
+          {
+            "$ref": "#/$defs/PipelineExecutionsQuery"
           }
         ],
         "title": "Query"

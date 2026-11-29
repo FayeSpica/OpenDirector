@@ -358,7 +358,7 @@ def test_run_layout_reflows_subsequent_rows_after_children_grow(api):
     group_ids, child_ids, timeline_ids = [], [], []
     for name in ('A', 'B', 'C'):
         group = _show_layout_item(project_id, 'group', title=f'Run {name}',
-                                  width=1200, height=300, autoLayout='run')
+                                  width=1200, height=300, autoLayout='pipeline')
         group_id = _layout_item_id(group)
         plan = _show_layout_item(project_id, 'text', title=f'Plan {name}', parentId=group_id)
         timeline_id = str(uuid4())
@@ -408,7 +408,7 @@ def test_run_layout_reflows_subsequent_rows_after_children_grow(api):
         assert 0 <= left < right <= after[a]['width']
         assert 0 <= top < bottom <= after[a]['height']
 
-    _layout_command(client, path, project_id, 'canvas.layoutRuns', {}, status='noop')
+    _layout_command(client, path, project_id, 'canvas.layoutPipelines', {}, status='noop')
     assert _canvas_items(client.get(path).json()) == after
 
 
@@ -419,7 +419,7 @@ def test_run_layout_respects_locked_runs_and_ordinary_root_items(api):
     assert client.post(path + '/open').status_code == 200
 
     fixed = _show_layout_item(project_id, 'group', title='Locked Run', width=650,
-                              height=480, position=dict(x=1100, y=0), autoLayout='run', locked=True)
+                              height=480, position=dict(x=1100, y=0), autoLayout='pipeline', locked=True)
     ordinary = _show_layout_item(project_id, 'text', title='Source', width=1000, height=480)
     managed = _show_layout_item(project_id, 'group', title='Run to arrange', width=1200, height=300)
     fixed_id, ordinary_id, managed_id = map(_layout_item_id, (fixed, ordinary, managed))
@@ -429,13 +429,13 @@ def test_run_layout_respects_locked_runs_and_ordinary_root_items(api):
     before = _canvas_items(client.get(path).json())
     assert before[managed_id]['position'] == before[ordinary_id]['position']
     _layout_command(client, path, project_id, 'canvas.update',
-                    dict(itemId=managed_id, autoLayout='run'),
+                    dict(itemId=managed_id, autoLayout='pipeline'),
                     expected_versions=[dict(objectType='canvas_item', id=managed_id,
                                             revision=before[managed_id]['revision'])])
     after = _canvas_items(client.get(path).json())
     assert after[fixed_id] == before[fixed_id]
     assert after[ordinary_id] == before[ordinary_id]
-    assert after[managed_id]['autoLayout'] == 'run'
+    assert after[managed_id]['autoLayout'] == 'pipeline'
     _assert_disjoint([after[key] for key in (fixed_id, ordinary_id, managed_id)])
 
     child = _show_layout_item(project_id, 'text', parentId=fixed_id)
@@ -462,7 +462,7 @@ def test_run_layout_rejects_intersecting_locked_runs_atomically(api):
     project_id = command['projectId']
     assert client.post(path + '/open').status_code == 200
 
-    operations = [_show_layout_item(project_id, 'group', title=title, autoLayout='run', locked=True)
+    operations = [_show_layout_item(project_id, 'group', title=title, autoLayout='pipeline', locked=True)
                   for title in ('First', 'Second')]
     response = client.post(path + '/commands', json=dict(
         type='creation.batch', commandId=str(uuid4()), projectId=project_id,
@@ -487,7 +487,7 @@ def test_run_layout_shares_material_but_rejects_shared_editable_objects(api):
     material = dict(role='material', objectRef=dict(
         assetId=asset['id'], revision=asset['revision'], fingerprint=asset['fingerprint'], kind='text',
     ))
-    runs = [_show_layout_item(project_id, 'group', autoLayout='run') for _ in range(2)]
+    runs = [_show_layout_item(project_id, 'group', autoLayout='pipeline') for _ in range(2)]
     run_ids = [_layout_item_id(run) for run in runs]
     sources = [_show_layout_item(project_id, 'text', parentId=run_id, binding=material) for run_id in run_ids]
     _layout_command(client, path, project_id, 'creation.batch', dict(operations=[*runs, *sources]))
@@ -531,7 +531,7 @@ def test_run_layout_rejects_unrepresentable_placement(api):
     assert client.post(path + '/open').status_code == 200
     before = client.get(path).json()
     obstacle = _show_layout_item(project_id, 'group', width=3000, height=1e20)
-    run = _show_layout_item(project_id, 'group', width=2000, autoLayout='run')
+    run = _show_layout_item(project_id, 'group', width=2000, autoLayout='pipeline')
     receipt = client.post(path + '/commands', json=dict(
         type='creation.batch', projectId=project_id, commandId=str(uuid4()),
         payload=dict(operations=[obstacle, run]),
