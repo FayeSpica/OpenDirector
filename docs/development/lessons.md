@@ -148,3 +148,9 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Reusing one editor component inside a settings dialog and inside a first-run page.
 - **Lesson:** The model service editor renders under both `.cw-settings-dialog` and the first-run `.cw-welcome` setup step. Every shared control rule was written as a descendant of the dialog, so the second host silently fell back to bare browser controls: buttons lost border, padding and radius, inputs lost their height, and the `--settings-*` metrics declared on the dialog were undefined. The markup was correct in both hosts, which is why text and click assertions passed while the layout was unusable.
 - **Check:** Hang shared styles off the component's own root and use `:is(hostA, hostB)` only where a rule must still win from the host. Declare the component's design tokens and inherited `font` on that root too; a `var()` whose declaration lives on one host does not fail loudly, it resolves to the inherited or initial value. Compare computed styles and geometry of the same controls under both hosts before and after the change, on a freshly started dev server; a stale module graph can serve the previous CSS and make an unchanged reading look like proof.
+
+## Tool schemas distinguish query envelopes from nested inputs
+
+- **Trigger:** Adding a nested input model to an Agent query.
+- **Lesson:** [PR #565](https://github.com/ThinkFlowLab/OpenDirector/pull/565) added Pipeline scopes to the query schema. Removing host-provided IDs from every definition raised `KeyError: 'queryId'` on a scope definition and prevented Agent turns from starting.
+- **Check:** Project host-owned fields out of the root query branches. Verify that the exposed tool schema preserves nested discriminators and required fields, and that an Agent turn can initialize its tool gateway.
