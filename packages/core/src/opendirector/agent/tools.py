@@ -95,6 +95,18 @@ SUGGESTED_REPLIES = (
 )
 
 
+def runtime_instructions(runtime: str) -> str:
+    if runtime == 'pi':
+        return SYSTEM + (
+            'For local visual inspection, use the native read tool on image files. '
+            'Extract video frames into the execution directory with FFmpeg before reading them. '
+            'If read cannot recognize an extensionless image, make a PNG inspection copy in the execution directory '
+            'and read the copy. Keep the source file untouched. '
+            'If the selected model does not receive visual content, report that limitation.\n'
+        )
+    return SYSTEM
+
+
 def tool_schema(name: str, description: str, parameters: dict) -> dict:
     assert description.strip(), f'Missing tool metadata: {name}'
     return {'type': 'function', 'function': {'name': name, 'description': description, 'parameters': parameters}}

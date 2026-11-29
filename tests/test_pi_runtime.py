@@ -173,6 +173,8 @@ def test_turn_streams_argv_and_finalizes_text_once(cli, tmp_path):
     assert '--thinking' not in argv
     system = argv[argv.index('--append-system-prompt') + 1]
     assert 'opendirector' in system and 'text and images only' in system
+    assert 'use the native read tool on image files' in system
+    assert 'PNG inspection copy' in system
     assert record['session_dir_exists']
     assert Path(argv[argv.index('--session-dir') + 1]).name == 'native'
     assert 'Make a video' in record['prompt']

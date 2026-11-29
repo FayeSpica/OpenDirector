@@ -19,7 +19,7 @@ from opendirector.agent.context import RunContext
 from opendirector.agent.citations import search_sources
 from opendirector.agent.gateway import ToolGateway
 from opendirector.agent.process import terminate
-from opendirector.agent.tools import ROOT, SUGGESTED_REPLIES, SYSTEM
+from opendirector.agent.tools import ROOT, SUGGESTED_REPLIES, SYSTEM, runtime_instructions
 from opendirector.installation import BUNDLED
 from opendirector.agent.skill_snapshot import prepare_skills
 from opendirector.agent.directory_links import link_directory, unlink_directory
@@ -126,7 +126,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         return args, env
     if runtime == 'pi':
         args = pi.command(binary, session_dir=work.parent.parent / 'pi-sessions' / 'native',
-                          system=SYSTEM, model=model)
+                          system=runtime_instructions(runtime), model=model)
         return args, env
     if runtime == 'codex':
         settings = ['features.shell_tool=true', 'features.apply_patch_freeform=false', 'web_search="disabled"',
