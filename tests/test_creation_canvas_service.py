@@ -691,20 +691,21 @@ def test_canvas_placement_persists_nested_coordinates_and_preserves_position_on_
     assert items()[child_id].position.model_dump() == dict(x=70, y=30)
 
 
-@pytest.mark.parametrize('fault', ['missing_parent', 'locked_parent', 'cycle', 'stale_version'])
+@pytest.mark.parametrize('fault', ['missing_parent', 'locked_parent', 'locked_reparent', 'cycle', 'stale_version'])
 def test_canvas_placement_rejects_entire_batch(project, fault):
     store, pid, session = project
     root_id, child_id, unrelated_id = uuid4(), uuid4(), uuid4()
     assert send(store, pid, 'creation.batch', session=session, operations=[
         dict(type='canvas.show', payload=dict(item=dict(id=root_id, projectId=pid, kind='group'))),
         dict(type='canvas.show', payload=dict(item=dict(id=child_id, projectId=pid, kind='group',
-                                                       parentId=root_id, locked=fault == 'locked_parent'))),
+                                                       parentId=root_id, locked=fault in {'locked_parent', 'locked_reparent'}))),
     ]).status == 'applied'
     before = store.snapshot(pid)
     root = before.canvasItems[0]
-    bad_operation = (dict(type='canvas.update', payload=dict(itemId=root_id, parentId=child_id,
+    reparent_id = root_id if fault == 'cycle' else unrelated_id
+    bad_operation = (dict(type='canvas.update', payload=dict(itemId=reparent_id, parentId=child_id,
                                                             preserveCanvasPosition=True))
-                     if fault == 'cycle' else
+                     if fault in {'cycle', 'locked_reparent'} else
                      dict(type='canvas.show', payload=dict(positionSpace='canvas',
                          item=dict(id=uuid4(), projectId=pid, kind='group',
                                    parentId=uuid4() if fault == 'missing_parent' else child_id))))
@@ -717,7 +718,7 @@ def test_canvas_placement_rejects_entire_batch(project, fault):
     assert receipt.status == 'rejected', receipt
     assert receipt.issues[0].code == {
         'missing_parent': 'missing_object', 'locked_parent': 'role_restricted',
-        'cycle': 'invalid_input', 'stale_version': 'revision_conflict',
+        'locked_reparent': 'role_restricted', 'cycle': 'invalid_input', 'stale_version': 'revision_conflict',
     }[fault]
     assert not receipt.canvasPlacements
     assert store.snapshot(pid) == before

@@ -593,7 +593,8 @@ class CreationCanvas:
             value.pop('positionSpace', None)
             value.pop('preserveCanvasPosition', None)
             target_parent = value.get('parentId', item['parentId'])
-            if target_parent != item['parentId'] and target_parent is not None:
+            explicit_placement = payload.position is not None or payload.preserveCanvasPosition
+            if explicit_placement and target_parent is not None and target_parent != item['parentId']:
                 self._editable(data, target_parent)
             if payload.preserveCanvasPosition or payload.positionSpace == 'canvas':
                 lookup = self._placement_lookup({entry['id']: entry for entry in data['canvasItems']})
