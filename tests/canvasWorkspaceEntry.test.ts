@@ -202,7 +202,7 @@ test("upload picker accept follows node kind and subject slot", () => {
         subjectSlot: "main",
       }) as { accept: string }
     ).accept,
-    "image/*,.heic,.heif,video/*",
+    "image/*,.heic,.heif,video/*,.mkv",
   );
 });
 

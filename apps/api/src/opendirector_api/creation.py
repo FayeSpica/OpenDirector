@@ -20,6 +20,7 @@ from opendirector.application.creation_assets import CreationAssets
 from opendirector.application.creation_canvas import CreationCanvas
 from opendirector.application.creation_history import CreationHistory
 from opendirector.application.creation_timeline_packages import CreationTimelinePackages
+from opendirector.application.creation_video_compatibility import CreationVideoCompatibility, VideoConversionTask
 from opendirector.domain.creation.timeline_packages import TimelinePackageImportRequest, TimelinePackageImportReceipt
 from opendirector.domain.creation.assets import Asset, UploadInfo
 from opendirector.domain.creation.base import MediaKind
@@ -85,6 +86,19 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
     canvas = CreationCanvas(projects)
     history = CreationHistory(projects, assets=assets)
     timeline_packages = CreationTimelinePackages(projects)
+    video_compat = CreationVideoCompatibility(projects)
+
+    def localized_video_task(request: Request, task: VideoConversionTask) -> VideoConversionTask:
+        if not task.error:
+            return task
+        return task.model_copy(update={
+            'error': localized_error_for_language(
+                request.headers.get('accept-language'),
+                chinese=task.error,
+                status=422,
+                code=task.errorCode,
+            ),
+        })
 
     @router.post('/fonts/inspect', response_model=FontCoverageResponse)
     async def inspect_preview_font(request: Request, response: Response,
@@ -261,6 +275,20 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
     @router.get('/projects/{project_id}/items/{item_id}/versions')
     def node_versions(project_id: UUID, item_id: UUID):
         return history.node_versions(project_id, item_id)
+
+    @router.post('/projects/{project_id}/items/{item_id}/video-compatibility', response_model=VideoConversionTask)
+    def start_video_compatibility(project_id: UUID, item_id: UUID, request: Request,
+                                  x_opendirector_session: UUID = Header()):
+        task = video_compat.start(project_id, item_id, session=str(x_opendirector_session), source='ui')
+        return localized_video_task(request, task)
+
+    @router.get('/projects/{project_id}/video-compatibility', response_model=list[VideoConversionTask])
+    def list_video_compatibility(project_id: UUID, request: Request, item_id: UUID | None = Query(default=None)):
+        return [localized_video_task(request, task) for task in video_compat.list(project_id, item_id=item_id)]
+
+    @router.get('/projects/{project_id}/video-compatibility/{task_id}', response_model=VideoConversionTask)
+    def video_compatibility_task(project_id: UUID, task_id: UUID, request: Request):
+        return localized_video_task(request, video_compat.get(project_id, task_id))
 
     @router.get('/projects/{project_id}/asset-list')
     def asset_list(project_id: UUID, text: str = Query(default='', max_length=1000),

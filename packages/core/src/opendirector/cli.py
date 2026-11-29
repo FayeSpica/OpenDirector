@@ -577,6 +577,27 @@ def add_material(ctx: typer.Context, asset: Annotated[UUID, typer.Option(help="R
     }}))
 
 
+@group("canvas").command("convert-compatible",
+    help="Convert an incompatible video node (e.g. MKV with AC-3 audio) into a browser-compatible MP4 version while keeping the original in node history.")
+def convert_compatible(ctx: typer.Context,
+                       item: Annotated[UUID, typer.Option(help="Target video canvas item UUID.")],
+                       wait: Annotated[bool, typer.Option(help="Wait until conversion finishes.")] = True,
+                       timeout: Annotated[float, typer.Option(help="Maximum seconds to wait when --wait is enabled.")] = 600.0):
+    client = ctx.obj
+    client.command = ctx.command_path
+    task = client.request("POST", client.path(f"/items/{item}/video-compatibility"))
+    if wait:
+        deadline = time.monotonic() + timeout
+        while task.get("status") in {"queued", "running"}:
+            if time.monotonic() >= deadline:
+                raise ProjectError("Timed out waiting for compatible video conversion.", 504)
+            time.sleep(0.5)
+            task = client.request("GET", client.path(f"/video-compatibility/{task['id']}"))
+        if task.get("status") == "failed":
+            raise ProjectError(task.get("error") or "Video conversion failed.", 422)
+    emit(task)
+
+
 text_app = typer.Typer(no_args_is_help=True,
     help="Create, read, edit and resize UTF-8 Markdown text nodes. Dimensions use canvas coordinate units, independent of zoom.",
     epilog="Text assets are limited to 1 MiB of UTF-8 bytes (manualText also has a 1,048,576-character bound). "

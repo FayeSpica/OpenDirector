@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { VideoControls } from "./CanvasVideoControls";
+import { VideoCompatibilityTip } from "./VideoCompatibilityTip";
 import { useAssetMedia } from "./useAssetMedia.tsx";
 
 /** Milliseconds a pointer must rest on a node before preview playback starts. */
@@ -60,6 +61,14 @@ export function CanvasPlaybackProvider({
 export type CanvasVideoPreviewProps = ComponentProps<"video"> & {
   /** Mirrors React Flow's selection flag so controls stay visible when selected. */
   selected?: boolean;
+  /** Original asset source URI (e.g. creation://...) for compatibility checks. */
+  assetSource?: string;
+  /** Owning canvas item ID, enabling one-click compatible conversion. */
+  itemId?: string;
+  /** Whether the owning canvas item is locked. */
+  locked?: boolean;
+  /** Whether the canvas is currently read-only. */
+  readOnly?: boolean;
 };
 
 /**
@@ -75,6 +84,10 @@ export type CanvasVideoPreviewProps = ComponentProps<"video"> & {
  */
 export function CanvasVideoPreview({
   selected = false,
+  assetSource,
+  itemId,
+  locked = false,
+  readOnly = false,
   ...props
 }: CanvasVideoPreviewProps) {
   const playback = useContext(Playback);
@@ -90,6 +103,7 @@ export function CanvasVideoPreview({
   const [currentTime, setCurrentTime] = useState(0);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [playbackError, setPlaybackError] = useState(false);
   const previousSrc = useRef(props.src);
 
   const controlsVisible = hovered || selected;
@@ -103,6 +117,7 @@ export function CanvasVideoPreview({
     setUserPaused(false);
     setCurrentTime(0);
     setDuration(0);
+    setPlaybackError(false);
   }, [props.src]);
 
   const pause = useCallback(() => {
@@ -300,6 +315,17 @@ export function CanvasVideoPreview({
           setCurrentTime(event.currentTarget.currentTime);
           props.onSeeked?.(event);
         }}
+        onError={(event) => {
+          setPlaybackError(true);
+          props.onError?.(event);
+        }}
+      />
+      <VideoCompatibilityTip
+        source={assetSource ?? props.src}
+        itemId={itemId}
+        locked={locked}
+        readOnly={readOnly}
+        playbackError={playbackError}
       />
       {controlsVisible && (
         <VideoControls

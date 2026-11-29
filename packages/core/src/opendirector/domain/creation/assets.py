@@ -26,6 +26,8 @@ class MediaMetadata(Contract):
     hasAudio: bool | None = Field(default=None, description='Whether the media contains an audio stream.')
     sampleRate: PositiveInt | None = Field(default=None, description='Audio samples per second.')
     channels: PositiveInt | None = Field(default=None, description='Audio channel count.')
+    videoCodec: str | None = Field(default=None, min_length=1, max_length=64, description='Primary video stream codec name.')
+    audioCodecs: tuple[str, ...] | None = Field(default=None, description='Audio stream codec names in stream order.')
 
     @model_validator(mode='after')
     def dimensions(self):

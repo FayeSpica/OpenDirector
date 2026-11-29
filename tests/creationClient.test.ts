@@ -906,6 +906,8 @@ test("reference replacement and hiding preserve the intended project relationshi
       hasAudio: null,
       sampleRate: null,
       channels: null,
+      videoCodec: null,
+      audioCodecs: null,
     },
     provenance: {
       source: "manual",

@@ -28,6 +28,19 @@ import { PriorityLimiter } from "./priorityLimiter.ts";
 import { abortable, resilientRead, type ReadOptions } from "./resilientRead.ts";
 
 export type CreationOperation = BatchPayloadInput["operations"][number];
+export interface VideoConversionTask {
+  id: string;
+  projectId: string;
+  itemId: string;
+  sourceAssetId: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  assetId: string | null;
+  adopted: boolean;
+  error: string | null;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 export const objectVersion = (
   objectType: ObjectVersion["objectType"],
   object: { id: string; revision: number },
@@ -565,6 +578,23 @@ export class CreationClient {
         ? source.assetId
         : this.sourceAssets.get(src);
     return this.snapshot.assets.find((asset) => asset.id === id);
+  }
+  startVideoCompatibility(itemId: string) {
+    return storageRequest<VideoConversionTask>(
+      `${creationPath(this.id)}/items/${itemId}/video-compatibility`,
+      { method: "POST" },
+    );
+  }
+  listVideoCompatibility(itemId?: string) {
+    const query = itemId ? `?item_id=${encodeURIComponent(itemId)}` : "";
+    return storageRequest<VideoConversionTask[]>(
+      `${creationPath(this.id)}/video-compatibility${query}`,
+    );
+  }
+  getVideoCompatibility(taskId: string) {
+    return storageRequest<VideoConversionTask>(
+      `${creationPath(this.id)}/video-compatibility/${taskId}`,
+    );
   }
   async originalMedia(
     src: string,

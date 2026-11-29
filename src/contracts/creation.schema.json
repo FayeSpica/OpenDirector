@@ -9130,6 +9130,37 @@
             "default": null,
             "description": "Audio channel count.",
             "title": "Channels"
+          },
+          "videoCodec": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Primary video stream codec name.",
+            "title": "Videocodec"
+          },
+          "audioCodecs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Audio stream codec names in stream order.",
+            "title": "Audiocodecs"
           }
         },
         "required": [
@@ -26355,6 +26386,37 @@
             "default": null,
             "description": "Audio channel count.",
             "title": "Channels"
+          },
+          "videoCodec": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Primary video stream codec name.",
+            "title": "Videocodec"
+          },
+          "audioCodecs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Audio stream codec names in stream order.",
+            "title": "Audiocodecs"
           }
         },
         "required": [
@@ -26366,7 +26428,9 @@
           "frameRate",
           "hasAudio",
           "sampleRate",
-          "channels"
+          "channels",
+          "videoCodec",
+          "audioCodecs"
         ],
         "title": "MediaMetadata",
         "type": "object"

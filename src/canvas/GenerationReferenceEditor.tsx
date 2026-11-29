@@ -515,7 +515,7 @@ export function GenerationReferenceEditor({
         disabled={running || uploading}
         hidden
         multiple
-        accept="image/*,.heic,.heif,video/*,audio/*,.txt,.md"
+        accept="image/*,.heic,.heif,video/*,.mkv,audio/*,.txt,.md"
         aria-label={t("generation.reference.upload")}
         onChange={(event) => {
           void uploadFiles([...(event.target.files ?? [])]);

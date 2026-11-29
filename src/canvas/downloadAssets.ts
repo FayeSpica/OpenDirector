@@ -46,7 +46,7 @@ const mediaExtensions: Record<string, readonly string[]> = {
   "image/gif": ["gif"], "image/avif": ["avif"],
   "image/heic": ["heic"], "image/heif": ["heif"],
   "image/bmp": ["bmp"], "image/tiff": ["tiff", "tif"],
-  "video/webm": ["webm"], "video/mp4": ["mp4", "m4v"],
+  "video/x-matroska": ["mkv"], "video/webm": ["webm", "mkv"], "video/mp4": ["mp4", "m4v"],
   "video/quicktime": ["mov"], "video/ogg": ["ogv", "ogg"],
   "audio/wav": ["wav"], "audio/wave": ["wav"], "audio/x-wav": ["wav"],
   "audio/vnd.wave": ["wav"], "audio/webm": ["webm"],

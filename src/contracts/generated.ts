@@ -898,6 +898,8 @@ export interface MediaMetadataInput extends ContractInput {
   readonly hasAudio?: boolean | null;
   readonly sampleRate?: number | null;
   readonly channels?: number | null;
+  readonly videoCodec?: string | null;
+  readonly audioCodecs?: ReadonlyArray<string> | null;
 }
 
 export interface MediaPublicationOutputInput extends ContractInput {
@@ -2645,6 +2647,8 @@ export interface MediaMetadata extends Contract {
   readonly hasAudio: boolean | null;
   readonly sampleRate: number | null;
   readonly channels: number | null;
+  readonly videoCodec: string | null;
+  readonly audioCodecs: ReadonlyArray<string> | null;
 }
 
 export interface MediaPublicationOutput extends Contract {

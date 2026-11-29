@@ -67,6 +67,19 @@ export const canvasNodes = {
   "canvasNodes.video.mute": "静音",
   "canvasNodes.video.exitFullscreen": "退出全屏",
   "canvasNodes.video.fullscreen": "全屏",
+  "canvasNodes.video.compat.unsupportedAudio":
+    "检测到 {codecs} 音轨，浏览器播放可能无声",
+  "canvasNodes.video.compat.mkvUnverifiedAudio":
+    "MKV 视频音轨在浏览器中可能无声",
+  "canvasNodes.video.compat.playbackError":
+    "浏览器无法直接播放当前视频格式",
+  "canvasNodes.video.compat.convertAction": "一键转换",
+  "canvasNodes.video.compat.retryAction": "重试",
+  "canvasNodes.video.compat.converting": "正在转换为兼容版本…",
+  "canvasNodes.video.compat.lockedHint": "节点已锁定，解锁后可转换",
+  "canvasNodes.video.compat.dismiss": "关闭兼容提示",
+  "canvasNodes.video.compat.notAdopted":
+    "已生成兼容视频，但节点已变更或锁定，未自动替换",
 
   "canvasNodes.reference.aria": "引用素材：{name}",
   "canvasNodes.reference.remove": "移除参考：{name}",

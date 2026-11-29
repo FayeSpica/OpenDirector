@@ -178,6 +178,10 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
             <CanvasVideoPreview
               className="cw-video-preview"
               src={media.src}
+              assetSource={data.src}
+              itemId={id}
+              locked={locked}
+              readOnly={actions?.readOnly}
               playsInline
               preload="metadata"
               selected={selected}
