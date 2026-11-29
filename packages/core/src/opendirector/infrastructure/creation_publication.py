@@ -5,6 +5,8 @@ commit point. Ordinary commits publish under a project lock. Recovery finishes
 abandoned intents, and directory-changing commands keep catalog coordination.
 """
 from collections.abc import Callable
+import os
+from uuid import UUID
 
 from filelock import FileLock, Timeout
 from pydantic import ValidationError
@@ -127,7 +129,13 @@ class CommitPublication:
         return CommitRecord(command=command, previousHead=head, snapshot=snapshot, receipt=receipt, event=event)
 
     def _journal(self, project_id):
-        return child(directory(self.intents), f'{project_id}.json')
+        base = directory(self.intents).resolve()
+        filename = f'{UUID(str(project_id))}.json'
+        path = child(base, filename)
+        normalized = os.path.normpath(str(path))
+        if not normalized.startswith(os.path.normpath(str(base)) + os.sep):
+            raise ProjectError('工程标识无效。', 400)
+        return path
 
     def _publication_lock(self, project_id):
         key = identifier(str(project_id))
