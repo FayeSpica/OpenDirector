@@ -259,13 +259,13 @@ export const canvasWorkspace = {
     "The project changed; this asset import was cancelled.",
   "canvas.workspace.toast.importCancelledDeleted":
     "The target node was deleted; this asset import was cancelled.",
-  "canvas.workspace.toast.importStarted": {
-    one: "Started importing {count} asset.",
-    other: "Started importing {count} assets.",
-  },
   "canvas.workspace.toast.importedAssets": {
     one: "Imported {count} asset",
     other: "Imported {count} assets",
+  },
+  "canvas.workspace.toast.importedAssetsSaved": {
+    one: "Imported {count} asset, saved on this device.",
+    other: "Imported {count} assets, saved on this device.",
   },
   "canvas.workspace.toast.importFailures": {
     one: "; {count} failed: {items}",

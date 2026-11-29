@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import ConfigDict, Field, TypeAdapter, create_model, model_validator
 
 from .assets import AssetRef, MediaMetadata
-from .base import CanvasColor, Contract, Digest, GenerationKind, MediaKind, NonNegative, ObjectVersion, Point, Positive, Revision, digest, unique
+from .base import CanvasColor, Contract, Digest, GenerationKind, MediaKind, ObjectVersion, Point, Positive, Revision, digest, unique
 from .segment_run import SegmentRunPlan
 from .canvas import CanvasItem, GroupAssembly
 from .editors import EditorDocument
@@ -258,24 +258,6 @@ class CanvasPublishMedia(Contract):
         return self
 
 
-class VideoTrim(Contract):
-    sourceItemId: UUID = Field(description='Stable canvas video node ID from the plan or project snapshot.')
-    source: AssetRef = Field(description='Exact video asset version observed on the source node when planning the trim.',
-        examples=[{'assetId': '00000000-0000-0000-0000-000000000000', 'revision': 1,
-                   'fingerprint': 'sha256:' + '0' * 64, 'kind': 'video'}])
-    startSeconds: NonNegative = Field(description='Start of the retained range in the source video, in seconds.')
-    endSeconds: Positive = Field(description='End of the retained range in the source video, in seconds.')
-    name: str = Field(min_length=1, max_length=255, pattern=r'\S', description='User-visible name of the new video asset and node.')
-
-    @model_validator(mode='after')
-    def source_range(self):
-        if self.source.kind != 'video':
-            raise ValueError('Video trim requires a video source')
-        if self.startSeconds >= self.endSeconds:
-            raise ValueError('endSeconds must be greater than startSeconds')
-        return self
-
-
 class PipelineStart(Contract):
     scope: PipelineScope = Field(description='Target canvas scope to compile and execute.')
     cachePolicy: PipelineCachePolicy = Field(default='reuse', description='Cache reuse strategy for unchanged nodes.')
@@ -487,7 +469,6 @@ _COMMANDS = (
     ('CanvasMaterializeCommand', 'canvas.materialize', CanvasMaterialize, 'Bind an asset to an empty or material canvas item.'),
     ('CanvasApplyEditCommand', 'canvas.applyEdit', CanvasApplyEdit, 'Apply an editor result to a canvas item.'),
     ('CanvasPublishMediaCommand', 'canvas.publishMedia', CanvasPublishMedia, 'Publish edited media outputs with their editor snapshot.'),
-    ('VideoTrimCommand', 'video.trim', VideoTrim, 'Trim a source canvas video using its exact asset version, then publish a new video node and its edit snapshot.'),
     ('GroupConfigureAssemblyCommand', 'group.configureAssembly', GroupConfigureAssembly, 'Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities.'),
     ('GroupAssembleCommand', 'group.assemble', GroupAssemble, 'Assemble and publish the completed jobs from a canvas group.'),
     ('PipelineStartCommand', 'pipeline.start', PipelineStart, 'Compile and start a durable concurrent Pipeline execution in the background.'),

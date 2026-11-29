@@ -248,13 +248,13 @@ export const canvasWorkspace = {
     "已切换项目，本次素材导入已取消。",
   "canvas.workspace.toast.importCancelledDeleted":
     "目标节点已被删除，本次素材导入已取消。",
-  "canvas.workspace.toast.importStarted": {
-    one: "已开始导入 {count} 个素材。",
-    other: "已开始导入 {count} 个素材。",
-  },
   "canvas.workspace.toast.importedAssets": {
     one: "已导入 {count} 个素材",
     other: "已导入 {count} 个素材",
+  },
+  "canvas.workspace.toast.importedAssetsSaved": {
+    one: "已导入 {count} 个素材，保存在本机。",
+    other: "已导入 {count} 个素材，保存在本机。",
   },
   "canvas.workspace.toast.importFailures": {
     one: "；{count} 个失败：{items}",

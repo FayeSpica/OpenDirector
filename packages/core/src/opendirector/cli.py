@@ -1009,8 +1009,6 @@ def register_command(kind, model):
     for name, definition in properties.items():
         description = definition.get("description", name)
         flags = ["--" + kebab(name)]
-        if kind == "video.trim" and name in {"startSeconds", "endSeconds"}:
-            flags.append("--" + name.removesuffix("Seconds"))
         if name == "spec":
             description += " JSON object, not a spec ID. Overrides the entire payload.spec from --file."
         if kind == "generationSpec.update" and name == "spec":
@@ -1024,10 +1022,6 @@ def register_command(kind, model):
     if kind == "canvas.createGeneration":
         parameters.append(inspect.Parameter("turn_reference", inspect.Parameter.KEYWORD_ONLY, default=None,
             annotation=Annotated[list[UUID] | None, typer.Option(help="Append a pinned reference by chat reference ID. Repeat in input order.")]))
-    if kind == "video.trim":
-        parameters.append(inspect.Parameter("turn_reference", inspect.Parameter.KEYWORD_ONLY, default=None,
-            annotation=Annotated[UUID | None, typer.Option(help="Chat reference ID of the video source. Use this or supply the source item ID and AssetRef.")]))
-
     def execute(ctx, file=None, expected_version=None, help_field=None, turn_reference=None, **values):
         ctx.obj.command = ctx.command_path
         if help_field is not None:
@@ -1077,13 +1071,6 @@ def register_command(kind, model):
                 {**ref["pinned"], "id": str(uuid5(operation, f"chat:{ref['id']}")),
                  "projectId": spec["projectId"], "targetSpecId": spec["id"], "order": index}
                 for index, ref in enumerate(ctx.obj.turn_references(turn_reference), start=order))]
-        if kind == "video.trim" and turn_reference is not None:
-            if {"sourceItemId", "source"} & arguments.keys():
-                raise typer.BadParameter("Use --turn-reference or supply the source item ID and AssetRef.")
-            reference, = ctx.obj.turn_references([turn_reference])
-            if "sourceItemId" not in reference:
-                raise typer.BadParameter("This chat reference has no canvas node. Select a source video node.")
-            arguments.update(sourceItemId=reference["sourceItemId"], source=reference["asset"])
         emit(ctx.obj.execute(kind, arguments, versions, body.get("expectedPreview"), identity=operation))
     execute.__signature__ = inspect.Signature(parameters)
     help = command_help(payload_schema, "", UUID(int=0)) if kind in COMMANDS else None

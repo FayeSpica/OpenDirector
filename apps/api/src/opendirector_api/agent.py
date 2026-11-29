@@ -23,7 +23,6 @@ from opendirector.agent.citations import referenced_sources, with_trace_sources
 from opendirector.agent.runtime import AgentRuntimes, runtime_available, configured_runtimes, runtime_spec, runtime_catalog, runtime_status
 from opendirector.agent.skills import skills
 from opendirector.agent import timing as agent_timing
-from opendirector.agent.trace_safety import redact_trace_line
 from opendirector.application.model_availability import requests_for
 from opendirector.domain.creation.base import agent_command_id
 from opendirector.domain.projects import ProjectError
@@ -517,12 +516,7 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None) -
         if not file.is_file():
             raise ProjectError('轨迹文件不存在。', 404)
 
-        def safe_lines():
-            with file.open(encoding='utf-8', errors='replace') as trace_file:
-                for line in trace_file:
-                    yield redact_trace_line(line)
-
-        return StreamingResponse(safe_lines(), media_type='text/plain', headers={'Cache-Control': 'no-store'})
+        return FileResponse(file, media_type='text/plain', headers={'Cache-Control': 'no-store'})
 
     @router.get('/turns/{turn_id}/jobs')
     def turn_jobs(project_id: UUID, turn_id: UUID):

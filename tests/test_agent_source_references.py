@@ -70,16 +70,6 @@ for line in sys.stdin:
             assert submit['status'] == 'accepted'
             cli('job', 'wait', submit['jobIds'][0], '--timeout', '15')
             reply = 'Done.'
-        elif 'Plan a video trim' in user:
-            Path('trim-plan.json').write_text(json.dumps(refs[0]), encoding='utf-8')
-            reply = 'Ready to trim the selected source.'
-        else:
-            assert 'Trim the selected video' in user
-            planned = json.loads(Path('trim-plan.json').read_text(encoding='utf-8'))
-            trim = cli('video', 'trim', '--turn-reference', planned['id'],
-                       '--start', '1.2', '--end', '1.7', '--name', 'Trimmed clip.mp4')
-            assert trim['status'] == 'applied'
-            reply = 'Done.'
         send(method='session/update', params=dict(sessionId='source-reference-test',
              update=dict(sessionUpdate='agent_message_chunk', content=dict(type='text', text=reply))))
         result = {'stopReason': 'end_turn'}
@@ -192,51 +182,6 @@ def test_image_generation_preserves_two_nodes_using_the_same_asset(project):
     assert published['provenance']['jobId'] == job['id']
     assert published['provenance']['sources'] == [source]
     assert provider.calls == [[source['assetId']]]
-
-
-@pytest.mark.merge
-@pytest.mark.requires_ffmpeg
-def test_video_trim_publishes_the_selected_source_node_and_exact_asset(project, tmp_path):
-    client, base, _ = project
-    clip = tmp_path / 'source.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x48:r=20:d=1',
-        '-f', 'lavfi', '-i', 'color=blue:s=64x48:r=20:d=1', '-filter_complex', 'concat=n=2:v=1:a=0',
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(clip)], check=True, timeout=15)
-    nodes, source = source_nodes(client, base, clip.name, 'video', clip.read_bytes())
-    _, response = send_turn(client, base, 'Plan a video trim from 1.2 to 1.7 seconds. Wait for confirmation.', nodes[1:], source)
-    original, draft = finished(response, 'Ready to trim the selected source.')
-    assert original['turnReferences'][0]['sourceVersion']['id'] == nodes[1]
-    assert not any(tool['name'] == 'opendirector video trim' for tool in draft['tools'])
-    assert len(client.get(base).json()['assets']) == 1
-    response = client.post(base + '/assistant/turns', json=dict(id=str(uuid4()), runtime='deepseek',
-        text='Trim the selected video using the confirmed plan.'))
-    *_, confirmation, reply = finished(response)
-    assert confirmation['turnReferences'] == []
-    plan = next(tool for tool in reply['tools'] if tool['name'] == 'opendirector video trim'
-                and tool['status'] == 'complete' and tool['arguments'].get('type') == 'video.trim')
-    assert plan['arguments']['payload']['sourceItemId'] == nodes[1]
-    assert plan['arguments']['payload']['source'] == source
-    snapshot = client.get(base).json()
-    published = next(asset for asset in snapshot['assets'] if asset['id'] != source['assetId'])
-    assert published['provenance']['sourceItemId'] == nodes[1]
-    assert published['provenance']['sources'] == [source]
-    doc, = snapshot['editorDocuments']
-    assert published['provenance']['editorDocumentId'] == doc['id']
-    assert doc['data']['sourceItems'] == nodes[1:]
-    assert doc['data']['sources'] == [source]
-    assert doc['data']['parameters'] == {'startSeconds': 1.2, 'endSeconds': 1.7}
-    output_node, = [item for item in snapshot['canvasItems'] if item['id'] not in nodes]
-    assert output_node['visible'] and output_node['binding']['objectRef']['assetId'] == published['id']
-    assert published['metadata']['durationSeconds'] == pytest.approx(.5, abs=.05)
-    media = client.get(f"{base}/assets/{published['id']}/content")
-    assert media.is_success, media.text
-    output = tmp_path / 'output.mp4'
-    output.write_bytes(media.content)
-    frame = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(output), '-frames:v', '1',
-        '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], check=True, capture_output=True, timeout=15).stdout
-    with Image.open(BytesIO(frame)) as image:
-        red, green, blue = image.convert('RGB').getpixel((32, 24))
-    assert blue > 200 and red < 30 and green < 30
 
 
 def test_rejects_stale_chat_source_before_creating_a_turn_or_job(project):

@@ -22,7 +22,6 @@ from opendirector.agent.process import terminate
 from opendirector.agent.tools import ROOT, SUGGESTED_REPLIES, runtime_instructions
 from opendirector.installation import BUNDLED
 from opendirector.agent.skill_snapshot import prepare_skills
-from opendirector.agent.trace_safety import redact_trace_line
 from opendirector.agent.directory_links import link_directory, unlink_directory
 from opendirector.agent.owner_rights import native_owner_access
 from opendirector.domain.projects import ProjectError
@@ -365,10 +364,7 @@ class NativeRuntime:
                 with (run_dir / f'{turn_id}.{runtime}.jsonl').open('a', encoding='utf-8') as trace:
                     while (event := await queue.get()) is not None:
                         line = json.dumps(event, ensure_ascii=False)
-                        safe = redact_trace_line(line)
-                        if safe != line:
-                            event = json.loads(safe)
-                        trace.write(safe + '\n')
+                        trace.write(json.dumps(event, ensure_ascii=False) + '\n')
                         trace.flush()
                         if 'native' in event:
                             for item in (deepseek.events(event['native'], native_calls) if runtime == 'deepseek'
