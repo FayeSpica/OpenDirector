@@ -530,8 +530,14 @@ export function useAssistantChat(
           if (!alive.current) return;
           if (event.type === "start") {
             setStarted(true);
-            setValue({
-              ...event.conversation,
+            // Accept the server's draft reset while keeping current picker selections.
+            setValue((previous) => ({
+              ...previous,
+              conversationId: event.conversation.conversationId,
+              draft: event.conversation.draft,
+              draftContent: event.conversation.draftContent,
+              assets: event.conversation.assets,
+              skills: event.conversation.skills,
               messages: event.conversation.messages.map((message) =>
                 message.status === "streaming"
                   ? {
@@ -540,7 +546,7 @@ export function useAssistantChat(
                     }
                   : message,
               ),
-            });
+            }));
           } else if (event.type === "delta") {
             setThinkingNow(false);
             setValue((previous) => ({
@@ -584,7 +590,9 @@ export function useAssistantChat(
             }));
             if (event.status !== "running") onEnd.current();
           } else if (event.type === "end") {
-            if (event.conversation) setValue(event.conversation);
+            const messages = event.conversation?.messages;
+            // The reply can finish before the next draft reaches autosave.
+            if (messages) setValue((previous) => ({ ...previous, messages }));
             if (event.error) setError(displayError(event.error));
           }
         },
