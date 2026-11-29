@@ -58,7 +58,10 @@ const optionalString = (value: unknown) =>
   value === undefined || typeof value === "string";
 
 /** Validates persisted JSON at the owning boundary, preserving source strings and explicit missing media. */
-export function parseDocument(input: unknown): Result<CanvasDocument> {
+export function parseDocument(
+  input: unknown,
+  options: { ignoreLegacyH3Hints?: boolean } = {},
+): Result<CanvasDocument> {
   let value = input;
   if (typeof input === "string") {
     try {
@@ -137,7 +140,7 @@ export function parseDocument(input: unknown): Result<CanvasDocument> {
         "invalid-document",
         tNow("errors.storage.duplicateNode", { id: raw.id }),
       );
-    const parsedData = parseNodeData(raw.type as CanvasNodeKind, raw.data);
+    const parsedData = parseNodeData(raw.type as CanvasNodeKind, raw.data, options);
     if (!parsedData.ok)
       return failure(
         "invalid-document",
@@ -254,7 +257,31 @@ export function parseDocument(input: unknown): Result<CanvasDocument> {
     });
     edgeIds.add(raw.id);
   }
+  const edgesById = new Map(edges.map((edge) => [edge.id, edge]));
   for (const node of nodes) {
+    const guide = node.data.h3Segment;
+    if (guide?.guideReferenceId) {
+      const edge = edgesById.get(guide.guideReferenceId);
+      if (!edge || (edge.intent && edge.intent !== "generation_input") ||
+          edge.referenceBinding === "pinned" || edge.source !== guide.guideSourceNodeId ||
+          byId.get(edge.source)?.type !== "video" || edge.target !== node.id)
+        return failure("invalid-document", tNow("errors.storage.guideReference"));
+    }
+    const assembly = node.data.workflowAssembly;
+    if (assembly) {
+      const timeline = byId.get(assembly.timelineItemId);
+      const output = byId.get(assembly.outputItemId);
+      const member = (itemId: string) => {
+        const item = byId.get(itemId);
+        if (item?.type !== "video") return false;
+        let parent = item.parentId;
+        while (parent && parent !== node.id) parent = byId.get(parent)?.parentId;
+        return parent === node.id;
+      };
+      if (timeline?.type !== "timeline" || !timeline.data.timeline ||
+          (output && output.type !== "video") || assembly.clips.some((clip) => !member(clip.itemId)))
+        return failure("invalid-document", tNow("canvas.workspace.group.workflowAssemblyConfigInvalid"));
+    }
     for (const key of ["firstFrameNodeId", "lastFrameNodeId"] as const) {
       const id = node.data.settings?.[key];
       if (

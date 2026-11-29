@@ -7,6 +7,7 @@ from uuid import UUID, uuid5
 
 from filelock import FileLock, Timeout
 
+from opendirector.application.creation_workflow_assembly import CreationWorkflowAssembly
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.pipeline import (
     ACTIVE_EXECUTION_STATUSES,
@@ -76,6 +77,7 @@ class PipelineExecutor:
         self.projects = projects
         self.generation = generation
         self.configs = configs
+        self.assembly = CreationWorkflowAssembly(projects)
         self.directory = gateway().directory(gateway().child(projects.state_dir, 'pipeline-executions'))
         self.directory.mkdir(exist_ok=True)
         gateway().sync_directory(self.directory.parent)
@@ -476,6 +478,52 @@ class PipelineExecutor:
         item_id = UUID(step['itemId'])
 
         async with semaphore:
+            if step['kind'] == 'assembly':
+                group_id = UUID(record['scope']['groupId'])
+                if step['command'] is None:
+                    snapshot = await asyncio.to_thread(self.projects.snapshot, project_id)
+                    items = {c.id: c for c in snapshot.canvasItems}
+                    group = items.get(group_id)
+                    if group is None or group.kind != 'group' or group.assembly is None:
+                        raise ProjectError('找不到有效的分组组装配置。', 409, code='pipeline_assembly_invalid')
+                    timeline = items.get(group.assembly.timelineItemId)
+                    if timeline is None or timeline.kind != 'timeline':
+                        raise ProjectError('找不到组装目标时间线节点。', 409, code='pipeline_assembly_invalid')
+                    document = next((d for d in snapshot.editorDocuments if d.id == timeline.binding.objectRef.id), None)
+                    if document is None:
+                        raise ProjectError('找不到组装时间线文档。', 409, code='pipeline_assembly_invalid')
+                    steps_by_id = {s['itemId']: s for s in record['steps']}
+                    job_ids = [steps_by_id[up]['jobId'] for up in step['upstreamItemIds'] if steps_by_id[up].get('jobId')]
+                    if len(job_ids) != len(step['upstreamItemIds']):
+                        raise ProjectError('上游片段缺少有效的生成任务。', 409, code='pipeline_assembly_invalid')
+                    versions = [_version('canvas_item', group), _version('canvas_item', timeline), _version('editor_document', document)]
+                    if (output := items.get(group.assembly.outputItemId)) is not None:
+                        versions.append(_version('canvas_item', output))
+                    command = parse_command({
+                        'type': 'group.assemble',
+                        'projectId': str(project_id),
+                        'commandId': str(uuid5(execution_id, f"pipeline-assemble:{step['attempt']}")),
+                        'expectedVersions': versions,
+                        'payload': {'groupId': str(group_id), 'jobIds': job_ids},
+                    })
+                    step['command'] = command.model_dump(mode='json')
+                    step['status'] = 'running'
+                    record['updatedAt'] = time_ns()
+                    await self._persist(record)
+                command = parse_command(step['command'])
+                replay = await asyncio.to_thread(self.projects.replay, command)
+                receipt = replay if replay is not None else await asyncio.to_thread(
+                    self.assembly.execute, command, source='background',
+                )
+                if receipt.status == 'rejected':
+                    issue = receipt.issues[0]
+                    raise ProjectError(issue.message, 409, code=issue.code)
+                step['status'] = 'succeeded'
+                step['issue'] = None
+                record['updatedAt'] = time_ns()
+                await self._persist(record)
+                return
+
             if step['jobId'] is None:
                 if step['command'] is None:
                     snapshot = await asyncio.to_thread(self.projects.snapshot, project_id)
@@ -567,7 +615,7 @@ class PipelineExecutor:
                         item_id = step['itemId']
                         if item_id in in_flight:
                             continue
-                        if step['status'] == 'running' and step.get('jobId'):
+                        if step['status'] == 'running' and (step.get('jobId') or step.get('command')):
                             in_flight[item_id] = asyncio.create_task(self._execute_step(record, step, semaphore))
                             continue
                         if step['status'] != 'pending':

@@ -19,9 +19,10 @@ from opendirector.agent.context import RunContext
 from opendirector.agent.citations import search_sources
 from opendirector.agent.gateway import ToolGateway
 from opendirector.agent.process import terminate
-from opendirector.agent.tools import ROOT, SUGGESTED_REPLIES, SYSTEM
+from opendirector.agent.tools import ROOT, SUGGESTED_REPLIES, runtime_instructions
 from opendirector.installation import BUNDLED
 from opendirector.agent.skill_snapshot import prepare_skills
+from opendirector.agent.trace_safety import redact_trace_line
 from opendirector.agent.directory_links import link_directory, unlink_directory
 from opendirector.agent.owner_rights import native_owner_access
 from opendirector.domain.projects import ProjectError
@@ -95,6 +96,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
     binary = executable(runtime)
     if binary is None:
         raise ProjectError(BUNDLED_INSTALL_ERROR if runtime == 'default' else f'{runtime} CLI 未安装，请先安装。', 503)
+    instructions = runtime_instructions(runtime)
     bundled = runtime == 'default'
     if bundled:
         runtime = 'opencode'
@@ -103,7 +105,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         env = codex_environment(env)
     if runtime == 'opencode':
         config = {'autoupdate': False, 'default_agent': 'opendirector',
-            'agent': {'opendirector': {'mode': 'primary', 'prompt': SYSTEM}},
+            'agent': {'opendirector': {'mode': 'primary', 'prompt': instructions}},
             'skills': {'paths': [str(work / '.agents/skills')]},
             'permission': {'*': 'deny', 'bash': 'allow', 'read': 'allow',
                 'external_directory': 'allow',
@@ -126,12 +128,12 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         return args, env
     if runtime == 'pi':
         args = pi.command(binary, session_dir=work.parent.parent / 'pi-sessions' / 'native',
-                          system=SYSTEM, model=model)
+                          system=instructions, model=model)
         return args, env
     if runtime == 'codex':
         settings = ['features.shell_tool=true', 'features.apply_patch_freeform=false', 'web_search="disabled"',
             'sandbox_workspace_write.network_access=true',
-            'skills.bundled.enabled=false', f'developer_instructions={json.dumps(SYSTEM)}']
+            'skills.bundled.enabled=false', f'developer_instructions={json.dumps(instructions)}']
         if sys.platform == 'win32':
             # --ignore-user-config also removes windows.sandbox. Without a
             # Windows backend Codex downgrades workspace-write to read-only.
@@ -147,7 +149,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         skill_root.mkdir(parents=True, exist_ok=True)
         unlink_directory(plugin / 'skills')
         link_directory(plugin / 'skills', skill_root)
-        args = [binary, '-p', '--verbose', '--system-prompt', SYSTEM,
+        args = [binary, '-p', '--verbose', '--system-prompt', instructions,
             '--output-format', 'stream-json', '--plugin-dir', str(plugin), '--tools', 'Skill,Bash,Read',
             '--strict-mcp-config', '--mcp-config', json.dumps({'mcpServers': {}}),
             '--allowedTools', 'Skill(opendirector:*)', 'Bash', 'Read',
@@ -317,7 +319,7 @@ class NativeRuntime:
                         if runtime == 'deepseek':
                             async def observe(raw):
                                 await queue.put({'native': raw})
-                            blocks = [execution_context] if session_id else [SYSTEM, execution_context]
+                            blocks = [execution_context] if session_id else [runtime_instructions(runtime), execution_context]
                             if skill_instruction:
                                 blocks.append(skill_instruction)
                             if not session_id and context[:-1]:
@@ -362,7 +364,11 @@ class NativeRuntime:
                 pi_state = {}
                 with (run_dir / f'{turn_id}.{runtime}.jsonl').open('a', encoding='utf-8') as trace:
                     while (event := await queue.get()) is not None:
-                        trace.write(json.dumps(event, ensure_ascii=False) + '\n')
+                        line = json.dumps(event, ensure_ascii=False)
+                        safe = redact_trace_line(line)
+                        if safe != line:
+                            event = json.loads(safe)
+                        trace.write(safe + '\n')
                         trace.flush()
                         if 'native' in event:
                             for item in (deepseek.events(event['native'], native_calls) if runtime == 'deepseek'

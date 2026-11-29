@@ -13,9 +13,9 @@ import { parseAssetSource } from "../backend/assetSource.ts";
  * `canvas.json` is the document and `assets/` holds the media bytes. Keeps the
  * document readable and stops embedded base64 from bloating a single file. */
 export const CANVAS_ARCHIVE_MAGIC = "opendirector-canvas";
-/** v3 protects timeline text and its bundled font/source resources.
- * v2 records generation provenance; v1/v2 remain readable for older documents. */
-export const CANVAS_ARCHIVE_VERSION = 3;
+/** v4 preserves guided generation and frame-accurate group assembly. */
+export const CANVAS_ARCHIVE_VERSION = 4;
+export const GUIDED_WORKFLOW_CAPABILITY = "guided-workflow-v1";
 export const CANVAS_DOCUMENT_ENTRY = "canvas.json";
 export const CANVAS_ASSET_DIRECTORY = "assets";
 
@@ -51,6 +51,12 @@ function hasText(document: CanvasDocument): boolean {
   return [...document.nodes, ...(document.hiddenNodes ?? [])].some(
     (node) =>
       node.data.timeline && timelineHasTextResources(node.data.timeline),
+  );
+}
+
+function hasGuidedWorkflow(document: CanvasDocument): boolean {
+  return [...document.nodes, ...(document.hiddenNodes ?? [])].some(
+    (node) => node.data.h3Segment !== undefined || node.data.workflowAssembly !== undefined,
   );
 }
 
@@ -171,6 +177,12 @@ export async function buildCanvasArchive(
 ): Promise<CanvasArchive> {
   const read = options.read ?? readMedia;
   const copy = structuredClone(document);
+  const guided = hasGuidedWorkflow(copy);
+  const text = hasText(copy);
+  if (guided) {
+    const parsed = parseDocument(copy);
+    if (!parsed.ok) throw new Error(parsed.error.message);
+  }
   const paths = new Map<string, Promise<string>>();
   const byDigest = new Map<string, string>();
   const taken = new Set<string>();
@@ -248,12 +260,14 @@ export async function buildCanvasArchive(
   if (/:\s*"blob:/i.test(canvasJson))
     throw new Error(tNow("errors.archive.transientMedia"));
 
+  const requiredCapabilities = [
+    ...(text ? [TIMELINE_TEXT_CAPABILITY] : []),
+    ...(guided ? [GUIDED_WORKFLOW_CAPABILITY] : []),
+  ];
   const manifest = {
     magic: CANVAS_ARCHIVE_MAGIC,
-    formatVersion: hasText(copy) ? CANVAS_ARCHIVE_VERSION : 2,
-    ...(hasText(copy)
-      ? { requiredCapabilities: [TIMELINE_TEXT_CAPABILITY] }
-      : {}),
+    formatVersion: guided ? CANVAS_ARCHIVE_VERSION : text ? 3 : 2,
+    ...(requiredCapabilities.length ? { requiredCapabilities } : {}),
     name: document.title,
     exportedAt: (options.now ?? new Date()).toISOString(),
     document: CANVAS_DOCUMENT_ENTRY,
@@ -383,11 +397,14 @@ export async function readCanvasArchive(
   if (
     !Array.isArray(capabilities) ||
     capabilities.some(
-      (capability) => capability !== TIMELINE_TEXT_CAPABILITY,
+      (capability) => capability !== TIMELINE_TEXT_CAPABILITY && capability !== GUIDED_WORKFLOW_CAPABILITY,
     ) ||
     (version === 3 && !capabilities.includes(TIMELINE_TEXT_CAPABILITY))
   )
     throw new Error(tNow("errors.timeline.capabilityUnsupported"));
+  const guided = version === 4;
+  if (guided !== capabilities.includes(GUIDED_WORKFLOW_CAPABILITY))
+    throw new Error(tNow("errors.archive.guidedCapability"));
   const documentPath =
     typeof manifest.document === "string" && manifest.document
       ? manifest.document
@@ -403,10 +420,12 @@ export async function readCanvasArchive(
   } catch {
     throw new Error(tNow("errors.archive.documentInvalid"));
   }
-  const parsed = parseDocument(raw);
+  const parsed = parseDocument(raw, { ignoreLegacyH3Hints: !guided });
   if (!parsed.ok) throw new Error(parsed.error.message);
   const document = parsed.value;
-  if (hasText(document) && version < 3)
+  if (guided !== hasGuidedWorkflow(document))
+    throw new Error(tNow("errors.archive.guidedCapability"));
+  if (hasText(document) && (version < 3 || !capabilities.includes(TIMELINE_TEXT_CAPABILITY)))
     throw new Error(tNow("errors.archive.versionInvalid"));
   const mimeTypes = new Map<string, string>();
   const provenances = new Map<string, ArchiveProvenance>();

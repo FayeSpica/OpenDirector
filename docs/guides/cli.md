@@ -56,11 +56,58 @@ CLI 输出 JSON。修改回执附带对应的 assetId、itemId、specId 及其�
 
 Agent 的 Shell 通过 PATH 使用同一个 `opendirector`。宿主提供受令牌保护的本轮连接、工程范围、编辑会话和执行目录，文件登记限制在本轮执行目录。每次调用产生业务活动及回执，供聊天与轨迹页展示。
 
+## 在 Agent 命令中使用聊天引用
+
+在 Agent 会话中，`project show` 按消息中的顺序返回 `turnReferences`。选择画布节点时，每项记录节点 ID 和提交时选中的 `AssetRef`。直接上传到聊天的文件只携带 `AssetRef`。创建生成节点时，可重复传入 `--turn-reference` 来固定引用版本。视频裁切需要画布视频节点，会发布一个新节点并在编辑快照中保存来源和裁切时间。
+
+```bash
+opendirector canvas create-generation --file plan.json --turn-reference IMAGE_REFERENCE_ID
+opendirector video trim --turn-reference VIDEO_REFERENCE_ID --start 1.2 --end 1.7 --name clip.mp4
+```
+
+### Using chat references in Agent commands
+
+Inside an Agent turn, `project show` returns `turnReferences` in message order. A selection from the canvas carries its source node ID and the `AssetRef` captured at submission. A file uploaded directly to chat carries only an `AssetRef`. Repeat `--turn-reference` on `canvas create-generation` to pin selected versions. `video trim` requires a video canvas node and publishes a new node with an edit snapshot recording its source and time range.
+
+## 分段续接的导帧约束
+
+用 `group configure-assembly` 保存 H3 分段计划，设置 `requireTimelineGuides: true`。只有 `guideExemptItemId` 指定的起跑节点可以省略导帧。其余片段在 `generation submit` 时指定计划中的 `originItemId`，并提供导帧引用与两个源帧号。修改裁切范围、调整成片顺序或移动节点时，已确认的导帧规则继续生效。恢复使用提交时保存的素材版本，组装也会核对本次采用的上游版本。
+
+### Timeline guides for segment continuation
+
+Save an H3 segment plan with `group configure-assembly` and set `requireTimelineGuides: true`. Only the starting node named by `guideExemptItemId` may omit the guide. Each other step submits with its planned `originItemId`, a guide reference and two source frame indices. Trimming, reordering and moving nodes preserve the confirmed guide policy. Recovery uses the submitted source version, and assembly checks it against the adopted upstream result.
+
+## 执行分段流水线 / Execute a segment Pipeline
+
+准备顶层分组、固定版本的生成引用和导帧依赖。默认使用 `reuse` 复用输入未变化的上游结果。需要自动组装时，用 `group configure-assembly` 保存时间线、原声和各生成段的保留区间。混合原片和生成段时，在时间线上保留原片区间。
+
+Prepare a top-level group with pinned generation references and guide dependencies. The default `reuse` policy reuses upstream results when their inputs match. For automatic assembly, save the timeline, original soundtrack and generated clip ranges with `group configure-assembly`. For mixed source and generated footage, retain the original ranges on the timeline.
+
+```bash
+opendirector query pipeline.plan --file pipeline-plan.json
+opendirector --operation-id "$START_ID" pipeline start --file pipeline-start.json
+opendirector query pipeline.execution.get --object-id "$EXECUTION_ID"
+```
+
+查询文件示例为 `{"scope":{"kind":"group","groupId":"GROUP_UUID"},"cachePolicy":"reuse"}`。启动文件将同一对象放在 `payload` 下。从回执读取 `pipelineExecutionId`，重开画布后可用同一个 ID 查询进度。
+
+Use `{"scope":{"kind":"group","groupId":"GROUP_UUID"},"cachePolicy":"reuse"}` in the query file. Put the same object under `payload` in the start file. Read `pipelineExecutionId` from the receipt and query that execution after reopening the canvas.
 
 ## 检查已有生成结果
 
 `job show` / `job wait` 在任务成功后返回 `delivery`：已登记的 AssetRef、当前采用状态及展示该素材的画布项。生成成功不等于质量验收；Agent 应检查现有素材。复制到执行目录做媒体探测、抽帧和审看不需要重新发布，也不应为同一次交付新增画布项。编辑产生的新交付文件才需要登记；独立副本展示应有用户要求。
 
+## 下载原始素材
+
+从 `project show` 获取素材 ID 和版本，用 `asset download` 将指定版本的原始字节写入新文件。下载无需编辑租约，与项目登记分开。Agent Shell 使用当前项目，输出路径须位于本轮执行目录内。
+
+```bash
+opendirector --project PROJECT_UUID asset download --id ASSET_UUID --revision 1 --output ./source.mp4
+```
+
+### Download original assets
+
+Use `project show` to get the asset ID and revision. `asset download` copies the original bytes of that revision to a new file. This read requires no editing lease or asset registration. In Agent Shell the active project is already selected, and the output path must stay inside the current execution directory.
 
 ## 更新生成配置
 

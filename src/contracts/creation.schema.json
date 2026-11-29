@@ -57,6 +57,34 @@
             "maxItems": 100,
             "title": "Sources",
             "type": "array"
+          },
+          "sourceItemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Canvas node holding the source asset, when the derivation should appear on the canvas.",
+            "title": "Sourceitemid"
+          },
+          "sourceAssetId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Asset read from the source canvas node when preparing the artifact.",
+            "title": "Sourceassetid"
           }
         },
         "required": [
@@ -283,6 +311,90 @@
           "payload"
         ],
         "title": "AssetDeleteCommand",
+        "type": "object"
+      },
+      "AssetDownloadFile": {
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "description": "Registered asset ID in the active project.",
+            "format": "uuid",
+            "title": "Assetid",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Exact saved asset revision to read.",
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "path": {
+            "description": "New output file under the active execution directory.",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetId",
+          "revision",
+          "path"
+        ],
+        "title": "AssetDownloadFile",
+        "type": "object"
+      },
+      "AssetDownloadReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "description": "Registered asset ID in the active project.",
+            "format": "uuid",
+            "title": "Assetid",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Exact saved asset revision to read.",
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "path": {
+            "description": "New output file under the active execution directory.",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "Verified SHA-256 of the downloaded original.",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "mimeType": {
+            "description": "MIME type of the original asset.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Mimetype",
+            "type": "string"
+          },
+          "size": {
+            "description": "Verified size in bytes.",
+            "minimum": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assetId",
+          "revision",
+          "path",
+          "fingerprint",
+          "mimeType",
+          "size"
+        ],
+        "title": "AssetDownloadReceipt",
         "type": "object"
       },
       "AssetImport": {
@@ -4168,6 +4280,7 @@
               "missing_object",
               "reference_invalid",
               "image_quality_unsupported",
+              "h3_timeline_guides_unsupported",
               "bigmodel_video_model",
               "bigmodel_video_output",
               "bigmodel_video_image",
@@ -4487,6 +4600,8 @@
                 "generationSpec.restore": "#/$defs/SpecRestoreCommand",
                 "generationSpec.setPrompt": "#/$defs/SpecPromptCommand",
                 "generationSpec.update": "#/$defs/SpecUpdateCommand",
+                "group.assemble": "#/$defs/GroupAssembleCommand",
+                "group.configureAssembly": "#/$defs/GroupConfigureAssemblyCommand",
                 "group.publishRun": "#/$defs/GroupPublishRunCommand",
                 "group.saveRunPlan": "#/$defs/GroupSavePlanCommand",
                 "history.redo": "#/$defs/HistoryRedoCommand",
@@ -4509,7 +4624,8 @@
                 "reference.restore": "#/$defs/ReferenceRestoreCommand",
                 "reference.update": "#/$defs/ReferenceUpdateCommand",
                 "result.select": "#/$defs/ResultSelectCommand",
-                "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand"
+                "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand",
+                "video.trim": "#/$defs/VideoTrimCommand"
               },
               "propertyName": "type"
             },
@@ -4578,7 +4694,13 @@
                 "$ref": "#/$defs/CanvasPublishMediaCommand"
               },
               {
-                "$ref": "#/$defs/TimelinePublishRenderCommand"
+                "$ref": "#/$defs/VideoTrimCommand"
+              },
+              {
+                "$ref": "#/$defs/GroupConfigureAssemblyCommand"
+              },
+              {
+                "$ref": "#/$defs/GroupAssembleCommand"
               },
               {
                 "$ref": "#/$defs/PipelineStartCommand"
@@ -4597,6 +4719,9 @@
               },
               {
                 "$ref": "#/$defs/PipelineAdoptCommand"
+              },
+              {
+                "$ref": "#/$defs/TimelinePublishRenderCommand"
               },
               {
                 "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -6284,7 +6409,7 @@
               }
             ],
             "default": null,
-            "description": "When set, include its current canvas_item revision in expectedVersions.",
+            "description": "Required for clips in a group assembly recipe. When set, include its current canvas_item revision in expectedVersions.",
             "title": "Originitemid",
             "x-version-object-type": "canvas_item"
           },
@@ -6397,6 +6522,93 @@
           "payload"
         ],
         "title": "GenerationSubmitCommand",
+        "type": "object"
+      },
+      "GroupAssemble": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "description": "Canvas group with a saved assembly recipe. Include the timeline node, its editor document, and any existing output node in expectedVersions.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          },
+          "jobIds": {
+            "description": "Completed jobs selected for this run.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Jobids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groupId",
+          "jobIds"
+        ],
+        "title": "GroupAssemble",
+        "type": "object"
+      },
+      "GroupAssembleCommand": {
+        "additionalProperties": false,
+        "description": "Assemble and publish the completed jobs from a canvas group.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "group.assemble",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/GroupAssemble",
+            "description": "Assemble and publish the completed jobs from a canvas group."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "GroupAssembleCommand",
         "type": "object"
       },
       "GroupAssembly": {
@@ -6689,6 +6901,108 @@
         "title": "GroupCanvasItem",
         "type": "object"
       },
+      "GroupConfigureAssembly": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "description": "Canvas group receiving the assembly configuration.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          },
+          "assembly": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/GroupAssembly"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved assembly recipe, or null to remove it.",
+            "examples": [
+              {
+                "clips": [
+                  {
+                    "frameLimit": 118,
+                    "inFrame": 18,
+                    "itemId": "00000000-0000-0000-0000-000000000003",
+                    "outFrame": 118,
+                    "reverse": true
+                  }
+                ],
+                "outputItemId": "00000000-0000-0000-0000-000000000002",
+                "timelineItemId": "00000000-0000-0000-0000-000000000001"
+              }
+            ]
+          }
+        },
+        "required": [
+          "groupId",
+          "assembly"
+        ],
+        "title": "GroupConfigureAssembly",
+        "type": "object"
+      },
+      "GroupConfigureAssemblyCommand": {
+        "additionalProperties": false,
+        "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "group.configureAssembly",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/GroupConfigureAssembly",
+            "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "GroupConfigureAssemblyCommand",
+        "type": "object"
+      },
       "GroupPipelineScope": {
         "additionalProperties": false,
         "properties": {
@@ -6909,6 +7223,54 @@
           "payload"
         ],
         "title": "GroupSavePlanCommand",
+        "type": "object"
+      },
+      "H3Segment": {
+        "additionalProperties": false,
+        "properties": {
+          "guideReferenceId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Reference to the preceding raw generated video.",
+            "title": "Guidereferenceid"
+          },
+          "sourceFrames": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Zero-based source frames placed at output frames 0 and 21, in order.",
+            "title": "Sourceframes"
+          }
+        },
+        "title": "H3Segment",
         "type": "object"
       },
       "HistoryRedoCommand": {
@@ -8247,6 +8609,18 @@
             },
             "title": "References",
             "type": "array"
+          },
+          "workflowGuide": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WorkflowGuide"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Guide policy captured when the workflow segment was accepted."
           },
           "presetPrompt": {
             "anyOf": [
@@ -16785,6 +17159,12 @@
             ],
             "title": "Dimensionstep",
             "type": "integer"
+          },
+          "timelineGuides": {
+            "default": false,
+            "description": "Whether this deployed FastH3 endpoint accepts native timeline guide uploads.",
+            "title": "Timelineguides",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17125,6 +17505,33 @@
       "VideoParameters": {
         "additionalProperties": false,
         "properties": {
+          "h3Segment": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/H3Segment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Native H3 source-video segment and optional timeline guides."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.",
+            "title": "Seed"
+          },
           "generateAudio": {
             "default": true,
             "description": "Include audio; value must be allowed by model inputRules.generateAudioOptions.",
@@ -17181,6 +17588,117 @@
           }
         },
         "title": "VideoParameters",
+        "type": "object"
+      },
+      "VideoTrim": {
+        "additionalProperties": false,
+        "properties": {
+          "sourceItemId": {
+            "description": "Stable canvas video node ID from the plan or project snapshot.",
+            "format": "uuid",
+            "title": "Sourceitemid",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/AssetRef",
+            "description": "Exact video asset version observed on the source node when planning the trim.",
+            "examples": [
+              {
+                "assetId": "00000000-0000-0000-0000-000000000000",
+                "fingerprint": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                "kind": "video",
+                "revision": 1
+              }
+            ]
+          },
+          "startSeconds": {
+            "description": "Start of the retained range in the source video, in seconds.",
+            "minimum": 0,
+            "title": "Startseconds",
+            "type": "number"
+          },
+          "endSeconds": {
+            "description": "End of the retained range in the source video, in seconds.",
+            "exclusiveMinimum": 0,
+            "title": "Endseconds",
+            "type": "number"
+          },
+          "name": {
+            "description": "User-visible name of the new video asset and node.",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceItemId",
+          "source",
+          "startSeconds",
+          "endSeconds",
+          "name"
+        ],
+        "title": "VideoTrim",
+        "type": "object"
+      },
+      "VideoTrimCommand": {
+        "additionalProperties": false,
+        "description": "Trim a source canvas video using its exact asset version, then publish a new video node and its edit snapshot.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "video.trim",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/VideoTrim",
+            "description": "Trim a source canvas video using its exact asset version, then publish a new video node and its edit snapshot."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "payload"
+        ],
+        "title": "VideoTrimCommand",
         "type": "object"
       },
       "ViewState": {
@@ -17310,10 +17828,17 @@
             "type": "boolean"
           },
           "acceptsTranscript": {
-            "default": false,
-            "description": "Registry stores an optional reference transcript when one is supplied.",
-            "title": "Acceptstranscript",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Registry stores an optional reference transcript when supplied; older execution snapshots omit this capability.",
+            "title": "Acceptstranscript"
           },
           "requiresReferenceAudio": {
             "description": "Registered voice must have actual reference audio.",
@@ -17530,6 +18055,28 @@
         ],
         "title": "WorkflowClip",
         "type": "object"
+      },
+      "WorkflowGuide": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "description": "Stable identity of the guide-required workflow that accepted this segment.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether this step must use a guide. False denotes the workflow’s explicit generation anchor.",
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groupId",
+          "required"
+        ],
+        "title": "WorkflowGuide",
+        "type": "object"
       }
     },
     "additionalProperties": false,
@@ -17713,6 +18260,8 @@
             "generationSpec.restore": "#/$defs/SpecRestoreCommand",
             "generationSpec.setPrompt": "#/$defs/SpecPromptCommand",
             "generationSpec.update": "#/$defs/SpecUpdateCommand",
+            "group.assemble": "#/$defs/GroupAssembleCommand",
+            "group.configureAssembly": "#/$defs/GroupConfigureAssemblyCommand",
             "group.publishRun": "#/$defs/GroupPublishRunCommand",
             "group.saveRunPlan": "#/$defs/GroupSavePlanCommand",
             "history.redo": "#/$defs/HistoryRedoCommand",
@@ -17735,7 +18284,8 @@
             "reference.restore": "#/$defs/ReferenceRestoreCommand",
             "reference.update": "#/$defs/ReferenceUpdateCommand",
             "result.select": "#/$defs/ResultSelectCommand",
-            "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand"
+            "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand",
+            "video.trim": "#/$defs/VideoTrimCommand"
           },
           "propertyName": "type"
         },
@@ -17804,7 +18354,13 @@
             "$ref": "#/$defs/CanvasPublishMediaCommand"
           },
           {
-            "$ref": "#/$defs/TimelinePublishRenderCommand"
+            "$ref": "#/$defs/VideoTrimCommand"
+          },
+          {
+            "$ref": "#/$defs/GroupConfigureAssemblyCommand"
+          },
+          {
+            "$ref": "#/$defs/GroupAssembleCommand"
           },
           {
             "$ref": "#/$defs/PipelineStartCommand"
@@ -17823,6 +18379,9 @@
           },
           {
             "$ref": "#/$defs/PipelineAdoptCommand"
+          },
+          {
+            "$ref": "#/$defs/TimelinePublishRenderCommand"
           },
           {
             "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -18131,6 +18690,34 @@
             "maxItems": 100,
             "title": "Sources",
             "type": "array"
+          },
+          "sourceItemId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Canvas node holding the source asset, when the derivation should appear on the canvas.",
+            "title": "Sourceitemid"
+          },
+          "sourceAssetId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Asset read from the source canvas node when preparing the artifact.",
+            "title": "Sourceassetid"
           }
         },
         "required": [
@@ -18365,6 +18952,90 @@
           "payload"
         ],
         "title": "AssetDeleteCommand",
+        "type": "object"
+      },
+      "AssetDownloadFile": {
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "description": "Registered asset ID in the active project.",
+            "format": "uuid",
+            "title": "Assetid",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Exact saved asset revision to read.",
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "path": {
+            "description": "New output file under the active execution directory.",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetId",
+          "revision",
+          "path"
+        ],
+        "title": "AssetDownloadFile",
+        "type": "object"
+      },
+      "AssetDownloadReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "description": "Registered asset ID in the active project.",
+            "format": "uuid",
+            "title": "Assetid",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Exact saved asset revision to read.",
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "path": {
+            "description": "New output file under the active execution directory.",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "Verified SHA-256 of the downloaded original.",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "mimeType": {
+            "description": "MIME type of the original asset.",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Mimetype",
+            "type": "string"
+          },
+          "size": {
+            "description": "Verified size in bytes.",
+            "minimum": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assetId",
+          "revision",
+          "path",
+          "fingerprint",
+          "mimeType",
+          "size"
+        ],
+        "title": "AssetDownloadReceipt",
         "type": "object"
       },
       "AssetImport": {
@@ -22372,6 +23043,7 @@
               "missing_object",
               "reference_invalid",
               "image_quality_unsupported",
+              "h3_timeline_guides_unsupported",
               "bigmodel_video_model",
               "bigmodel_video_output",
               "bigmodel_video_image",
@@ -22693,6 +23365,8 @@
                 "generationSpec.restore": "#/$defs/SpecRestoreCommand",
                 "generationSpec.setPrompt": "#/$defs/SpecPromptCommand",
                 "generationSpec.update": "#/$defs/SpecUpdateCommand",
+                "group.assemble": "#/$defs/GroupAssembleCommand",
+                "group.configureAssembly": "#/$defs/GroupConfigureAssemblyCommand",
                 "group.publishRun": "#/$defs/GroupPublishRunCommand",
                 "group.saveRunPlan": "#/$defs/GroupSavePlanCommand",
                 "history.redo": "#/$defs/HistoryRedoCommand",
@@ -22715,7 +23389,8 @@
                 "reference.restore": "#/$defs/ReferenceRestoreCommand",
                 "reference.update": "#/$defs/ReferenceUpdateCommand",
                 "result.select": "#/$defs/ResultSelectCommand",
-                "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand"
+                "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand",
+                "video.trim": "#/$defs/VideoTrimCommand"
               },
               "propertyName": "type"
             },
@@ -22784,7 +23459,13 @@
                 "$ref": "#/$defs/CanvasPublishMediaCommand"
               },
               {
-                "$ref": "#/$defs/TimelinePublishRenderCommand"
+                "$ref": "#/$defs/VideoTrimCommand"
+              },
+              {
+                "$ref": "#/$defs/GroupConfigureAssemblyCommand"
+              },
+              {
+                "$ref": "#/$defs/GroupAssembleCommand"
               },
               {
                 "$ref": "#/$defs/PipelineStartCommand"
@@ -22803,6 +23484,9 @@
               },
               {
                 "$ref": "#/$defs/PipelineAdoptCommand"
+              },
+              {
+                "$ref": "#/$defs/TimelinePublishRenderCommand"
               },
               {
                 "$ref": "#/$defs/NodeVersionApplyCommand"
@@ -24553,7 +25237,7 @@
               }
             ],
             "default": null,
-            "description": "When set, include its current canvas_item revision in expectedVersions.",
+            "description": "Required for clips in a group assembly recipe. When set, include its current canvas_item revision in expectedVersions.",
             "title": "Originitemid",
             "x-version-object-type": "canvas_item"
           },
@@ -24673,6 +25357,95 @@
           "payload"
         ],
         "title": "GenerationSubmitCommand",
+        "type": "object"
+      },
+      "GroupAssemble": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "description": "Canvas group with a saved assembly recipe. Include the timeline node, its editor document, and any existing output node in expectedVersions.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          },
+          "jobIds": {
+            "description": "Completed jobs selected for this run.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Jobids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groupId",
+          "jobIds"
+        ],
+        "title": "GroupAssemble",
+        "type": "object"
+      },
+      "GroupAssembleCommand": {
+        "additionalProperties": false,
+        "description": "Assemble and publish the completed jobs from a canvas group.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "group.assemble",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/GroupAssemble",
+            "description": "Assemble and publish the completed jobs from a canvas group."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "GroupAssembleCommand",
         "type": "object"
       },
       "GroupAssembly": {
@@ -24976,6 +25749,110 @@
         "title": "GroupCanvasItem",
         "type": "object"
       },
+      "GroupConfigureAssembly": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "description": "Canvas group receiving the assembly configuration.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          },
+          "assembly": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/GroupAssembly"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved assembly recipe, or null to remove it.",
+            "examples": [
+              {
+                "clips": [
+                  {
+                    "frameLimit": 118,
+                    "inFrame": 18,
+                    "itemId": "00000000-0000-0000-0000-000000000003",
+                    "outFrame": 118,
+                    "reverse": true
+                  }
+                ],
+                "outputItemId": "00000000-0000-0000-0000-000000000002",
+                "timelineItemId": "00000000-0000-0000-0000-000000000001"
+              }
+            ]
+          }
+        },
+        "required": [
+          "groupId",
+          "assembly"
+        ],
+        "title": "GroupConfigureAssembly",
+        "type": "object"
+      },
+      "GroupConfigureAssemblyCommand": {
+        "additionalProperties": false,
+        "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "group.configureAssembly",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/GroupConfigureAssembly",
+            "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "GroupConfigureAssemblyCommand",
+        "type": "object"
+      },
       "GroupPipelineScope": {
         "additionalProperties": false,
         "properties": {
@@ -25202,6 +26079,58 @@
           "payload"
         ],
         "title": "GroupSavePlanCommand",
+        "type": "object"
+      },
+      "H3Segment": {
+        "additionalProperties": false,
+        "properties": {
+          "guideReferenceId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Reference to the preceding raw generated video.",
+            "title": "Guidereferenceid"
+          },
+          "sourceFrames": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Zero-based source frames placed at output frames 0 and 21, in order.",
+            "title": "Sourceframes"
+          }
+        },
+        "required": [
+          "guideReferenceId",
+          "sourceFrames"
+        ],
+        "title": "H3Segment",
         "type": "object"
       },
       "HistoryRedoCommand": {
@@ -26602,6 +27531,18 @@
             },
             "title": "References",
             "type": "array"
+          },
+          "workflowGuide": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WorkflowGuide"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Guide policy captured when the workflow segment was accepted."
           },
           "presetPrompt": {
             "anyOf": [
@@ -35436,6 +36377,12 @@
             ],
             "title": "Dimensionstep",
             "type": "integer"
+          },
+          "timelineGuides": {
+            "default": false,
+            "description": "Whether this deployed FastH3 endpoint accepts native timeline guide uploads.",
+            "title": "Timelineguides",
+            "type": "boolean"
           }
         },
         "required": [
@@ -35796,6 +36743,33 @@
       "VideoParameters": {
         "additionalProperties": false,
         "properties": {
+          "h3Segment": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/H3Segment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Native H3 source-video segment and optional timeline guides."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.",
+            "title": "Seed"
+          },
           "generateAudio": {
             "default": true,
             "description": "Include audio; value must be allowed by model inputRules.generateAudioOptions.",
@@ -35859,6 +36833,119 @@
           "resolution"
         ],
         "title": "VideoParameters",
+        "type": "object"
+      },
+      "VideoTrim": {
+        "additionalProperties": false,
+        "properties": {
+          "sourceItemId": {
+            "description": "Stable canvas video node ID from the plan or project snapshot.",
+            "format": "uuid",
+            "title": "Sourceitemid",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/$defs/AssetRef",
+            "description": "Exact video asset version observed on the source node when planning the trim.",
+            "examples": [
+              {
+                "assetId": "00000000-0000-0000-0000-000000000000",
+                "fingerprint": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                "kind": "video",
+                "revision": 1
+              }
+            ]
+          },
+          "startSeconds": {
+            "description": "Start of the retained range in the source video, in seconds.",
+            "minimum": 0,
+            "title": "Startseconds",
+            "type": "number"
+          },
+          "endSeconds": {
+            "description": "End of the retained range in the source video, in seconds.",
+            "exclusiveMinimum": 0,
+            "title": "Endseconds",
+            "type": "number"
+          },
+          "name": {
+            "description": "User-visible name of the new video asset and node.",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceItemId",
+          "source",
+          "startSeconds",
+          "endSeconds",
+          "name"
+        ],
+        "title": "VideoTrim",
+        "type": "object"
+      },
+      "VideoTrimCommand": {
+        "additionalProperties": false,
+        "description": "Trim a source canvas video using its exact asset version, then publish a new video node and its edit snapshot.",
+        "properties": {
+          "commandId": {
+            "description": "Stable command ID for idempotent replay.",
+            "format": "uuid",
+            "title": "Commandid",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Owning project ID.",
+            "format": "uuid",
+            "title": "Projectid",
+            "type": "string"
+          },
+          "type": {
+            "const": "video.trim",
+            "description": "Command discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "expectedVersions": {
+            "default": [],
+            "description": "Current versions of mutated existing objects; payload revision fields do not replace these.",
+            "items": {
+              "$ref": "#/$defs/ObjectVersion"
+            },
+            "title": "Expectedversions",
+            "type": "array"
+          },
+          "expectedPreview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fingerprint of the confirmed impact preview.",
+            "title": "Expectedpreview"
+          },
+          "payload": {
+            "$ref": "#/$defs/VideoTrim",
+            "description": "Trim a source canvas video using its exact asset version, then publish a new video node and its edit snapshot."
+          }
+        },
+        "required": [
+          "commandId",
+          "projectId",
+          "type",
+          "expectedVersions",
+          "expectedPreview",
+          "payload"
+        ],
+        "title": "VideoTrimCommand",
         "type": "object"
       },
       "ViewState": {
@@ -35998,10 +37085,17 @@
             "type": "boolean"
           },
           "acceptsTranscript": {
-            "default": false,
-            "description": "Registry stores an optional reference transcript when one is supplied.",
-            "title": "Acceptstranscript",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Registry stores an optional reference transcript when supplied; older execution snapshots omit this capability.",
+            "title": "Acceptstranscript"
           },
           "requiresReferenceAudio": {
             "description": "Registered voice must have actual reference audio.",
@@ -36077,7 +37171,6 @@
           "provider",
           "connectionId",
           "requiresTranscript",
-          "acceptsTranscript",
           "requiresReferenceAudio",
           "supportsUploadedVoices",
           "referenceEmbeddingDimension",
@@ -36224,6 +37317,28 @@
           "frameLimit"
         ],
         "title": "WorkflowClip",
+        "type": "object"
+      },
+      "WorkflowGuide": {
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "description": "Stable identity of the guide-required workflow that accepted this segment.",
+            "format": "uuid",
+            "title": "Groupid",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether this step must use a guide. False denotes the workflow’s explicit generation anchor.",
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groupId",
+          "required"
+        ],
+        "title": "WorkflowGuide",
         "type": "object"
       }
     },
@@ -36408,6 +37523,8 @@
             "generationSpec.restore": "#/$defs/SpecRestoreCommand",
             "generationSpec.setPrompt": "#/$defs/SpecPromptCommand",
             "generationSpec.update": "#/$defs/SpecUpdateCommand",
+            "group.assemble": "#/$defs/GroupAssembleCommand",
+            "group.configureAssembly": "#/$defs/GroupConfigureAssemblyCommand",
             "group.publishRun": "#/$defs/GroupPublishRunCommand",
             "group.saveRunPlan": "#/$defs/GroupSavePlanCommand",
             "history.redo": "#/$defs/HistoryRedoCommand",
@@ -36430,7 +37547,8 @@
             "reference.restore": "#/$defs/ReferenceRestoreCommand",
             "reference.update": "#/$defs/ReferenceUpdateCommand",
             "result.select": "#/$defs/ResultSelectCommand",
-            "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand"
+            "timeline.publishRender": "#/$defs/TimelinePublishRenderCommand",
+            "video.trim": "#/$defs/VideoTrimCommand"
           },
           "propertyName": "type"
         },
@@ -36499,7 +37617,13 @@
             "$ref": "#/$defs/CanvasPublishMediaCommand"
           },
           {
-            "$ref": "#/$defs/TimelinePublishRenderCommand"
+            "$ref": "#/$defs/VideoTrimCommand"
+          },
+          {
+            "$ref": "#/$defs/GroupConfigureAssemblyCommand"
+          },
+          {
+            "$ref": "#/$defs/GroupAssembleCommand"
           },
           {
             "$ref": "#/$defs/PipelineStartCommand"
@@ -36518,6 +37642,9 @@
           },
           {
             "$ref": "#/$defs/PipelineAdoptCommand"
+          },
+          {
+            "$ref": "#/$defs/TimelinePublishRenderCommand"
           },
           {
             "$ref": "#/$defs/NodeVersionApplyCommand"

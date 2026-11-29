@@ -1,6 +1,6 @@
 """Shared node inheritance and the independent media-role axis."""
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import Field, model_validator
 
@@ -214,11 +214,14 @@ class GroupAssembly(Contract):
     guideExemptItemId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
         description='The only generation anchor that may omit a timeline guide. Omit this to require a guide on every clip.')
 
+    def requires_timeline_guide(self, item_id: UUID) -> bool:
+        return self.requireTimelineGuides and self.guideExemptItemId != item_id
+
     @model_validator(mode='after')
     def distinct_items(self):
         clip_ids = {clip.itemId for clip in self.clips}
         ids = {self.timelineItemId, self.outputItemId, *clip_ids}
-        if len(ids) != len(self.clips) + 2:
+        if len(ids) != len(clip_ids) + 2:
             raise ValueError('Assembly nodes must have distinct identities')
         if self.guideExemptItemId is not None and (not self.requireTimelineGuides or self.guideExemptItemId not in clip_ids):
             raise ValueError('The guide-exempt anchor must be a clip in a guide-required assembly')

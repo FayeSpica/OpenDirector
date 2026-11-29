@@ -6,7 +6,7 @@ abandoned intents, and directory-changing commands keep catalog coordination.
 """
 from collections.abc import Callable
 import os
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from filelock import FileLock, Timeout
 from pydantic import ValidationError
@@ -15,7 +15,7 @@ from opendirector.domain.creation.base import digest
 from opendirector.domain.creation.commands import Command, CommandReceipt, ProjectEvent, command_fingerprint
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.run_layout import reflow_runs
-from opendirector.domain.creation.validation import ContractError, validate_command, validate_published_plans
+from opendirector.domain.creation.validation import ContractError, validate_command, validate_published_plans, validate_workflow_guide_transition
 from opendirector.domain.projects import ProjectError, identifier
 from opendirector.infrastructure.creation_files import cleanup_staging, delete_files, install_files
 from opendirector.infrastructure.creation_records import (
@@ -42,6 +42,13 @@ class CommitPublication:
         """Resolve an already committed command before reading upload handles."""
         self._await_current_warm(command.projectId)
         return self._replay(self.records(command.projectId), command)
+
+    def discard_uncommitted_files(self, project_id, writes):
+        """Release trusted staging after a definite failure before publication."""
+        try:
+            cleanup_staging(project_id, writes, self.state_dir)
+        except (OSError, ProjectError):
+            pass
 
     def commit(self, command: Command,
                apply: Callable[[ProjectSnapshot], ProjectSnapshot] | Callable[[ProjectSnapshot, tuple[CommitRecord, ...]], ProjectSnapshot], *,
@@ -78,6 +85,8 @@ class CommitPublication:
                     raise ContractError('invalid_input', 'Services cannot replace project identity or event cursors')
                 if snapshot.project.name != before.project.name and command.type != 'project.rename':
                     raise ContractError('invalid_input', 'Only the rename command can rename a project')
+                if before.canvasItems != snapshot.canvasItems or before.generationSpecs != snapshot.generationSpecs:
+                    validate_workflow_guide_transition(before, snapshot)
                 validate_published_plans(command, before, snapshot)
                 changed = object_changes(before, snapshot, command)
                 operations = command.payload.operations if command.type == 'creation.batch' else (command,)
@@ -125,7 +134,8 @@ class CommitPublication:
                              source=source, changed=changed, jobIds=job_ids) if changed else None
         receipt = CommandReceipt(commandId=command.commandId, projectId=command.projectId,
             inputFingerprint=command_fingerprint(command), status='rejected' if issue else 'accepted' if job_ids else 'applied' if changed else 'noop',
-            changed=[item['version'] for item in changed], jobIds=job_ids, issues=[issue] if issue else [], eventCursor=snapshot.eventCursor)
+            changed=[item['version'] for item in changed], jobIds=job_ids, issues=[issue] if issue else [],
+            eventCursor=snapshot.eventCursor)
         return CommitRecord(command=command, previousHead=head, snapshot=snapshot, receipt=receipt, event=event)
 
     def _journal(self, project_id):

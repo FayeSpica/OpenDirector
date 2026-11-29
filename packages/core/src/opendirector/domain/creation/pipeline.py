@@ -498,6 +498,25 @@ def compile_pipeline(
             ),
         ))
 
+    if scope.kind == 'group':
+        group = items.get(scope.groupId)
+        if isinstance(group, GroupCanvasItem) and group.assembly is not None:
+            clip_ids = tuple(dict.fromkeys(clip.itemId for clip in group.assembly.clips if clip.itemId in step_id_set))
+            if clip_ids and group.assembly.timelineItemId in items:
+                assembly_fp = _sha256_json({
+                    'groupId': str(group.id),
+                    'assembly': group.assembly.model_dump(mode='json'),
+                    'upstream': [step_fingerprints[cid] for cid in clip_ids],
+                })
+                compiled_steps.append(CompiledPipelineStep(
+                    itemId=group.assembly.timelineItemId,
+                    kind='assembly',
+                    upstreamItemIds=clip_ids,
+                    inputFingerprint=assembly_fp,
+                    cached=False,
+                ))
+                topo_order.append(group.assembly.timelineItemId)
+
     planned_new = sum(1 for step in compiled_steps if not step.cached)
     return CompiledPipelineGraph(
         projectId=snapshot.project.id,

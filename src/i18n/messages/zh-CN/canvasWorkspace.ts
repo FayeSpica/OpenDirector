@@ -133,6 +133,7 @@ export const canvasWorkspace = {
     other: "工作流已完成，{count} 个节点全部生成成功。",
   },
   "canvas.workspace.group.workflowIncomplete": "工作流已结束：成功 {succeeded} 个，失败 {failed} 个，因上游失败或循环引用跳过 {skipped} 个。",
+  "canvas.workspace.group.workflowAssemblyConfigInvalid": "请检查工作流的组装设置、时间线和各个生成节点。",
 
   "canvas.workspace.menu.rename": "重命名",
   "canvas.workspace.menu.addDownstream": "添加下游节点",
@@ -143,10 +144,10 @@ export const canvasWorkspace = {
     "跨画布粘贴失败，未粘贴任何节点：{error}",
   "canvas.workspace.menu.duplicate": "复制副本",
   "canvas.workspace.menu.group": "编组",
-  "canvas.workspace.menu.enableRunLayout": "加入 Run 自动布局",
-  "canvas.workspace.menu.disableRunLayout": "退出 Run 自动布局",
-  "canvas.workspace.menu.organizeRuns": "整理 Run",
-  "canvas.workspace.menu.lockRun": "锁定 Run",
+  "canvas.workspace.menu.enableRunLayout": "加入分组自动布局",
+  "canvas.workspace.menu.disableRunLayout": "退出分组自动布局",
+  "canvas.workspace.menu.organizeRuns": "整理分组",
+  "canvas.workspace.menu.lockRun": "锁定分组",
   "canvas.workspace.menu.runGroupChanged": "分组已发生变化，请选择一个未锁定的顶层分组后重试。",
   "canvas.workspace.pipeline.started": "已启动流水线。",
   "canvas.workspace.pipeline.startFailed": "无法启动流水线：{error}",
@@ -247,13 +248,13 @@ export const canvasWorkspace = {
     "已切换项目，本次素材导入已取消。",
   "canvas.workspace.toast.importCancelledDeleted":
     "目标节点已被删除，本次素材导入已取消。",
+  "canvas.workspace.toast.importStarted": {
+    one: "已开始导入 {count} 个素材。",
+    other: "已开始导入 {count} 个素材。",
+  },
   "canvas.workspace.toast.importedAssets": {
     one: "已导入 {count} 个素材",
     other: "已导入 {count} 个素材",
-  },
-  "canvas.workspace.toast.importedAssetsSaved": {
-    one: "已导入 {count} 个素材，保存在本机。",
-    other: "已导入 {count} 个素材，保存在本机。",
   },
   "canvas.workspace.toast.importFailures": {
     one: "；{count} 个失败：{items}",

@@ -134,6 +134,7 @@ export const canvasWorkspace = {
     other: "Workflow finished: all {count} nodes generated.",
   },
   "canvas.workspace.group.workflowIncomplete": "Workflow finished: {succeeded} succeeded, {failed} failed, {skipped} skipped (failed upstream or reference cycle).",
+  "canvas.workspace.group.workflowAssemblyConfigInvalid": "Check the workflow's assembly settings, timeline, and generation nodes.",
 
   "canvas.workspace.menu.rename": "Rename",
   "canvas.workspace.menu.addDownstream": "Add downstream node",
@@ -144,10 +145,10 @@ export const canvasWorkspace = {
     "Cross-canvas paste failed; no nodes were pasted: {error}",
   "canvas.workspace.menu.duplicate": "Duplicate",
   "canvas.workspace.menu.group": "Group",
-  "canvas.workspace.menu.enableRunLayout": "Include in Run layout",
-  "canvas.workspace.menu.disableRunLayout": "Remove from Run layout",
-  "canvas.workspace.menu.organizeRuns": "Organize Runs",
-  "canvas.workspace.menu.lockRun": "Lock Run",
+  "canvas.workspace.menu.enableRunLayout": "Include in group layout",
+  "canvas.workspace.menu.disableRunLayout": "Remove from group layout",
+  "canvas.workspace.menu.organizeRuns": "Organize groups",
+  "canvas.workspace.menu.lockRun": "Lock group",
   "canvas.workspace.menu.runGroupChanged": "This group changed. Select an unlocked top-level group and try again.",
   "canvas.workspace.pipeline.started": "Pipeline started.",
   "canvas.workspace.pipeline.startFailed": "Could not start pipeline: {error}",
@@ -258,13 +259,13 @@ export const canvasWorkspace = {
     "The project changed; this asset import was cancelled.",
   "canvas.workspace.toast.importCancelledDeleted":
     "The target node was deleted; this asset import was cancelled.",
+  "canvas.workspace.toast.importStarted": {
+    one: "Started importing {count} asset.",
+    other: "Started importing {count} assets.",
+  },
   "canvas.workspace.toast.importedAssets": {
     one: "Imported {count} asset",
     other: "Imported {count} assets",
-  },
-  "canvas.workspace.toast.importedAssetsSaved": {
-    one: "Imported {count} asset, saved on this device.",
-    other: "Imported {count} assets, saved on this device.",
   },
   "canvas.workspace.toast.importFailures": {
     one: "; {count} failed: {items}",

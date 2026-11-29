@@ -1,59 +1,100 @@
-# Workflow
+# OpenDirector canvas workflow
 
-Execute one character-replacement task through ComfyUI. Use [video-segment.md](video-segment.md) for visual analysis and frame planning, and [prompt-writing.md](prompt-writing.md) for prompts. A plan-only or prompt-only request stops before submission.
+For `generation-spec update --file`, put the full saved spec under `payload.spec` and provide its current version in `expectedVersions`. Use a new operation ID after correcting an invalid payload.
 
-## 1. Discover the environment
+If a native agent login shell resolves a different OpenDirector CLI, use the turn-local `./.opendirector-bin/opendirector` when present (on Windows, `.opendirector-bin/opendirector.cmd`). This launcher uses the same Python environment as the serving OpenDirector instance.
 
-Resolve service addresses in order: explicit user/task configuration, the selected workflow and Global Control for the Omni endpoint, then the ComfyUI launch configuration or active application connection for the ComfyUI endpoint. Ask for unresolved required values instead of scanning arbitrary ports. Do not treat localhost addresses from another task as defaults. Resolve the ComfyUI base URL from task configuration and check `GET /system_stats`. Read `GET /object_info` for the nodes required by the selected template; guide and concatenation nodes are needed only when used. Read effective Global Control settings, including mode, service URL/model, LoRA configuration, resolution, FPS, steps and seed. Preserve the user's choices; server-local LoRA paths are not agent-local paths. Confirm the selected deployment supports the requested combination. For FastH3 + Swap, record the effective model and server revision, inspect whether the serialized request contains a nonzero LoRA, and check adapter activation evidence. A past 400 or later successful job alone cannot establish current support or prove that the adapter took effect; never assume it was silently ignored.
+## 1. Select the project and model
 
-Create a task output directory. Keep agent-local files, ComfyUI input/output paths and Omni server paths distinct. If checking the Omni model listing, resolve `/v1/models` from the configured API base without appending `/v1` twice; generation still goes through ComfyUI nodes.
+Use the current project and reuse its existing source video and portrait nodes. Read `opendirector project show` and `opendirector model list --kind video`. Use `opendirector model show <configuration-id>` for one configuration and CLI `--help-field payload` for command schemas. Check `pipeline.plan`, `pipeline.start` and `pipeline.execution.get` in `opendirector capabilities`.
 
-## 2. Reuse relevant history when available
+Before preparing clips, test whether the Agent can inspect a portrait. For a project asset, run `opendirector query asset.preview --object-id <portrait-asset-id>` and open `preview.path` with the image-reading tool. If the Agent cannot inspect it, ask for an image-capable Agent model and pause.
 
-Look for earlier runs of the same task. Check their inputs, settings and outputs before reuse; successful execution does not establish visual acceptance. Record observed defects as the next run's fix list. A missing history entry does not block a first run.
+Check `inputRules` for reference mode, input limits, duration, resolution and audio. If switching to a compatible model requires approval, ask before editing the canvas.
 
-A previous API prompt can be a baseline when its topology matches the new plan. On versions exposing the standard history tuple, it is stored at `history[prompt_id]["prompt"][2]`; inspect the actual response before using that field. Retrieve reported output files with `GET /view`, passing their filename, subfolder and type. Avoid downloading or reviewing unrelated task outputs.
+Use `videoMode: reference` for Ref2VA. For guide continuation, choose `fasth3-omni` with `inputRules.videoCapabilities.timelineGuides: true`.
 
-## 3. Inspect and plan
+Check model availability once before planning. If the declaration is `unknown` because the protocol is unavailable, use the compatible configuration's `inputRules` and continue through the normal group preflight. Report a concrete rejection from preflight or submission. Use [a guided job](#source-video-continuation-with-timeline-guides) to verify guide delivery. When reproducing a take, check the deployment, character-swap adapter settings, resolution and seed.
 
-Probe source resolution, duration, frame count and nominal/average FPS. Before inspecting and planning, normalize a working copy to 24-FPS CFR unless the user explicitly chose another FPS; preserve the original, playback timing and soundtrack. Verify the working copy's duration and frame rate, and use that timeline for all segment calculations. Start with timestamped contact sheets (for example, 1 FPS), then inspect more densely around entrances, occlusion, interactions and cuts. Scene-change detection can suggest candidates; thresholds such as 0.3 or 0.15 are adjustable starting points, not required settings.
+## 2. Build the canvas
 
-Complete the shot/person timelines and segment plan in [video-segment.md](video-segment.md). Apply the roughly 5-second default in `video-segment.md` even within a continuous shot; an old successful history entry does not exempt a long segment from replanning or full motion review. Derive generated and retained frame ranges from actual FPS, model alignment, overlap and generation direction. Check complete source coverage, including the tail. Use independent anchors across real cuts when appropriate; derive continuation guide indices from the specific raw or trimmed frame batch connected as input, excluding unwanted alignment tails.
+Follow the [segment plan](video-segment.md). If an original is only in the project library, get its asset ID and revision from `project show` and download the original bytes to a new path with the matching extension:
 
-## 4. Prepare inputs and configure the graph
+```sh
+opendirector asset download --id "$SOURCE_ASSET_ID" --revision "$SOURCE_ASSET_REVISION" --output source.mp4 &&
+ffprobe -v error -show_streams -of json source.mp4
+```
 
-Create a task-specific copy of the simple or Agentic template linked in `SKILL.md`. Preserve the original and reuse Global Control, existing nodes and one shared segment-subgraph definition. Read actual node/subgraph input definitions and widget values rather than hardcoding their positions.
+The command also downloads portraits and needs no editing lease. In Agent Shell, keep downloads and inspection files in the execution directory. In a terminal, pass `--project` before `asset` when selecting a project.
 
-Prepare frame-exact source clips at the chosen FPS and a reference size accepted by the deployment. Keep aspect ratio and verify any scaling or padding. Re-probe clips and inspect first/last frames against the plan. Keep the source soundtrack separately if the final edit must retain it. Check reference-duration limits before cutting; extend undersized clips within the same shot where possible and account for added context in trimming.
+In Agent Shell, register a prepared clip or an [eligible portrait derivative](prompt-writing.md#resolve-the-replacement-scope) with `opendirector asset import <file> --kind <video-or-image>`. Add `--source-item-id` and `--source-asset-id` for a derivative of an existing canvas node. Show the registered asset as a material node and bind it to the planned video or portrait slot. Each segment's prepared source clip is `<Video 1>`.
 
-For remote ComfyUI, confirm the installed media-upload contract, including MP4/M4A acceptance and input/output retrieval through `/view`. Record the tested server version and minimal upload/retrieval example in task artifacts so later runs can reuse verified behavior. The standard `POST /upload/image` accepts a multipart `image` field and returns `name`, `subfolder` and `type`; use the returned input-relative path in loader widgets. For shared local storage, resolve the configured input directory before copying. Version filenames rather than overwriting inputs or results.
+Before importing a source clip, run `ffprobe -v error -show_streams -of json <clip>` to check [embedded source audio](video-segment.md#keep-source-audio-in-reference-clips). Verify sync near cuts and speech, and bind the checked clip version as `<Video 1>`. Add a separate audio reference only for a different sound source. Keep `generateAudio: true` (the FastH3 adapter rejects `generateAudio: false`); the timeline controls delivery audio.
 
-Write each segment's prompt using [prompt-writing.md](prompt-writing.md), following the user's replacement scope. Apply the user's explicit appearance scope. The bundled template replaces full appearance; retaining source costumes while changing face/hair is a different policy. If the request leaves this choice materially ambiguous, ask one focused question rather than choosing from the scene or copying an old prompt without checking intent. Difficult close-ups or small figures may benefit from explicit positive appearance cues, which must be checked in generated results.
+Use `canvas create-generation --file` for pinned references, explicit output settings and H3 guidance. For a pinned reference to a canvas item, set `source` to the full `AssetRef` object and `sourceVersion` to the canvas item version. Edit an existing spec with `generation-spec update`, passing the full spec and its current revision.
 
-Set references, duration, guides, direction and trim/keep ranges per instance. Connect continuation dependencies explicitly and keep generated previews before concatenation. Reuse media nodes for source-order assembly and requested audio. Check socket types, including INT generation FPS versus FLOAT Create Video FPS. Keep named and positional widget values consistent where both exist; determine their actual export precedence from the installed frontend or exported API graph rather than guessing. Read subgraph instance/inner-node mappings from export; IDs such as `10078:98` are examples, not stable identifiers. `raw_frames` feeds a batch-length selection: a value such as 4096 is a finite upper bound, not a special “all frames” sentinel. Ensure it covers the planned frame count.
+Build the draft group with these required invariants:
 
-## 5. Export, submit and monitor
+- **Group & specs.** Put the generation nodes and timeline in an unlocked, visible top-level group. Give each segment its own generation spec with `videoMode: reference`, an explicit integer `parameters.seed` (omit unsupported sampling fields), and one pinned source video.
+- **References & H3 guides.** Pin every appearance reference and preserve its order. Clear `materialOverride` and wait for any unfinished jobs on those specs before publishing. In a guided chain save `parameters.h3Segment: {}` on its anchor, and save `{guideReferenceId, sourceFrames}` on continuations. Read specs back before publication; if video reference count exceeds the limit, verify `h3Segment` and the single pinned source video first.
+- **Timeline & delivery audio.** Give each group its own visible timeline (created via `creation.batch` with `editor.create` and `canvas.show`) and an unused `outputItemId`. Set timeline width/height to the model's effective output size for the chosen resolution and aspect ratio, and set timeline FPS to the normalized source FPS. Inspect the schema with `opendirector editor save --help-field payload.document@timeline`. Start with one empty `visual` track, no overlays, and one `audio` track containing a single clip from timeline zero (`inPoint: 0`, `outPoint` = `frameCount / fps`, `speed: 1`, `volume: 1`, unmuted) bound to the exact delivery soundtrack asset version. Set the editor `inputConnections` entry's `sourceId` to the audio canvas node ID and `slotId` to the audio clip ID with the same asset version. Verify the audio asset duration covers `outPoint`.
 
-Save editable workflow JSON and export an executable API prompt through a verified facility supported by the installed ComfyUI frontend. Check native subgraphs are expanded and all required output dependencies are present. A matching history prompt is an optional baseline, not a substitute for validating a changed topology. If no verified export is accessible, provide the prepared workflow and request a one-time API-format export; do not invent a conversion API or bypass ComfyUI with direct Omni generation requests.
+### Verify saved connections
 
-Submit `POST /prompt` with `{"prompt": <api graph>}`. Store the returned `prompt_id` and inspect HTTP errors and `node_errors`. Follow `/history/{prompt_id}`, `/queue` and execution events as available. Missing history alone cannot distinguish queued, running, unaccepted or cleared work. Confirm acceptance before retrying a lost submission response, and confirm terminal status before treating outputs as complete. Existing Omni nodes own downstream request serialization and polling.
+Read `project show` after building the canvas. Each clip cut from a project video node needs a visible material node and an asset whose `provenance.sourceItemId` identifies the original. Each planned portrait, source clip or guide link needs an active reference to the intended generation spec (`source.id` for `follow_current`, `sourceVersion.id` for `pinned`). Check the resolved guide when the donor result is ready.
 
-When changing an open workflow, preserve current edits and verify the loaded canvas as well as the saved file; an unsaved canvas can overwrite a disk-only change.
+If links appear missing, check saved references and visible endpoints first, then the **Show connections** control. If the run stops before publication, report the last saved step and the missing nodes or references.
 
-## 6. Check and deliver
+### Save the visible plan and check the Pipeline
 
-Retrieve output files reported by history. Check frame count, duration, FPS, expected audio and full decoding. Visually review segment starts/ends, joins, selected and unselected people, close-ups, wide shots, clothing/accessories and soundtrack alignment. Inspect reported defect intervals frame-by-frame where needed.
+Save the plan as a readable text node in the same group before making a model call. Use `asset.writeText` and `canvas.show` with the returned text AssetRef, or the equivalent canvas actions. Give the node enough space to read the source ranges, person-to-portrait assignments, first input frame, guide source and frame pair, keep windows and original-audio policy. Read back both the text and the saved generation specs and references.
 
-Deliver the playable result and remaining defects. Save the input mapping, segment plan, prompts, editable workflow, executable graph, execution records and raw outputs for inspection and resume. Successful execution and decoding are separate from visual acceptance.
+- Check frame ownership and prepared window geometry with `validate_frame_plan.py frame-plan.json --enforce-window-limit --inspection shot-inspection.json --normalized-source "$NORMALIZED_SOURCE"`. Use consecutive real source frames, synchronized embedded audio, and the required `17k+5` alignment and six-second cap. Inspect both sides of cuts and the actual first input frame, including reversed clips.
+- Follow each person across cuts and position changes. Compare the saved prompt's `[Shot N]` mapping, ordered portrait bindings, and visible occluder against the inspected clip. Render structured inputs with `build_head_prompts.py` and compare the saved text. Keep these structured inputs in the planning evidence.
+- For automatic assembly, save `group.configureAssembly` with the current group version, timeline and output item IDs, and ordered generated clips with `inFrame` and `outFrame`. Include `reverse` and `frameLimit` for a reversed prefix. For a guided chain, set `requireTimelineGuides: true` and designate its single anchor with `guideExemptItemId`. The assembler accepts generated clips only and this recipe supports one guide-exempt anchor. For source-only ranges or mixed independent anchors and guided chains, keep the complete edit plan and assemble verified segments in the editable timeline. Do not attach an incomplete automatic assembly recipe.
+- For automatic assembly, validate the saved group recipe with `validate_frame_plan.py frame-plan.json --project-snapshot saved-project.json --pipeline-group-id "$GROUP_ID"`. For a mixed timeline, stage the source-only cuts first and use `--timeline-id "$TIMELINE_ID" --preflight` with the saved snapshot.
+- Read `pipeline.plan` with the intended scope and cache policy. Check that the planned generation node IDs and guide dependencies match the saved canvas, that the assembly step appears only when intended, and that `issues` is empty. Stop after saving the plan or prompts if that was the request. Wait when the user requested approval before generation.
 
-## 7. Iterate on the affected dependency chain
+## 3. Execute and review
 
-Change one variable per comparison and retain previous outputs. Editing a segment can invalidate that segment and every downstream segment using its guides, plus assembly. Independent unchanged branches may reuse cache only if it is available and their effective inputs are unchanged. Inspect the actual rerun scope; do not promise that only one segment will regenerate. When necessary, reconnect saved successful outputs explicitly.
+For group scope, use the same scope in the preview and start request:
 
-Use versioned output prefixes only on affected outputs where possible; changing every prefix can invalidate otherwise reusable save nodes. Retry within the agreed budget and report persistent defects rather than silently changing the model, replacement scope or reference images.
+```sh
+opendirector query pipeline.plan --file pipeline-plan.json
+opendirector --operation-id "$START_ID" pipeline start --file pipeline-start.json
+opendirector query pipeline.execution.get --object-id "$EXECUTION_ID"
+```
 
-## First-run qualification and history backup
+`pipeline-plan.json` contains `{"scope":{"kind":"group","groupId":"GROUP_UUID"},"cachePolicy":"reuse"}`. Put that object under `payload` in `pipeline-start.json`. Read `pipelineExecutionId` from the receipt, retain the operation ID if the response is lost, and query the same execution after a refresh. Never start another paid job while its acceptance is unresolved. Use `pipeline pause` and `pipeline resume` with that execution ID. Use `pipeline retry` only for confirmed failed or skipped work, after checking whether the saved inputs are still appropriate.
 
-Validate the execution path once with empty history and new inputs. A workflow-to-API exporter/helper must handle native subgraphs, changed instance counts and current widget values without a matching prior run. A documented manual export handoff is a remaining automation limitation, not a completed one-sentence flow.
+If donor approval is required, use separate selection-scoped executions (`{"kind":"selection","itemIds":[...]}`) in dependency order. Approve each donor before starting dependents, and verify that their saved guide references resolve to its adopted result. A group Pipeline can automatically start dependents and adopt generated results. For a comparison whose results must stay unadopted, submit a candidate using the normal generation command and keep it out of assembly until explicitly adopted.
 
-Before an authorized history clear, wait for an idle queue, save the complete `GET /history` response and verify it can be parsed with the same prompt IDs. Preserve referenced media separately if it must survive file cleanup; history JSON contains metadata and graphs, not media bytes. On versions supporting it, `POST /history` with `{"clear": true}` clears execution history; verify `GET /history` is empty afterward. This does not clear execution cache or delete source/output media. There is no assumed public history-import API: archived graphs may be inspected or resubmitted, but resubmission is a new execution, not restoration of history.
+### Review and retry a take
+
+Compare the raw result and retained range with the matching source interval at the same speed. Inspect identities, original action and speech attribution, cut boundaries, occlusion and donor frames. Record the first failing source frame, job ID and the requested correction.
+
+For a prompt or speaker-binding correction, edit the same segment spec while the previous execution is settled. Keep the original seed, references and sampling settings. Preview a new group Pipeline with `reuse`; verify that the changed step and its dependents will run and that eligible unrelated steps are cached. Cache eligibility is not proof that the deployment still uses the same weights or settings. Verify the deployment separately before reusing results across model changes. For a same-input resample, use `force_from_node` with the target item, or `from_node` scope when assembly will be handled separately.
+
+### Source-video continuation with timeline guides
+
+Use a `fasth3-omni` deployment with `timelineGuides: true`. Set `parameters.h3Segment` from the saved step:
+
+| Segment | Saved setting |
+| --- | --- |
+| Declared anchor | Explicitly save `h3Segment: {}` with no guide fields. |
+| Continuation | Set `guideReferenceId` to an active `follow_current` reference from `step.upstreamItemId`. Set `sourceFrames` to the same ordered indices as `step.sourceFrames`. |
+
+The backend extracts and uploads the two guide frames to slots `0` and `21` in that order. At a split inside a continuous shot, the donor must cover both source instants corresponding to downstream input frames `0` and `21`; match them in generation order and trim the overlap once in assembly. For a reversed prefix of length `N`, restored index `i` before trimming maps to raw index `N - 1 - i`.
+
+After submission, resolve the frozen `inputSnapshot.spec.parameters.h3Segment.guideReferenceId` in `inputSnapshot.references` to check the guide asset version and ordered `sourceFrames`. For deployment validation, use the remote task ID to confirm provider receipt of both guide images at slots `0` and `21`, and inspect the decoded output at those positions and the retained join separately.
+
+## 4. Assemble and hand off
+
+When the Pipeline and its assembly step succeed, read the saved assembly output item and its bound asset. When assembling a mixed timeline, insert the exact source-only ranges, then trim and order verified adopted generation results. Confirm all generated clips belong to succeeded or explicitly cached steps in the current Pipeline. Read the completed timeline with `opendirector project show > saved-project.json`, fill `asset` and any needed `assetInFrame` in `frame-plan.json`, download the published output asset, and validate:
+
+```sh
+python3 "$SKILL_DIR/scripts/validate_frame_plan.py" frame-plan.json --inspection shot-inspection.json \
+  --project-snapshot saved-project.json --timeline-id "$TIMELINE_ITEM_ID" --output "$RENDER_FILE"
+```
+
+Inspect the decoded first and last retained frames and both sides of every clip join and planned cut (including cuts inside generated clips). Record remaining offsets or failed intervals. Hand off the verified output node, its measured frame count, FPS and delivery audio.

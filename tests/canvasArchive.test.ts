@@ -3,9 +3,12 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import {
   buildCanvasArchive,
+  GUIDED_WORKFLOW_CAPABILITY,
   readCanvasArchive,
 } from "../src/canvas/canvasArchive.ts";
+import { sameNodeData } from "../src/canvas/dataBoundary.ts";
 import { createDocument, createNode } from "../src/canvas/model.ts";
+import { pasteFragment } from "../src/canvas/operations.ts";
 import { crc32, createZip, readZip } from "../src/canvas/zipArchive.ts";
 
 interface Entry {
@@ -602,6 +605,113 @@ async function rebuildArchive(
   change(files);
   return createZip([...files].map(([path, data]) => ({ path, data })));
 }
+
+function guidedDocument() {
+  const document = createDocument("H3 guided workflow");
+  const group = createNode("group");
+  const anchor = createNode("video", { x: 0, y: 0 }, { h3Segment: {} });
+  const guideReferenceId = crypto.randomUUID();
+  const segment = createNode("video", { x: 0, y: 250 }, {
+    h3Segment: { guideSourceNodeId: anchor.id, guideReferenceId, sourceFrames: [21, 0] },
+  });
+  const timeline = createNode("timeline");
+  timeline.data.timeline!.importedAssets = [];
+  group.data.workflowAssembly = {
+    timelineItemId: timeline.id,
+    outputItemId: crypto.randomUUID(),
+    requireTimelineGuides: true,
+    guideExemptItemId: anchor.id,
+    clips: [
+      { itemId: anchor.id, inFrame: 18, outFrame: 118, reverse: true, frameLimit: 118 },
+      { itemId: segment.id, inFrame: 22, outFrame: 150, reverse: false, frameLimit: null },
+    ],
+  };
+  document.nodes = [group, { ...anchor, parentId: group.id }, { ...segment, parentId: group.id }, timeline];
+  document.edges = [{ id: guideReferenceId, source: anchor.id, target: segment.id, intent: "generation_input" }];
+  return document;
+}
+
+function editJson(files: Map<string, Uint8Array>, path: string, edit: (value: any) => void) {
+  const value = JSON.parse(new TextDecoder().decode(files.get(path)));
+  edit(value);
+  files.set(path, new TextEncoder().encode(JSON.stringify(value)));
+}
+
+test("canvas v4 preserves H3 guide edge and frame order, optional output and group assembly", async () => {
+  const document = guidedDocument();
+  const projected = structuredClone(document);
+  projected.nodes[1]!.data.h3Segment = {
+    guideSourceNodeId: undefined, guideReferenceId: undefined, sourceFrames: undefined,
+  };
+  const archive = await buildCanvasArchive(projected);
+  const manifest = JSON.parse(new TextDecoder().decode((await readZip(archive.blob)).get("manifest.json")));
+  assert.equal(manifest.formatVersion, 4);
+  assert.deepEqual(manifest.requiredCapabilities, [GUIDED_WORKFLOW_CAPABILITY]);
+  const reopened = (await readCanvasArchive(archive.blob)).document;
+  assert.deepEqual(reopened, document);
+  const pasted = pasteFragment(createDocument("Copied workflow"), reopened).document;
+  const recipe = pasted.nodes.find((node) => node.type === "group")?.data.workflowAssembly;
+  assert.equal(recipe?.requireTimelineGuides, true);
+  assert.notEqual(recipe?.guideExemptItemId, document.nodes[1]?.id);
+  assert.equal(recipe?.guideExemptItemId, recipe?.clips[0]?.itemId);
+});
+
+test("pure guide and assembly edits remain visible to canvas change detection", () => {
+  const [group, , segment] = guidedDocument().nodes;
+  const guide = segment!.data.h3Segment!;
+  assert.equal(sameNodeData(segment!.data, { ...segment!.data, h3Segment: { ...guide, sourceFrames: [0, 21] } }), false);
+  assert.equal(sameNodeData(group!.data, { ...group!.data, workflowAssembly: {
+    ...group!.data.workflowAssembly!, outputItemId: crypto.randomUUID(),
+  } }), false);
+  assert.equal(sameNodeData(group!.data, { ...group!.data, workflowAssembly: {
+    ...group!.data.workflowAssembly!, guideExemptItemId: null,
+  } }), false);
+});
+
+test("guided archives require the matching capability, guide edge and assembly members", async () => {
+  const { blob } = await buildCanvasArchive(guidedDocument());
+  const editManifest = (patch: object) => rebuildArchive(blob, (files) =>
+    editJson(files, "manifest.json", (value) => Object.assign(value, patch)));
+  const editDocument = (edit: Parameters<typeof editJson>[2]) =>
+    rebuildArchive(blob, (files) => editJson(files, "canvas.json", edit));
+  await assert.rejects(readCanvasArchive(await editManifest({ requiredCapabilities: [] })), /能力|capability/);
+  await assert.rejects(readCanvasArchive(await editManifest({ formatVersion: 2, requiredCapabilities: [] })), /能力|capability/);
+  await assert.rejects(readCanvasArchive(await editDocument((value) => {
+    value.nodes[2].data.h3Segment.guideReferenceId = crypto.randomUUID();
+  })), /导帧|guide/);
+  await assert.rejects(readCanvasArchive(await editDocument((value) => {
+    value.nodes[2].data.h3Segment.sourceFrames = [1, 360];
+  })), /导帧|guide/);
+  await assert.rejects(readCanvasArchive(await editDocument((value) => {
+    value.nodes[0].data.workflowAssembly.clips[0].frameLimit = 100;
+  })), /组装|assembly/);
+  await assert.rejects(readCanvasArchive(await editDocument((value) => {
+    value.nodes[0].data.workflowAssembly.guideExemptItemId = value.nodes[3].id;
+  })), /组装|assembly/);
+  await assert.rejects(readCanvasArchive(await editDocument((value) => {
+    delete value.nodes[2].parentId;
+  })), /组装|assembly/);
+});
+
+test("older canvas archives ignore the old H3 display hint and keep editable nodes and edges", async () => {
+  const { blob } = await buildCanvasArchive(guidedDocument());
+  const legacy = await rebuildArchive(blob, (files) => {
+    editJson(files, "manifest.json", (value) => {
+      value.formatVersion = 2;
+      delete value.requiredCapabilities;
+    });
+    editJson(files, "canvas.json", (value) => {
+      delete value.nodes[0].data.workflowAssembly;
+      delete value.nodes[2].data.h3Segment.guideReferenceId;
+      delete value.nodes[2].data.h3Segment.sourceFrames;
+    });
+  });
+  const { document } = await readCanvasArchive(legacy);
+  assert.equal(document.nodes.length, 4);
+  assert.equal(document.edges.length, 1);
+  assert.equal(document.nodes[1]!.data.h3Segment, undefined);
+  assert.equal(document.nodes[2]!.data.h3Segment, undefined);
+});
 
 test("text canvas v3 preserves bytes, font slots and source identities while removing only restored foreign View refs", async () => {
   const document = textDocument();

@@ -11,6 +11,9 @@ type AcpUpdate = {
 };
 
 type AcpRecord = {
+  type?: string;
+  id?: string;
+  name?: string;
   timestamp?: number;
   native?: {
     jsonrpc?: string;
@@ -27,6 +30,7 @@ type DisplayRecord = {
     part: {
       text?: string;
       tool?: string;
+      command?: string;
       reason?: string;
       state?: { status: string; input?: unknown; output?: unknown };
     };
@@ -38,6 +42,11 @@ function textContent(content: unknown): string {
   if (typeof content !== "object" || content === null) return "";
   const block = content as { type?: string; text?: string };
   return block.type === "text" && typeof block.text === "string" ? block.text : "";
+}
+
+function shellCommand(input: unknown): string | undefined {
+  if (!input || typeof input !== "object" || !("command" in input)) return undefined;
+  return typeof input.command === "string" && input.command.trim() ? input.command : undefined;
 }
 
 /** Project ACP updates into trace rows while retaining their original records. */
@@ -55,7 +64,12 @@ export function normalizeDeepseekTrace(trace: string): string {
       // A live snapshot may end midway through a JSONL record.
       continue;
     }
+    if (!record || typeof record !== "object") continue;
     if (!record.native?.jsonrpc) {
+      // ACP already captures the shell command and output. The CLI transport's
+      // project envelope and job-wait polling are implementation details.
+      if (record.type === "tool" && record.id?.startsWith("cli:") &&
+          (record.name === "opendirector model list" || record.name === "opendirector job wait")) continue;
       rows.push(record);
       continue;
     }
@@ -95,6 +109,8 @@ export function normalizeDeepseekTrace(trace: string): string {
         calls.set(update.toolCallId, row);
       }
       if (update.title !== undefined) row.native.part.tool = update.title;
+      const command = shellCommand(update.rawInput);
+      if (command !== undefined) row.native.part.command = command;
       row.native.part.state = {
         ...row.native.part.state,
         status: update.status ?? row.native.part.state!.status,
