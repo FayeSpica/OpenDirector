@@ -47,7 +47,7 @@ export function ModelCapabilityCard({
     saved?.videoAdapter ??
     connection.videoAdapter ??
     "auto";
-  const official = ["minimax_video_v2", "kling_video", "bigmodel_video"].includes(
+  const official = ["minimax_video_v2", "kling_video", "bigmodel_video", "higgsfield_open"].includes(
     connection.protocol,
   );
   const nativeKey = `${connection.protocol}:${modelId}`;
@@ -122,6 +122,7 @@ export function ModelCapabilityCard({
     }
   };
   if (connection.kind !== "agent" && !video) return null;
+  const inputModalities = options.inputModalities ?? saved?.inputModalities ?? ["text"];
   return (
     <details
       className="cw-model-capability-card"
@@ -140,27 +141,25 @@ export function ModelCapabilityCard({
                 <input type="checkbox" checked disabled />
                 {t("models.service.textInput")}
               </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={
-                    (
-                      options.inputModalities ?? saved?.inputModalities
-                    )?.includes("image") ?? false
-                  }
-                  onChange={(event) =>
-                    onChange({
-                      inputModalities: event.target.checked
-                        ? ["text", "image"]
-                        : ["text"],
-                    })
-                  }
-                />
-                {t("models.service.imageInput")}
-              </label>
+              {(["image", "video", "audio"] as const).map((kind) => (
+                <label key={kind}>
+                  <input
+                    type="checkbox"
+                    checked={inputModalities.includes(kind)}
+                    onChange={(event) =>
+                      onChange({
+                        inputModalities: event.target.checked
+                          ? [...inputModalities, kind]
+                          : inputModalities.filter((input) => input !== kind),
+                      })
+                    }
+                  />
+                  {t(`models.service.${kind}Input`)}
+                </label>
+              ))}
             </div>
             <p className="cw-model-note">
-              {t("models.service.imageInputNote")}
+              {t("models.service.mediaInputNote")}
             </p>
           </>
         ) : official ? (
@@ -169,6 +168,8 @@ export function ModelCapabilityCard({
               {t(
                 connection.protocol === "bigmodel_video"
                   ? "models.service.bigmodelVideoSummary"
+                  : connection.protocol === "higgsfield_open"
+                  ? "models.service.higgsfieldSummary"
                   : connection.protocol === "kling_video"
                   ? modelId === "kling-4.0-flash"
                     ? "models.service.klingFlashSummary"
@@ -197,6 +198,8 @@ export function ModelCapabilityCard({
               {t(
                 connection.protocol === "bigmodel_video"
                   ? "models.service.bigmodelVideoReferences"
+                  : connection.protocol === "higgsfield_open"
+                  ? "models.service.higgsfieldReferences"
                   : connection.protocol === "kling_video"
                   ? "models.service.klingReferences"
                   : "models.service.officialReferences",

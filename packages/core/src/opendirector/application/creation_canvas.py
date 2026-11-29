@@ -523,11 +523,11 @@ class CreationCanvas:
                 if (ref and str(ref.get('id')) == str(obj['id'])) or attached:
                     self._editable(data, item['id'])
             old.update(obj)
-        elif kind == 'canvas.layoutPipelines':
+        elif kind in {'canvas.layoutRuns', 'canvas.layoutPipelines'}:
             pass  # The commit arranges the authoritative canvas after validating edits.
         elif kind == 'canvas.show':
             obj = payload.item.model_dump(mode='json')
-            if obj.get('autoLayout') == 'pipeline' and obj['parentId'] is not None:
+            if obj.get('autoLayout') in {'run', 'pipeline'} and obj['parentId'] is not None:
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.item.id)
             if str(obj['projectId']) != str(data['project']['id']):
                 raise ContractError('invalid_input', '节点不属于当前工程。')
@@ -563,12 +563,12 @@ class CreationCanvas:
             layout = value.pop('autoLayout', None)
             if layout is not None and item['kind'] != 'group':
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.itemId)
-            if layout == 'pipeline':
-                item['autoLayout'] = 'pipeline'
+            if layout in {'run', 'pipeline'}:
+                item['autoLayout'] = layout
             elif layout == 'free':
                 item.pop('autoLayout', None)
             item.update({key: val for key, val in value.items() if key != 'itemId' and (val is not None or key == 'parentId')})
-            if item.get('autoLayout') == 'pipeline' and item['parentId'] is not None:
+            if item.get('autoLayout') in {'run', 'pipeline'} and item['parentId'] is not None:
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.itemId)
             if item.get('color') == '':
                 item.pop('color')

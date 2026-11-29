@@ -1,10 +1,11 @@
+import { getEditingState } from "../../backend/editSession.ts";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, json, storageRequest } from "../../backend/api.ts";
 import { creationClient, creationPath } from "../../backend/creationClient.ts";
 import { type GenerationRequest } from "../../backend/generation.ts";
 import { readDelay, resilientRead } from "../../backend/resilientRead.ts";
 import { sameJsonValue } from "../../backend/sameJsonValue.ts";
-import { modelLabel } from "../../backend/rules.ts";
+import { backendModel, modelLabel } from "../../backend/rules.ts";
 import { workspaceProjection } from "../../backend/workspace.ts";
 import type {
   PipelineExecutionQuery,
@@ -12,22 +13,40 @@ import type {
 } from "../../contracts/generated.ts";
 
 import { deliverTool, pendingToolDelivery } from "../../backend/toolDeliveries";
-import { acknowledgeToolPlacement, cancelToolTask, submitToolTask, ToolSubmissionError } from "../../backend/tools.ts";
+import {
+  acknowledgeToolPlacement,
+  cancelToolTask,
+  submitToolTask,
+  ToolSubmissionError,
+} from "../../backend/tools.ts";
 
 import { expectedDuration, recordDuration } from "../generationDurations";
 import { type GenerationJob as Job } from "../generationHistory";
 
 import { lockedNodeIds } from "../hierarchy";
 import { imageAnnotationPayload } from "../imageActionPayload";
-import { appendPendingResult, removePendingResult, validateNodeActionSource, type GenerationResultMode, type LinkedMediaResult, type ResultSource } from "../linkedResults";
+import {
+  appendPendingResult,
+  removePendingResult,
+  validateNodeActionSource,
+  type GenerationResultMode,
+  type LinkedMediaResult,
+  type ResultSource,
+} from "../linkedResults";
 import { type CanvasNode } from "../model";
+import { incomingReferenceNodes } from "../generationReferenceContent.ts";
 import { getNodeGenerationSettings } from "../NodeComposer";
-import { serviceGenerationPlan, textGenerationPlan } from "../workspaceInteraction.ts";
+import {
+  presetReferenceSources,
+  serviceGenerationPlan,
+  textGenerationPlan,
+} from "../workspaceInteraction.ts";
 import { generationPrepareBlock } from "./entryPoints.ts";
 import { JobFailureNotifications } from "./jobFailureNotifications.ts";
 import { CANVAS_TOOLS, type CanvasToolTask } from "../toolCatalog";
 
 import { translateToolText } from "../toolText.ts";
+import { imagePresetsFromFields, presetImageTitles, presetSkillText } from "../promptSkill.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 import { toolOutputKind, jobTime, incomingNodes } from "./workspaceChrome.tsx";
 import type { ServiceRun } from "./workspaceChrome.tsx";
@@ -98,7 +117,10 @@ export async function readPipelineHistory(projectId: string, groupId?: string, s
   return result.executions;
 }
 
-export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
+export function useWorkspaceGeneration(
+  rt: WorkspaceRuntime,
+  writePaused: boolean,
+) {
   const {
     actionSessionRef,
     addLinkedOutputs,
@@ -326,9 +348,8 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
       task.tool === "image-presets"
         ? toolCatalog.capabilities["image-presets"]?.fields
             ?.find((field) => field.key === "preset")
-            ?.options?.find(
-              (option) => option.value === task.parameters.preset,
-            )?.label
+            ?.options?.find((option) => option.value === task.parameters.preset)
+            ?.label
         : undefined;
     const title = translateToolText(
       locale,
@@ -456,7 +477,8 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
       const uncertain = error instanceof ToolSubmissionError && error.uncertain;
       // Admission errors remain visible even if a project switch removes this
       // local job. Claim first so its failed projection cannot also notify.
-      const report = !run.controller.signal.aborted &&
+      const report =
+        !run.controller.signal.aborted &&
         (uncertain || failureNotifications.claim(id));
       updateJob(id, {
         status: uncertain
@@ -482,8 +504,7 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
         change(() => cleaned);
         await persist(cleaned);
       }
-      if (report)
-        notify(`「${title}」：${errorMessage(error)}`);
+      if (report) notify(`「${title}」：${errorMessage(error)}`);
     } finally {
       serviceRuns.current.delete(id);
       refreshRunning();
@@ -524,7 +545,9 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
       const name = node?.data.title ?? job.targetTitle ?? job.title;
       // Tool jobs keep their reason in `message`; generation jobs have a phase
       // there, so only the explicit failure text may be shown.
-      const detail = (job.failure ?? (job.tool ? job.message : undefined))?.trim();
+      const detail = (
+        job.failure ?? (job.tool ? job.message : undefined)
+      )?.trim();
       notify(
         detail
           ? t("generation.error.jobFailedDetail", { name, detail })
@@ -537,7 +560,7 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
   const placingTools = useRef(new Set<string>());
   const placementRetryAfter = useRef(new Map<string, number>());
   useEffect(() => {
-    if (!ready || !backendCatalog.connected) return;
+    if (writePaused || !ready || !backendCatalog.connected) return;
     for (const job of jobs) {
       const placementKey = `${doc.id}:${job.id}`;
       if (
@@ -574,7 +597,13 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
       const place = async () => {
         const origin = job.resultSource!;
         const current = () => historyRef.current.present;
-        if (!mounted.current || current().id !== origin.documentId) return;
+        if (
+          !mounted.current ||
+          current().id !== origin.documentId ||
+          rt.switchPending.current ||
+          getEditingState(origin.documentId)?.mode === "preview"
+        )
+          return;
         {
           // The service validates frozen sources/locks and publishes the owned
           // outputs atomically. React Flow only observes the resulting snapshot.
@@ -600,19 +629,46 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
           placingTools.current.delete(placementKey);
         });
     }
-  }, [jobs, ready, backendCatalog.connected, doc.id, change, persist, notify]);
+  }, [
+    jobs,
+    ready,
+    backendCatalog.connected,
+    doc.id,
+    change,
+    persist,
+    notify,
+    writePaused,
+    rt,
+  ]);
   const submissionAssets = () => [
     ...(creationClient(doc.id).snapshot?.assets ?? []),
     ...referenceAssets.assets,
   ];
+  const imagePresetSkill = (node: CanvasNode, sources: readonly CanvasNode[] = []) => {
+    if (node.type !== "image") return undefined;
+    // The persisted choice leads the prompt; the chip only mirrors it.
+    const settings = getNodeGenerationSettings(node, backendCatalog.models);
+    const value = settings.imagePreset ?? "none";
+    if (value === "none") return undefined;
+    const preset = imagePresetsFromFields(
+      toolCatalog.capabilities["image-presets"]?.fields,
+    ).find((item) => item.value === value);
+    if (!preset) return undefined;
+    const config = backendModel(settings, backendCatalog.models);
+    return presetSkillText(preset, presetImageTitles(settings, sources, config), settings.faceEmphasis === true);
+  };
   const runServiceGeneration = (node: CanvasNode, incoming: CanvasNode[]) => {
     const document = historyRef.current.present;
+    const assets = submissionAssets();
     const plan = serviceGenerationPlan({
       document,
       node,
       incoming,
       models: backendCatalog.models,
-      assets: submissionAssets(),
+      assets,
+      promptPrefix: imagePresetSkill(node, node.type === "image"
+        ? presetReferenceSources({ node, incoming: incomingReferenceNodes(document, node.id, true), assets })
+        : []),
     });
     if (plan.status === "blocked") {
       notify(plan.message ?? t("canvas.workspace.error.modelUnavailable"));
@@ -679,7 +735,7 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
           [...serviceRuns.current.values()].some(
             (run) => run.documentId === current.id && run.nodeId === nodeId,
           ),
-      }    )
+      })
     )
       return none;
     if (!node) return none;
@@ -708,9 +764,7 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
       }
       return none;
     }
-    notify(
-      t("canvas.workspace.error.noGenerationModel"),
-    );
+    notify(t("canvas.workspace.error.noGenerationModel"));
     return none;
   };
   const onRunCanvas = (projectId: string) => mounted.current && historyRef.current.present.id === projectId;
@@ -891,7 +945,9 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
     try {
       const outputs: LinkedMediaResult[] = [];
       for (const file of files) {
-        const resource = await workspaceProjection(origin.documentId).importFile(file, controller.signal);
+        const resource = await workspaceProjection(
+          origin.documentId,
+        ).importFile(file, controller.signal);
         if (resource.kind === "file" || resource.kind === "text")
           throw new Error(t("canvas.workspace.error.resultNotMedia"));
         outputs.push({
@@ -917,7 +973,11 @@ export function useWorkspaceGeneration(rt: WorkspaceRuntime) {
       }
     } catch (error) {
       if (!controller.signal.aborted)
-        notify(error instanceof Error ? error.message : t("canvas.workspace.error.resultImportFailed"));
+        notify(
+          error instanceof Error
+            ? error.message
+            : t("canvas.workspace.error.resultImportFailed"),
+        );
     } finally {
       if (importAbort.current === controller) {
         importAbort.current = null;

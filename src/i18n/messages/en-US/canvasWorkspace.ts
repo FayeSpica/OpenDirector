@@ -1,4 +1,6 @@
 export const canvasWorkspace = {
+  "canvas.workspace.preview.mode": "Preview mode",
+  "canvas.workspace.preview.request": "Edit in this window",
   "canvas.workspace.help.toggleAssistant": "Toggle AI chat",
   "canvas.workspace.help.doubleShift": "Press Shift twice",
 

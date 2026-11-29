@@ -9,6 +9,7 @@ from opendirector.domain.rule_facts import duration_matches
 from opendirector.domain.minimax_models import MINIMAX_MODELS, minimax_capabilities
 from opendirector.domain.kling_models import kling_capabilities
 from opendirector.domain.bigmodel_video import cogvideo_capabilities, validate_cogvideo_outputs
+from opendirector.domain.higgsfield import magi2_capabilities, validate_outputs as validate_magi2_outputs
 
 VideoAdapter = Literal['auto', 'fasth3', 'fasth3_dual', 'minimax_h3', 'standard']
 Second = Annotated[StrictInt, Field(ge=1, le=60)]
@@ -55,6 +56,7 @@ class VideoCapabilities(BaseModel):
 
 
 SEEDANCE_20 = re.compile(r'doubao-seedance-2[.-]0(?:[.-](mini|fast))?(?:[.-]\d{6})?')
+SEEDANCE_25 = re.compile(r'doubao-seedance-2[.-]5(?:[.-](flash))?(?:[.-]\d{6})?')
 
 
 def seedance_20_variant(model):
@@ -63,7 +65,15 @@ def seedance_20_variant(model):
     return None if match is None else (match.group(1) or 'full')
 
 
+def seedance_25_variant(model):
+    """Ark's Seedance 2.5 ids: the full model and flash, with an optional date suffix."""
+    match = SEEDANCE_25.fullmatch(model.rsplit('/', 1)[-1].lower())
+    return None if match is None else (match.group(1) or 'full')
+
+
 def preset_capabilities(profile, model=''):
+    if profile == 'higgsfield-magi-2':
+        return magi2_capabilities()
     if profile == 'bigmodel-cogvideox-3':
         return cogvideo_capabilities(model)
     if profile == 'kling-official':
@@ -79,6 +89,11 @@ def preset_capabilities(profile, model=''):
         # mini and fast stop at 720P; the full model adds 1080P and 4K.
         labels = ['480P', '720P'] if seedance_20_variant(model) in {'mini', 'fast'} else ['480P', '720P', '1080P', '4K']
         return {'outputs': [{'resolution': label, 'durations': list(range(4, 16))} for label in labels],
+                'defaultResolution': 'auto', 'defaultDuration': 5, 'dimensionStep': 2}
+    if profile == 'seedance-2.5':
+        # flash stops at 720P; the full model adds 1080P and 4K. Both reach 30 s.
+        labels = ['480P', '720P'] if seedance_25_variant(model) == 'flash' else ['480P', '720P', '1080P', '4K']
+        return {'outputs': [{'resolution': label, 'durations': list(range(4, 31))} for label in labels],
                 'defaultResolution': 'auto', 'defaultDuration': 5, 'dimensionStep': 2}
     return None
 
@@ -98,6 +113,8 @@ def capability_fields(config, rules):
         validate_cogvideo_outputs(capabilities)
     if rules['profile'] == 'kling-official':
         validate_kling_outputs(capabilities, config['modelId'])
+    if rules['profile'] == 'higgsfield-magi-2':
+        validate_magi2_outputs(capabilities)
     if rules['profile'] in {'vllm-omni-h3', 'fasth3-omni'}:
         rules['fractionalDuration'] = True
     rules['videoCapabilities'] = capabilities
@@ -131,6 +148,9 @@ def check_video_config(kind, protocol, adapter, capabilities):
             raise ProjectError('视频输出规格无效，请检查分辨率、尺寸、时长和默认值。') from None
         if protocol == 'bigmodel_video':
             validate_cogvideo_outputs(capabilities)
+            return capabilities
+        if protocol == 'higgsfield_open':
+            validate_magi2_outputs(capabilities)
             return capabilities
         if protocol == 'kling_video':
             validate_kling_outputs(capabilities)

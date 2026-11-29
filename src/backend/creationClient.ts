@@ -1,3 +1,4 @@
+import { installEditingState, parseEditingState } from "./editSession.ts";
 import type {
   Asset,
   AssetRef,
@@ -164,13 +165,21 @@ export class CreationClient {
                 state: "used" | "pending" | "unknown" | "unavailable";
               }[];
               texts?: Record<string, string>;
+              editing?: unknown;
             }
-        >(`${creationPath(this.id)}/open-canvas`, { method: "POST" });
+        >(`${creationPath(this.id)}/open-canvas`, {
+          method: "POST",
+          headers: { "X-OpenDirector-Allow-Preview": "true" },
+        });
         // The open-canvas response carries the one authoritative snapshot plus
         // the reference evidence the canvas draws; a bare snapshot response is
         // still accepted for compatibility and falls back to a canvas read.
         // Listeners re-project during install and read referenceStates, so the
         // map is installed first, the same order as refresh().
+        if ("editing" in opened)
+          installEditingState(this.id, parseEditingState(opened.editing));
+        else
+          installEditingState(this.id, { mode: "edit" });
         canvas = "snapshot" in opened ? opened : undefined;
         if (canvas)
           this.referenceStates = new Map(
@@ -288,6 +297,10 @@ export class CreationClient {
     };
     this.deliveries.set(intent, body);
     this.saveDeliveries();
+    const clearDelivery = () => {
+      if (this.deliveries.get(intent) === body) this.deliveries.delete(intent);
+      this.saveDeliveries();
+    };
     const perform = async () => {
       let receipt: CommandReceipt;
       try {
@@ -306,18 +319,20 @@ export class CreationClient {
             error instanceof ApiError &&
             [400, 401, 403, 413, 422].includes(error.status ?? 0)
           ) {
-            if (this.deliveries.get(intent) === body)
-              this.deliveries.delete(intent);
-            this.saveDeliveries();
+            clearDelivery();
           }
           throw error;
         }
       }
-      await this.refresh();
-      if (this.deliveries.get(intent) === body) this.deliveries.delete(intent);
-      this.saveDeliveries();
-      if (receipt.status === "rejected")
+      if (receipt.status === "rejected") {
+        // A definitive rejection created no job. Retire it before a
+        // failed refresh or reload can replay it as the next submission.
+        clearDelivery();
+        await this.refresh().catch(() => {});
         throw new CreationCommandError(receipt);
+      }
+      await this.refresh();
+      clearDelivery();
       return receipt;
     };
     return perform;

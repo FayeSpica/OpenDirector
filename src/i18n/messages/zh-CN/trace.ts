@@ -35,6 +35,19 @@ export const trace = {
   "trace.jobs.adopted": "已采用",
   "trace.jobs.notAdopted": "未采用",
   "trace.jobs.cancelRequested": "已请求取消",
+  "trace.export.button": "下载原始轨迹（.zip）",
+  "trace.export.working": "正在打包原始轨迹…",
+  "trace.export.warning": "原始轨迹可能包含密钥、提示词、工具参数、模型响应和私有路径。仅供本地排障，分享前请检查文件内容。继续下载？",
+  "trace.export.failed": "原始轨迹下载失败，未保存不完整压缩包。",
+  "trace.export.cancel": "取消",
+  "trace.export.blockedRunning": "有轮次仍在执行。请等待执行结束后再下载原始轨迹。",
+  "trace.export.error.running": "第 {turn} 轮仍在执行。请等待结束后重新下载，未保存任何压缩包。",
+  "trace.export.error.tooLarge": "原始轨迹超过 {limit} MiB 的压缩包上限（含 ZIP 开销）。在第 {turn} 轮、来源 {source} 处停止，未保存任何压缩包。",
+  "trace.export.error.tooManyFiles": "轨迹文件过多无法打包。在第 {turn} 轮、来源 {source} 处停止，未保存任何压缩包。",
+  "trace.export.error.timeout": "读取第 {turn} 轮、来源 {source} 的原始轨迹超时，未保存任何压缩包。",
+  "trace.export.error.changed": "读取轨迹期间对话发生变化，请重试，未保存任何压缩包。",
+  "trace.export.error.incomplete": "第 {turn} 轮、来源 {source} 的响应提前结束或文件在读取时发生变化，未保存任何压缩包。",
+  "trace.export.error.read": "无法读取第 {turn} 轮、来源 {source}（HTTP {status}），未保存任何压缩包。",
   "trace.conversationTitle": "对话轨迹",
   "trace.turns.nav": "轮次",
   "trace.turns.empty": "该对话还没有已执行的轮次。",
@@ -46,5 +59,6 @@ export const trace = {
   "trace.loading": "加载中…",
   "trace.waiting": "等待首条轨迹…",
   "trace.notFound": "该轮没有此类轨迹。",
-  "trace.loadFailed": "轨迹加载失败。"
+  "trace.loadFailed": "轨迹加载失败。",
+  "trace.turn.duration.unavailable": "不可用"
 } as const;

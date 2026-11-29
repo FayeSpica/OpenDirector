@@ -1,4 +1,6 @@
 export const errors = {
+  "errors.generationFailure.higgsfieldAccount": "The Higgsfield API Key ID changed. Restore the original connection before recovering this task.",
+  "errors.rules.referenceDuration": "Each reference video or audio clip must be {minimum}–{maximum} seconds. The total for each media type cannot exceed {maximum} seconds.",
   "errors.rules.imageQualityUnsupported": "The selected model does not support this image quality. Choose Auto or another model.",
   "errors.generationFailure.policy": "The provider rejected the prompt or reference images under its content policy. Adjust the input before generating again.",
   "errors.archive.identityConflict":
@@ -466,6 +468,8 @@ export const errors = {
   "errors.videoAction.audioTrack": "audio track",
   "errors.videoAction.cropTitle": "Frame crop",
   "errors.videoAction.trimTitle": "Duration trim",
+  "errors.videoAction.mp4TrimFailed":
+    "Could not encode the selected clip as MP4. Check the source video or choose WebM.",
   "errors.text.noAgent":
     "Configure and select an Agent model in Settings first.",
   "errors.text.promptRequired": "Enter a generation request.",

@@ -57,6 +57,7 @@ export interface NodeSelectionToolbarProps {
   onRetryPipeline?: () => void;
   onOpenPipelineDrawer?: () => void;
   pipelineBusy?: boolean;
+  onViewGroupPlan?: () => void;
   onUngroup?: () => void;
   onLayout?: (layout: GroupLayout) => void;
   onGroupColor?: (color: string) => void;
@@ -162,6 +163,7 @@ export function NodeSelectionToolbar({
   onRetryPipeline,
   onOpenPipelineDrawer,
   pipelineBusy = false,
+  onViewGroupPlan,
   onUngroup,
   onLayout,
   onGroupColor,
@@ -289,6 +291,8 @@ export function NodeSelectionToolbar({
         icon: "history",
         run: onOpenPipelineDrawer,
       });
+    if (onViewGroupPlan)
+      editing.push({ id: "view-group-plan", label: t("canvas.selection.group.viewPlan"), icon: "text", run: onViewGroupPlan });
     if (onUngroup)
       editing.push({ id: "ungroup", label: t("canvas.selection.group.ungroup"), icon: "group", run: onUngroup, disabled: locked });
     if (onLayout)

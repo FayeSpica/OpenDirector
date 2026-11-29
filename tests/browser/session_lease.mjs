@@ -1,5 +1,4 @@
-/** A tab reload after a lost lease release reopens its own project at once,
- * while a second live window is still refused with an explicit message. */
+/** Persistent editing ownership and explicit takeover in two windows. */
 import assert from "node:assert/strict";
 import { launchBrowser } from "./engine.mjs";
 
@@ -37,39 +36,96 @@ try {
     await page.goto(url);
     await page.getByText(saved[locale], { exact: true }).waitFor({ state: "attached" });
 
-    // A lost pagehide release (crash, killed process): the old page's DELETE
-    // never leaves it. Only this page's fetch is replaced; the reload is fresh.
-    const stale = await page.evaluate(() => {
-      const original = window.fetch;
-      window.fetch = (input, init) =>
-        String(input).includes("/creation/sessions/") && init?.method === "DELETE"
-          ? Promise.reject(new TypeError("dropped"))
-          : original(input, init);
-      return sessionStorage.getItem("opendirector.session.v1");
-    });
-    assert.ok(stale, "the tab records its session");
-    if (process.env.DEBUG) console.log("--- reload");
+    const session = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
     const started = Date.now();
     await page.reload();
-    // The old page's lease was still live, so the reload itself released it.
-    assert.notEqual(await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1")), stale);
     await page.getByText(saved[locale], { exact: true }).waitFor({ state: "attached" });
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1")), session);
     const elapsed = Date.now() - started;
     assert.ok(elapsed < 15000, `reload reopened after ${elapsed} ms`);
     assert.deepEqual(openStatuses.filter((status) => status === 409), [], `${locale}: reload must not be refused`);
 
-    // A genuinely separate live window still cannot open the same project.
-    const other = await context.newPage();
-    await other.addInitScript(() => sessionStorage.clear());
-    const refused = other.waitForResponse((response) => response.url().includes("/open-canvas"));
-    await other.goto(url);
-    const response = await refused;
-    assert.equal(response.status(), 409);
-    const body = await response.json();
-    assert.equal(body.code, "project_open_elsewhere");
-    if (locale === "en-US") assert.match(body.detail, /another window/);
-    else assert.match(body.detail, /其他窗口/);
-    console.log(`PASS ${locale}: reload reopened in ${elapsed} ms; second window refused: ${body.detail}`);
+    const copy = locale === "zh-CN" ? {
+      open: "在新标签页打开", removed: "打开预览窗口", request: "在此编辑",
+      mode: "预览模式",
+    } : {
+      open: "Open in new tab", removed: "Open preview window", request: "Edit in this window",
+      mode: "Preview mode",
+    };
+
+    assert.equal(await page.getByText(copy.removed, { exact: true }).count(), 0);
+    await page.locator(".cw-project-chevron").click();
+    const row = page.locator(".cw-project-row").filter({ has: page.locator('[aria-checked="true"]') });
+    await row.hover();
+    const popup = context.waitForEvent("page", { timeout: 20000 });
+    await row.getByTitle(copy.open, { exact: true }).click();
+    const other = await popup;
+    await page.keyboard.press("Escape");
+    other.setDefaultTimeout(20000);
+    const preview = other.locator('[data-testid="canvas-workspace"][data-edit-mode="preview"]');
+    await preview.getByText(copy.mode, { exact: true }).waitFor();
+    assert.equal(await preview.getByText(copy.removed, { exact: true }).count(), 0);
+
+    const oldSession = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+    const itemId = crypto.randomUUID(), specId = crypto.randomUUID();
+    const issue = (session, type, payload, expectedVersions = []) => fetch(
+      `${api}/api/creation/projects/${id}/commands`, {
+        method: "POST",
+        headers: { ...headers, "X-OpenDirector-Session": session },
+        body: JSON.stringify({ projectId: id, commandId: crypto.randomUUID(), type, payload, expectedVersions }),
+      });
+    const batch = await issue(oldSession, "creation.batch", { operations: [
+      { type: "generationSpec.create", payload: { spec: { id: specId, projectId: id, kind: "text", purpose: "draft" } } },
+      { type: "canvas.show", payload: { item: { id: itemId, projectId: id, kind: "text", title: "Synced from A",
+        position: { x: 200, y: 100 }, binding: { role: "empty", draftSpec: { id: specId } } } } },
+    ] });
+    const batchBody = await batch.json();
+    assert.ok(batch.ok && batchBody.status === "applied", JSON.stringify(batchBody));
+    const previewTitle = preview.locator(".cw-node-title").filter({ hasText: "Synced from A" });
+    await previewTitle.waitFor();
+    await previewTitle.dblclick();
+    assert.equal(await preview.locator(".cw-node-title-input").count(), 0);
+    await other.getByTestId("canvas-workspace").evaluate((element) => {
+      element.dataset.handoffProbe = "same-workspace";
+    });
+    await page.locator(".cw-node-title").filter({ hasText: "Synced from A" }).dblclick();
+    const title = page.locator(".cw-node-title-input");
+    await title.fill("Renamed in A");
+    await title.press("Enter");
+    await preview.getByText("Renamed in A", { exact: true }).waitFor();
+
+    await preview.getByRole("button", { name: copy.request }).click();
+    const oldPreview = page.locator('[data-testid="canvas-workspace"][data-edit-mode="preview"]');
+    await oldPreview.getByText(copy.mode, { exact: true }).waitFor();
+    const newEditor = other.locator('[data-testid="canvas-workspace"][data-edit-mode="edit"]');
+    await newEditor.waitFor();
+    assert.equal(await newEditor.getAttribute("data-handoff-probe"), "same-workspace");
+
+    const newSession = await other.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+    const payload = { itemId, title: "Synced from B" };
+    const updated = await call(`/api/creation/projects/${id}`);
+    const revision = updated.canvasItems.find((item) => item.id === itemId).revision;
+    const basis = [{ objectType: "canvas_item", id: itemId, revision }];
+    const late = await issue(oldSession, "canvas.update", payload, basis);
+    assert.equal(late.status, 409);
+    assert.equal((await late.json()).code, "session_expired");
+    const edit = await issue(newSession, "canvas.update", payload, basis);
+    const editBody = await edit.json();
+    assert.ok(edit.ok && editBody.status === "applied", JSON.stringify(editBody));
+    await oldPreview.getByText("Synced from B", { exact: true }).waitFor();
+
+    await oldPreview.getByRole("button", { name: copy.request }).click();
+    await page.locator('[data-testid="canvas-workspace"][data-edit-mode="edit"]').waitFor();
+    const reacquired = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+    assert.notEqual(reacquired, oldSession);
+    const current = await call(`/api/creation/projects/${id}`);
+    const currentBasis = [{ objectType: "canvas_item", id: itemId,
+      revision: current.canvasItems.find((item) => item.id === itemId).revision }];
+    const stale = await issue(oldSession, "canvas.update", { itemId, title: "Stale A" }, currentBasis);
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).code, "session_expired");
+    await fetch(`${api}/api/creation/sessions/${reacquired}`, { method: "DELETE", headers });
+    console.log(`PASS ${locale}: reload, live preview, direct takeover and stale write protection`);
     await context.close();
   }
 } finally {

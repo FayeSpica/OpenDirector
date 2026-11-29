@@ -1,6 +1,11 @@
 {
   "scripts": [
     {
+      "file": "higgsfield_open.mjs",
+      "lanes": ["manual"],
+      "note": "Run with higgsfield_server.py and Vite. Bilingual provider setup, actual MAGI-2 HTTP adapter with mocked transport, all three routes, mixed media, format rejection, adoption and reload. No real service calls."
+    },
+    {
       "file": "fasth3_capability_flow.mjs",
       "helper": true
     },
@@ -71,6 +76,15 @@
       "note": "Controls the model-stub gate; runs on its own fixture services."
     },
     {
+      "file": "trace_original_export.mjs",
+      "fixture": true,
+      "previewSafe": true,
+      "lanes": [
+        "gate"
+      ],
+      "note": "Bilingual original Trace ZIP archive download on assistant fixture services; only linked Jobs are stubbed."
+    },
+    {
       "file": "assistant_run_navigation.mjs",
       "fixture": true,
       "previewSafe": true,
@@ -79,6 +93,16 @@
         "production"
       ],
       "note": "Needs --assistant-fixture services; holds the fixture gate."
+    },
+    {
+      "file": "assistant_turn_timing.mjs",
+      "fixture": true,
+      "previewSafe": true,
+      "lanes": [
+        "extendedFixture",
+        "production"
+      ],
+      "note": "Needs --assistant-fixture services."
     },
     {
       "file": "assistant_sessions.mjs",
@@ -102,6 +126,12 @@
       "previewSafe": true,
       "lanes": ["gate"],
       "note": "First launch: assistant prerequisite, task-specific model setup and direct access to examples."
+    },
+    {
+      "file": "model_editor_hosts.mjs",
+      "previewSafe": true,
+      "lanes": ["gate"],
+      "note": "The model service editor keeps the shared control metrics, font and checkbox rows in the first-run host as well as in the settings dialog."
     },
     {
       "file": "canvas_crop.mjs",
@@ -197,7 +227,7 @@
       "lanes": [
         "extended"
       ],
-      "note": "Needs a fixture API without a video model; opens model settings from the empty selector and keeps the draft."
+      "note": "Filters video models from this page's fixture catalog and verifies the empty selector opens settings without losing the draft."
     },
     {
       "file": "composer_duration.mjs",
@@ -223,6 +253,12 @@
       "file": "control_theme.mjs",
       "lanes": [
         "extended"
+      ]
+    },
+    {
+      "file": "canvas_composer_placement.mjs",
+      "lanes": [
+        "gate"
       ]
     },
     {
@@ -427,7 +463,7 @@
       "lanes": [
         "gate"
       ],
-      "note": "Reload after a lost lease release reopens at once; a second window is refused with project_open_elsewhere (#277)."
+      "note": "Reload retains ownership. A second window previews live changes and takes over immediately. Old writes are rejected even after the original window takes over again."
     },
     {
       "file": "project_title_enter.mjs",

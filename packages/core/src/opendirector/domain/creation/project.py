@@ -87,7 +87,7 @@ class ProjectSnapshot(Contract):
         parents = {}
         for item in self.canvasItems:
             if item.parentId:
-                if item.kind == 'group' and item.autoLayout == 'pipeline':
+                if item.kind == 'group' and item.autoLayout in {'run', 'pipeline'}:
                     raise ValueError('Pipeline layout requires a top-level group')
                 if item.parentId not in items or items[item.parentId].kind != 'group':
                     raise ValueError('Parent must be a group in the same project')

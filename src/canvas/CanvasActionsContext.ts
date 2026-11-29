@@ -6,6 +6,7 @@ import type { SubjectMediaSlot } from "./subjectMedia.ts";
 import type { PipelineStep } from "./workspace/useWorkspaceGeneration.ts";
 
 export interface CanvasActions {
+  readOnly?: boolean;
   select: (id: string, event: MouseEvent) => void;
   reopenComposer: (id: string, event: MouseEvent) => void;
   update: (id: string, data: Partial<CanvasNodeData>) => void;

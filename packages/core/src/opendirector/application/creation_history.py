@@ -14,7 +14,7 @@ from opendirector.ports.gateway import gateway
 
 EDITABLE = {'canvasItems', 'generationSpecs', 'references', 'editorDocuments'}
 ABSENT = object()
-UNDOABLE = {'canvas.createGeneration', 'creation.batch', 'canvas.show', 'canvas.hide', 'canvas.move', 'canvas.update', 'canvas.layoutPipelines', 'canvas.configure',
+UNDOABLE = {'canvas.createGeneration', 'creation.batch', 'canvas.show', 'canvas.hide', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.layoutPipelines', 'canvas.configure',
     'canvas.materialize', 'canvas.applyEdit', 'timeline.publishRender', 'canvas.publishMedia', 'canvas.applyVersion', 'canvas.attachEditor', 'canvas.detachEditor', 'generationSpec.update', 'generationSpec.restore',
     'reference.add', 'reference.update', 'reference.restore', 'reference.remove', 'result.select', 'editor.save', 'generationSpec.setPrompt'}
 
@@ -383,7 +383,8 @@ class CreationHistory:
         # Read independent tool ledgers once, retaining their deletion protection.
         asset_keys = {str(key): key for key in statuses}
         with self.projects.local.transaction() as db:
-            path, _, _ = self.projects._load(db, snapshot.project.id)
+            self.projects._recover()
+            path, _ = self.projects._find(db, snapshot.project.id)
             folder = gateway().child(path, 'tool-tasks')
             if folder.exists():
                 for entry in folder.glob('*.json'):

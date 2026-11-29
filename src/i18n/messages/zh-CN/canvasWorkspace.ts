@@ -1,5 +1,7 @@
 /** Canvas workspace shell: topbar, side panels, menus, dialogs and toasts. */
 export const canvasWorkspace = {
+  "canvas.workspace.preview.mode": "预览模式",
+  "canvas.workspace.preview.request": "在此编辑",
   "canvas.workspace.help.toggleAssistant": "打开 / 收起 AI 对话",
   "canvas.workspace.help.doubleShift": "连按两次 Shift",
 

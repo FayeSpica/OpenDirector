@@ -42,11 +42,16 @@ def executable(runtime: str) -> str | None:
     return cli_executable('dsh' if runtime == 'deepseek' else runtime)
 
 
-_CODEX_ISOLATION: dict[str, tuple[str, ...]] = {}
+_CODEX_ISOLATION: dict[tuple[str, ...], tuple[str, ...]] = {}
 
 
-def codex_environment() -> dict[str, str]:
-    env = dict(os.environ)
+def codex_environment(base: dict[str, str] | None = None) -> dict[str, str]:
+    env = dict(os.environ if base is None else base)
+    if sys.platform == 'win32':
+        # This is an independent CLI launch, not a registered Desktop Core child.
+        # Inheriting the registration selects a runner that cannot start this CLI's shell.
+        env.pop('CODEX_WINDOWS_REGISTERED_CORE', None)
+        env.pop('CODEX_WINDOWS_SANDBOX_PACKAGE_FAMILY', None)
     if sys.platform == 'win32' and not (env.get('HTTPS_PROXY') or env.get('ALL_PROXY')):
         # A Windows system proxy need not be exported to the CLI process.
         if proxy := getproxies().get('https'):
@@ -54,25 +59,26 @@ def codex_environment() -> dict[str, str]:
     return env
 
 
-def codex_isolation_flags(binary: str) -> tuple[str, ...]:
+def codex_isolation_flags(binary: str | tuple[str, ...]) -> tuple[str, ...]:
     """Optional codex flags this CLI accepts.
 
     Isolation flags vary across releases, and an unsupported flag prevents the
     CLI from starting. Keep rollouts on disk so later turns can resume them.
     """
-    cached = _CODEX_ISOLATION.get(binary)
+    launcher = (binary,) if isinstance(binary, str) else binary
+    cached = _CODEX_ISOLATION.get(launcher)
     if cached is not None:
         return cached
     wanted = ('--ignore-user-config', '--ignore-rules')
     try:
-        probe = subprocess.run([binary, 'exec', '--help'], capture_output=True,
+        probe = subprocess.run([*launcher, 'exec', '--help'], capture_output=True,
                                timeout=20, stdin=subprocess.DEVNULL)
         # Help text can contain bytes outside the console code page.
         help_text = (probe.stdout + probe.stderr).decode('utf-8', 'replace')
     except (OSError, subprocess.SubprocessError):
         help_text = ''
     flags = tuple(flag for flag in wanted if flag in help_text)
-    _CODEX_ISOLATION[binary] = flags
+    _CODEX_ISOLATION[launcher] = flags
     return flags
 
 
@@ -93,8 +99,8 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
     if bundled:
         runtime = 'opencode'
     env = cli_transport.environment(work, socket, bridge_env)
-    if runtime == 'codex' and (proxy := codex_environment().get('HTTPS_PROXY')):
-        env['HTTPS_PROXY'] = proxy
+    if runtime == 'codex':
+        env = codex_environment(env)
     if runtime == 'opencode':
         config = {'autoupdate': False, 'default_agent': 'opendirector',
             'agent': {'opendirector': {'mode': 'primary', 'prompt': SYSTEM}},
@@ -132,7 +138,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
     else:
         plugin = work / 'plugin'
         (plugin / '.claude-plugin').mkdir(parents=True, exist_ok=True)
-        (plugin / '.claude-plugin/plugin.json').write_text(json.dumps({'name': 'opendirector', 'version': '0.1.5'}))
+        (plugin / '.claude-plugin/plugin.json').write_text(json.dumps({'name': 'opendirector', 'version': '0.1.6'}))
         skill_root = work / '.agents/skills'
         skill_root.mkdir(parents=True, exist_ok=True)
         unlink_directory(plugin / 'skills')

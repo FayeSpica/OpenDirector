@@ -59,6 +59,7 @@ GROUP_HELP = {
     "editor": "Create and save editable media documents.",
     "timeline": "Discover resources for editable timelines.",
     "pipeline": "Plan, run, pause, resume, cancel and retry canvas Pipelines.",
+    "group": "Save and publish segment run plans.",
     "history": "Undo or redo reversible project operations.",
     "creation": "Apply multiple project operations atomically.",
 }
@@ -351,6 +352,11 @@ class LogLevel(str, Enum):
 
 PortOption = Annotated[int, typer.Option(min=1, max=65535, help="Local API port.")]
 WebPortOption = Annotated[int, typer.Option(min=1, max=65535, help="Vite development port.")]
+VideoGatewayOption = Annotated[Path | None, typer.Option(
+    "--video-gateway", exists=True, dir_okay=False, readable=True,
+    help="Video gateway configuration to start with the application; defaults to .opendirector/video-gateway.yaml in the "
+         "data directory when that file exists. / 随应用启动的视频转发层配置；默认使用数据目录中已存在的 "
+         ".opendirector/video-gateway.yaml。")]
 
 
 @app.command("desktop", help="Open the desktop application installed with this terminal command. / 打开此终端命令所属的桌面应用。")
@@ -362,15 +368,17 @@ def desktop():
 
 
 @app.command("serve", help="Start the API and serve the built application.")
-def serve(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info):
+def serve(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info,
+          video_gateway: VideoGatewayOption = None):
     from opendirector.launcher import start
-    raise typer.Exit(start("serve", port, web_port, log_level.value))
+    raise typer.Exit(start("serve", port, web_port, log_level.value, video_gateway))
 
 
 @app.command("dev", help="Start the API and Vite development server.")
-def dev(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info):
+def dev(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info,
+        video_gateway: VideoGatewayOption = None):
     from opendirector.launcher import start
-    raise typer.Exit(start("dev", port, web_port, log_level.value))
+    raise typer.Exit(start("dev", port, web_port, log_level.value, video_gateway))
 
 
 def emit(value):
@@ -534,6 +542,20 @@ def asset_import(ctx: typer.Context,
         client.request("PUT", client.path(f"/uploads/{handle}"),
             headers={"X-Asset-Name": quote(name or file.name), "X-Asset-Kind": kind}, content=stream)
     emit(client.execute("asset.import", payload, identity=operation))
+
+
+@group("canvas").command("optimize-prompt", help="Rewrite an image or video prompt with the node's references and a configured text model; does not edit the canvas.")
+def optimize_prompt(ctx: typer.Context,
+                    item: Annotated[UUID, typer.Option(help="Image or video canvas item ID.")],
+                    prompt: Annotated[str, typer.Option(help="Draft to refine; use [[OD_REF_n]] for inline reference tokens.")],
+                    inline_reference: Annotated[list[UUID] | None, typer.Option(help="Reference IDs in inline marker order.")] = None):
+    client = ctx.obj
+    client.command = ctx.command_path
+    data = {"prompt": prompt, "inlineReferences": [str(value) for value in inline_reference or []]}
+    if client.live:
+        emit(client.call("prompt_optimize", {"itemId": str(item), **data}))
+    else:
+        emit(client.request("POST", client.path(f"/items/{item}/optimize-prompt"), json=data))
 
 
 @group("canvas").command("add-material", help="Display a registered asset as a new canvas item.")
