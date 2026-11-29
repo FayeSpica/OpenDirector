@@ -13,6 +13,20 @@ from .models import ModelConfigPublic
 from .segment_run import SegmentRunPlan
 
 
+def canvas_origin(parent_id, lookup, *, item_id=None):
+    """Add every ancestor position in the same world coordinate space."""
+    x = y = 0
+    seen = set() if item_id is None else {item_id}
+    while parent_id is not None:
+        if parent_id in seen:
+            raise ValueError('Canvas group hierarchy contains a cycle')
+        seen.add(parent_id)
+        position, parent_id = lookup(parent_id)
+        x += position.x
+        y += position.y
+    return Point(x=x, y=y)
+
+
 class FollowingReferenceSource(Contract):
     binding: Literal['follow_current'] = Field(default='follow_current', description='Follow the canvas source current asset.')
     source: FollowingSource = Field(description='Source canvas_item identity.')

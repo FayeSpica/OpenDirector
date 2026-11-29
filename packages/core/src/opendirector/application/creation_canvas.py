@@ -12,10 +12,10 @@ from pydantic_core import to_jsonable_python
 from opendirector.application.creation_assets import CreationAssets
 
 from opendirector.domain.creation.assets import AssetRef
-from opendirector.domain.creation.base import CanvasItemVersion, ObjectVersion
+from opendirector.domain.creation.base import CanvasItemVersion, ObjectVersion, Point
 from opendirector.domain.creation.commands import CanvasShow, Query, ReferenceWrite, SpecWrite
 from opendirector.domain.creation.generation import FollowingSource, ResolvedReference
-from opendirector.domain.creation.canvas import CanvasReferenceSources, FollowingReferenceSource, PinnedReferenceSource, media_card_size, node_capabilities, VideoCanvasItem
+from opendirector.domain.creation.canvas import CanvasReferenceSources, canvas_origin, FollowingReferenceSource, PinnedReferenceSource, media_card_size, node_capabilities, VideoCanvasItem
 from opendirector.domain.creation.models import ModelConfigPublic
 from opendirector.domain.creation.project import ProjectSnapshot, asset_references
 from opendirector.domain.creation.index import object_index
@@ -440,6 +440,25 @@ class CreationCanvas:
             current = cls._get(data, 'canvas_item', current['parentId']) if current['parentId'] else None
         return item
 
+    @staticmethod
+    def _placement_lookup(items, moves=None):
+        def lookup(parent_id):
+            parent = items.get(parent_id)
+            if parent is None:
+                raise ContractError('missing_object', '业务对象不存在。', UUID(parent_id))
+            if parent['kind'] != 'group':
+                raise ContractError('invalid_input', '父节点必须是同一工程中的分组。', UUID(parent_id))
+            move = moves.get(parent_id) if moves else None
+            if move is not None:
+                return move.position, None if move.positionSpace == 'canvas' else parent['parentId']
+            return Point.model_validate(parent['position']), parent['parentId']
+        return lookup
+
+    @staticmethod
+    def _relative_position(position, parent_id, lookup, item_id):
+        origin = canvas_origin(parent_id, lookup, item_id=item_id)
+        return Point(x=position.x - origin.x, y=position.y - origin.y).model_dump()
+
     def _validate_timeline(self, document, snapshot):
         from .creation_timeline import validate_timeline_resources
         validate_timeline_resources(document.data, snapshot, self.assets)
@@ -496,7 +515,7 @@ class CreationCanvas:
             self._publish_render(data, payload)
         elif kind == 'canvas.createGeneration':
             self._mutate(data, 'generationSpec.create', SpecWrite(spec=payload.spec))
-            self._mutate(data, 'canvas.show', CanvasShow(item=payload.item))
+            self._mutate(data, 'canvas.show', CanvasShow(item=payload.item, positionSpace=payload.positionSpace))
             for reference in payload.references:
                 self._mutate(data, 'reference.add', ReferenceWrite(reference=reference))
         elif kind in {'generationSpec.create', 'editor.create'}:
@@ -532,6 +551,11 @@ class CreationCanvas:
             if str(obj['projectId']) != str(data['project']['id']):
                 raise ContractError('invalid_input', '节点不属于当前工程。')
             old = next((o for o in data['canvasItems'] if o['id'] == obj['id']), None)
+            if payload.positionSpace == 'canvas' and obj['parentId'] is not None:
+                if not old:
+                    self._editable(data, obj['parentId'])
+                lookup = self._placement_lookup({item['id']: item for item in data['canvasItems']})
+                obj['position'] = self._relative_position(payload.item.position, obj['parentId'], lookup, obj['id'])
             if old:
                 # Restoring an existing identity cannot replace its binding or
                 # overwrite newer presentation data supplied by another client.
@@ -556,10 +580,30 @@ class CreationCanvas:
                 obj['visible'] = True
                 data['canvasItems'].append(obj)
         elif kind == 'canvas.move':
+            items = {item['id']: item for item in data['canvasItems']}
+            lookup = self._placement_lookup(items, {str(move.itemId): move for move in payload.items})
             for move in payload.items:
-                self._editable(data, move.itemId)['position'] = move.position.model_dump()
+                item = self._editable(data, move.itemId)
+                item['position'] = (
+                    self._relative_position(move.position, item['parentId'], lookup, item['id'])
+                    if move.positionSpace == 'canvas' else move.position.model_dump()
+                )
         elif kind == 'canvas.update':
             item = self._editable(data, payload.itemId, unlocking=value.get('locked') is False)
+            value.pop('positionSpace', None)
+            value.pop('preserveCanvasPosition', None)
+            target_parent = value.get('parentId', item['parentId'])
+            if target_parent != item['parentId'] and target_parent is not None:
+                self._editable(data, target_parent)
+            if payload.preserveCanvasPosition or payload.positionSpace == 'canvas':
+                lookup = self._placement_lookup({entry['id']: entry for entry in data['canvasItems']})
+                position = payload.position
+                if payload.preserveCanvasPosition:
+                    origin = canvas_origin(item['parentId'], lookup, item_id=item['id'])
+                    position = Point(x=item['position']['x'] + origin.x, y=item['position']['y'] + origin.y)
+                value['position'] = self._relative_position(position, target_parent, lookup, item['id'])
+            elif payload.position is not None:
+                value['position'] = payload.position.model_dump()
             layout = value.pop('autoLayout', None)
             if layout is not None and item['kind'] != 'group':
                 raise ContractError('canvas_run_layout_group', '自动排列只适用于顶层分组。', payload.itemId)

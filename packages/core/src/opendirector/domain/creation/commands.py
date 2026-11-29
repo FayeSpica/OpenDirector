@@ -98,11 +98,19 @@ class GroupPlanDraft(Contract):
     planNotes: str = Field(default='', max_length=16000, description='Notes accompanying the plan.')
 
 
-class CanvasShow(Contract):
+PositionSpace = Literal['parent', 'canvas']
+
+
+class CanvasPlacement(Contract):
+    positionSpace: PositionSpace | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Use parent-relative coordinates by default, or canvas for absolute coordinates.')
+
+
+class CanvasShow(CanvasPlacement):
     item: CanvasItem = Field(description='Canvas display item to create or restore.')
 
 
-class CanvasCreateGeneration(Contract):
+class CanvasCreateGeneration(CanvasPlacement):
     spec: GenerationSpec = Field(description='New configuration with purpose=generation.')
     item: CanvasItem = Field(description='Visible item bound to spec.id with role=generation.')
     references: tuple[Reference, ...] = Field(default=(), description='Input references. Every canvas-derived reference must retain its source node: source.id for follow_current, sourceVersion for pinned. Never replace a canvas reference with an asset-only binding.')
@@ -122,9 +130,9 @@ class CanvasCreateGeneration(Contract):
         return self
 
 
-class CanvasMoveItem(Contract):
+class CanvasMoveItem(CanvasPlacement):
     itemId: UUID = Field(description='Canvas item ID.')
-    position: Point = Field(description='Position in the owning canvas or stage.')
+    position: Point = Field(description='Target position in the selected coordinate space.')
 
 
 class CanvasMove(Contract):
@@ -136,7 +144,7 @@ class CanvasMove(Contract):
         return self
 
 
-class CanvasPresentationUpdate(Contract):
+class CanvasPresentationUpdate(CanvasPlacement):
     itemId: UUID = Field(description='Canvas item ID.')
     title: str | None = Field(default=None, max_length=255, description='User-visible title.')
     width: Positive | None = Field(default=None, description='Width in pixels.')
@@ -149,6 +157,21 @@ class CanvasPresentationUpdate(Contract):
     # Presence of parentId distinguishes retaining a group from ungrouping.
     autoLayout: Literal['run', 'pipeline', 'free'] | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Enable Pipeline layout for a top-level group, or use free to return it to manual layout.')
+
+    position: Point | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Target position when setting parentId, relative to that parent by default. Use canvas.move for position-only changes.')
+    preserveCanvasPosition: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Retain the absolute position when changing parentId. Use parentId=null to ungroup.')
+
+    @model_validator(mode='after')
+    def validate_placement(self):
+        if (self.position is not None or self.preserveCanvasPosition) and 'parentId' not in self.model_fields_set:
+            raise ValueError('An explicit reparent placement requires parentId')
+        if self.preserveCanvasPosition and self.position is not None:
+            raise ValueError('preserveCanvasPosition cannot be combined with position')
+        if self.positionSpace is not None and self.position is None:
+            raise ValueError('positionSpace requires position')
+        return self
 
 
 class CanvasHide(Contract):
@@ -448,7 +471,7 @@ for _name, _type, _payload, _description in _COMMANDS:
     COMMAND_MODELS[_type] = _model
     globals()[_name] = _model
 
-_BATCH_TYPES = {'canvas.show', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.layoutPipelines', 'canvas.hide', 'canvas.materialize', 'canvas.applyEdit',
+_BATCH_TYPES = {'canvas.createGeneration', 'canvas.show', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.layoutPipelines', 'canvas.hide', 'canvas.materialize', 'canvas.applyEdit',
                 'canvas.configure', 'canvas.attachEditor', 'canvas.detachEditor', 'generationSpec.create', 'generationSpec.update',
                 'reference.add', 'reference.update', 'reference.restore', 'reference.remove', 'editor.create', 'editor.save', 'result.select', 'generationSpec.setPrompt'}
 _OPERATIONS = tuple(create_model(name + 'Operation', __base__=Contract,
@@ -514,6 +537,13 @@ class ContractIssue(Contract):
         description='Other business object involved in the issue.')
 
 
+class CanvasPlacementReceipt(Contract):
+    itemId: UUID = Field(description='Placed canvas item ID.')
+    parentId: UUID | None = Field(description='Persisted parent group ID, or null at the canvas root.')
+    position: Point = Field(description='Persisted parent-relative position.')
+    canvasPosition: Point = Field(description='Final absolute canvas position.')
+
+
 class CommandReceipt(Contract):
     commandId: UUID = Field(description='Stable command ID for idempotent replay.')
     projectId: UUID = Field(description='Owning project ID.')
@@ -523,6 +553,8 @@ class CommandReceipt(Contract):
     jobIds: tuple[UUID, ...] = Field(default=(), description='Generation jobs associated with this operation.')
     issues: tuple[ContractIssue, ...] = Field(default=(), description='Validation or execution issues.')
     eventCursor: int | None = Field(default=None, strict=True, ge=0, description='Latest committed project event cursor.')
+    canvasPlacements: tuple[CanvasPlacementReceipt, ...] = Field(default=(), exclude_if=lambda value: not value,
+        description='Final persisted geometry for explicit canvas placement operations.')
     pipelineExecutionId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Durable execution created or updated by a Pipeline command.')
 

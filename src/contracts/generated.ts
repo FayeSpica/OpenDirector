@@ -152,7 +152,7 @@ export interface BatchCommandInput extends CommandBaseInput {
 }
 
 export interface BatchPayloadInput extends ContractInput {
-  readonly operations: ReadonlyArray<CanvasShowCommandOperationInput | CanvasMoveCommandOperationInput | CanvasUpdateCommandOperationInput | CanvasLayoutRunsCommandOperationInput | CanvasLayoutPipelinesCommandOperationInput | CanvasHideCommandOperationInput | CanvasMaterializeCommandOperationInput | CanvasApplyEditCommandOperationInput | CanvasConfigureCommandOperationInput | CanvasEditorAttachCommandOperationInput | CanvasEditorDetachCommandOperationInput | SpecCreateCommandOperationInput | SpecUpdateCommandOperationInput | SpecPromptCommandOperationInput | ReferenceAddCommandOperationInput | ReferenceUpdateCommandOperationInput | ReferenceRestoreCommandOperationInput | ReferenceRemoveCommandOperationInput | ResultSelectCommandOperationInput | EditorCreateCommandOperationInput | EditorSaveCommandOperationInput>;
+  readonly operations: ReadonlyArray<CanvasCreateGenerationCommandOperationInput | CanvasShowCommandOperationInput | CanvasMoveCommandOperationInput | CanvasUpdateCommandOperationInput | CanvasLayoutRunsCommandOperationInput | CanvasLayoutPipelinesCommandOperationInput | CanvasHideCommandOperationInput | CanvasMaterializeCommandOperationInput | CanvasApplyEditCommandOperationInput | CanvasConfigureCommandOperationInput | CanvasEditorAttachCommandOperationInput | CanvasEditorDetachCommandOperationInput | SpecCreateCommandOperationInput | SpecUpdateCommandOperationInput | SpecPromptCommandOperationInput | ReferenceAddCommandOperationInput | ReferenceUpdateCommandOperationInput | ReferenceRestoreCommandOperationInput | ReferenceRemoveCommandOperationInput | ResultSelectCommandOperationInput | EditorCreateCommandOperationInput | EditorSaveCommandOperationInput>;
 }
 
 export interface CameraFrameInput extends ContractInput {
@@ -201,13 +201,18 @@ export interface CanvasConfigureCommandOperationInput {
   readonly payload: CanvasConfigureInput;
 }
 
-export interface CanvasCreateGenerationInput extends ContractInput {
+export interface CanvasCreateGenerationInput extends CanvasPlacementInput {
   readonly spec: TextGenerationSpecInput | ImageGenerationSpecInput | VideoGenerationSpecInput | AudioGenerationSpecInput;
   readonly item: TextCanvasItemInput | ImageCanvasItemInput | VideoCanvasItemInput | AudioCanvasItemInput | FileCanvasItemInput | SubjectCanvasItemInput | TimelineCanvasItemInput | StackCanvasItemInput | ToolCanvasItemInput | DirectorCanvasItemInput | GroupCanvasItemInput;
   readonly references?: ReadonlyArray<PinnedReferenceInput | FollowingReferenceInput>;
 }
 
 export interface CanvasCreateGenerationCommandInput extends CommandBaseInput {
+  readonly type: "canvas.createGeneration";
+  readonly payload: CanvasCreateGenerationInput;
+}
+
+export interface CanvasCreateGenerationCommandOperationInput {
   readonly type: "canvas.createGeneration";
   readonly payload: CanvasCreateGenerationInput;
 }
@@ -319,12 +324,23 @@ export interface CanvasMoveCommandOperationInput {
   readonly payload: CanvasMoveInput;
 }
 
-export interface CanvasMoveItemInput extends ContractInput {
+export interface CanvasMoveItemInput extends CanvasPlacementInput {
   readonly itemId: string;
   readonly position: PointInput;
 }
 
-export interface CanvasPresentationUpdateInput extends ContractInput {
+export interface CanvasPlacementInput extends ContractInput {
+  readonly positionSpace?: "parent" | "canvas" | null;
+}
+
+export interface CanvasPlacementReceiptInput extends ContractInput {
+  readonly itemId: string;
+  readonly parentId: string | null;
+  readonly position: PointInput;
+  readonly canvasPosition: PointInput;
+}
+
+export interface CanvasPresentationUpdateInput extends CanvasPlacementInput {
   readonly itemId: string;
   readonly title?: string | null;
   readonly width?: number | null;
@@ -334,6 +350,8 @@ export interface CanvasPresentationUpdateInput extends ContractInput {
   readonly color?: string | null;
   readonly parentId?: string | null;
   readonly autoLayout?: "run" | "pipeline" | "free" | null;
+  readonly position?: PointInput | null;
+  readonly preserveCanvasPosition?: true | null;
 }
 
 export interface CanvasPublishMediaInput extends ContractInput {
@@ -354,7 +372,7 @@ export interface CanvasReferenceSourcesInput extends ContractInput {
   readonly pinned: PinnedReferenceSourceInput;
 }
 
-export interface CanvasShowInput extends ContractInput {
+export interface CanvasShowInput extends CanvasPlacementInput {
   readonly item: TextCanvasItemInput | ImageCanvasItemInput | VideoCanvasItemInput | AudioCanvasItemInput | FileCanvasItemInput | SubjectCanvasItemInput | TimelineCanvasItemInput | StackCanvasItemInput | ToolCanvasItemInput | DirectorCanvasItemInput | GroupCanvasItemInput;
 }
 
@@ -432,6 +450,7 @@ export interface CommandReceiptInput extends ContractInput {
   readonly jobIds?: ReadonlyArray<string>;
   readonly issues?: ReadonlyArray<ContractIssueInput>;
   readonly eventCursor?: number | null;
+  readonly canvasPlacements?: ReadonlyArray<CanvasPlacementReceiptInput>;
   readonly pipelineExecutionId?: string | null;
 }
 
@@ -2026,7 +2045,7 @@ export interface BatchCommand extends CommandBase {
 }
 
 export interface BatchPayload extends Contract {
-  readonly operations: ReadonlyArray<CanvasShowCommandOperation | CanvasMoveCommandOperation | CanvasUpdateCommandOperation | CanvasLayoutRunsCommandOperation | CanvasLayoutPipelinesCommandOperation | CanvasHideCommandOperation | CanvasMaterializeCommandOperation | CanvasApplyEditCommandOperation | CanvasConfigureCommandOperation | CanvasEditorAttachCommandOperation | CanvasEditorDetachCommandOperation | SpecCreateCommandOperation | SpecUpdateCommandOperation | SpecPromptCommandOperation | ReferenceAddCommandOperation | ReferenceUpdateCommandOperation | ReferenceRestoreCommandOperation | ReferenceRemoveCommandOperation | ResultSelectCommandOperation | EditorCreateCommandOperation | EditorSaveCommandOperation>;
+  readonly operations: ReadonlyArray<CanvasCreateGenerationCommandOperation | CanvasShowCommandOperation | CanvasMoveCommandOperation | CanvasUpdateCommandOperation | CanvasLayoutRunsCommandOperation | CanvasLayoutPipelinesCommandOperation | CanvasHideCommandOperation | CanvasMaterializeCommandOperation | CanvasApplyEditCommandOperation | CanvasConfigureCommandOperation | CanvasEditorAttachCommandOperation | CanvasEditorDetachCommandOperation | SpecCreateCommandOperation | SpecUpdateCommandOperation | SpecPromptCommandOperation | ReferenceAddCommandOperation | ReferenceUpdateCommandOperation | ReferenceRestoreCommandOperation | ReferenceRemoveCommandOperation | ResultSelectCommandOperation | EditorCreateCommandOperation | EditorSaveCommandOperation>;
 }
 
 export interface CameraFrame extends Contract {
@@ -2075,13 +2094,18 @@ export interface CanvasConfigureCommandOperation {
   readonly payload: CanvasConfigure;
 }
 
-export interface CanvasCreateGeneration extends Contract {
+export interface CanvasCreateGeneration extends CanvasPlacement {
   readonly spec: TextGenerationSpec | ImageGenerationSpec | VideoGenerationSpec | AudioGenerationSpec;
   readonly item: TextCanvasItem | ImageCanvasItem | VideoCanvasItem | AudioCanvasItem | FileCanvasItem | SubjectCanvasItem | TimelineCanvasItem | StackCanvasItem | ToolCanvasItem | DirectorCanvasItem | GroupCanvasItem;
   readonly references: ReadonlyArray<PinnedReference | FollowingReference>;
 }
 
 export interface CanvasCreateGenerationCommand extends CommandBase {
+  readonly type: "canvas.createGeneration";
+  readonly payload: CanvasCreateGeneration;
+}
+
+export interface CanvasCreateGenerationCommandOperation {
   readonly type: "canvas.createGeneration";
   readonly payload: CanvasCreateGeneration;
 }
@@ -2193,12 +2217,23 @@ export interface CanvasMoveCommandOperation {
   readonly payload: CanvasMove;
 }
 
-export interface CanvasMoveItem extends Contract {
+export interface CanvasMoveItem extends CanvasPlacement {
   readonly itemId: string;
   readonly position: Point;
 }
 
-export interface CanvasPresentationUpdate extends Contract {
+export interface CanvasPlacement extends Contract {
+  readonly positionSpace?: "parent" | "canvas" | null;
+}
+
+export interface CanvasPlacementReceipt extends Contract {
+  readonly itemId: string;
+  readonly parentId: string | null;
+  readonly position: Point;
+  readonly canvasPosition: Point;
+}
+
+export interface CanvasPresentationUpdate extends CanvasPlacement {
   readonly itemId: string;
   readonly title: string | null;
   readonly width: number | null;
@@ -2208,6 +2243,8 @@ export interface CanvasPresentationUpdate extends Contract {
   readonly color?: string | null;
   readonly parentId: string | null;
   readonly autoLayout?: "run" | "pipeline" | "free" | null;
+  readonly position?: Point | null;
+  readonly preserveCanvasPosition?: true | null;
 }
 
 export interface CanvasPublishMedia extends Contract {
@@ -2228,7 +2265,7 @@ export interface CanvasReferenceSources extends Contract {
   readonly pinned: PinnedReferenceSource;
 }
 
-export interface CanvasShow extends Contract {
+export interface CanvasShow extends CanvasPlacement {
   readonly item: TextCanvasItem | ImageCanvasItem | VideoCanvasItem | AudioCanvasItem | FileCanvasItem | SubjectCanvasItem | TimelineCanvasItem | StackCanvasItem | ToolCanvasItem | DirectorCanvasItem | GroupCanvasItem;
 }
 
@@ -2306,6 +2343,7 @@ export interface CommandReceipt extends Contract {
   readonly jobIds: ReadonlyArray<string>;
   readonly issues: ReadonlyArray<ContractIssue>;
   readonly eventCursor: number | null;
+  readonly canvasPlacements?: ReadonlyArray<CanvasPlacementReceipt>;
   readonly pipelineExecutionId?: string | null;
 }
 

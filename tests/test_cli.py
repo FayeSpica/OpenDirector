@@ -211,6 +211,27 @@ def test_cli_project_write_replay_and_lock(tmp_path, monkeypatch):
     assert batch["canvasItems"][0]["visible"] is False
     assert batch["canvasItems"][0]["position"] == geometry["position"]
 
+    parent_id = str(uuid4())
+    invoke(["canvas", "show", "--item", json.dumps({
+        "id": parent_id, "projectId": str(project), "kind": "group", "position": {"x": 1600, "y": 620},
+    })])
+    for language, x in (("zh-CN", 1650), ("en-US", 1670)):
+        monkeypatch.setenv("OPENDIRECTOR_LANGUAGE", language)
+        video = next(node for node in invoke(["project", "show"])["canvasItems"] if node["id"] == video["id"])
+        placed = invoke(["canvas", "update", "--item-id", video["id"], "--parent-id", parent_id,
+                         "--position-space", "canvas", "--position", json.dumps({"x": x, "y": 700}),
+                         "--expected-version", f"canvas_item:{video['id']}:{video['revision']}"])
+        assert placed["canvasPlacements"] == [{
+            "itemId": video["id"], "parentId": parent_id, "position": {"x": x - 1600, "y": 80},
+            "canvasPosition": {"x": x, "y": 700},
+        }]
+    ungrouped = invoke(["canvas", "update", "--item-id", video["id"], "--parent-id", "null",
+                        "--preserve-canvas-position", "true", "--expected-version",
+                        f"canvas_item:{video['id']}:{placed['canvasItems'][0]['revision']}"])
+    assert ungrouped["canvasPlacements"][0]["parentId"] is None
+    assert ungrouped["canvasPlacements"][0]["position"] == {"x": 1670, "y": 700}
+    assert invoke(["project", "show"])["references"] == references
+
     fail_geometry_read = True
     readback_failed = invoke(["canvas", "add-material", "--asset", asset["id"], "--x", "900", "--y", "40"])
     assert readback_failed["status"] == "applied"
