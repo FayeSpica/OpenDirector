@@ -13,8 +13,7 @@ APPENDIX = (
     'Video creation work belongs to the OpenDirector project: change it only through the '
     'opendirector command on PATH, never by editing project storage directly. '
     'Pass --operation-id to every command that changes project content.\n'
-    'This runtime accepts text and images only. Read images with the read tool and obtain '
-    'video frames, audio or other media facts through project media commands before '
+    'This runtime accepts text and images only. Obtain audio and other media facts through project media commands before '
     'describing them; never claim to have watched a video or heard audio.'
 )
 

@@ -1651,6 +1651,7 @@
                   "canvas.applyEdit": "#/$defs/CanvasApplyEditCommandOperation",
                   "canvas.attachEditor": "#/$defs/CanvasEditorAttachCommandOperation",
                   "canvas.configure": "#/$defs/CanvasConfigureCommandOperation",
+                  "canvas.createGeneration": "#/$defs/CanvasCreateGenerationCommandOperation",
                   "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommandOperation",
                   "canvas.hide": "#/$defs/CanvasHideCommandOperation",
                   "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommandOperation",
@@ -1673,6 +1674,9 @@
                 "propertyName": "type"
               },
               "oneOf": [
+                {
+                  "$ref": "#/$defs/CanvasCreateGenerationCommandOperation"
+                },
                 {
                   "$ref": "#/$defs/CanvasShowCommandOperation"
                 },
@@ -2046,6 +2050,23 @@
       "CanvasCreateGeneration": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "spec": {
             "description": "New configuration with purpose=generation.",
             "discriminator": {
@@ -2217,6 +2238,28 @@
           "payload"
         ],
         "title": "CanvasCreateGenerationCommand",
+        "type": "object"
+      },
+      "CanvasCreateGenerationCommandOperation": {
+        "additionalProperties": false,
+        "description": "Create a visible generation node and references atomically, preserving canvas source connections, including pinned ones.",
+        "properties": {
+          "type": {
+            "const": "canvas.createGeneration",
+            "description": "Operation discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/CanvasCreateGeneration",
+            "description": "Create a visible generation node and references atomically, preserving canvas source connections, including pinned ones."
+          }
+        },
+        "required": [
+          "type",
+          "payload"
+        ],
+        "title": "CanvasCreateGenerationCommandOperation",
         "type": "object"
       },
       "CanvasEditorAttach": {
@@ -3037,6 +3080,23 @@
       "CanvasMoveItem": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "itemId": {
             "description": "Canvas item ID.",
             "format": "uuid",
@@ -3045,7 +3105,7 @@
           },
           "position": {
             "$ref": "#/$defs/Point",
-            "description": "Position in the owning canvas or stage."
+            "description": "Target position in the selected coordinate space."
           }
         },
         "required": [
@@ -3055,9 +3115,90 @@
         "title": "CanvasMoveItem",
         "type": "object"
       },
+      "CanvasPlacement": {
+        "additionalProperties": false,
+        "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          }
+        },
+        "title": "CanvasPlacement",
+        "type": "object"
+      },
+      "CanvasPlacementReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "itemId": {
+            "description": "Placed canvas item ID.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Persisted parent group ID, or null at the canvas root.",
+            "title": "Parentid"
+          },
+          "position": {
+            "$ref": "#/$defs/Point",
+            "description": "Persisted parent-relative position."
+          },
+          "canvasPosition": {
+            "$ref": "#/$defs/Point",
+            "description": "Final absolute canvas position."
+          }
+        },
+        "required": [
+          "itemId",
+          "parentId",
+          "position",
+          "canvasPosition"
+        ],
+        "title": "CanvasPlacementReceipt",
+        "type": "object"
+      },
       "CanvasPresentationUpdate": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "itemId": {
             "description": "Canvas item ID.",
             "format": "uuid",
@@ -3177,6 +3318,32 @@
             "default": null,
             "description": "Enable Pipeline layout for a top-level group, or use free to return it to manual layout.",
             "title": "Autolayout"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Point"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target position when setting parentId, relative to that parent by default. Use canvas.move for position-only changes."
+          },
+          "preserveCanvasPosition": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Retain the absolute position when changing parentId. Use parentId=null to ungroup.",
+            "title": "Preservecanvasposition"
           }
         },
         "required": [
@@ -3363,6 +3530,23 @@
       "CanvasShow": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "item": {
             "description": "Canvas display item to create or restore.",
             "discriminator": {
@@ -4028,6 +4212,15 @@
             "default": null,
             "description": "Latest committed project event cursor.",
             "title": "Eventcursor"
+          },
+          "canvasPlacements": {
+            "default": [],
+            "description": "Final persisted geometry for explicit canvas placement operations.",
+            "items": {
+              "$ref": "#/$defs/CanvasPlacementReceipt"
+            },
+            "title": "Canvasplacements",
+            "type": "array"
           },
           "pipelineExecutionId": {
             "anyOf": [
@@ -20226,6 +20419,7 @@
                   "canvas.applyEdit": "#/$defs/CanvasApplyEditCommandOperation",
                   "canvas.attachEditor": "#/$defs/CanvasEditorAttachCommandOperation",
                   "canvas.configure": "#/$defs/CanvasConfigureCommandOperation",
+                  "canvas.createGeneration": "#/$defs/CanvasCreateGenerationCommandOperation",
                   "canvas.detachEditor": "#/$defs/CanvasEditorDetachCommandOperation",
                   "canvas.hide": "#/$defs/CanvasHideCommandOperation",
                   "canvas.layoutPipelines": "#/$defs/CanvasLayoutPipelinesCommandOperation",
@@ -20248,6 +20442,9 @@
                 "propertyName": "type"
               },
               "oneOf": [
+                {
+                  "$ref": "#/$defs/CanvasCreateGenerationCommandOperation"
+                },
                 {
                   "$ref": "#/$defs/CanvasShowCommandOperation"
                 },
@@ -20627,6 +20824,23 @@
       "CanvasCreateGeneration": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "spec": {
             "description": "New configuration with purpose=generation.",
             "discriminator": {
@@ -20801,6 +21015,28 @@
           "payload"
         ],
         "title": "CanvasCreateGenerationCommand",
+        "type": "object"
+      },
+      "CanvasCreateGenerationCommandOperation": {
+        "additionalProperties": false,
+        "description": "Create a visible generation node and references atomically, preserving canvas source connections, including pinned ones.",
+        "properties": {
+          "type": {
+            "const": "canvas.createGeneration",
+            "description": "Operation discriminator.",
+            "title": "Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/CanvasCreateGeneration",
+            "description": "Create a visible generation node and references atomically, preserving canvas source connections, including pinned ones."
+          }
+        },
+        "required": [
+          "type",
+          "payload"
+        ],
+        "title": "CanvasCreateGenerationCommandOperation",
         "type": "object"
       },
       "CanvasEditorAttach": {
@@ -21646,6 +21882,23 @@
       "CanvasMoveItem": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "itemId": {
             "description": "Canvas item ID.",
             "format": "uuid",
@@ -21654,7 +21907,7 @@
           },
           "position": {
             "$ref": "#/$defs/Point",
-            "description": "Position in the owning canvas or stage."
+            "description": "Target position in the selected coordinate space."
           }
         },
         "required": [
@@ -21664,9 +21917,90 @@
         "title": "CanvasMoveItem",
         "type": "object"
       },
+      "CanvasPlacement": {
+        "additionalProperties": false,
+        "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          }
+        },
+        "title": "CanvasPlacement",
+        "type": "object"
+      },
+      "CanvasPlacementReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "itemId": {
+            "description": "Placed canvas item ID.",
+            "format": "uuid",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Persisted parent group ID, or null at the canvas root.",
+            "title": "Parentid"
+          },
+          "position": {
+            "$ref": "#/$defs/Point",
+            "description": "Persisted parent-relative position."
+          },
+          "canvasPosition": {
+            "$ref": "#/$defs/Point",
+            "description": "Final absolute canvas position."
+          }
+        },
+        "required": [
+          "itemId",
+          "parentId",
+          "position",
+          "canvasPosition"
+        ],
+        "title": "CanvasPlacementReceipt",
+        "type": "object"
+      },
       "CanvasPresentationUpdate": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "itemId": {
             "description": "Canvas item ID.",
             "format": "uuid",
@@ -21786,6 +22120,32 @@
             "default": null,
             "description": "Enable Pipeline layout for a top-level group, or use free to return it to manual layout.",
             "title": "Autolayout"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Point"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target position when setting parentId, relative to that parent by default. Use canvas.move for position-only changes."
+          },
+          "preserveCanvasPosition": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Retain the absolute position when changing parentId. Use parentId=null to ungroup.",
+            "title": "Preservecanvasposition"
           }
         },
         "required": [
@@ -21982,6 +22342,23 @@
       "CanvasShow": {
         "additionalProperties": false,
         "properties": {
+          "positionSpace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parent",
+                  "canvas"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "title": "Positionspace"
+          },
           "item": {
             "description": "Canvas display item to create or restore.",
             "discriminator": {
@@ -22661,6 +23038,15 @@
             "default": null,
             "description": "Latest committed project event cursor.",
             "title": "Eventcursor"
+          },
+          "canvasPlacements": {
+            "default": [],
+            "description": "Final persisted geometry for explicit canvas placement operations.",
+            "items": {
+              "$ref": "#/$defs/CanvasPlacementReceipt"
+            },
+            "title": "Canvasplacements",
+            "type": "array"
           },
           "pipelineExecutionId": {
             "anyOf": [

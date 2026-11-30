@@ -107,6 +107,8 @@ type OpenMenu = {
   anchor: HTMLButtonElement;
   initialFocus: "first" | "last";
   grid?: boolean;
+  /** Opened by pointing at the label, so the menu must not take focus. */
+  hover?: boolean;
 };
 
 const imageTools: readonly [CanvasToolId, MessageKey, string, ToolGlyphName][] =
@@ -174,6 +176,27 @@ export function NodeSelectionToolbar({
   const [openMenu, setOpenMenu] = useState<OpenMenu | null>(null);
   const hasMedia = Boolean(node.data.src) && node.data.assetState !== "missing";
   useEffect(() => setOpenMenu(null), [node.id, node.type, locked, hasMedia]);
+  // Pointing at a labelled action opens its menu; moving away closes it. The
+  // delay keeps a pointer passing over the bar from opening every menu, and the
+  // menu itself cancels the close so a diagonal move still reaches it.
+  const openTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
+  const cancelOpen = () => {
+    if (openTimer.current !== null) {
+      window.clearTimeout(openTimer.current);
+      openTimer.current = null;
+    }
+  };
+  const cancelClose = () => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+  useEffect(() => () => {
+    cancelOpen();
+    cancelClose();
+  }, []);
   const mediaKind = ["image", "video", "audio", "file"].includes(node.type);
   const hasNodeActions = !mediaKind || hasMedia;
   if (!hasNodeActions) return null;
@@ -553,9 +576,16 @@ export function NodeSelectionToolbar({
     action: Action,
     anchor: HTMLButtonElement,
     initialFocus: "first" | "last" = "first",
+    hover = false,
   ) => {
     if (action.disabled) return;
-    setOpenMenu({ nodeId: node.id, actionId: action.id, anchor, initialFocus });
+    setOpenMenu({
+      nodeId: node.id,
+      actionId: action.id,
+      anchor,
+      initialFocus,
+      hover,
+    });
   };
 
   const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -636,14 +666,39 @@ export function NodeSelectionToolbar({
                 className={`${action.iconOnly ? "is-icon-only" : ""}${action.destructive ? " is-destructive" : ""}`}
                 disabled={action.disabled}
                 onClick={(event) => {
+                  cancelOpen();
+                  cancelClose();
                   if (action.options) {
-                    if (menuAction?.id === action.id) setOpenMenu(null);
+                    if (menuAction?.id === action.id && !openMenu?.hover)
+                      setOpenMenu(null);
                     else showMenu(action, event.currentTarget);
                   } else {
                     setOpenMenu(null);
                     action.run?.();
                   }
                 }}
+                onMouseEnter={(event) => {
+                  if (!action.options || action.disabled || locked) return;
+                  cancelClose();
+                  cancelOpen();
+                  const anchor = event.currentTarget;
+                  if (openMenu?.actionId === action.id) return;
+                  openTimer.current = window.setTimeout(() => {
+                    openTimer.current = null;
+                    showMenu(action, anchor, "first", true);
+                  }, 120);
+                }}
+                onMouseLeave={() => {
+                  cancelOpen();
+                  if (openMenu?.hover && openMenu.actionId === action.id) {
+                    cancelClose();
+                    closeTimer.current = window.setTimeout(() => {
+                      closeTimer.current = null;
+                      setOpenMenu(null);
+                    }, 180);
+                  }
+                }}
+                onFocus={() => cancelOpen()}
                 onKeyDown={(event) => {
                   if (
                     !action.options ||
@@ -652,6 +707,7 @@ export function NodeSelectionToolbar({
                     return;
                   event.preventDefault();
                   event.stopPropagation();
+                  cancelOpen();
                   showMenu(
                     action,
                     event.currentTarget,
@@ -703,6 +759,16 @@ export function NodeSelectionToolbar({
           }
           role={openMenu.grid ? "dialog" : "menu"}
           initialFocus={openMenu.initialFocus}
+          focusOnMount={!openMenu.hover}
+          onPointerEnter={cancelClose}
+          onPointerLeave={() => {
+            if (!openMenu.hover) return;
+            cancelClose();
+            closeTimer.current = window.setTimeout(() => {
+              closeTimer.current = null;
+              setOpenMenu(null);
+            }, 180);
+          }}
           onClose={() => setOpenMenu(null)}
         >
           {openMenu.grid ? (

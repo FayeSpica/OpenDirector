@@ -167,6 +167,7 @@ export const canvasNodes = {
   "canvasNodes.assets.subject": "Subjects",
   "canvasNodes.assets.timeline": "Timelines",
   "canvasNodes.assets.changed": "The asset list changed. Read it again.",
+  "canvasNodes.assets.outdated": "The asset list may be out of date.",
   "canvasNodes.assets.versionChanged":
     "This asset's current version changed. Choose from the updated list.",
   "canvasNodes.assets.nodeChanged":

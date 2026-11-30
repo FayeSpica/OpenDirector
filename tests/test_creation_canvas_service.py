@@ -627,3 +627,98 @@ def test_open_text_contents_isolate_one_unreadable_body(project):
     _, broken = text_material(project, title='Broken', text='lost')
     (store.root / 'Unified' / 'assets' / str(broken.id)).write_text('changed')
     assert CreationCanvas(store).text_contents(store.snapshot(pid)) == {str(readable.id): 'kept'}
+
+
+def test_canvas_placement_persists_nested_coordinates_and_preserves_position_on_reparent(project):
+    store, pid, session = project
+    parent_id, nested_id, child_id, legacy_id, generation_id, spec_id = [uuid4() for _ in range(6)]
+
+    def show(item_id, x, y, *, parent=None, space=None):
+        payload = dict(item=dict(id=item_id, projectId=pid, kind='group',
+                                 parentId=parent, position=dict(x=x, y=y)))
+        if space:
+            payload['positionSpace'] = space
+        return dict(type='canvas.show', payload=payload)
+
+    command = parse_command(dict(commandId=uuid4(), projectId=pid, type='creation.batch', payload=dict(operations=[
+        show(parent_id, 1600, 620),
+        show(nested_id, 1620, 650, parent=parent_id, space='canvas'),
+        show(child_id, 1650, 700, parent=nested_id, space='canvas'),
+        show(legacy_id, 24, 40, parent=parent_id),
+        dict(type='canvas.createGeneration', payload=dict(positionSpace='canvas',
+            spec=dict(id=spec_id, projectId=pid, kind='image', purpose='generation'),
+            item=dict(id=generation_id, projectId=pid, kind='image', parentId=parent_id, position=dict(x=1650, y=700),
+                      binding=dict(role='generation', objectRef=dict(id=spec_id))))),
+    ])))
+    created = store.execute(command, session=session, source='agent')
+    assert created.status == 'applied', created
+    placements = {entry.itemId: entry for entry in created.canvasPlacements}
+    assert placements[generation_id].position.model_dump() == dict(x=50, y=80)
+    assert placements[child_id].position.model_dump() == dict(x=30, y=50)
+    assert placements[child_id].canvasPosition.model_dump() == dict(x=1650, y=700)
+    reloaded = CreationProjects(LocalProjects(store.local.repository))
+    assert reloaded.execute(command, session=session, source='agent') == created
+
+    def items():
+        return {item.id: item for item in reloaded.snapshot(pid).canvasItems}
+
+    assert items()[legacy_id].position.model_dump() == dict(x=24, y=40)
+    assert items()[generation_id].binding.objectRef.id == spec_id
+    for target, position in [(parent_id, dict(x=50, y=80)), (None, dict(x=1650, y=700))]:
+        child = items()[child_id]
+        receipt = send(reloaded, pid, 'canvas.update', session=session, versions=[ver('canvas_item', child)],
+                       itemId=child_id, parentId=target, preserveCanvasPosition=True)
+        assert receipt.status == 'applied', receipt
+        placed, = receipt.canvasPlacements
+        assert placed.parentId == target
+        assert placed.canvasPosition.model_dump() == dict(x=1650, y=700)
+        assert items()[child_id].position.model_dump() == position
+
+    receipt = send(reloaded, pid, 'canvas.update', session=session, versions=[ver('canvas_item', items()[child_id])],
+                   itemId=child_id, parentId=nested_id, positionSpace='canvas', position=dict(x=1640, y=690))
+    assert receipt.status == 'applied', receipt
+    assert items()[child_id].position.model_dump() == dict(x=20, y=40)
+
+    # A move may name the child before its parent. Both targets describe the final geometry.
+    receipt = send(reloaded, pid, 'canvas.move', session=session,
+                   versions=[ver('canvas_item', items()[key]) for key in (child_id, parent_id, nested_id)], items=[
+        dict(itemId=child_id, positionSpace='canvas', position=dict(x=2100, y=450)),
+        dict(itemId=nested_id, position=dict(x=30, y=20)),
+        dict(itemId=parent_id, positionSpace='canvas', position=dict(x=2000, y=400)),
+    ])
+    assert receipt.status == 'applied', receipt
+    assert receipt.canvasPlacements[0].canvasPosition.model_dump() == dict(x=2100, y=450)
+    assert items()[child_id].position.model_dump() == dict(x=70, y=30)
+
+
+@pytest.mark.parametrize('fault', ['missing_parent', 'locked_parent', 'locked_reparent', 'cycle', 'stale_version'])
+def test_canvas_placement_rejects_entire_batch(project, fault):
+    store, pid, session = project
+    root_id, child_id, unrelated_id = uuid4(), uuid4(), uuid4()
+    assert send(store, pid, 'creation.batch', session=session, operations=[
+        dict(type='canvas.show', payload=dict(item=dict(id=root_id, projectId=pid, kind='group'))),
+        dict(type='canvas.show', payload=dict(item=dict(id=child_id, projectId=pid, kind='group',
+                                                       parentId=root_id, locked=fault in {'locked_parent', 'locked_reparent'}))),
+    ]).status == 'applied'
+    before = store.snapshot(pid)
+    root = before.canvasItems[0]
+    reparent_id = root_id if fault == 'cycle' else unrelated_id
+    bad_operation = (dict(type='canvas.update', payload=dict(itemId=reparent_id, parentId=child_id,
+                                                            preserveCanvasPosition=True))
+                     if fault in {'cycle', 'locked_reparent'} else
+                     dict(type='canvas.show', payload=dict(positionSpace='canvas',
+                         item=dict(id=uuid4(), projectId=pid, kind='group',
+                                   parentId=uuid4() if fault == 'missing_parent' else child_id))))
+    receipt = send(store, pid, 'creation.batch', session=session,
+                   versions=[{**ver('canvas_item', root), 'revision': root.revision + 1}]
+                   if fault == 'stale_version' else [ver('canvas_item', root)], operations=[
+        dict(type='canvas.show', payload=dict(item=dict(id=unrelated_id, projectId=pid, kind='group'))),
+        bad_operation,
+    ])
+    assert receipt.status == 'rejected', receipt
+    assert receipt.issues[0].code == {
+        'missing_parent': 'missing_object', 'locked_parent': 'role_restricted',
+        'locked_reparent': 'role_restricted', 'cycle': 'invalid_input', 'stale_version': 'revision_conflict',
+    }[fault]
+    assert not receipt.canvasPlacements
+    assert store.snapshot(pid) == before

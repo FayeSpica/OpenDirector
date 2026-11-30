@@ -42,68 +42,85 @@ const contentText = (value: PiMessage["content"] | undefined) =>
  * records collapse into one row per call. pi reports a retried attempt as an ordinary
  * `message_end` with `stopReason: 'error'`, so only the settled `agent_end` fails the turn.
  */
-export function normalizePiTrace(trace: string): string {
-  const rows: Row[] = [];
-  const calls = new Map<string, Row>();
-  for (const line of trace.split("\n")) {
-    if (!line.trim()) continue;
-    let record: PiRecord;
-    try { record = JSON.parse(line); } catch { continue; }
-    const event = record?.native;
-    if (!event || typeof event !== "object") continue;
-    const timestamp = event.message?.timestamp;
-    const row = (part: Part, type: string, role?: string) => {
-      const created: Row = { native: { type, part, ...(role ? { role } : {}), ...(timestamp === undefined ? {} : { timestamp }) } };
-      rows.push(created);
-      return created;
-    };
-    if (LIFECYCLE.has(event.type ?? "")) continue;
-    if (event.type === "message_end") {
-      const message = event.message;
-      if (message?.role === "user") {
-        const text = contentText(message.content);
-        if (text.trim()) row({ text }, "text", "user");
+export function createPiTraceProjection() {
+  const rows: (PiRecord | Row)[] = [];
+  const calls = new Map<string, { index: number; row: Row }>();
+
+  function updateCall(call: { index: number; row: Row }, state: Part["state"], durationMs?: number) {
+    const native = call.row.native;
+    call.row = { native: { ...native, part: { ...native.part, state },
+      ...(durationMs === undefined ? {} : { durationMs }) } };
+    rows[call.index] = call.row;
+  }
+
+  function append(lines: string[]) {
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let record: PiRecord;
+      try { record = JSON.parse(line); } catch { continue; }
+      const event = record?.native;
+      if (!event || typeof event !== "object") continue;
+      const timestamp = event.message?.timestamp;
+      const addRow = (part: Part, type: string, role?: string) => {
+        const created: Row = { native: { type, part, ...(role ? { role } : {}), ...(timestamp === undefined ? {} : { timestamp }) } };
+        const index = rows.push(created) - 1;
+        return { index, row: created };
+      };
+      if (LIFECYCLE.has(event.type ?? "")) continue;
+      if (event.type === "message_end") {
+        const message = event.message;
+        if (message?.role === "user") {
+          const text = contentText(message.content);
+          if (text.trim()) addRow({ text }, "text", "user");
+          continue;
+        }
+        if (message?.role !== "assistant" || message.stopReason === "error") continue;
+        for (const block of Array.isArray(message.content) ? message.content : []) {
+          if (block?.type === "text" && block.text?.trim()) addRow({ text: block.text }, "text", "assistant");
+          else if (block?.type === "thinking" && block.thinking?.trim()) addRow({ text: block.thinking }, "reasoning");
+          // Tool calls are reported by their execution records, so the call is shown once.
+        }
         continue;
       }
-      if (message?.role !== "assistant" || message.stopReason === "error") continue;
-      for (const block of Array.isArray(message.content) ? message.content : []) {
-        if (block?.type === "text" && block.text?.trim()) row({ text: block.text }, "text", "assistant");
-        else if (block?.type === "thinking" && block.thinking?.trim()) row({ text: block.thinking }, "reasoning");
-        // Tool calls are reported by their execution records, so the call is shown once.
+      if (event.type === "agent_end") {
+        const assistant = (event.messages ?? []).filter((message) => message?.role === "assistant");
+        const settled = assistant.at(-1)?.errorMessage;
+        if (settled) addRow({ text: settled }, "error");
+        else if (assistant.at(-1)?.stopReason === "error") rows.push(record);
+        continue;
       }
-      continue;
+      if (event.type === "tool_execution_start") {
+        const call = addRow({ tool: event.toolName ?? event.toolCallId ?? "", state: { status: "in_progress", input: event.args } }, "tool_use");
+        if (event.toolCallId) calls.set(event.toolCallId, call);
+        continue;
+      }
+      if (event.type === "tool_execution_update") {
+        const call = calls.get(event.toolCallId ?? "");
+        const state = call?.row.native.part.state;
+        const output = contentText(event.partialResult?.content);
+        if (call && state?.status === "in_progress" && output) updateCall(call, { ...state, output });
+        continue;
+      }
+      if (event.type === "tool_execution_end") {
+        const known = calls.get(event.toolCallId ?? "");
+        const call = known ?? addRow({ tool: event.toolName ?? event.toolCallId ?? "", state: { status: "in_progress" } }, "tool_use");
+        if (event.toolCallId) calls.set(event.toolCallId, call);
+        const input = call.row.native.part.state?.input;
+        updateCall(call, {
+          status: event.isError ? "failed" : "completed",
+          ...(input === undefined ? {} : { input }),
+          output: contentText(event.result?.content),
+        }, event.durationMs);
+        continue;
+      }
+      rows.push(record);
     }
-    if (event.type === "agent_end") {
-      const assistant = (event.messages ?? []).filter((message) => message?.role === "assistant");
-      const settled = assistant.at(-1)?.errorMessage;
-      if (settled) row({ text: settled }, "error");
-      else if (assistant.at(-1)?.stopReason === "error") rows.push(record as Row);
-      continue;
-    }
-    if (event.type === "tool_execution_start") {
-      const call = row({ tool: event.toolName ?? event.toolCallId ?? "", state: { status: "in_progress", input: event.args } }, "tool_use");
-      if (event.toolCallId) calls.set(event.toolCallId, call);
-      continue;
-    }
-    if (event.type === "tool_execution_update") {
-      const state = calls.get(event.toolCallId ?? "")?.native.part.state;
-      const output = contentText(event.partialResult?.content);
-      if (state?.status === "in_progress" && output) state.output = output;
-      continue;
-    }
-    if (event.type === "tool_execution_end") {
-      const known = calls.get(event.toolCallId ?? "");
-      const call = known ?? row({ tool: event.toolName ?? event.toolCallId ?? "", state: { status: "in_progress" } }, "tool_use");
-      if (event.toolCallId) calls.set(event.toolCallId, call);
-      call.native.part.state = {
-        status: event.isError ? "failed" : "completed",
-        ...(call.native.part.state?.input === undefined ? {} : { input: call.native.part.state.input }),
-        output: contentText(event.result?.content),
-      };
-      if (event.durationMs !== undefined) call.native.durationMs = event.durationMs;
-      continue;
-    }
-    rows.push(record as Row);
   }
-  return rows.map((row) => JSON.stringify(row)).join("\n");
+  return { rows, append };
+}
+
+export function normalizePiTrace(trace: string): string {
+  const projection = createPiTraceProjection();
+  projection.append(trace.split("\n"));
+  return projection.rows.map((row) => JSON.stringify(row)).join("\n");
 }

@@ -1,6 +1,7 @@
 from uuid import uuid4
 import pytest
 
+from opendirector.application.creation_assets import CreationAssets
 from opendirector.application.creation_history import CreationHistory
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
@@ -551,6 +552,26 @@ def test_asset_used_only_by_an_active_pinned_reference_stays_listed_after_becomi
     assert not catalog()['available']
     # Delete protection is unchanged: the derived version and history still depend on it.
     assert service.usage(store.snapshot(pid), source.id)['used']
+
+
+def test_node_reference_catalog_reads_only_the_chosen_nodes_media(project, monkeypatch):
+    store, pid, _ = project
+    first, first_asset = text_material(project, title='First')
+    text_material(project, title='Second')
+    service = CreationHistory(store)
+    full = [row for row in service.reference_catalog(pid) if row['nodeId'] == str(first.id)]
+    reads, opened = [], []
+    monkeypatch.setattr(store, 'records_with_path', lambda *args: reads.append(args))
+    original_open = CreationAssets._open_asset_file
+    monkeypatch.setattr(CreationAssets, '_open_asset_file', staticmethod(
+        lambda folder, asset: (opened.append(asset.id), original_open(folder, asset))[1]))
+    rows = service.reference_catalog(pid, [first.id])
+    # Choosing one node in the chat must not replay the history or check every file.
+    assert rows == full and len(rows) == 1 and rows[0]['available']
+    assert reads == [] and opened == [first_asset.id]
+    assert service.reference_catalog(pid, [uuid4()]) == []
+    (store.root / 'Unified' / first_asset.path).write_bytes(b'tampered')
+    assert not service.reference_catalog(pid, [first.id])[0]['available']
 
 
 def test_reference_catalog_checks_files_against_its_one_snapshot(project, monkeypatch):

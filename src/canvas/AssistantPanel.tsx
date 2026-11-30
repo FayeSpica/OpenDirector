@@ -702,8 +702,10 @@ export function AssistantPanel({
               return [asset];
             }}
             onOpen={projectReferences.load}
-            loading={projectReferences.loading}
-            loadError={projectReferences.error}
+            // Options are the visible canvas nodes, already known here. The
+            // catalog only refreshes draft references, so it never blocks them.
+            loading={false}
+            loadError=""
             onConfirmPending={
               pending ? (at) => void confirmPending(at.end) : undefined
             }
@@ -745,7 +747,7 @@ export function AssistantPanel({
               runtimes={chat.runtimes}
               onRefresh={chat.refreshRuntimes}
               visible={open}
-              disabled={!chat.loaded || chat.sending}
+              disabled={readOnly || !chat.loaded}
               initializing={!chat.loaded || !chat.runtimes.length}
               onChange={chat.selectAgent}
               onConfigure={onOpenSettings}
@@ -754,14 +756,14 @@ export function AssistantPanel({
               projectId={documentId}
               selected={value.skills ?? []}
               slashQuery={slashQuery}
-              disabled={referenceDisabled || chat.sending || chat.runtimes.find((item) => item.id === value.runtime)?.supportsSkills === false}
+              disabled={locked || chat.runtimes.find((item) => item.id === value.runtime)?.supportsSkills === false}
               onChange={(skills, fromSlash) => editor.current?.setSkill(skills[0] ?? null, fromSlash)}
             />
             <ModelPicker
               includeAgent={false}
               models={catalog.models}
               selections={value.modelSelections}
-              disabled={!chat.loaded || !catalog.connected || chat.sending}
+              disabled={readOnly || !chat.loaded || !catalog.connected}
               onChange={chat.selectMediaModel}
               onConfigure={onOpenSettings}
             />

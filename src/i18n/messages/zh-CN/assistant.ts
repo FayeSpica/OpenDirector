@@ -247,7 +247,6 @@ export const assistant = {
   "assistant.error.tooManyReferences": "每次最多添加 64 份参考素材。",
   "assistant.error.batchNotInserted": "{detail} 整批未插入。",
   "assistant.error.noUsableAssets": "所选节点尚无可用素材，整批未插入。",
-  "assistant.error.referenceChangedBatch": "参考内容已变化，整批未插入。",
   "assistant.error.referenceChanged": "参考内容已变化，请重新复制。",
   "assistant.error.referenceFileChanged": "参考文件已改变。",
   "assistant.error.fixedReferenceMissing": "固定参考素材缺失或内容已改变。",

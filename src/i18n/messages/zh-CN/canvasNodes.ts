@@ -161,6 +161,7 @@ export const canvasNodes = {
   "canvasNodes.assets.subject": "主体",
   "canvasNodes.assets.timeline": "时间线",
   "canvasNodes.assets.changed": "资产列表已变化，请重新读取。",
+  "canvasNodes.assets.outdated": "资产列表可能已过期。",
   "canvasNodes.assets.versionChanged": "资产的当前版本已变化，请从更新后的列表选择。",
   "canvasNodes.assets.nodeChanged": "节点已变化，请从更新后的列表选择。",
   "canvasNodes.assets.role.visibleCanvasItem": "画布中显示的节点",

@@ -314,8 +314,9 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return history.operations(project_id)
 
     @router.get('/projects/{project_id}/reference-catalog')
-    def reference_catalog(project_id: UUID):
-        return history.reference_catalog(project_id)
+    def reference_catalog(project_id: UUID, node_ids: list[UUID] | None = Query(default=None, alias='nodeId', max_length=64)):
+        # nodeId limits the read to the media of the nodes being referenced.
+        return history.reference_catalog(project_id, node_ids)
 
     @router.get('/projects/{project_id}/specs/{spec_id}/versions')
     def versions(project_id: UUID, spec_id: UUID):

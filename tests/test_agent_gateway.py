@@ -263,6 +263,30 @@ async def test_batch_schema_and_rejection_preserve_agent_scope(gateway):
 
 
 @pytest.mark.anyio
+async def test_agent_batch_returns_persisted_canvas_placement(gateway):
+    from opendirector.domain.creation.commands import parse_command
+
+    run = gateway.run
+    gateway.business.projects.execute(parse_command(dict(type='project.create', projectId=run.project_id,
+        commandId=uuid4(), payload={'name': 'Canvas placement'})))
+    gateway.business.projects.open(run.project_id, run.session)
+    parent_id, item_id = str(uuid4()), str(uuid4())
+    project_id = str(run.project_id)
+    placed = await gateway.call('place', 'execute_command', {'type': 'creation.batch', 'payload': {'operations': [
+        {'type': 'canvas.show', 'payload': {'item': {
+            'id': parent_id, 'projectId': project_id, 'kind': 'group', 'position': {'x': 1600, 'y': 620}}}},
+        {'type': 'canvas.show', 'payload': {'positionSpace': 'canvas', 'item': {
+            'id': item_id, 'projectId': project_id, 'kind': 'text', 'binding': {'role': 'empty'},
+            'parentId': parent_id, 'position': {'x': 1650, 'y': 700}}}},
+    ]}})
+    assert not placed.error, placed
+    assert placed.value['canvasPlacements'] == [{
+        'itemId': item_id, 'parentId': parent_id, 'position': {'x': 50, 'y': 80},
+        'canvasPosition': {'x': 1650, 'y': 700},
+    }]
+
+
+@pytest.mark.anyio
 async def test_batch_hide_is_atomic_and_replayable(gateway):
     from opendirector.domain.creation.commands import parse_command
     run = gateway.run

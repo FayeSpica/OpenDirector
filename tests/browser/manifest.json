@@ -82,7 +82,7 @@
       "lanes": [
         "gate"
       ],
-      "note": "Bilingual original Trace ZIP archive download on assistant fixture services; only linked Jobs are stubbed."
+      "note": "Bilingual original Trace ZIP export and 64 MiB live trace transfer gate on assistant fixture services."
     },
     {
       "file": "assistant_run_navigation.mjs",
@@ -103,6 +103,16 @@
         "production"
       ],
       "note": "Needs --assistant-fixture services."
+    },
+    {
+      "file": "assistant_chat_references.mjs",
+      "fixture": true,
+      "previewSafe": true,
+      "lanes": [
+        "extendedFixture",
+        "production"
+      ],
+      "note": "Needs --assistant-fixture services and ffmpeg. Chat @ picker without the project-wide catalog, node-scoped reference read without media download or canvas re-read, refusal of an unusable node, and the reference reaching the assistant turn."
     },
     {
       "file": "assistant_sessions.mjs",
@@ -126,6 +136,11 @@
       "previewSafe": true,
       "lanes": ["gate"],
       "note": "First launch: assistant prerequisite, task-specific model setup and direct access to examples."
+    },
+    {
+      "file": "selection_toolbar_hover.mjs",
+      "lanes": ["gate"],
+      "note": "Pointing at a labelled action opens its menu without a click, keeps it open across the pointer gap, and never steals focus."
     },
     {
       "file": "model_editor_hosts.mjs",

@@ -22,11 +22,9 @@ import {
   conversationIsEmpty,
 } from "../backend/chat";
 import { flushChatDraft, rememberChat } from "../backend/chatDrafts";
-import { creationClient } from "../backend/creationClient.ts";
-import { fingerprint } from "../backend/generation";
 import { getActiveLocale } from "../i18n/messages.ts";
 import type { BackendModels } from "../backend/models";
-import { loadReferenceCatalog } from "../backend/referenceCatalog.ts";
+import { loadNodeReferences } from "../backend/referenceCatalog.ts";
 import { isGenerationModel } from "../backend/rules";
 import { resolveGenerationModel } from "./modelResolution.ts";
 import {
@@ -432,10 +430,16 @@ export function useAssistantChat(
             }),
           );
         {
-          const client = creationClient(projectId);
-          await client.refresh();
-          const catalog = await loadReferenceCatalog(projectId, signal);
-          const selected = nodes.flatMap((node) => {
+          // The canvas was saved before this, so the server resolves the nodes'
+          // current media itself and checks each file against its recorded
+          // fingerprint; media reads also refuse changed bytes. Neither a full
+          // canvas re-read nor downloading and hashing every file is needed.
+          const catalog = await loadNodeReferences(
+            projectId,
+            nodes.map((node) => node.id),
+            signal,
+          );
+          return nodes.flatMap((node) => {
             const assets = catalog.filter(
               (asset) => asset.nodeId === node.id && asset.available,
             );
@@ -443,15 +447,6 @@ export function useAssistantChat(
               throw new Error(t("assistant.error.noUsableAssets"));
             return assets;
           });
-          for (const asset of selected) {
-            signal.throwIfAborted();
-            if (
-              (await fingerprint(await client.blob(asset.id))) !==
-              asset.fingerprint
-            )
-              throw new Error(t("assistant.error.referenceChangedBatch"));
-          }
-          return selected;
         }
       },
       signal,
@@ -530,8 +525,14 @@ export function useAssistantChat(
           if (!alive.current) return;
           if (event.type === "start") {
             setStarted(true);
-            setValue({
-              ...event.conversation,
+            // Accept the server's draft reset while keeping current picker selections.
+            setValue((previous) => ({
+              ...previous,
+              conversationId: event.conversation.conversationId,
+              draft: event.conversation.draft,
+              draftContent: event.conversation.draftContent,
+              assets: event.conversation.assets,
+              skills: event.conversation.skills,
               messages: event.conversation.messages.map((message) =>
                 message.status === "streaming"
                   ? {
@@ -540,7 +541,7 @@ export function useAssistantChat(
                     }
                   : message,
               ),
-            });
+            }));
           } else if (event.type === "delta") {
             setThinkingNow(false);
             setValue((previous) => ({
@@ -584,7 +585,9 @@ export function useAssistantChat(
             }));
             if (event.status !== "running") onEnd.current();
           } else if (event.type === "end") {
-            if (event.conversation) setValue(event.conversation);
+            const messages = event.conversation?.messages;
+            // The reply can finish before the next draft reaches autosave.
+            if (messages) setValue((previous) => ({ ...previous, messages }));
             if (event.error) setError(displayError(event.error));
           }
         },

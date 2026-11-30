@@ -10,7 +10,10 @@ export function SelectionToolbarMenu({
   label,
   role = "menu",
   initialFocus = "first",
+  focusOnMount = true,
   onClose,
+  onPointerEnter,
+  onPointerLeave,
   children,
 }: {
   anchor: HTMLButtonElement;
@@ -18,7 +21,11 @@ export function SelectionToolbarMenu({
   label: string;
   role?: "menu" | "dialog";
   initialFocus?: "first" | "last";
+  /** Pointer-opened menus leave focus on the toolbar label. */
+  focusOnMount?: boolean;
   onClose: () => void;
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -78,14 +85,16 @@ export function SelectionToolbarMenu({
       frame = requestAnimationFrame(place);
     };
     place();
-    const items = panel.querySelectorAll<HTMLElement>(
-      role === "menu"
-        ? '[role="menuitem"]:not(:disabled),[role="menuitemradio"]:not(:disabled)'
-        : 'input:not(:disabled),button:not(:disabled):not([tabindex="-1"])',
-    );
-    (items[initialFocus === "last" ? items.length - 1 : 0] ?? panel).focus({
-      preventScroll: true,
-    });
+    if (focusOnMount) {
+      const items = panel.querySelectorAll<HTMLElement>(
+        role === "menu"
+          ? '[role="menuitem"]:not(:disabled),[role="menuitemradio"]:not(:disabled)'
+          : 'input:not(:disabled),button:not(:disabled):not([tabindex="-1"])',
+      );
+      (items[initialFocus === "last" ? items.length - 1 : 0] ?? panel).focus({
+        preventScroll: true,
+      });
+    }
     const dismiss = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -118,7 +127,7 @@ export function SelectionToolbarMenu({
       window.removeEventListener("focusin", dismissOnFocus, true);
       window.removeEventListener("keydown", escape, true);
     };
-  }, [anchor, initialFocus, role]);
+  }, [anchor, focusOnMount, initialFocus, role]);
 
   return createPortal(
     <div
@@ -130,6 +139,8 @@ export function SelectionToolbarMenu({
       className="cw-selection-menu nodrag nopan nowheel"
       style={{ visibility: "hidden" }}
       onPointerDown={(event) => event.stopPropagation()}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}

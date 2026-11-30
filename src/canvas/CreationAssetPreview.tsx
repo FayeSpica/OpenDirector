@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Asset } from "../contracts/generated.ts";
-import { creationClient } from "../backend/creationClient.ts";
+import { creationClient, MEDIA_PRIORITY } from "../backend/creationClient.ts";
 import { CanvasIcon } from "./CanvasIcon.tsx";
 import { useT } from "../i18n/I18nProvider.tsx";
 
@@ -26,28 +26,32 @@ export function HoverPreview({
   const [content, setContent] = useState<string>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    let active = true;
     const asset = preview.asset;
     if (!asset) return;
+    const controller = new AbortController();
     const client = creationClient(projectId);
+    // A video preview reads the whole file. Read it like on-screen canvas media
+    // so leaving the row abandons it; otherwise moving the pointer down a list
+    // of videos queues every file ahead of the canvas's own media.
     const pending =
       asset.kind === "image"
         ? client.thumbnailUrl(asset.id)
         : asset.kind === "text" && asset.metadata.size <= 65536
           ? client.textContent(asset.id)
           : asset.kind === "video"
-            ? client.mediaUrl(asset.id)
+            ? client.mediaUrl(asset.id, {
+                signal: controller.signal,
+                priority: MEDIA_PRIORITY.visible,
+              })
             : Promise.resolve("");
     void pending
       .then((value) => {
-        if (active) setContent(value);
+        if (!controller.signal.aborted) setContent(value);
       })
       .catch(() => {
-        if (active) setFailed(true);
+        if (!controller.signal.aborted) setFailed(true);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [projectId, preview.asset]);
   useLayoutEffect(() => {
     const element = panel.current!;

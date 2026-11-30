@@ -256,7 +256,6 @@ export const assistant = {
   "assistant.error.tooManyReferences": "You can add at most 64 reference assets at a time.",
   "assistant.error.batchNotInserted": "{detail} Nothing was inserted.",
   "assistant.error.noUsableAssets": "The selected nodes have no usable assets; nothing was inserted.",
-  "assistant.error.referenceChangedBatch": "The reference content changed; nothing was inserted.",
   "assistant.error.referenceChanged": "The reference content changed; copy it again.",
   "assistant.error.referenceFileChanged": "The reference file changed.",
   "assistant.error.fixedReferenceMissing": "The pinned reference material is missing or changed.",
