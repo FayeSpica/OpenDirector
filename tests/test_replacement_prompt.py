@@ -20,8 +20,8 @@ def test_replacement_prompt_checks_exact_saved_text(tmp_path):
         'eyewear': [False, True],
         'targetAppearances': ['short brown hair', 'short gray hair and thin-framed glasses'],
         'shotVisuals': [
-            {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf'},
-            {'framing': 'right performer close-up', 'background': 'bedroom and warm lamp'},
+            {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf', 'wardrobe': 'dark blazer', 'action': 'the left performer lowers the device'},
+            {'framing': 'right performer close-up', 'background': 'bedroom and warm lamp', 'wardrobe': None, 'action': None},
         ],
     }
     prompt = renderer.build_prompt(inputs)
@@ -40,6 +40,8 @@ def test_replacement_prompt_checks_exact_saved_text(tmp_path):
         renderer.build_prompt({**inputs, 'targetHairOutline': 2, 'completeHairReplacement': 2})
     with pytest.raises(ValueError, match='completeHairReplacement'):
         renderer.build_prompt({**inputs, 'completeHairReplacement': 3})
+    assert 'Source wardrobe: dark blazer.' in prompt
+    assert 'Source action: the left performer lowers the device.' in prompt
     detail = prompt.split('detailed_description:\n')[1].split('\n\n')[0]
     assert '<Subject 2>: The target identity from <Picture 2>, with short gray hair and thin-framed glasses.' in prompt
     assert '<Subject 4>: right performer in <Video 1>.' in prompt

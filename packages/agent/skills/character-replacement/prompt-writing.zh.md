@@ -49,7 +49,7 @@
 运行 `opendirector skill-script character-replacement/scripts/build_head_prompts.py prompt-inputs.json > prompts.json`（传入 `-` 可从标准输入读取同一份 JSON）。标准输出返回片段 ID 到完整提示词的映射，例如：
 
 ```json
-{"S1":{"tracks":["opening left performer with long black hair","opening right performer with reddish-brown hair"],"targetAppearances":["short light-brown hair and no glasses","short gray hair and thin-framed glasses"],"sourceAudio":true,"shotSubjects":[[1,2],[2]],"shotVisuals":[{"framing":"low-angle bedroom two-shot","background":"original warm lamp and bookshelf"},{"framing":"tight close-up of the original right performer","background":"original dim bedroom and warm lamp"}]}}
+{"S1":{"tracks":["opening left performer with long black hair","opening right performer with reddish-brown hair"],"targetAppearances":["short light-brown hair and no glasses","short gray hair and thin-framed glasses"],"sourceAudio":true,"shotSubjects":[[1,2],[2]],"shotVisuals":[{"framing":"low-angle bedroom two-shot","background":"original warm lamp and bookshelf","wardrobe":"original dark uniforms with white piping and white gloves","action":"the left performer extends the handheld device and lowers it"},{"framing":"tight face close-up of the original right performer, head nearly filling the frame height and slightly right of center","background":"soft blue bookshelf blur at left, a brief dark sliver at the extreme left edge, and warm lampshade filling the upper right edge","wardrobe":null,"action":null}]}}
 ```
 
 - `tracks`：按肖像绑定顺序，为每个源人物写一条可区分的名词短语。优先用核实过的可见特征，并在有同框画面时补上相对位置或前后景。把方位限定在对应镜头（如开场双人镜头），人物换位或切到特写后仍沿用原轨迹。模板另为每张对应肖像定义目标 Subject。
@@ -60,11 +60,13 @@
 - `targetHairOutline`（可选）：核实肖像发型露出耳朵和颈部后，可填从 1 开始的人物编号，测试该轮廓。此字段取代 `completeHairReplacement` 的试验措辞。
 - `shotSubjects`（必填）：按实际播放顺序为每个镜头列出可见的待替换人物，使用从 1 开始的 `tracks` 编号。单镜头也要填写。无待换人物时填 `[]`，模板将未列出的待替换人物标为离画。原片里的其他人物保持原样。
 - `targetAppearances`（必填）：按 `tracks` 顺序填写已核实的肖像外观短语，只描述替换范围内的特征。模板在目标定义和每次可见的镜头中复用。
-- `shotVisuals`（必填）：与 `shotSubjects` 逐镜头对应，每项填写原片 `framing`（景别、机位或取景）和 `background`（可辨认的场景或灯光）。音频有原声时仅要求沿用同步原声。 逐镜头从人物第一次可见的帧起明确绑定肖像里的脸。同一轨迹在相邻镜头持续可见时，模板从可见性清单推导上一镜，并明确延续同一张脸。
+- `shotVisuals`（必填）：与 `shotSubjects` 逐镜头对应，每项填写原片 `framing`（景别、机位或取景）和 `background`（可辨认的场景或灯光）。从多个替换对象切到单人时，`framing` 写原片头部大小和屏幕位置，`background` 写原片左右边缘各显示什么。离画清单用原片轨迹编号，构图句只描述实际可见内容。音频有原声时仅要求沿用同步原声。 逐镜头从人物第一次可见的帧起明确绑定肖像里的脸。同一轨迹在相邻镜头持续可见时，模板从可见性清单推导上一镜，并明确延续同一张脸。 每镜还必须填写 `wardrobe` 和 `action`。用短句记录核实过的服装和动作。服装离画或看不到独立动作时，对应字段填 `null`。逐镜核对保留区间的首、中、末帧。
 - `eyewear`（可选）：替换眼镜（`scope` 为 `head` 或 `appearance`）时，用与肖像等长的布尔数组标明每张肖像是否戴眼镜。
 - `foregroundOccluder`（可选）：仅在源帧确认前景物件遮住待替换区域时填写简短物件名称；经过画面但未遮住替换区域时省略。
 - `preservedPeople`（可选）：未选中人物在交叉或遮挡时容易被改写外观，传入已核实的源人物识别短语数组，为其补充沿用 `<Video 1>` 外观和可见性的保护句。
 - `retainedDetails`（可选）：与 `tracks` 等长的数组（`string | null`），用于为某条轨迹补充直接影响可见动作的保留衣物或配饰说明。
+
+只换头部时，渲染提示词前逐镜检查被换人物的肩部、躯干或手是否可见。在该镜的 `wardrobe` 写出原片服装及其辨识细节，在 `action` 点出承担动作的可见手套或手持道具。只写原片帧可核实的细节。 写可见的手部动作时，指出是哪条人物轨迹在做什么。道具移动时，写明手里拿着什么，以及核实过的先后顺序，例如拿着道具伸向镜头，再放低。一次同条件对照中，仅在全局要求保留服装仍出现了肖像服装串入。画面边缘的模糊轮廓只写可见形状和出现时段。只有原片帧能确认身份时，才把轮廓写成另一位演员。
 
 六个节名、人物编号和句式由脚本统一生成。原样保存输出，修改时更新结构化输入并重新生成。发布前运行 `python3 "$SKILL_DIR/scripts/check_prompt.py" prompts.json` 检查结构。已有相同分段和输入的独立审定基线时，按相同片段 ID 导出节点提示词，运行 `python3 "$SKILL_DIR/scripts/check_prompt.py" saved-prompts.json --expected approved-prompts.json`；差异会指出片段和第一处变动的行。
 

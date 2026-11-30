@@ -73,13 +73,14 @@ def read_delivery(plan: dict[str, object]) -> tuple[int, dict[str, object]]:
 
 def inspected_ranges(
     inspection: dict[str, object], total_frames: int,
-) -> tuple[list[tuple[int, int]], list[int]]:
+) -> tuple[list[tuple[int, int]], list[int], dict[int, int]]:
     inspected_frames = inspection.get("totalFrames")
     if type(inspected_frames) is not int or inspected_frames != total_frames:
         raise ValueError(f"Shot inspection totalFrames must be {total_frames}. Found {inspected_frames!r}.")
 
     source_only = []
     required_cuts = []
+    generation_cuts = {}
     cursor = 0
     previous_tracks: set[str] = set()
     for index, shot in enumerate(rows(inspection, "shots")):
@@ -102,14 +103,23 @@ def inspected_ranges(
         tracks = set(selected_tracks)
         if required_cut or (start and tracks != previous_tracks):
             required_cuts.append(start)
+        if len(previous_tracks) > 1 and len(tracks) == 1:
+            cut_kind = shot.get("incomingCut")
+            if cut_kind not in ("solo_speaking_closeup", "other"):
+                raise ValueError(
+                    f"{label}.incomingCut must classify the group-to-solo boundary at frame {start} "
+                    "as solo_speaking_closeup or other."
+                )
+            if cut_kind == "solo_speaking_closeup":
+                generation_cuts[start] = end
         previous_tracks = tracks
         cursor = end
     if cursor != total_frames:
         raise ValueError(f"Shot inspection ends at frame {cursor}. Missing [{cursor}, {total_frames}).")
-    return source_only, required_cuts
+    return source_only, required_cuts, generation_cuts
 
 
-def window_planning_issues(plan, inspection, fps, retained_frames):
+def window_planning_issues(plan, inspection, fps, retained_frames, generation_cuts):
     """Find feasible local improvements without changing source ownership."""
     total = plan["totalFrames"]
     occlusions = {}
@@ -183,6 +193,13 @@ def window_planning_issues(plan, inspection, fps, retained_frames):
         if None in frames or frames != [source_frame(segment, index) for index in (0, 21)]:
             issues.append(f"Segment {segment_id!r} guide source frames {frames} must match its input slots 0 and 21.")
             continue
+        low, high = sorted(frames)
+        crossed_cut = next((cut for cut in generation_cuts if low < cut <= high), None)
+        if crossed_cut is not None:
+            issues.append(
+                f"Segment {segment_id!r} guide frames {frames} cross the group-to-solo cut "
+                f"at frame {crossed_cut}. Choose two guide slots in the same shot."
+            )
         delivered_ranges = delivered.get(segment_id) or [segment["source"]]
         assigned = {
             track
@@ -206,7 +223,7 @@ def window_planning_issues(plan, inspection, fps, retained_frames):
             continue
         left_start, left_end = delivered[left_id][0][0], delivered[left_id][-1][1]
         right_start, right_end = delivered[right_id][0][0], delivered[right_id][-1][1]
-        if left_end > right_start:
+        if left_end > right_start or any(left_end <= cut <= right_start for cut in generation_cuts):
             continue
         if not left.get("guide") and not right.get("guide"):
             for start in range(left_start, max(-1, right_end - cap - 1), -1):
@@ -255,8 +272,9 @@ def validate_plan(plan: object, inspection: dict[str, object] | None = None, *,
         source_only.append((start, end))
 
     required_cuts = []
+    generation_cuts = {}
     if inspection is not None:
-        inspected, required_cuts = inspected_ranges(inspection, total_frames)
+        inspected, required_cuts, generation_cuts = inspected_ranges(inspection, total_frames)
         for expected, declared in zip_longest(contiguous_ranges(inspected), contiguous_ranges(source_only)):
             if expected != declared:
                 raise ValueError(
@@ -352,12 +370,30 @@ def validate_plan(plan: object, inspection: dict[str, object] | None = None, *,
     if cursor != total_frames:
         raise ValueError(f"Timeline ends at frame {cursor}; missing [{cursor}, {total_frames}).")
 
+    for left, right in zip(timeline, timeline[1:]):
+        cut = right["source"][0]
+        if cut not in generation_cuts:
+            continue
+        if left.get("segment") == right.get("segment"):
+            if fps is not None and generation_cuts[cut] - cut < 2 * fps:
+                continue
+            raise ValueError(
+                f"Frame {cut} cuts from a group into a solo speaking close-up. "
+                "Use distinct generated results on each side, with real input context as needed."
+            )
+        solo = next(segment for segment in plan["segments"] if segment["id"] == right["segment"])
+        if solo["source"][0] != cut or "reverseLimit" in solo:
+            raise ValueError(
+                f"At frame {cut}, start the solo close-up model input at the cut and play forward. "
+                "Add required context after the shot, then trim it for delivery."
+            )
+
     if enforce_window_limit and inspection is not None:
         short_windows = [
             segment for segment in plan["segments"]
             if 0 < 2 * retained_frames[segment["id"]] < segment["rawFrames"]
         ]
-        issues = window_planning_issues(plan, inspection, fps, retained_frames)
+        issues = window_planning_issues(plan, inspection, fps, retained_frames, generation_cuts)
         if issues:
             raise ValueError("\n".join(issues))
         if len(short_windows) > 1:

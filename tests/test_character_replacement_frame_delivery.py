@@ -309,9 +309,9 @@ def test_prompt_builder_and_checker_work_without_external_dependencies(tmp_path:
             'shotSubjects': [[], [1, 2], [1]],
             'targetAppearances': ['short brown hair', 'short gray hair'],
             'shotVisuals': [
-                {'framing': 'phone insert', 'background': 'checkered fabric'},
-                {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf'},
-                {'framing': 'performer close-up', 'background': 'bedroom and warm lamp'},
+                {'framing': 'phone insert', 'background': 'checkered fabric', 'wardrobe': None, 'action': None},
+                {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf', 'wardrobe': None, 'action': None},
+                {'framing': 'performer close-up', 'background': 'bedroom and warm lamp', 'wardrobe': None, 'action': None},
             ],
             'eyewear': [True, False],
             'foregroundOccluder': 'microphone',
@@ -407,3 +407,37 @@ def test_case03_canvas_builder_includes_ascii_diagram_in_plan_notes(tmp_path: Pa
     notes = notes_path.read_text(encoding='utf-8')
     assert notes.startswith('```text\n')
     assert 'Source order:' in notes and 'B (anchor, rev)' in notes
+
+
+@pytest.mark.parametrize('cut_kind', ['solo_speaking_closeup', 'other'])
+def test_guide_slots_cannot_cross_group_to_solo_hard_cut(tmp_path, cut_kind):
+    inspection = tmp_path / 'shot-inspection.json'
+    inspection.write_text(json.dumps({
+        'totalFrames': 192,
+        'occludedFaceRanges': [],
+        'shots': [
+            {'source': [0, 100], 'selectedTracks': ['A', 'B']},
+            {'source': [100, 140], 'selectedTracks': ['A'], 'incomingCut': cut_kind},
+            {'source': [140, 192], 'selectedTracks': ['A', 'B']},
+        ],
+    }), encoding='utf-8')
+    plan = {
+        'totalFrames': 192,
+        'sourceOnly': [],
+        'delivery': {'fps': FPS, 'audio': {}},
+        'segments': [
+            {'id': 'S1', 'source': [0, 107], 'rawFrames': 107, 'portraits': [1, 2]},
+            {'id': 'S2', 'source': [85, 192], 'rawFrames': 107, 'portraits': [1, 2],
+             'guide': {'segment': 'S1', 'frames': [85, 106]}},
+        ],
+        'timeline': [
+            {'source': [0, 100], 'owner': 'generated', 'segment': 'S1', 'keep': [0, 100]},
+            {'source': [100, 107], 'owner': 'generated', 'segment': 'S1', 'keep': [100, 107]},
+            {'source': [107, 140], 'owner': 'generated', 'segment': 'S2', 'keep': [22, 55]},
+            {'source': [140, 192], 'owner': 'generated', 'segment': 'S2', 'keep': [55, 107]},
+        ],
+    }
+    result = run_validator(tmp_path, plan, '--enforce-window-limit', '--inspection', str(inspection))
+    assert result.returncode == int(cut_kind == 'solo_speaking_closeup'), result.stderr
+    if cut_kind == 'solo_speaking_closeup':
+        assert 'guide frames [85, 106] cross the group-to-solo cut at frame 100' in result.stderr

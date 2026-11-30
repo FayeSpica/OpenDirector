@@ -107,10 +107,13 @@ def build_prompt(spec: object) -> str:
         raise ValueError("targetAppearances requires one verified portrait appearance phrase per track")
     visuals = spec.get("shotVisuals")
     if (not isinstance(visuals, list) or len(visuals) != len(shots) or any(
-        not isinstance(shot, dict) or shot.keys() != {"framing", "background"}
-        or any(not is_short_phrase(value, 160) for value in shot.values()) for shot in visuals
+        not isinstance(shot, dict) or shot.keys() != {"framing", "background", "wardrobe", "action"}
+        or any(not is_short_phrase(shot[key], 160) for key in ("framing", "background"))
+        or any(shot[key] is not None and not is_short_phrase(shot[key], 240)
+               for key in ("wardrobe", "action"))
+        for shot in visuals
     )):
-        raise ValueError("shotVisuals requires verified framing and background for every shot")
+        raise ValueError("shotVisuals requires framing, background, wardrobe and action for every shot; use null for wardrobe or action only when absent in the source")
 
     hair_subject = spec.get("completeHairReplacement")
     if "completeHairReplacement" in spec and (
@@ -126,6 +129,7 @@ def build_prompt(spec: object) -> str:
     return PROMPT_TEMPLATE.render(
         tracks=normalized_tracks,
         appearance=APPEARANCE[scope],
+        preserve_source_clothing=scope != "appearance",
         shots=[
             (shot, sorted(subjects.difference(shot)), visual)
             for shot, visual in zip(shots, visuals, strict=True)
