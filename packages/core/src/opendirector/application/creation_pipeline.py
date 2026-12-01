@@ -615,7 +615,7 @@ class PipelineExecutor:
                         item_id = step['itemId']
                         if item_id in in_flight:
                             continue
-                        if step['status'] == 'running' and step.get('jobId'):
+                        if step['status'] == 'running' and (step.get('jobId') or step.get('command')):
                             in_flight[item_id] = asyncio.create_task(self._execute_step(record, step, semaphore))
                             continue
                         if step['status'] != 'pending':

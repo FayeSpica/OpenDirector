@@ -332,9 +332,9 @@ def test_prompt_builder_and_checker_work_without_external_dependencies(tmp_path:
             'shotSubjects': [[], [1, 2], [1]],
             'targetAppearances': ['short brown hair', 'short gray hair'],
             'shotVisuals': [
-                {'framing': 'phone insert', 'background': 'checkered fabric'},
-                {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf'},
-                {'framing': 'performer close-up', 'background': 'bedroom and warm lamp'},
+                {'framing': 'phone insert', 'background': 'checkered fabric', 'wardrobe': None, 'action': None},
+                {'framing': 'low-angle two-shot', 'background': 'bedroom and bookshelf', 'wardrobe': None, 'action': None},
+                {'framing': 'performer close-up', 'background': 'bedroom and warm lamp', 'wardrobe': None, 'action': None},
             ],
             'eyewear': [True, False],
             'foregroundOccluder': 'microphone',
