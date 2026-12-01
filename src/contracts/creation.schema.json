@@ -7018,7 +7018,7 @@
                 "type": "null"
               }
             ],
-            "description": "Saved assembly recipe, or null to remove it.",
+            "description": "Saved assembly recipe, or null to remove it. Edits keep confirmed guide requirements and step identities.",
             "examples": [
               {
                 "clips": [
@@ -7045,7 +7045,7 @@
       },
       "GroupConfigureAssemblyCommand": {
         "additionalProperties": false,
-        "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities.",
+        "description": "Save a canvas assembly plan for adopted segments and their timeline.",
         "properties": {
           "commandId": {
             "description": "Stable command ID for idempotent replay.",
@@ -7090,7 +7090,7 @@
           },
           "payload": {
             "$ref": "#/$defs/GroupConfigureAssembly",
-            "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities."
+            "description": "Save a canvas assembly plan for adopted segments and their timeline."
           }
         },
         "required": [
@@ -25861,7 +25861,7 @@
                 "type": "null"
               }
             ],
-            "description": "Saved assembly recipe, or null to remove it.",
+            "description": "Saved assembly recipe, or null to remove it. Edits keep confirmed guide requirements and step identities.",
             "examples": [
               {
                 "clips": [
@@ -25888,7 +25888,7 @@
       },
       "GroupConfigureAssemblyCommand": {
         "additionalProperties": false,
-        "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities.",
+        "description": "Save a canvas assembly plan for adopted segments and their timeline.",
         "properties": {
           "commandId": {
             "description": "Stable command ID for idempotent replay.",
@@ -25933,7 +25933,7 @@
           },
           "payload": {
             "$ref": "#/$defs/GroupConfigureAssembly",
-            "description": "Save a canvas assembly plan. H3 segmented plans require requireTimelineGuides and may name one guide-exempt generation anchor. Edits keep confirmed guide requirements and step identities."
+            "description": "Save a canvas assembly plan for adopted segments and their timeline."
           }
         },
         "required": [
