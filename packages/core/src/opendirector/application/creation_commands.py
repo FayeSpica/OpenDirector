@@ -32,6 +32,9 @@ class CreationCommands:
             return save_segment_plan(projects, command, session=session, source=source)
         if command.type == 'group.publishRun':
             return publish_segment_plan(projects, command, session=session, source=source)
+        if command.type == 'group.assemble':
+            from opendirector.application.creation_workflow_assembly import CreationWorkflowAssembly
+            return CreationWorkflowAssembly(projects).execute(command, session=session, source=source)
         if command.type == 'project.create':
             return projects._create(command, source)
         if command.type in _HISTORY_COMMANDS:

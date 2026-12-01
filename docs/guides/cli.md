@@ -187,3 +187,9 @@ Updates and resizes require the `canvas_item` revision returned by `show`. Recei
 `canvas text show` reads `/api/creation/projects/{projectId}/assets/{assetId}/content` through a bounded HTTP stream on both CLI transports, retaining UTF-8 BOM and CRLF. Its cap is `MAX_CREATION_TEXT_BYTES` (1,048,576 bytes); the shared agent `read` tool still uses its original 64 KiB budget. The API address comes from `--url` or `OPENDIRECTOR_API_URL`, which the application launcher supplies to Agent Shell.
 
 `canvas text show` 在两种 CLI 传输方式下都通过有界 HTTP 流读取 `/api/creation/projects/{projectId}/assets/{assetId}/content`，保留 UTF-8 BOM 和 CRLF。上限为 `MAX_CREATION_TEXT_BYTES`（1,048,576 字节）；共用 Agent `read` 工具仍保留原有的 64 KiB 预算。API 地址来自 `--url` 或 `OPENDIRECTOR_API_URL`，应用启动器会将该环境变量传给 Agent Shell。
+
+## Pipeline 分组组装 / Assemble a Pipeline group
+
+使用 `group configure-assembly --file assembly.json` 保存分组、目标时间线、成片节点和各段保留区间，再用 `pipeline start` 启动分组。Pipeline 复用输入未变化的片段，组装已采用的结果，并保留时间线的原声音轨。使用回执的 `pipelineExecutionId` 调用 `query pipeline.execution.get --object-id EXECUTION_ID`，重开项目后可继续查看执行记录。
+
+Use `group configure-assembly --file assembly.json` to save the group, target timeline, output node, and kept frame ranges. Start the group with `pipeline start`. The Pipeline reuses segments with unchanged inputs, assembles adopted outputs, and preserves the timeline soundtrack. Read the durable execution with `query pipeline.execution.get --object-id EXECUTION_ID` and the `pipelineExecutionId` from the start receipt.

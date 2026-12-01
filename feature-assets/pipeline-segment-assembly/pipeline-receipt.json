@@ -1,0 +1,26 @@
+{
+  "executionId": "227b03d5-2eb1-4f37-94bf-2b961dcb3174",
+  "status": "succeeded",
+  "originalS2Job": "df4bcc70-de62-548c-9b50-643d1a4ea450",
+  "steps": [
+    {
+      "itemId": "ad2996f2-afa6-45af-8935-40b897a72a90",
+      "kind": "generation",
+      "status": "succeeded",
+      "jobId": "9d0b06f6-86c8-5b7a-86d1-881751f35da0"
+    },
+    {
+      "itemId": "e8b692e8-4dbe-4413-a70c-9149fb270fa0",
+      "kind": "generation",
+      "status": "cached",
+      "jobId": "df4bcc70-de62-548c-9b50-643d1a4ea450"
+    },
+    {
+      "itemId": "1e584d2f-b464-404c-b6f3-f572c5d2ee6f",
+      "kind": "assembly",
+      "status": "succeeded",
+      "jobId": null
+    }
+  ],
+  "outputAsset": "cae91f9a-b21c-5335-9c27-e1c0b8745d83"
+}

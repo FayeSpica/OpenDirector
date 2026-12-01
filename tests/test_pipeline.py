@@ -375,3 +375,152 @@ async def test_pipeline_cancel_marks_pending_steps_cancelled(project):
     finally:
         await pipelines.close()
         await generation.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.requires_ffmpeg
+async def test_pipeline_assembles_and_reuses_other_video_segments(project, tmp_path):
+    from pathlib import Path
+    import subprocess
+
+    from opendirector.application.creation_canvas import asset_ref, current_asset
+
+    store, pid, session = project
+    raw = tmp_path / 'generation-fixture.mp4'
+    soundtrack = tmp_path / 'original.m4a'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=32x32:r=24',
+                    '-frames:v', '120', '-pix_fmt', 'yuv420p', str(raw)], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=523:sample_rate=48000',
+                    '-t', '2', '-c:a', 'aac', str(soundtrack)], check=True)
+
+    revise_started = asyncio.Event()
+    finish_revision = asyncio.Event()
+
+    class VideoProvider(StubProvider):
+        async def generate(self, config, task, submitted):
+            self.calls.append(task['prompt'])
+            if task['prompt'] == 'S1 held for recipe change':
+                revise_started.set()
+                await finish_revision.wait()
+            return 'mp4', raw.read_bytes()
+
+    provider = VideoProvider()
+    generation, pipelines, _ = _make_runtime(project, provider)
+    config = generation.configs.save('video', 'http://127.0.0.1:8000/v1', 'MiniMaxAI/MiniMax-H3', '',
+                                     connection_type='self_hosted', protocol='vllm_omni', auth_mode='none')
+    handle = uuid4()
+    upload = generation.assets.uploads.begin(pid, handle, session, soundtrack.name, expected_kind='audio')
+    upload.write(soundtrack.read_bytes())
+    upload.finish()
+    assert send(store, pid, 'asset.import', session=session, uploadHandle=handle,
+                name=soundtrack.name, expectedKind='audio').status == 'applied'
+    audio = store.snapshot(pid).assets[-1]
+
+    group, timeline, document, output = uuid4(), uuid4(), uuid4(), uuid4()
+    assert send(store, pid, 'canvas.show', session=session,
+                item=dict(id=group, projectId=pid, kind='group', title='Two segments')).status == 'applied'
+    segments = []
+    for title in ('S1', 'S2'):
+        item, spec = media(project, 'video', title=title, purpose='generation')
+        assert send(store, pid, 'canvas.update', session=session, versions=[ver('canvas_item', item)],
+                    itemId=item.id, parentId=group).status == 'applied'
+        configured = spec.model_copy(update={'prompt': title, 'modelConfigId': UUID(config['id'])})
+        assert send(store, pid, 'generationSpec.update', session=session,
+                    versions=[ver('generation_spec', spec)], spec=configured).status == 'applied'
+        segments.append((item.id, spec.id))
+    assert send(store, pid, 'creation.batch', session=session, operations=[
+        dict(type='editor.create', payload=dict(document=dict(id=document, projectId=pid, kind='timeline',
+            data=dict(fps=24, width=32, height=32, tracks=[
+                dict(id='visual', kind='visual', title='Visual'),
+                dict(id='audio', kind='audio', title='Audio', clips=[
+                    dict(id='soundtrack', resource=dict(asset=asset_ref(audio), title=audio.name, durationSeconds=2),
+                         start=0, inPoint=0, outPoint=2),
+                ]),
+            ])))),
+        dict(type='canvas.show', payload=dict(item=dict(id=timeline, projectId=pid, kind='timeline', title='Delivery',
+            binding=dict(role='editor', objectRef=dict(id=document, kind='timeline'))))),
+    ]).status == 'applied'
+    group_item = next(i for i in store.snapshot(pid).canvasItems if i.id == group)
+    assert send(store, pid, 'group.configureAssembly', session=session, versions=[ver('canvas_item', group_item)],
+                groupId=group, assembly=dict(timelineItemId=timeline, outputItemId=output, clips=[
+                    dict(itemId=item, inFrame=0, outFrame=24) for item, _ in segments
+                ])).status == 'applied'
+
+    async def run():
+        command = parse_command(dict(type='pipeline.start', projectId=pid, commandId=uuid4(),
+                                     payload=dict(scope=dict(kind='group', groupId=group))))
+        receipt = await generation.execute(command, session=session)
+        assert receipt.pipelineExecutionId == command.commandId
+        state = await _wait_pipeline(pipelines, pid, command.commandId)
+        assert state['status'] == 'succeeded', state
+        assert state['steps'][-1]['kind'] == 'assembly'
+        return command.commandId, state
+
+    await generation.start()
+    await pipelines.start()
+    try:
+        first_id, first = await run()
+        assert sorted(provider.calls) == ['S1', 'S2']
+        reopened = PipelineExecutor(store, generation, generation.configs)
+        assert await reopened.status(pid, first_id) == first
+        for flag, expected_status in [('pauseRequested', 'succeeded'), ('cancelRequested', 'cancelled')]:
+            reopened = PipelineExecutor(store, generation, generation.configs)
+            disk = reopened._read(reopened._path(pid, first_id))
+            disk['status'] = 'running'
+            disk['pauseRequested'] = disk['cancelRequested'] = False
+            disk[flag] = True
+            disk['steps'][-1]['status'] = 'running'
+            saved_before_recovery = store.snapshot(pid)
+            await reopened._persist(disk)
+            await reopened.start()
+            try:
+                restored = await _wait_pipeline(reopened, pid, first_id)
+                assert restored['status'] == expected_status
+                assert restored['steps'][-1]['status'] == 'succeeded'
+                assert store.snapshot(pid) == saved_before_recovery
+            finally:
+                await reopened.close()
+        spec = next(s for s in store.snapshot(pid).generationSpecs if s.id == segments[0][1])
+        assert send(store, pid, 'generationSpec.update', session=session, versions=[ver('generation_spec', spec)],
+                    spec=spec.model_copy(update={'prompt': 'S1 revised'})).status == 'applied'
+        _, second = await run()
+        assert provider.calls.count('S2') == 1 and provider.calls.count('S1 revised') == 1
+        first_peer = next(step for step in first['steps'] if step['itemId'] == str(segments[1][0]))
+        second_peer = next(step for step in second['steps'] if step['itemId'] == str(segments[1][0]))
+        assert second_peer['status'] == 'cached' and second_peer['jobId'] == first_peer['jobId']
+        snapshot = store.snapshot(pid)
+        published = next(i for i in snapshot.canvasItems if i.id == output)
+        result = current_asset(snapshot, published)
+        stream, _ = generation.assets.open_media(pid, result.id)
+        evidence = tmp_path / 'assembled.mp4'
+        with stream:
+            evidence.write_bytes(stream.read())
+        probe = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                         '-show_entries', 'stream=nb_frames', '-of', 'csv=p=0', str(evidence)])
+        assert probe.strip() == b'48'
+        def decoded_audio(path: Path):
+            return subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:a:0',
+                                            '-f', 's16le', 'pipe:1'])
+        assert decoded_audio(evidence) == decoded_audio(soundtrack)
+        spec = next(s for s in snapshot.generationSpecs if s.id == segments[0][1])
+        assert send(store, pid, 'generationSpec.update', session=session, versions=[ver('generation_spec', spec)],
+                    spec=spec.model_copy(update={'prompt': 'S1 held for recipe change'})).status == 'applied'
+        command = parse_command(dict(type='pipeline.start', projectId=pid, commandId=uuid4(),
+                                     payload=dict(scope=dict(kind='group', groupId=group))))
+        await generation.execute(command, session=session)
+        try:
+            await asyncio.wait_for(revise_started.wait(), timeout=5)
+            group_item = next(i for i in store.snapshot(pid).canvasItems if i.id == group)
+            assert send(store, pid, 'group.configureAssembly', session=session, versions=[ver('canvas_item', group_item)],
+                        groupId=group, assembly=dict(timelineItemId=timeline, outputItemId=output, clips=[
+                            dict(itemId=item, inFrame=1, outFrame=25) for item, _ in segments
+                        ])).status == 'applied'
+        finally:
+            finish_revision.set()
+        rejected = await _wait_pipeline(pipelines, pid, command.commandId)
+        assert rejected['status'] == 'failed'
+        assert rejected['steps'][-1]['issue']['code'] == 'pipeline_assembly_changed'
+        assert next(i for i in store.snapshot(pid).canvasItems if i.id == output) == published
+    finally:
+        await pipelines.close()
+        await generation.close()

@@ -18,6 +18,11 @@ from opendirector.domain.capability_messages import english_capability_message, 
 ENGLISH_BY_CODE = {
     "h3_timeline_guides_single_model": "Configure native timeline guides for one FastH3 model at a time.",
     "h3_timeline_guides_mixed": "Use either generated-video guides or standalone keyframes for this segment.",
+    "workflow_assembly_busy": "This assembly run is already processing. Wait for its result.",
+    "workflow_media_invalid": "The source frames, geometry, or soundtrack do not match the assembly.",
+    "workflow_media_failed": "Media processing failed. Check FFmpeg and the source videos.",
+    "pipeline_assembly_changed": "The group assembly recipe changed during execution.",
+    "pipeline_assembly_invalid": "The group, timeline, or upstream job required for assembly is unavailable.",
     "h3_timeline_guides_unsupported": "This deployment or video mode does not support H3 segment timeline guides.",
     "h3_timeline_guides_deployment": "Native timeline guide settings require a compatible self-hosted FastH3 endpoint.",
     "h3_timeline_guides_source_limit": "Use only one source video for an H3 segment.",
@@ -215,6 +220,10 @@ def localized_error_for_language(
         translated = english_capability_message(chinese)
         if translated:
             return translated
+    if code == 'reference_invalid':
+        segment = re.fullmatch(r'组装片段「(.+)」的生成任务缺少来源画布节点（originItemId）。', chinese, re.DOTALL)
+        if segment:
+            return f'The generation job for assembly segment “{segment[1]}” is missing its source canvas node (originItemId).'
     # A generic operation code must not hide a more specific HTTP status.
     generic = code in {"operation_rejected", "invalid_input"}
     if generic and status in {413, 502, 504}:
