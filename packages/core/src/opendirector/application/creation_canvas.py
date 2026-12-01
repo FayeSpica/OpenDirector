@@ -551,11 +551,15 @@ class CreationCanvas:
             if str(obj['projectId']) != str(data['project']['id']):
                 raise ContractError('invalid_input', '节点不属于当前工程。')
             old = next((o for o in data['canvasItems'] if o['id'] == obj['id']), None)
-            if payload.positionSpace == 'canvas' and obj['parentId'] is not None:
-                if not old:
-                    self._editable(data, obj['parentId'])
-                lookup = self._placement_lookup({item['id']: item for item in data['canvasItems']})
-                obj['position'] = self._relative_position(payload.item.position, obj['parentId'], lookup, obj['id'])
+            if obj['parentId'] is not None:
+                if old is None and payload.positionSpace is None:
+                    raise ContractError('canvas_position_space_required',
+                        '新建分组子节点时，请显式指定 positionSpace 为 canvas 或 parent。', payload.item.id)
+                if payload.positionSpace == 'canvas':
+                    if old is None:
+                        self._editable(data, obj['parentId'])
+                    lookup = self._placement_lookup({item['id']: item for item in data['canvasItems']})
+                    obj['position'] = self._relative_position(payload.item.position, obj['parentId'], lookup, obj['id'])
             if old:
                 # Restoring an existing identity cannot replace its binding or
                 # overwrite newer presentation data supplied by another client.

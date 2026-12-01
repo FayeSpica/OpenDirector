@@ -16,6 +16,7 @@ from opendirector.domain.capabilities import Capability
 from opendirector.domain.capability_messages import english_capability_message, missing_tool_model_message
 
 ENGLISH_BY_CODE = {
+    "canvas_position_space_required": "Specify canvas or parent positionSpace when creating an item inside a group.",
     'keyframe_unsupported': 'This model or mode does not support keyframes. Clear the keyframe times or choose another model.',
     'keyframe_mode': 'Keyframes work in Universal reference mode only, not with first/last frames, continuation or structure control.',
     'keyframe_kind': 'A keyframe must be an image.',

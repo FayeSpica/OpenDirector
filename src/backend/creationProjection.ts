@@ -1689,6 +1689,7 @@ export class CreationProjection {
         const show: CreationOperation = {
           type: "canvas.show",
           payload: {
+            ...(node.parentId ? { positionSpace: "parent" } : {}),
             item: {
               id: node.id,
               projectId: this.client.id,

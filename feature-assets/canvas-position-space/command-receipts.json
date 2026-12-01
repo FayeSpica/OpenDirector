@@ -1,0 +1,21 @@
+{
+  "ambiguous": "canvas_position_space_required",
+  "items": [
+    {
+      "title": "Parent position (50,50)",
+      "position": {
+        "x": 50,
+        "y": 50
+      }
+    },
+    {
+      "title": "Canvas position (830,350)",
+      "position": {
+        "x": 430,
+        "y": 50
+      }
+    }
+  ],
+  "relative": "applied",
+  "absolute": "applied"
+}
