@@ -7127,6 +7127,54 @@
         "title": "GroupSavePlanCommand",
         "type": "object"
       },
+      "H3Segment": {
+        "additionalProperties": false,
+        "properties": {
+          "guideReferenceId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Reference to the preceding raw generated video.",
+            "title": "Guidereferenceid"
+          },
+          "sourceFrames": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Zero-based source frames placed at output frames 0 and 21, in order.",
+            "title": "Sourceframes"
+          }
+        },
+        "title": "H3Segment",
+        "type": "object"
+      },
       "HistoryRedoCommand": {
         "additionalProperties": false,
         "description": "Reapply an undone command.",
@@ -17053,6 +17101,12 @@
             ],
             "title": "Dimensionstep",
             "type": "integer"
+          },
+          "timelineGuides": {
+            "default": false,
+            "description": "Whether this deployed FastH3 endpoint accepts native timeline guide uploads.",
+            "title": "Timelineguides",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17393,6 +17447,33 @@
       "VideoParameters": {
         "additionalProperties": false,
         "properties": {
+          "h3Segment": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/H3Segment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Native H3 source-video segment and optional timeline guides."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.",
+            "title": "Seed"
+          },
           "generateAudio": {
             "default": true,
             "description": "Include audio; value must be allowed by model inputRules.generateAudioOptions.",
@@ -25686,6 +25767,58 @@
           "payload"
         ],
         "title": "GroupSavePlanCommand",
+        "type": "object"
+      },
+      "H3Segment": {
+        "additionalProperties": false,
+        "properties": {
+          "guideReferenceId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Reference to the preceding raw generated video.",
+            "title": "Guidereferenceid"
+          },
+          "sourceFrames": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "maximum": 359,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Zero-based source frames placed at output frames 0 and 21, in order.",
+            "title": "Sourceframes"
+          }
+        },
+        "required": [
+          "guideReferenceId",
+          "sourceFrames"
+        ],
+        "title": "H3Segment",
         "type": "object"
       },
       "HistoryRedoCommand": {
@@ -35970,6 +36103,12 @@
             ],
             "title": "Dimensionstep",
             "type": "integer"
+          },
+          "timelineGuides": {
+            "default": false,
+            "description": "Whether this deployed FastH3 endpoint accepts native timeline guide uploads.",
+            "title": "Timelineguides",
+            "type": "boolean"
           }
         },
         "required": [
@@ -36330,6 +36469,33 @@
       "VideoParameters": {
         "additionalProperties": false,
         "properties": {
+          "h3Segment": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/H3Segment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Native H3 source-video segment and optional timeline guides."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.",
+            "title": "Seed"
+          },
           "generateAudio": {
             "default": true,
             "description": "Include audio; value must be allowed by model inputRules.generateAudioOptions.",

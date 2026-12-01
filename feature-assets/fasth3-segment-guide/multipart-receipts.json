@@ -1,0 +1,107 @@
+{
+  "provider": "in-process double returning the synthetic fixture bytes",
+  "runs": {
+    "anchor": {
+      "sourceFrames": null,
+      "requestFields": {
+        "model": "FastH3-Omni",
+        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4\ufffd\ufffd\ufffd<Video 1>",
+        "fps": "24",
+        "num_frames": "124",
+        "size": "832x480",
+        "num_inference_steps": "8",
+        "guidance_scale": "1",
+        "seed": "812",
+        "extra_params": "{\"task\": \"ref2va\", \"audio_flow_shift\": 3}"
+      },
+      "multipartFiles": [
+        [
+          "input_references",
+          "video_1.mp4",
+          "video/mp4"
+        ]
+      ],
+      "accepted": [
+        "video_gen_1"
+      ]
+    },
+    "forward": {
+      "sourceFrames": [
+        0,
+        21
+      ],
+      "requestFields": {
+        "model": "FastH3-Omni",
+        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4\ufffd\ufffd\ufffd<Video 1>",
+        "fps": "24",
+        "num_frames": "124",
+        "size": "832x480",
+        "num_inference_steps": "8",
+        "guidance_scale": "1",
+        "seed": "812",
+        "quality": "lossless",
+        "timeline_guides": "[{\"frame_index\": 0, \"image\": {\"upload_index\": 0}}, {\"frame_index\": 21, \"image\": {\"upload_index\": 1}}]",
+        "extra_params": "{\"task\": \"ref2va\", \"audio_flow_shift\": 3}"
+      },
+      "multipartFiles": [
+        [
+          "input_references",
+          "video_1.mp4",
+          "video/mp4"
+        ],
+        [
+          "guide_files",
+          "guide_0.png",
+          "image/png"
+        ],
+        [
+          "guide_files",
+          "guide_1.png",
+          "image/png"
+        ]
+      ],
+      "accepted": [
+        "video_gen_1"
+      ]
+    },
+    "reverse": {
+      "sourceFrames": [
+        21,
+        0
+      ],
+      "requestFields": {
+        "model": "FastH3-Omni",
+        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4\ufffd\ufffd\ufffd<Video 1>",
+        "fps": "24",
+        "num_frames": "124",
+        "size": "832x480",
+        "num_inference_steps": "8",
+        "guidance_scale": "1",
+        "seed": "812",
+        "quality": "lossless",
+        "timeline_guides": "[{\"frame_index\": 0, \"image\": {\"upload_index\": 0}}, {\"frame_index\": 21, \"image\": {\"upload_index\": 1}}]",
+        "extra_params": "{\"task\": \"ref2va\", \"audio_flow_shift\": 3}"
+      },
+      "multipartFiles": [
+        [
+          "input_references",
+          "video_1.mp4",
+          "video/mp4"
+        ],
+        [
+          "guide_files",
+          "guide_0.png",
+          "image/png"
+        ],
+        [
+          "guide_files",
+          "guide_1.png",
+          "image/png"
+        ]
+      ],
+      "accepted": [
+        "video_gen_1"
+      ]
+    }
+  }
+}

@@ -204,8 +204,8 @@ def test_the_cli_creates_a_video_with_a_keyframe_at_its_time(tmp_path, monkeypat
 
 
 def fixture(times=(1250, 4583)):
-    costume = {'id': str(uuid4()), 'name': 'costume.png', 'kind': 'image', 'type': 'image/png', 'fingerprint': 'fixture'}
-    poses = [{'id': str(uuid4()), 'name': f'pose-{index}.png', 'kind': 'image', 'type': 'image/png', 'fingerprint': 'fixture'}
+    costume = {'id': str(uuid4()), 'name': 'costume.png', 'kind': 'image', 'type': 'image/png', 'fingerprint': 'fixture', 'width': 320, 'height': 320}
+    poses = [{'id': str(uuid4()), 'name': f'pose-{index}.png', 'kind': 'image', 'type': 'image/png', 'fingerprint': 'fixture', 'width': 320, 'height': 320}
              for index in range(len(times))]
     assets = {costume['id']: (PNG + b'costume', costume), **{pose['id']: (PNG + pose['name'].encode(), pose) for pose in poses}}
     store = SimpleNamespace(asset=lambda owner, key: assets[key])
