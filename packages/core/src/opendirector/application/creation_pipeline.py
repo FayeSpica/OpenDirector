@@ -516,10 +516,12 @@ class PipelineExecutor:
                     record['updatedAt'] = time_ns()
                     await self._persist(record)
                 command = parse_command(step['command'])
-                replay = await asyncio.to_thread(self.projects.replay, command)
-                receipt = replay if replay is not None else await asyncio.to_thread(
-                    self.assembly.execute, command, source='background',
-                )
+                receipt = await asyncio.to_thread(self.projects.replay, command)
+                if receipt is None:
+                    await asyncio.to_thread(self._reload_flags, record)
+                    if record.get('cancelRequested'):
+                        raise ProjectError('任务已取消。', 409, code='pipeline_job_cancelled')
+                    receipt = await asyncio.to_thread(self.assembly.execute, command, source='background')
                 if receipt.status == 'rejected':
                     issue = receipt.issues[0]
                     raise ProjectError(issue.message, 409, code=issue.code)

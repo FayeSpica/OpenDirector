@@ -1,7 +1,7 @@
 """Tests for Pipeline DAG compilation, caching, concurrent execution, and control lifecycle."""
 
 import asyncio
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 
@@ -463,20 +463,39 @@ async def test_pipeline_assembles_and_reuses_other_video_segments(project, tmp_p
         assert sorted(provider.calls) == ['S1', 'S2']
         reopened = PipelineExecutor(store, generation, generation.configs)
         assert await reopened.status(pid, first_id) == first
-        for flag, expected_status in [('pauseRequested', 'succeeded'), ('cancelRequested', 'cancelled')]:
+        for flag, has_receipt, expected_status in [
+            ('pauseRequested', True, 'succeeded'),
+            ('cancelRequested', True, 'cancelled'),
+            ('cancelRequested', False, 'cancelled'),
+        ]:
             reopened = PipelineExecutor(store, generation, generation.configs)
             disk = reopened._read(reopened._path(pid, first_id))
+            execution_id = first_id
+            assembly = disk['steps'][-1]
+            if not has_receipt:
+                execution_id = uuid4()
+                disk['executionId'] = str(execution_id)
+                assembly['command']['commandId'] = str(uuid5(execution_id, f"pipeline-assemble:{assembly['attempt']}"))
             disk['status'] = 'running'
             disk['pauseRequested'] = disk['cancelRequested'] = False
             disk[flag] = True
-            disk['steps'][-1]['status'] = 'running'
+            assembly['status'] = 'running'
+            render_attempts = []
+            render = reopened.assembly.execute
+
+            def record_render(*args, **kwargs):
+                render_attempts.append(True)
+                return render(*args, **kwargs)
+
+            reopened.assembly.execute = record_render
             saved_before_recovery = store.snapshot(pid)
             await reopened._persist(disk)
             await reopened.start()
             try:
-                restored = await _wait_pipeline(reopened, pid, first_id)
+                restored = await _wait_pipeline(reopened, pid, execution_id)
                 assert restored['status'] == expected_status
-                assert restored['steps'][-1]['status'] == 'succeeded'
+                assert restored['steps'][-1]['status'] == ('succeeded' if has_receipt else 'cancelled')
+                assert render_attempts == []
                 assert store.snapshot(pid) == saved_before_recovery
             finally:
                 await reopened.close()
