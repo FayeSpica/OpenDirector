@@ -364,7 +364,10 @@ def _show_layout_item(project_id, kind, **item):
         item.setdefault('binding', dict(role='empty'))
     defaults = dict(id=str(uuid4()), projectId=project_id, kind=kind,
                     position=dict(x=0, y=0), width=900, height=160)
-    return dict(type='canvas.show', payload=dict(item=defaults | item))
+    payload = dict(item=defaults | item)
+    if item.get('parentId') is not None:
+        payload['positionSpace'] = 'parent'
+    return dict(type='canvas.show', payload=payload)
 
 
 def _layout_item_id(operation):
