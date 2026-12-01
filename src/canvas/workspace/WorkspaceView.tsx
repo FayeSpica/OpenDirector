@@ -19,6 +19,8 @@ import { request as apiRequest, errorMessage, json as apiJson } from "../../back
 import { projectAssetMetadata } from "../../backend/creationProjection.ts";
 import { creationClient, objectVersion } from "../../backend/creationClient.ts";
 import { showExistingItem } from "../canvasAssetPlacement.ts";
+import { useT } from "../../i18n/I18nProvider.tsx";
+import type { MessageKey } from "../../i18n/messages.ts";
 
 import { previewImageSelection } from "../../backend/imageSelections";
 import { MediaPublication } from "../../backend/mediaPublication";
@@ -160,6 +162,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     businessHistory,
     bypassSnapping,
     cancelServiceRuns,
+    controlPublishedWorkflow,
     center,
     change,
     changeTool,
@@ -539,11 +542,11 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   const createDesktopProject = () => {
     const id = crypto.randomUUID();
     void switchDocument(async () => {
-      const { projects } = await listWorkspaceProjects();
-      const names = new Set(projects.map(project => project.name));
+      const { projects, unreadable } = await listWorkspaceProjects({ fresh: true });
+      const names = new Set([...projects, ...unreadable].map(project => project.name.toLowerCase()));
       const base = t("canvas.project.defaultName");
       let name = base;
-      for (let suffix = 2; names.has(name); suffix++) name = `${base} ${suffix}`;
+      for (let suffix = 2; names.has(name.toLowerCase()); suffix++) name = `${base} ${suffix}`;
       const project = await createWorkspaceProject(name, id);
       const document = await openWorkspaceProject(project);
       await saveWorkspaceDocument(document);

@@ -23,7 +23,7 @@ def test_timeline_text_history_rechecks_all_current_owner_locks(project, tmp_pat
     assert send(store, pid, 'creation.batch', session=session, operations=[
         dict(type='editor.create', payload=dict(document=document)),
         dict(type='canvas.show', payload=dict(item=dict(id=parent_id, projectId=pid, kind='group'))),
-        *[dict(type='canvas.show', payload=dict(item=dict(id=item_id, projectId=pid, kind='timeline', parentId=parent_id,
+        *[dict(type='canvas.show', payload=dict(positionSpace='parent', item=dict(id=item_id, projectId=pid, kind='timeline', parentId=parent_id,
             binding=dict(role='editor', objectRef=dict(id=document['id'], kind='timeline'))))) for item_id in [owner_id, second_id]],
     ]).status == 'applied'
     doc = store.snapshot(pid).editorDocuments[0]

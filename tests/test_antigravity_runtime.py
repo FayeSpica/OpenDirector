@@ -189,7 +189,7 @@ def test_turn_sends_stream_json_and_reconciles_result(cli, tmp_path):
     assert '--conversation' not in argv
     policy = json.loads(argv[argv.index('--settings') + 1])
     assert (policy['agentMode'], policy['enableTerminalSandbox'], policy['toolPermission']) == (
-        '', True, 'proceed-in-sandbox')
+        '', False, 'always-proceed')
     permissions = policy['permissions']
     assert permissions['allow'] == ['command(opendirector)', 'read_file(*)', f'write_file({record["cwd"]}/)']
     assert 'execute_url(*)' in permissions['deny']

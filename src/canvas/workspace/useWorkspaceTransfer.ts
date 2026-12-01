@@ -753,6 +753,7 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
           expected.node.id !== target)
       )
         throw new Error(t("canvas.workspace.error.uploadTargetChanged"));
+      notify(t("canvas.workspace.toast.importStarted", { count: files.length }));
       const nodes: CanvasNode[] = [];
       const commands: CanvasCommand[] = [];
       const origin = point ?? center();
@@ -887,10 +888,9 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
           createdIds: nodes.map((n) => n.id),
         }),
       );
+      const imported = t("canvas.workspace.toast.importedAssets", { count: successes.length });
       const importSummary = failures.length
-        ? `${t("canvas.workspace.toast.importedAssets", {
-            count: successes.length,
-          })}${t("canvas.workspace.toast.importFailures", {
+        ? `${imported}${t("canvas.workspace.toast.importFailures", {
             count: failures.length,
             items: failures
               .map((item) =>
@@ -901,9 +901,7 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
               )
               .join(t("canvas.workspace.list.separator")),
           })}`
-        : t("canvas.workspace.toast.importedAssetsSaved", {
-            count: successes.length,
-          });
+        : imported;
       if (waitForSave && !commands.length) throw new Error(importSummary);
       notify(`${importSummary}${linked.issue}`);
       return commands.length > 0;

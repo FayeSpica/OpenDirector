@@ -4,15 +4,16 @@ import json
 import httpx
 import pytest
 
-from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS
-from opendirector.integrations.generation_errors import transport_failure
+from opendirector.domain.generation import GenerationError
+from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, multipart_log_parameters
+from opendirector.integrations.generation_errors import checked, transport_failure
 
 
 pytestmark = pytest.mark.cpu
 
 
 def test_logs_each_query_submission_poll_and_cancel(caplog):
-    caplog.set_level('DEBUG', logger='opendirector.integrations.http_settings')
+    caplog.set_level('INFO', logger='opendirector.integrations.http_settings')
 
     async def run():
         async with httpx.AsyncClient(event_hooks=MODEL_HTTP_HOOKS, transport=httpx.MockTransport(lambda request: httpx.Response(200, json={'ok': True}))) as client:
@@ -67,7 +68,7 @@ def test_malformed_url_in_prompt_does_not_prevent_request(caplog):
 
 
 def test_redirect_hops_and_convenience_methods_are_logged(caplog):
-    caplog.set_level('DEBUG', logger='opendirector.integrations.http_settings')
+    caplog.set_level('INFO', logger='opendirector.integrations.http_settings')
 
     def handle(request):
         if request.url.path == '/start':
@@ -98,13 +99,36 @@ def test_entrypoint_uses_one_logging_format():
     assert config['handlers']['console']['formatter'] == 'console'
 
 
-def test_info_level_omits_request_parameters(caplog):
+def test_info_level_logs_request_input_and_provider_error(caplog):
     caplog.set_level('INFO', logger='opendirector.integrations.http_settings')
 
+    def handle(request):
+        return httpx.Response(
+            400, headers={'X-Request-Id': request.headers['X-Request-Id']},
+            json={'error': {'message': 'Unknown guide at frame 21; reference https://cdn.test/a?token=private-output'}},
+        )
+
     async def run():
-        async with httpx.AsyncClient(event_hooks=MODEL_HTTP_HOOKS, transport=httpx.MockTransport(lambda request: httpx.Response(200))) as client:
-            await client.post('http://model.test/image', json={'prompt': 'debug-only-prompt'})
+        async with httpx.AsyncClient(event_hooks=MODEL_HTTP_HOOKS, transport=httpx.MockTransport(handle)) as client:
+            fields = {'prompt': 'full prompt', 'timeline_guides': '[{"frame_index": 21}]'}
+            files = [('guide_files', ('guide.png', b'private-media', 'image/png'))]
+            result = await client.post(
+                'http://model.test/image?token=private-query',
+                headers={'Authorization': 'Bearer private-key'},
+                data=fields, files=files,
+                extensions={'model_parameters': multipart_log_parameters(fields, files)},
+            )
+            with pytest.raises(GenerationError):
+                await checked(result, stage='submit')
     asyncio.run(run())
     assert 'model.response' in caplog.text
-    assert 'model.request' not in caplog.text
-    assert 'debug-only-prompt' not in caplog.text
+    request, response, output = (json.loads(record.message.split(' ', 1)[1]) for record in caplog.records
+                                 if record.name == 'opendirector.integrations.http_settings')
+    assert request['url'] == 'http://model.test/image'
+    assert request['input']['fields'] == {'prompt': 'full prompt', 'timeline_guides': [{'frame_index': 21}]}
+    assert request['input']['files'] == [{'field': 'guide_files', 'content_type': 'image/png', 'bytes': 13}]
+    assert output['output']['error']['message'] == 'Unknown guide at frame 21; reference https://cdn.test/a'
+    assert output['call_id'] == request['call_id']
+    assert request['call_id'] == response['call_id'] == response['request_id']
+    assert response['status'] == 400
+    assert all(secret not in caplog.text for secret in ('private-media', 'private-query', 'private-key', 'private-output'))

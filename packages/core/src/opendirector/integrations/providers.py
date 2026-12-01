@@ -2,11 +2,12 @@
 import asyncio
 import base64
 import json
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import httpx
 
-from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
+from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, log_model_output, multipart_log_parameters, trust_environment
 
 from opendirector.domain.assets import MAX_ASSET_BYTES
 from opendirector.domain.input_rules import input_rules
@@ -20,7 +21,7 @@ from opendirector.integrations.minimax_video import MinimaxVideoGeneration
 from opendirector.integrations.kling_video import KlingVideoGeneration
 from opendirector.integrations.higgsfield_open import HiggsfieldOpenGeneration
 from opendirector.integrations.bigmodel_video import BigModelVideoGeneration
-from opendirector.integrations.vllm_omni import VllmOmniGeneration, _continuation_failure, _missing_latents, _upload, continuation_rejection, timeline_guide_parts
+from opendirector.integrations.vllm_omni import VllmOmniGeneration, _continuation_failure, _missing_latents, _upload, continuation_rejection, timeline_guide_parts, reference_upload
 from opendirector.integrations.fasth3 import generation_fields as fasth3_generation_fields
 from opendirector.integrations.vllm_omni_image import VllmOmniImageGeneration
 from opendirector.integrations.model_adapters import (BigModelImages, MinimaxH3Images, MinimaxSpeech, MossImages, MossSpeech, OpenAISpeech,
@@ -84,8 +85,10 @@ class GenerationProviders(VolcengineGeneration):
             raise ProjectError('视频模型请选择 vLLM-Omni 视频接口。')
 
     async def _json(self, client, method, url, config, *, continuation=False, **kwargs):
-        if kwargs.get('files'):
-            kwargs['extensions'] = {'model_parameters': {'fields': kwargs.get('data'), 'file_count': len(kwargs['files'])}}
+        if files := kwargs.get('files'):
+            # A mapping can carry the empty-upload multipart sentinel.
+            uploads = files if isinstance(files, list) else []
+            kwargs['extensions'] = {'model_parameters': multipart_log_parameters(kwargs.get('data') or {}, uploads)}
         async with client.stream(method, url, headers=auth_headers(config), **kwargs) as response:
             if continuation and response.status_code == 400:
                 await continuation_rejection(response, 'submit', (config.get('apiKey', ''),))
@@ -95,6 +98,7 @@ class GenerationProviders(VolcengineGeneration):
                 data.extend(chunk)
                 if len(data) > 1024 * 1024:
                     raise protocol_failure('poll' if method == 'GET' else 'submit')
+            log_model_output(response, data, secrets=(config.get('apiKey', ''),))
             return json.loads(data)
 
     async def resume_result(self, config, suffix, url):
@@ -142,6 +146,8 @@ class GenerationProviders(VolcengineGeneration):
                 result_ready=result_ready, watermark=task['parameters'].get('watermark_enabled', True))
             return result.suffix, result.data
         adapter = self._profile_adapter(config)
+        if task['kind'] == 'video' and (task.get('h3Segment') or task.get('h3Guide')) and input_rules(config)['profile'] == 'fasth3-omni':
+            adapter = self.vllm_omni
         if adapter and task['kind'] != 'text':
             return await adapter.generate(config, task, submitted, result_ready=result_ready)
         if input_rules(config)['profile'] == 'minimax-h3-image':
@@ -192,16 +198,20 @@ class GenerationProviders(VolcengineGeneration):
                             roles = {}
                             for value in task.get('referenceRoles') or []:
                                 roles.setdefault(str(value['assetId']), set()).add(value['role'])
-                            for data, meta, source_kind in references(self.store, task['projectId'], task['referenceIds']):
+                            sources = references(self.store, task['projectId'], task['referenceIds'])
+                            for index, (data, meta, source_kind) in enumerate(sources, 1):
                                 if continuing and source_kind == 'video':
                                     continue
                                 if roles.get(str(meta['id'])) == {'keyframe'}:
                                     continue
                                 if fast and str(meta['id']) == str(prepared.get('control')):
-                                    # FastH3 + ControlNet: the structure video conditions every frame, not as a reference clip.
-                                    files.append(('control_reference', (meta['name'], data, meta['type'])))
+                                    # Structure input conditions every frame and uses its own slot.
+                                    files.append(('control_reference', reference_upload(data, meta['type'], 'control')))
                                 elif source_kind in {'image', 'video', 'audio'}:
-                                    files.append(('input_references' if fast else 'input_reference', (meta['name'], data, image_type(data) if source_kind == 'image' else meta['type'])))
+                                    mime = (image_type(data) or meta['type']) if source_kind == 'image' else meta['type']
+                                    upload_name = f'video_{index}' if source_kind == 'video' else Path(meta['name']).stem or source_kind
+                                    upload = reference_upload(data, mime, upload_name)
+                                    files.append(('input_references' if fast else 'input_reference', upload))
                         parameters = task['parameters']
                         form = {'model': config['modelId'], 'prompt': prepared['prompt']}
                         if not fast and 'duration' in parameters:

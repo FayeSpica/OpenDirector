@@ -24,8 +24,8 @@ APPENDIX = (
 def settings(work: Path) -> str:
     return json.dumps({
         'agentMode': '',
-        'enableTerminalSandbox': True,
-        'toolPermission': 'proceed-in-sandbox',
+        'enableTerminalSandbox': False,
+        'toolPermission': 'always-proceed',
         'permissions': {
             'allow': ['command(opendirector)', 'read_file(*)', f'write_file({work}/)'],
             'deny': ['execute_url(*)', 'download_url(*)'],

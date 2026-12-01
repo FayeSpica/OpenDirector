@@ -35,7 +35,7 @@ from opendirector.domain.zhipu_speech import validate_zhipu_speech_input
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.request_constraints import constraint_failure
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
-from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
+from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, multipart_log_parameters, trust_environment
 from opendirector.integrations.reference_inputs import data_uri, image_type, request_size
 from opendirector.integrations.volcengine import VolcengineGeneration, bounded, endpoint
 from opendirector.media import processing as media
@@ -661,7 +661,7 @@ class VllmOmniVideo(ModelAdapter):
         try:
             async with _client(self, config) as client:
                 parts = [(name, (None, value)) for name, value in fields.items()] + files
-                async with client.stream('POST', base, headers=headers, files=parts, extensions={'model_parameters': {'fields': fields, 'file_count': len(files)}}) as response:
+                async with client.stream('POST', base, headers=headers, files=parts, extensions={'model_parameters': multipart_log_parameters(fields, files)}) as response:
                     external_id = json.loads(await bounded(response, stage=stage, secrets=secrets))['id']
                 if not isinstance(external_id, str) or not external_id or len(external_id) > 200:
                     raise protocol_failure(stage)

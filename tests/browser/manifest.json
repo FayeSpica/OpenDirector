@@ -675,7 +675,12 @@
       "lanes": [
         "gate"
       ],
-      "note": "Bilingual catalog feedback, retry and empty responses, and Zhipu audio preset isolation."
+      "note": "Bilingual loopback catalog discovery, explicit selection of new model IDs, upstream failure and retry, and Zhipu audio preset isolation."
+    },
+    {
+      "file": "agent_image_latency.mjs",
+      "helper": true,
+      "note": "Manual benchmark for first visible canvas change and decoded image completion using the real Default Agent runtime on an isolated API. Live provider runs incur charges."
     },
     {
       "file": "kimi_real.mjs",

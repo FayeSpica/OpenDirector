@@ -10,3 +10,7 @@
 	path = .agents/upstream/agents-best-practices
 	url = https://github.com/DenisSergeevitch/agents-best-practices.git
 	shallow = true
+[submodule "minimax-h3"]
+	path = .agents/upstream/minimax-h3
+	url = https://github.com/MiniMax-AI/MiniMax-H3.git
+	shallow = true

@@ -22,12 +22,18 @@ def _is_link(path: Path) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_file_attributes', 0) & 0x400)
 
 
+def _ignored_skill_entries(parent: str, names: list[str]) -> list[str]:
+    return [
+        name for name in names
+        if name == '__pycache__' or name.endswith(('.pyc', '.pyo')) or _is_link(Path(parent, name))
+    ]
+
+
 def copy_skill_tree(source: Path, destination: Path) -> None:
     """Copy a selected skill's resources without following filesystem aliases."""
     if _is_link(source):
         raise ProjectError('技能入口不能是符号链接。')
-    shutil.copytree(_copy_path(source), _copy_path(destination),
-        ignore=lambda parent, names: [name for name in names if _is_link(Path(parent, name))])
+    shutil.copytree(_copy_path(source), _copy_path(destination), ignore=_ignored_skill_entries)
 
 
 def prepare_skills(directory: Path, catalog: list[dict]) -> list[Path]:

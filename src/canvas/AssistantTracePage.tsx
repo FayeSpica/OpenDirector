@@ -34,7 +34,7 @@ type TraceRecord = {
     role?: string;
     payload?: { text?: string };
     timestamp?: number;
-    part?: { text?: string; tool?: string; reason?: string; state?: { status?: string } };
+    part?: { text?: string; tool?: string; command?: string; reason?: string; state?: { status?: string; output?: unknown } };
     item?: { type?: string; text?: string; role?: string; command?: string; aggregated_output?: string; exit_code?: number | null; status?: string; message?: string };
     message?: { role?: string; content?: { type?: string; text?: string }[] };
   };
@@ -45,6 +45,18 @@ const labels: Record<string, MessageKey> = {
   assistant: "trace.role.assistant", tool: "trace.role.tool", model: "trace.role.model",
   event: "trace.role.event", reasoning: "trace.role.reasoning",
 };
+
+function shellOutput(output: unknown): string | undefined {
+  if (typeof output === "string") return output;
+  if (Array.isArray(output)) {
+    const text = output.flatMap((block) => {
+      const content = block?.content;
+      return content?.type === "text" && typeof content.text === "string" ? [content.text] : [];
+    });
+    if (text.length) return text.join("\n");
+  }
+  return output == null ? undefined : JSON.stringify(output, null, 2);
+}
 
 const TraceRow = memo(function TraceRow({ kind, summary, value }: {
   kind: string; summary: string; value: unknown;
@@ -143,17 +155,22 @@ const TraceEntries = memo(function TraceEntries({ traces, rawModel }: {
     const type = record?.native?.event_type ?? record?.native?.type ?? record?.event ?? record?.type;
     const part = record?.native?.part;
     const codexItem = record?.native?.item;
-    if (codexItem?.type === "command_execution") {
-      const state = codexItem.status ?? "in_progress";
-      const status = state === "in_progress" ? t("trace.running") : codexItem.exit_code === 0 ? t("trace.succeeded") : t("trace.failed");
+    const codexCommand = codexItem?.type === "command_execution" ? codexItem : undefined;
+    const command = part?.command ?? codexCommand?.command;
+    if (command !== undefined || codexCommand) {
+      const state = codexCommand ? codexCommand.status ?? "in_progress" : part?.state?.status;
+      const running = state === "pending" || state === "in_progress";
+      const succeeded = codexCommand ? codexCommand.exit_code === 0 : state === "completed";
+      const status = running ? t("trace.running") : succeeded ? t("trace.succeeded") : t("trace.failed");
+      const output = codexCommand ? codexCommand.aggregated_output : shellOutput(part?.state?.output);
       return <details key={key} className="cw-trace-row">
         <summary><span className="cw-trace-badge is-tool">{t("trace.role.tool")}</span>
-          <span className="cw-trace-preview">{codexItem.command}</span>
+          <span className="cw-trace-preview">{command}</span>
           <span className="cw-trace-status">{status}</span></summary>
         <div className="cw-trace-command-detail">
-          <h3>{t("trace.command")}</h3><pre>{codexItem.command}</pre>
-          <h3>{t("trace.output")}</h3><pre>{codexItem.aggregated_output || t(state === "in_progress" ? "trace.waitingOutput" : "trace.noOutput")}</pre>
-          {codexItem.exit_code != null && <p>{t("trace.exitCode", { code: codexItem.exit_code })}</p>}
+          <h3>{t("trace.command")}</h3><pre>{command}</pre>
+          <h3>{t("trace.output")}</h3><pre>{output || t(running ? "trace.waitingOutput" : "trace.noOutput")}</pre>
+          {codexCommand?.exit_code != null && <p>{t("trace.exitCode", { code: codexCommand.exit_code })}</p>}
         </div>
       </details>;
     }

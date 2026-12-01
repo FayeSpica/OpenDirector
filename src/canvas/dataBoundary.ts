@@ -1,6 +1,7 @@
 import { validTimelineText } from "./timelineText.ts";
 
 import { RULE_FACTS } from "../contracts/ruleFacts.generated.ts";
+import type { GroupAssembly, WorkflowClip } from "../contracts/generated.ts";
 import { parseImageCrop } from "./imageCrop.ts";
 import { tNow } from "../i18n/messages.ts";
 import { parseCanvasToolTaskValue, sameCanvasToolTask } from "./toolCatalog.ts";
@@ -32,6 +33,10 @@ const nonempty = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 const optionalString = (value: unknown) =>
   value === undefined || typeof value === "string";
+const uuid = (value: unknown): value is string =>
+  typeof value === "string" && /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value);
+const integerBetween = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 const uniqueIds = (items: readonly { id: string }[]) =>
   new Set(items.map((item) => item.id)).size === items.length;
 const SETTINGS_KEYS = [
@@ -596,9 +601,45 @@ export function externalError(value: unknown): string | null {
   return null;
 }
 
+function parseWorkflowAssembly(value: unknown): GroupAssembly | undefined {
+  if (!record(value) || !uuid(value.timelineItemId) || !uuid(value.outputItemId) ||
+      (value.requireTimelineGuides !== undefined && typeof value.requireTimelineGuides !== "boolean") ||
+      (value.guideExemptItemId != null && !uuid(value.guideExemptItemId)) ||
+      !Array.isArray(value.clips) || !value.clips.length || value.clips.length > 50)
+    return undefined;
+  const clips: WorkflowClip[] = [];
+  for (const clip of value.clips) {
+    if (!record(clip) || !uuid(clip.itemId) ||
+        !integerBetween(clip.inFrame, 0, 4095) || !integerBetween(clip.outFrame, clip.inFrame + 1, 4096) ||
+        (clip.reverse !== undefined && typeof clip.reverse !== "boolean") ||
+        (clip.frameLimit != null && !integerBetween(clip.frameLimit, clip.outFrame, 4096)))
+      return undefined;
+    clips.push({
+      itemId: clip.itemId,
+      inFrame: clip.inFrame,
+      outFrame: clip.outFrame,
+      reverse: clip.reverse ?? false,
+      frameLimit: clip.frameLimit ?? null,
+    });
+  }
+  const ids = [value.timelineItemId, value.outputItemId, ...clips.map((clip) => clip.itemId)];
+  if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) return undefined;
+  const guideExemptItemId = value.guideExemptItemId?.toLowerCase();
+  const exemptClip = clips.find((clip) => clip.itemId.toLowerCase() === guideExemptItemId);
+  if (guideExemptItemId && (!value.requireTimelineGuides || !exemptClip)) return undefined;
+  return {
+    timelineItemId: value.timelineItemId,
+    outputItemId: value.outputItemId,
+    clips,
+    ...(value.requireTimelineGuides && { requireTimelineGuides: true }),
+    ...(exemptClip && { guideExemptItemId: exemptClip.itemId }),
+  };
+}
+
 export function parseNodeData(
   kind: CanvasNodeKind,
   value: unknown,
+  options: { ignoreLegacyH3Hints?: boolean } = {},
 ): { ok: true; value: CanvasNodeData } | { ok: false; error: string } {
   if (
     !record(value) ||
@@ -633,6 +674,34 @@ export function parseNodeData(
       ? { byteSize: value.byteSize }
       : {}),
   };
+  if (value.h3Segment !== undefined) {
+    const segment = value.h3Segment;
+    if (kind !== "video" || !record(segment))
+      return { ok: false, error: tNow("errors.storage.guideReference") };
+    // Older archive versions wrote a display hint and never restored the guide.
+    const fieldCount = Object.values(segment).filter((field) => field !== undefined).length;
+    const anchor = fieldCount === 0;
+    const projectedHint = fieldCount === 1 && nonempty(segment.guideSourceNodeId);
+    if (anchor || (options.ignoreLegacyH3Hints && projectedHint)) {
+      if (!options.ignoreLegacyH3Hints) result.h3Segment = {};
+    } else {
+      const frames = segment.sourceFrames;
+      if (!uuid(segment.guideSourceNodeId) || !uuid(segment.guideReferenceId) ||
+          !Array.isArray(frames) || frames.length !== 2 ||
+          !integerBetween(frames[0], 0, 359) || !integerBetween(frames[1], 0, 359))
+        return { ok: false, error: tNow("errors.storage.guideReference") };
+      result.h3Segment = {
+        guideSourceNodeId: segment.guideSourceNodeId,
+        guideReferenceId: segment.guideReferenceId,
+        sourceFrames: [frames[0], frames[1]],
+      };
+    }
+  }
+  if (value.workflowAssembly !== undefined) {
+    const assembly = kind === "group" ? parseWorkflowAssembly(value.workflowAssembly) : undefined;
+    if (!assembly) return { ok: false, error: tNow("canvas.workspace.group.workflowAssemblyConfigInvalid") };
+    result.workflowAssembly = assembly;
+  }
   if (value.promptContent !== undefined) {
     if (
       !Array.isArray(value.promptContent) ||
@@ -1009,6 +1078,20 @@ export function sameNodeData(a: CanvasNodeData, b: CanvasNodeData): boolean {
       a.text === b.text &&
       a.assetState === b.assetState &&
       a.mediaRole === b.mediaRole &&
+      sameOptional(a.h3Segment, b.h3Segment, (a, b) =>
+        a.guideSourceNodeId === b.guideSourceNodeId &&
+        a.guideReferenceId === b.guideReferenceId &&
+        sameArray(a.sourceFrames ?? [], b.sourceFrames ?? [], (a, b) => a === b),
+      ) &&
+      sameOptional(a.workflowAssembly, b.workflowAssembly, (a, b) =>
+        a.timelineItemId === b.timelineItemId && a.outputItemId === b.outputItemId &&
+        Boolean(a.requireTimelineGuides) === Boolean(b.requireTimelineGuides) &&
+        (a.guideExemptItemId ?? null) === (b.guideExemptItemId ?? null) &&
+        sameArray(a.clips, b.clips, (a, b) =>
+          a.itemId === b.itemId && a.inFrame === b.inFrame && a.outFrame === b.outFrame &&
+          (a.reverse ?? false) === (b.reverse ?? false) && (a.frameLimit ?? null) === (b.frameLimit ?? null),
+        ),
+      ) &&
       sameOptional(
         a.agentSettings,
         b.agentSettings,

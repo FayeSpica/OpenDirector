@@ -16,7 +16,9 @@ import {
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5189";
 const api = process.env.CREATION_API_URL ?? "http://127.0.0.1:8029";
 const output = process.env.ZHIPU_SCREENSHOT_DIR ?? "/tmp/opendirector-zhipu-evidence";
-const modelIds = ["glm-5.3", "glm-5.3-flash", "glm-5.2"];
+const suggestedIds = ["glm-5.3", "glm-5.3-flash", "glm-5.2"];
+const newModel = "glm-5.4";
+const modelIds = [...suggestedIds, newModel];
 const headers = { "X-OpenDirector-Request": "1", "Content-Type": "application/json" };
 async function call(path, { method = "GET", body } = {}) {
   const response = await fetch(api + path, {
@@ -62,7 +64,7 @@ const copy = {
     settings: "设置", models: "模型接入", agentOverview: "文本模型", chat: "对话", audio: "音频",
     add: "添加服务", provider: "提供商", zhipu: "智谱 BigModel", url: "服务地址（Base URL）",
     fetch: "获取模型", refresh: "刷新列表", retry: "可重试或手动添加模型。",
-    missingKey: "请先填写 API Key。", pending: "正在获取模型列表", fetched: "已获取 3 个模型", empty: "服务未返回模型",
+    missingKey: "请先填写 API Key。", pending: "正在获取模型列表", fetched: "已获取 4 个模型", empty: "服务未返回模型",
     loadAudioPreset: "载入支持的模型", audioPresetLoaded: "已载入 1 个预设模型",
     providerError: "读取模型声明失败（HTTP 503）",
     save: "保存服务", cancel: "取消", manage: "管理", close: "关闭设置",
@@ -72,7 +74,7 @@ const copy = {
     settings: "Settings", models: "Model connections", agentOverview: "Text model", chat: "Chat", audio: "Audio",
     add: "Add service", provider: "Provider", zhipu: "Zhipu BigModel", url: "Service URL (Base URL)",
     fetch: "Fetch models", refresh: "Refresh list", retry: "You can retry or add a model manually.",
-    missingKey: "Enter an API Key first.", pending: "Fetching the model list", fetched: "3 models fetched", empty: "The service returned no models",
+    missingKey: "Enter an API Key first.", pending: "Fetching the model list", fetched: "4 models fetched", empty: "The service returned no models",
     loadAudioPreset: "Load supported models", audioPresetLoaded: "1 preset model loaded",
     providerError: "Could not load the model list (HTTP 503).",
     save: "Save service", cancel: "Cancel", manage: "Manage", close: "Close settings",
@@ -137,15 +139,16 @@ async function provePreset(labels, locale) {
   await option.click();
   assert.equal(await provider(labels).innerText(), labels.zhipu);
   assert.equal(await page.getByLabel(labels.url, { exact: true }).inputValue(), canonicalURL);
-  assert.equal(await page.locator(".cw-model-option").count(), modelIds.length);
+  assert.equal(await page.locator(".cw-model-option").count(), suggestedIds.length);
   await brandLogo(provider(labels).locator("img.cw-model-logo"));
-  for (const modelId of modelIds) {
+  for (const modelId of suggestedIds) {
     assert.equal(await page.getByRole("checkbox", { name: modelId, exact: true }).isChecked(), true);
     await brandLogo(optionRow(modelId).locator("img.cw-model-logo"));
   }
   assert.equal(catalog.requests.length, start, "Selecting a preset must not query the provider");
   const fetchModels = page.getByRole("button", { name: labels.fetch, exact: true });
   const refresh = page.getByRole("button", { name: labels.refresh, exact: true });
+  const discovered = page.getByRole("checkbox", { name: newModel, exact: true });
   const startBrowserRequests = requests.length;
   assert.equal(await fetchModels.isEnabled(), true, "Users must be able to ask why discovery cannot start");
   await fetchModels.click();
@@ -163,12 +166,15 @@ async function provePreset(labels, locale) {
   assert.ok((await failure.innerText()).includes(labels.providerError));
   assert.equal(await fetchModels.isEnabled(), true, "A failed query remains available for retry");
   assert.equal(await refresh.count(), 0, "An error must not mark model discovery successful");
-  assert.equal(await page.locator(".cw-model-option").count(), modelIds.length, "An error must keep the preset list");
+  assert.equal(await page.locator(".cw-model-option").count(), suggestedIds.length, "An error must keep the preset list");
+  assert.equal(await discovered.count(), 0, "An error must not introduce a discovered model");
   assert.equal(await page.getByRole("button", { name: labels.manual, exact: true }).isEnabled(), true);
   catalogStatus = 200;
   await discoverWithFeedback(fetchModels, labels);
   await refresh.waitFor();
   await failure.waitFor({ state: "hidden" });
+  assert.equal(await discovered.isChecked(), false, "Remote IDs require an explicit selection");
+  await discovered.check();
   await discoverWithFeedback(refresh, labels);
   for (const modelId of modelIds)
     assert.equal(await page.getByRole("checkbox", { name: modelId, exact: true }).isChecked(), true, "Refreshing must preserve the selected models");
@@ -206,7 +212,7 @@ async function proveManualAdd(labels, locale) {
   await page.getByRole("button", { name: labels.manual, exact: true }).click();
   await page.getByLabel(labels.manualId, { exact: true }).fill("glm-4.7");
   await page.locator(".cw-model-manual").getByRole("button", { name: labels.manualAdd, exact: true }).click();
-  assert.equal(await page.locator(".cw-model-option").count(), modelIds.length + 1);
+  assert.equal(await page.locator(".cw-model-option").count(), suggestedIds.length + 1);
   assert.equal(await page.getByRole("checkbox", { name: "glm-4.7", exact: true }).isChecked(), true);
   assert.ok(!requests.slice(start).some(url => url.includes("/model-configs/discover")), "Manual add must not discover remote models");
   await shot(`${locale}-mock-zhipu-manual-add.png`);
@@ -255,7 +261,7 @@ async function proveAgentPicker(labels, locale) {
     }));
     await pickerPage.goto(base + "/ai-tool/ai-canvas/" + pickerProjectId + "?creation=unified");
     await pickerPage.locator('.cw-workspace[aria-busy="false"]').waitFor();
-    const pickerRow = pickerPage.getByRole("menuitemradio", { name: modelIds[0], exact: true });
+    const pickerRow = pickerPage.getByRole("menuitemradio", { name: newModel, exact: true });
     const chatButton = pickerPage.getByRole("button", { name: labels.chatEntry, exact: true });
     if (await chatButton.getAttribute("aria-expanded") !== "true")
       await chatButton.click();
@@ -326,7 +332,7 @@ try {
     projectURL: `${base}/ai-tool/ai-canvas/${projectId}?creation=unified`, screenshotDirectory: output,
     modelConfigIds: saved.map(config => config.id), checks: ["Chinese and English", "Z.ai brand logo",
       "canonical URL", "authenticated GET /models with upstream retry", "missing key warning, load and refresh progress, and empty results",
-      "save preset models and reopen", "audio preset excludes text model catalog", "public models have no key",
+      "save preset and discovered models and reopen", "audio preset excludes text model catalog", "public models have no key",
       "manual model IDs stay available", "assistant picker lists and keeps the Zhipu model", "no provider request from the browser"] }));
 } catch (error) {
   await shot("mock-zhipu-provider-failure.png").catch(() => {});

@@ -6,7 +6,7 @@ import re
 from urllib.parse import unquote
 
 from opendirector.domain.generation import GenerationError, GenerationFailure
-from opendirector.integrations.http_settings import MODEL_JOB_CONTEXT
+from opendirector.integrations.http_settings import MODEL_JOB_CONTEXT, log_model_output
 
 
 logger = logging.getLogger(__name__)
@@ -160,6 +160,7 @@ async def checked(response, *, stage, secrets=()):
         body.extend(chunk[:max(0, 65536 - len(body))])
         if len(body) >= 65536:
             break
+    log_model_output(response, body, secrets=secrets)
     try:
         value = json.loads(body)
     except (ValueError, UnicodeError):

@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import httpx
 
-from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, public_target, trust_environment
+from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, log_model_output, public_target, trust_environment
 
 from opendirector.domain.assets import MAX_ASSET_BYTES
 from opendirector.domain.projects import ProjectError
@@ -30,6 +30,7 @@ async def bounded(response, *, stage, secrets=(), limit=MAX_ASSET_BYTES):
         data.extend(chunk)
         if len(data) > limit:
             raise ProjectError("生成结果超过 50 MB，无法保存到项目。", 413)
+    log_model_output(response, data, secrets=secrets)
     return bytes(data)
 
 

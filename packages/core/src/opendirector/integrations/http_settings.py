@@ -5,6 +5,7 @@ from contextvars import ContextVar
 from ipaddress import ip_address
 import json
 import logging
+import re
 import socket
 import time
 from urllib.parse import urlsplit
@@ -46,6 +47,14 @@ MAX_LOG_VALUE_LENGTH = 16384
 MODEL_JOB_CONTEXT: ContextVar[tuple[str, str] | None] = ContextVar('model_job_context', default=None)
 
 
+def _strip_logged_url(match):
+    try:
+        url = urlsplit(match[0])
+    except ValueError:
+        return '[invalid URL omitted]'
+    return f'{url.scheme}://{url.netloc.rsplit("@", 1)[-1]}{url.path}'
+
+
 def log_parameters(value: JsonValue, *, secrets=()) -> JsonValue:
     if isinstance(value, dict):
         return {key: '[omitted]' if key.lower().replace('-', '_') in
@@ -57,15 +66,11 @@ def log_parameters(value: JsonValue, *, secrets=()) -> JsonValue:
     if isinstance(value, str):
         if value.startswith('data:'):
             return '[media omitted]'
-        if value.startswith(('http://', 'https://')):
-            try:
-                url = urlsplit(value)
-            except ValueError:
-                return '[invalid URL omitted]'
-            value = f'{url.scheme}://{url.netloc.rsplit("@", 1)[-1]}{url.path}'
         for secret in secrets:
             if secret:
                 value = value.replace(secret, '[omitted]')
+        value = re.sub(r'''(?i)https?://[^\s<>"']+''', _strip_logged_url, value)
+        value = re.sub(r'''(?i)data:[^\s<>"']+''', '[media omitted]', value)
         if len(value) > MAX_LOG_VALUE_LENGTH:
             return value[:MAX_LOG_VALUE_LENGTH] + '[truncated]'
     return value
@@ -82,16 +87,60 @@ async def model_request(request: httpx.Request) -> None:
                                      'job_id': context[1] if context else None}
     request.extensions['model_call'] = identity
     request.extensions['model_started'] = time.monotonic()
-    if not logger.isEnabledFor(logging.DEBUG):
-        return
+    secrets = _request_secrets(request)
+    summary = {**identity, 'method': request.method,
+               'url': log_parameters(str(request.url), secrets=secrets)}
+    if metadata := request.extensions.get('model_request_summary'):
+        request.headers.setdefault('X-Request-Id', identity['call_id'])
+        summary['metadata'] = log_parameters(metadata, secrets=secrets)
     parameters = request.extensions.get('model_parameters')
+    if 'multipart/form-data' in request.headers.get('content-type', '') and parameters:
+        request.headers.setdefault('X-Request-Id', identity['call_id'])
     if 'json' in request.headers.get('content-type', ''):
         try:
             parameters = json.loads(request.content)
         except (httpx.RequestNotRead, ValueError):
             parameters = '[unavailable JSON omitted]'
-    secrets = _request_secrets(request)
-    logger.debug(f'model.request {json.dumps({**identity, "method": request.method, "url": log_parameters(str(request.url), secrets=secrets), "parameters": log_parameters(parameters, secrets=secrets)}, ensure_ascii=False)}')
+    if parameters is not None:
+        summary['input'] = log_parameters(parameters, secrets=secrets)
+    logger.info('model.request %s', json.dumps(summary, ensure_ascii=False))
+
+
+def multipart_log_parameters(fields, files):
+    parsed = {}
+    for key, value in fields.items():
+        if isinstance(value, str) and value.startswith(('{', '[')):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                pass
+        parsed[key] = value
+    return {'fields': parsed, 'files': [
+        {'field': name, 'content_type': mime, 'bytes': len(content)}
+        for name, (_, content, mime) in files
+    ]}
+
+
+def log_model_output(response: httpx.Response, body: bytes | bytearray, *, secrets=()):
+    try:
+        identity = response.request.extensions.get('model_call')
+    except RuntimeError:
+        return
+    if identity is None:
+        return
+    facts = {**identity, 'status': response.status_code, 'bytes': len(body),
+             'content_type': response.headers.get('content-type')}
+    if len(body) <= 65536 and body:
+        try:
+            value = json.loads(body)
+        except (ValueError, UnicodeError):
+            if (facts['content_type'] or '').startswith('text/plain') and response.is_error:
+                value = body.decode('utf-8', errors='replace')
+            else:
+                value = None
+        if value is not None:
+            facts['output'] = log_parameters(value, secrets=(*_request_secrets(response.request), *secrets))
+    logger.info('model.output %s', json.dumps(facts, ensure_ascii=False))
 
 
 async def model_response(response: httpx.Response) -> None:

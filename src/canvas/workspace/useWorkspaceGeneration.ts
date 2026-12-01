@@ -1,7 +1,7 @@
 import { getEditingState } from "../../backend/editSession.ts";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, json, storageRequest } from "../../backend/api.ts";
-import { creationClient, creationPath } from "../../backend/creationClient.ts";
+import { creationClient, creationPath, itemSpec } from "../../backend/creationClient.ts";
 import { type GenerationRequest } from "../../backend/generation.ts";
 import { readDelay, resilientRead } from "../../backend/resilientRead.ts";
 import { sameJsonValue } from "../../backend/sameJsonValue.ts";
@@ -660,7 +660,11 @@ export function useWorkspaceGeneration(
   const runServiceGeneration = (node: CanvasNode, incoming: CanvasNode[]) => {
     const document = historyRef.current.present;
     const assets = submissionAssets();
+    const snapshot = creationClient(document.id).snapshot;
+    const item = snapshot.canvasItems.find((value) => value.id === node.id);
+    const spec = item ? itemSpec(snapshot, item) : undefined;
     const plan = serviceGenerationPlan({
+      nativeH3Segment: spec?.kind === "video" && Boolean(spec.parameters.h3Segment),
       document,
       node,
       incoming,
