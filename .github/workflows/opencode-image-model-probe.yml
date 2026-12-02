@@ -1,15 +1,15 @@
 name: OpenCode image-model probe
 
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [ci/opencode-image-model-fork-probe]
 
 permissions:
   contents: read
 
 jobs:
   image-model:
-    if: github.head_ref == 'ci/opencode-image-model-six-trials'
+    if: github.repository == 'FayeSpica/OpenDirector'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
