@@ -1,0 +1,82 @@
+name: OpenCode image-model probe
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  image-model:
+    if: github.head_ref == 'ci/opencode-image-model-six-trials'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install Release check dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg bubblewrap ripgrep
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Run isolated image-model trials
+        env:
+          OPENDIRECTOR_REAL_CLI: '1'
+          OPENDIRECTOR_REAL_CLI_WORKER: '1'
+        run: |
+          evidence="$RUNNER_TEMP/opencode-image-model"
+          mkdir -p "$evidence"
+          {
+            git rev-parse HEAD
+            uname -sr
+            cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+            node --version
+            python --version
+            npm exec --no -- opencode --version
+            rg --version
+            ffmpeg -version
+          } | tee "$evidence/environment.log"
+          printf 'trial\texit_status\twatchdog\n' | tee "$evidence/results.tsv"
+          any_failed=0
+          for trial in 1 2 3 4 5 6; do
+            directory="$evidence/trial-$trial"
+            mkdir -p "$directory"
+            echo "::group::image-model trial $trial"
+            set +e
+            timeout --kill-after=5s 90s python -m pytest -q -s -ra --tb=short \
+              --basetemp "$RUNNER_TEMP/image-model-pytest-$trial" \
+              --junitxml "$directory/pytest.xml" \
+              'tests/test_agent_visual_gate.py::test_real_opencode_native_visual_input[image-model]' \
+              2>&1 | tee "$directory/trace.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            watchdog=no
+            if grep -q 'watchdog.fired' "$directory/trace.log"; then
+              watchdog=yes
+            fi
+            printf '%s\t%s\t%s\n' "$trial" "$status" "$watchdog" | tee -a "$evidence/results.tsv"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              any_failed=1
+            fi
+          done
+          exit "$any_failed"
+      - name: Upload traces from all trials
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: opencode-image-model-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/opencode-image-model/
+          retention-days: 14

@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   tests:
+    if: github.event_name != 'pull_request' || github.head_ref != 'ci/opencode-image-model-six-trials'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
