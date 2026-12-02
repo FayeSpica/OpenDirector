@@ -5,7 +5,7 @@ from uuid import uuid4, uuid5
 from filelock import FileLock, Timeout
 
 from opendirector.domain.creation.assets import Asset, AssetProvenance
-from opendirector.domain.creation.canvas import VideoCanvasItem
+from opendirector.domain.creation.canvas import VideoCanvasItem, canvas_origin
 from opendirector.domain.creation.commands import CanvasPublishMedia, MediaPublicationOutput
 from opendirector.domain.creation.editors import MediaEditData, MediaEditDocument
 from opendirector.domain.creation.project import ProjectSnapshot
@@ -78,10 +78,13 @@ class CreationVideoTrim:
             data = before.model_dump(mode='json')
             self.canvas._get(data, 'canvas_item', request.sourceItemId)
             owner = next(item for item in before.canvasItems if item.id == request.sourceItemId)
+            lookup = self.canvas._placement_lookup({item['id']: item for item in data['canvasItems']})
+            origin = canvas_origin(str(owner.parentId) if owner.parentId is not None else None, lookup,
+                item_id=str(owner.id))
             data['assets'].append(staged.model_dump(mode='json'))
             publication = CanvasPublishMedia(itemId=owner.id, source=request.source, document=document, outputs=(
                 MediaPublicationOutput(itemId=uuid5(command.commandId, 'output'), asset=asset_ref(staged), title=name,
-                    position={'x': owner.position.x + owner.width + 48, 'y': owner.position.y}),))
+                    position={'x': origin.x + owner.position.x + owner.width + 48, 'y': origin.y + owner.position.y}),))
             publish_media(self.canvas, data, publication, staged={asset_id})
             return ProjectSnapshot.model_validate(data)
 

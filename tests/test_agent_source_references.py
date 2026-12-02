@@ -203,6 +203,16 @@ def test_video_trim_publishes_the_selected_source_node_and_exact_asset(project, 
         '-f', 'lavfi', '-i', 'color=blue:s=64x48:r=20:d=1', '-filter_complex', 'concat=n=2:v=1:a=0',
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(clip)], check=True, timeout=15)
     nodes, source = source_nodes(client, base, clip.name, 'video', clip.read_bytes())
+    project_id = base.split('/')[-1]
+    outer, inner = str(uuid4()), str(uuid4())
+    command(client, base, 'canvas.show', {'item': dict(id=outer, projectId=project_id,
+        kind='group', title='Outer', position={'x': 420, 'y': -90})})
+    command(client, base, 'canvas.show', {'item': dict(id=inner, projectId=project_id,
+        kind='group', title='Inner', parentId=outer, position={'x': 80, 'y': 140})})
+    selected = next(item for item in client.get(base).json()['canvasItems'] if item['id'] == nodes[1])
+    command(client, base, 'canvas.update', dict(itemId=selected['id'], parentId=inner,
+        position={'x': 30, 'y': 20}), versions=[dict(objectType='canvas_item', id=selected['id'],
+        revision=selected['revision'])])
     _, response = send_turn(client, base, 'Plan a video trim from 1.2 to 1.7 seconds. Wait for confirmation.', nodes[1:], source)
     original, draft = finished(response, 'Ready to trim the selected source.')
     assert original['turnReferences'][0]['sourceVersion']['id'] == nodes[1]
@@ -225,8 +235,13 @@ def test_video_trim_publishes_the_selected_source_node_and_exact_asset(project, 
     assert doc['data']['sourceItems'] == nodes[1:]
     assert doc['data']['sources'] == [source]
     assert doc['data']['parameters'] == {'startSeconds': 1.2, 'endSeconds': 1.7}
-    output_node, = [item for item in snapshot['canvasItems'] if item['id'] not in nodes]
+    output_node, = [item for item in snapshot['canvasItems'] if item['id'] not in (*nodes, outer, inner)]
     assert output_node['visible'] and output_node['binding']['objectRef']['assetId'] == published['id']
+    assert output_node['parentId'] is None
+    assert output_node['position'] == {'x': 530 + selected['width'] + 48, 'y': 70}
+    assert client.post(base + '/open').is_success
+    reopened = next(item for item in client.get(base).json()['canvasItems'] if item['id'] == output_node['id'])
+    assert reopened['position'] == output_node['position']
     assert published['metadata']['durationSeconds'] == pytest.approx(.5, abs=.05)
     media = client.get(f"{base}/assets/{published['id']}/content")
     assert media.is_success, media.text
