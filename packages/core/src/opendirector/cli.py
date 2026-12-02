@@ -39,6 +39,7 @@ from opendirector.domain.creation.assets import (
 from opendirector.domain.creation.commands import COMMAND_MODELS, command_fingerprint, parse_command
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
+from opendirector.domain.url_import import url_import_error, url_import_message
 from opendirector.infrastructure.rename import rename_path
 from opendirector.ports.files import CHUNK_BYTES, copy_verified_asset
 
@@ -550,15 +551,20 @@ def asset_import(ctx: typer.Context,
         raise ProjectError("Specify both --source-item-id and --source-asset-id for canvas provenance.")
     if source_item_id is not None and not client.live:
         raise ProjectError("Recording canvas provenance with asset import requires an active agent execution context.")
+    receipt = import_local_file(client, file, kind, name, source_item_id=source_item_id, source_asset_id=source_asset_id)
+    emit(receipt)
+    if receipt.get("status") == "rejected":
+        raise typer.Exit(1)
+
+
+def import_local_file(client, file, kind, name, operation=None, handle=None, *, source_item_id=None, source_asset_id=None):
     if client.live:
-        # Server resolves and confines this path to the turn's execution directory.
         artifact_payload = {"path": str(file), "name": name or file.name, "expectedKind": kind}
         if source_item_id is not None:
             artifact_payload.update(sourceItemId=str(source_item_id), sourceAssetId=str(source_asset_id))
-        emit(client.execute("artifact.publish", artifact_payload))
-        return
-    operation = client.operation_id or uuid4()
-    handle = operation
+        return client.execute("artifact.publish", artifact_payload, identity=operation)
+    operation = operation or client.operation_id or uuid4()
+    handle = handle or operation
     payload = {"uploadHandle": str(handle), "name": name or file.name, "expectedKind": kind}
     previous = client.http.get(client.path(f"/receipts/{operation}"))
     if previous.status_code == 200:
@@ -576,17 +582,70 @@ def asset_import(ctx: typer.Context,
                     digest.update(chunk)
             if asset["fingerprint"] != "sha256:" + digest.hexdigest():
                 raise ProjectError("Operation ID was already used with different file content.")
-        emit(receipt)
-        if receipt["status"] == "rejected":
-            raise typer.Exit(1)
-        return
+        return receipt
     if previous.status_code != 404:
         raise ProjectError(previous.text, previous.status_code)
     client.open()
     with file.open("rb") as stream:
         client.request("PUT", client.path(f"/uploads/{handle}"),
             headers={"X-Asset-Name": quote(name or file.name), "X-Asset-Kind": kind}, content=stream)
-    emit(client.execute("asset.import", payload, identity=operation))
+    return client.execute("asset.import", payload, identity=operation)
+
+
+@group("asset").command("import-url", help="Download the single video on a supported web page and register it as a video asset.",
+    epilog="Example: opendirector --project PROJECT_UUID asset import-url \"https://commons.wikimedia.org/wiki/File:EXAMPLE.webm\" "
+           "Then show it on the canvas with canvas add-material.")
+def asset_import_url(ctx: typer.Context,
+                     url: Annotated[str, typer.Argument(help="Page of one video on a site yt-dlp supports (no playlists or live streams).")],
+                     name: Annotated[str | None, typer.Option(help="Asset display name; defaults to the page title.")] = None,
+                     output_dir: Annotated[Path | None, typer.Option(file_okay=False,
+                         help="Keep the downloaded file in this directory. In an Agent turn it defaults to ./downloads "
+                              "in the execution directory; otherwise a temporary directory is removed afterwards.")] = None):
+    import tempfile
+    from opendirector.infrastructure.creation_uploads import upload_asset_id
+    from opendirector.media.downloads import download_video, validate_url, video_filename
+    client = ctx.obj
+    client.command = ctx.command_path
+    url = validate_url(url)
+    operation = client.operation_id or uuid4()
+    handle = uuid5(operation, url)
+    if not client.live:
+        if client.project is None:
+            raise ProjectError("Select a project with --project UUID.")
+        previous = client.http.get(client.path(f"/receipts/{operation}"))
+        if previous.status_code == 200:
+            receipt = previous.json()
+            asset = next((item for item in receipt["changed"] if item["objectType"] == "asset"), None)
+            if receipt["status"] != "rejected" and (asset is None or asset["id"] != str(upload_asset_id(client.project, handle))):
+                raise url_import_error('url_import_operation_conflict')
+            emit({**receipt, "assetId": asset["id"] if asset else None, "replayed": True})
+            if receipt["status"] == "rejected":
+                raise typer.Exit(1)
+            return
+        if previous.status_code != 404:
+            raise ProjectError(previous.text, previous.status_code)
+    keep = output_dir or (Path.cwd() / "downloads" if client.live else None)
+    with tempfile.TemporaryDirectory(prefix="opendirector-url-") as temporary:
+        folder = (keep / str(operation)) if keep else Path(temporary)
+        folder.mkdir(parents=True, exist_ok=True)
+        record = folder / "source.json"
+        page = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else None
+        if page is not None and page["url"] != url:
+            raise url_import_error('url_import_operation_conflict')
+        if page is None or not (folder / page["file"]).is_file():
+            video = download_video(url, folder)
+            page = {"url": url, "page": video.url, "title": video.title, "site": video.site,
+                    "durationSeconds": video.duration, "file": video.path.name}
+            record.write_text(json.dumps(page, ensure_ascii=False), encoding="utf-8")
+        path = folder / page["file"]
+        receipt = import_local_file(client, path, "video", name or video_filename(page["title"], path.suffix or ".mp4"),
+                                    operation, handle)
+    asset = next((item for item in receipt.get("changed", []) if item["objectType"] == "asset"), None)
+    emit({**receipt, "assetId": asset["id"] if asset else None,
+          "source": {"url": page["page"], "title": page["title"], "site": page["site"], "durationSeconds": page["durationSeconds"]},
+          **({"file": str(path)} if keep else {})})
+    if receipt.get("status") == "rejected":
+        raise typer.Exit(1)
 
 
 @group("canvas").command("optimize-prompt", help="Rewrite an image or video prompt with the node's references and a configured text model; does not edit the canvas.")
@@ -1144,7 +1203,7 @@ def main():
             translated = timeline_error_message(error.code, language)
             if not language.lower().startswith('zh'):
                 translated = translated or ASSET_DOWNLOAD_ENGLISH.get(error.code)
-            value['error'] = translated or str(error)
+            value['error'] = translated or url_import_message(error.code, language, str(error)) or str(error)
         emit(value)
         raise SystemExit(1)
 

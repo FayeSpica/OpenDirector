@@ -219,6 +219,15 @@ Select a node, then choose an action from its toolbar.
 
 For a local edit, mark an area or create a selection first, then enter your instructions and confirm the action. If a required model capability is missing, follow the tool's instructions to configure it. Hover over a disabled control for an explanation.
 
+### Import a video from a link
+
+Right-click the canvas, choose **New node → Import video from link**, and paste the page of a single video. OpenDirector downloads it on the computer that runs the app, registers it as a video asset and adds it as a video node, ready for references, trimming or other video tools.
+
+- One video page on a supported site, up to 15 minutes and 512 MB. Playlists, live streams and videos offered only as segmented streams (HLS/DASH) are not supported. Every connection the download makes, including redirects and media servers, must go to a public internet address; this computer and the local network are refused. Link import connects directly, without the system proxy.
+- Cancel stops the download and registers nothing. If the video was already registered when you cancelled, Cancel only stops it from being placed: the asset stays in the asset library and is not removed.
+- Which sites work depends on the yt-dlp downloader. Some sites block downloads from servers or data centres, and some (such as YouTube) may need extra yt-dlp components. If the import fails, download the file yourself and use **Upload**.
+- Import only videos you have the right to use. The asset is named after the page title; the link itself is not stored in the project.
+
 ## Arrange and export videos
 
 1. Create a timeline node and open its editor.

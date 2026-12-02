@@ -739,6 +739,21 @@ export class CreationClient {
     );
     return this.registerUpload(handle, info.name, info.kind);
   }
+  async importUrl(url: string, handle: string = crypto.randomUUID(), signal?: AbortSignal) {
+    const path = `${creationPath(this.id)}/uploads/${handle}`;
+    try {
+      const info = await request<{ name: string; kind: Asset["kind"] }>(
+        `${path}/url`,
+        { ...json("PUT", { url }), signal },
+      );
+      signal?.throwIfAborted();
+      return await this.registerUpload(handle, info.name, info.kind);
+    } catch (error) {
+      if (signal?.aborted)
+        await storageRequest(path, { method: "DELETE" }).catch(() => undefined);
+      throw error;
+    }
+  }
   private async registerUpload(
     handle: string,
     name: string,

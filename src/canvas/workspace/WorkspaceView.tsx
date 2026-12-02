@@ -45,6 +45,7 @@ import { CanvasActionsContext } from "../CanvasActionsContext";
 import { CanvasConnectionLine, CanvasConnectionPreview, CanvasInteractionOverlay } from "../CanvasConnections";
 
 import { CanvasCreationMenu, CreationMenuContent } from "../CanvasCreationMenu";
+import { VideoLinkDialog } from "../VideoLinkDialog";
 import { CanvasFlowSurface } from "../CanvasFlowSurface";
 
 import { CanvasIcon } from "../CanvasIcon";
@@ -224,6 +225,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     importDocument,
     importFiles,
     importInput,
+    importUrl,
     importLibrarySubjects,
     initializationError,
     insertLibraryItems,
@@ -393,6 +395,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     setWelcomeOpen(false);
   };
   const [exampleLoading, setExampleLoading] = useState(false);
+  const [linkImportPoint, setLinkImportPoint] = useState<{ x: number; y: number } | null>(null);
   const exampleCatalog = useRef<Promise<ExampleEntry[]> | null>(null);
   const optimizedPrompts = useRef(new Map<string, string>());
   const loadExamples = () =>
@@ -2158,6 +2161,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             setLibraryOpen(true);
           }}
           onUpload={() => openFilePicker()}
+          onImportUrl={readOnly ? undefined : () => setLinkImportPoint(menu.world)}
           onPaste={() => paste()}
           onUndo={() => replayHistory()}
           onRedo={() => replayHistory(true)}
@@ -2733,6 +2737,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         />
       )}
 
+      {linkImportPoint && (
+        <VideoLinkDialog
+          onClose={() => setLinkImportPoint(null)}
+          onSubmit={(url, signal) => importUrl(url, linkImportPoint, signal)}
+        />
+      )}
       <input
         ref={fileInput}
         className="sr-only"
