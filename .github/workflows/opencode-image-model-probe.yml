@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: opencode-image-model-fork-probe
+  cancel-in-progress: true
+
 jobs:
   image-model:
     if: github.repository == 'FayeSpica/OpenDirector'
