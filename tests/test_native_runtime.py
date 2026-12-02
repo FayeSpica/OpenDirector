@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import threading
+from time import monotonic
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -378,12 +379,15 @@ def real_opencode_worker(tmp_path, monkeypatch, request):
     async def tracked_spawn(*args, **kwargs):
         process = await spawn(*args, **kwargs)
         processes.append((process, kwargs.get('start_new_session', False), asyncio.get_running_loop()))
+        stage = 'run' if 'run' in args else 'skill_catalog' if 'skill' in args else 'other'
+        print(f'OpenCode trace {monotonic():.3f} process.spawn pid={process.pid} stage={stage}', flush=True)
         if os.environ.get('OPENDIRECTOR_TEST_CLI_STALL') and 'run' in args:
             Path(os.environ['OPENDIRECTOR_TEST_CLI_STALL']).write_text(str(process.pid))
             await asyncio.Event().wait()
         return process
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', tracked_spawn)
     def timed_out():
+        print(f'OpenCode trace {monotonic():.3f} watchdog.fired', flush=True)
         print('Real OpenCode integration timed out; thread stacks:', file=sys.stderr, flush=True)
         faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
         pending = []

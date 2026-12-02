@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+from time import monotonic
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -16,6 +17,7 @@ from PIL import Image, ImageDraw
 import pytest
 
 from opendirector.agent import native
+from opendirector.agent.model_gateway import ModelGateway
 from opendirector.agent.runtime import AgentRuntimes, RUNTIMES, installation
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
@@ -305,7 +307,7 @@ def test_harness_native_visual_input(runtime, tmp_path, monkeypatch, bounded_run
 
 @pytest.mark.merge
 @pytest.mark.parametrize('vision', [True, False], ids=['image-model', 'text-only-model'])
-def test_real_opencode_native_visual_input(vision, tmp_path, real_opencode_worker):
+def test_real_opencode_native_visual_input(vision, tmp_path, monkeypatch, real_opencode_worker):
     if not real_opencode_worker:
         return
     still, clip = make_media(tmp_path)
@@ -318,6 +320,37 @@ def test_real_opencode_native_visual_input(vision, tmp_path, real_opencode_worke
     directory = local.root / 'Visual input gate'
     frame = directory / 'agent-runs' / turn / 'work' / 'frame.png'
 
+    gateway_requests = {}
+    gateway_trace = ModelGateway.trace
+    text_events = native.text_events
+
+    def trace(event, **details):
+        print(f'OpenCode trace {monotonic():.3f} {event} {json.dumps(details)}', flush=True)
+
+    def observe_gateway(gateway, event, request_id, **details):
+        if event == 'model.request':
+            gateway_requests[request_id] = len(gateway_requests) + 1
+        if event in ('model.request', 'model.response', 'model.completed', 'model.cancelled', 'model.error'):
+            trace(event, request=gateway_requests.get(request_id),
+                  **{key: details[key] for key in ('status', 'elapsedMs', 'forwardedBytes') if key in details})
+        return gateway_trace(gateway, event, request_id, **details)
+
+    def observe_native(runtime, raw):
+        event = raw.get('type')
+        if runtime == 'opencode' and event in ('step_start', 'step_finish', 'tool_use', 'text', 'error', 'diagnostic'):
+            details = {}
+            if event == 'tool_use':
+                tool = raw.get('part', {}).get('tool')
+                details['tool'] = tool if tool in ('read', 'bash') else 'other'
+                details['frame_exists'] = frame.is_file()
+            elif event == 'diagnostic':
+                details['exit_code'] = raw.get('exitCode')
+            trace(f'native.{event}', **details)
+        return text_events(runtime, raw)
+
+    monkeypatch.setattr(ModelGateway, 'trace', observe_gateway)
+    monkeypatch.setattr(native, 'text_events', observe_native)
+
     def model(request):
         nonlocal request_count
         payload = json.loads(request.content)
@@ -329,8 +362,8 @@ def test_real_opencode_native_visual_input(vision, tmp_path, real_opencode_worke
         latest_result = next((item.get('tool_call_id') for item in reversed(messages)
                               if item['role'] == 'tool'), None)
         name = choices[index][0] if index < len(choices) else 'final reply'
-        print(f'OpenCode visual request {index + 1}: pixels={pixels}, last_tool_result={latest_result}, '
-              f'next={name}, extracted_frame_exists={frame.is_file()}', flush=True)
+        trace('fixture.request', request=index + 1, pixels=pixels, last_tool_result=latest_result in {
+            f'call-{step}' for step in range(len(choices))}, next=name, extracted_frame_exists=frame.is_file())
         if not vision:
             assert not pixels, f'Text-only model received pixels on request {index + 1}: {pixels}'
         elif index == 0:
@@ -360,9 +393,10 @@ def test_real_opencode_native_visual_input(vision, tmp_path, real_opencode_worke
                 ('bash', {'command': shell_extract(paths['video'], frame), 'description': 'Extract a local video frame'}),
                 ('read', {'filePath': str(frame)}),
             ])
-        print('OpenCode visual turn: submitted; awaiting first model request', flush=True)
+        trace('turn.submitted')
         reply = run_turn(client, base, id=turn, runtime='default', modelId=config['id'],
             assets=list(assets.values()), text='Read the image and one extracted video frame.')
+        trace('turn.completed')
         assert reply == reply_text
         assert request_count == len(choices) + 1, f'OpenCode stopped after {request_count} model requests'
         snapshot = client.get(base).json()
