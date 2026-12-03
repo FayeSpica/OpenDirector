@@ -23,7 +23,8 @@ from opendirector.domain.creation.canvas import TextCanvasItem, ImageCanvasItem,
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import CommandReceipt, command_fingerprint
 from opendirector.domain.creation.commands import parse_command
-from opendirector.domain.creation.generation import (DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec,
+from opendirector.domain.creation.generation import (
+    resolve_h3_timeline_guide,DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec,
                                                      reference_music_seconds, validate_generation)
 from opendirector.domain.creation.models import ModelConfigPublic, ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
@@ -129,7 +130,14 @@ class CreationGeneration(GenerationRuntime):
         # Project accepted jobs without revalidating the current speech catalog.
         profile = 'minimax-speech' if is_minimax_speech(config) else input_rules(config)['profile']
         assets = {a.id: a for a in self.projects.snapshot(job.projectId).assets}
-        reference_ids = [str(asset_id) for asset_id in transmitted_assets(job.inputSnapshot.references)]
+        segment = spec.parameters.h3Segment if spec.kind == 'video' else None
+        guide = resolve_h3_timeline_guide(spec, job.inputSnapshot.references)
+        guide_inputs = {'h3Segment': True} if segment is not None else {}
+        if guide is not None:
+            guide_inputs['h3Guide'] = dict(assetId=str(guide.asset.assetId), frames=segment.sourceFrames)
+        references = tuple(item for item in job.inputSnapshot.references
+                           if guide is None or item.referenceId != guide.referenceId)
+        reference_ids = [str(asset_id) for asset_id in transmitted_assets(references)]
         content = None
         kling_content = None
         if spec.promptContent is not None:
@@ -169,7 +177,7 @@ class CreationGeneration(GenerationRuntime):
             externalTaskId=job.externalTaskId, assetId=str(job.asset.assetId) if job.asset else None,
             adopted=job.adopted, error=None, errorDetails=job.errorDetails.model_dump(mode='json') if job.errorDetails else None,
             inputSnapshot={'references': {str(r.asset.assetId): r.asset.fingerprint for r in job.inputSnapshot.references}},
-            technicalCheck=job.technicalCheck.model_dump(mode='json') if job.technicalCheck else None, **adapter_content)
+            technicalCheck=job.technicalCheck.model_dump(mode='json') if job.technicalCheck else None, **adapter_content, **guide_inputs)
 
     def _parameters(self, spec, config, node, records):
         params = {'text': {'thinking': 'auto', 'max_tokens': 8192},
@@ -225,13 +233,13 @@ class CreationGeneration(GenerationRuntime):
             control = rules['profile'] == 'fasth3-omni' and node.get('videoMode') == 'control'
             if control:
                 params = control_parameters(node, records, resolution=str(intent.get('resolution', 'auto')).upper())
-                params['seed'] = new_seed()
+                params['seed'] = spec.parameters.seed if spec.parameters.seed is not None else new_seed()
                 seconds = None  # The control video sets the length.
             elif rules['profile'] == 'fasth3-omni':
                 params = video_parameters(node, records, duration_seconds=seconds)
                 if config.get('videoAdapter') == 'fasth3_dual' and node.get('videoMode') == 'first_frame':
                     params['num_inference_steps'] = 20
-                params['seed'] = new_seed()
+                params['seed'] = spec.parameters.seed if spec.parameters.seed is not None else new_seed()
             elif rules['profile'] == 'standard-video':
                 params = {}
             if seconds is None and config.get('videoCapabilities') and not control:
@@ -266,7 +274,8 @@ class CreationGeneration(GenerationRuntime):
             else:
                 apply_video_resolution(params, node, records, config, output)
             if rules['profile'] in {'vllm-omni-h3', 'fasth3-omni'} and 'duration' in params:
-                params.update(video_frame_parameters(params['duration'], params.get('fps', FPS)))
+                segment_frames = params.get('num_frames') if rules['profile'] == 'fasth3-omni' and spec.parameters.h3Segment is not None else None
+                params.update(video_frame_parameters(params['duration'], params.get('fps', FPS), segment_frames))
         if spec.kind in {'image', 'video'} and config['protocol'] == 'volcengine':
             params['watermark'] = not self.settings.get()['removeWatermark']
         if spec.kind == 'image' and input_rules(config)['profile'] == 'moss-image':
