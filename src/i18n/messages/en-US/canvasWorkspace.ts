@@ -87,7 +87,7 @@ export const canvasWorkspace = {
 
   "canvas.workspace.empty.title": "Empty canvas",
   "canvas.workspace.empty.hint":
-    "Choose Add node on the left, or drag your files onto the canvas.",
+    "Choose a node type in the toolbar, or drag files onto the canvas.",
   "canvas.workspace.empty.browseExamples": "Browse example canvases",
 
   "canvas.workspace.loading.opening": "Opening canvas…",

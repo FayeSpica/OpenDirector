@@ -221,7 +221,7 @@ html[data-desktop-platform="darwin"]:not([data-desktop-fullscreen]) .cw-workspac
   html[data-desktop-chrome] .cw-workspace .cw-topbar { transition: none; }
 }
 @media (prefers-reduced-transparency: reduce) { .od-project-sidebar { background: #272735; } }
-html[data-desktop-chrome] .cw-workspace .cw-empty { width: min(80%, 600px); }
+html[data-desktop-chrome] .cw-canvas-tools { --empty-width: 600px; }
 html[data-desktop-chrome] .cw-workspace:not([data-assistant-open="true"]) .cw-top-actions { transform: none; }
 html[data-desktop-chrome] .cw-workspace .cw-assistant-panel {
   top: calc(var(--desktop-toolbar-height) + 14px);

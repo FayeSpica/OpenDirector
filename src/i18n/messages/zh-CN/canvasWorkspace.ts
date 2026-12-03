@@ -87,7 +87,7 @@ export const canvasWorkspace = {
   "canvas.workspace.toolbar.chat": "与 AI 对话",
 
   "canvas.workspace.empty.title": "空白画布",
-  "canvas.workspace.empty.hint": "从左侧「添加节点」开始，或将素材拖到画布上。",
+  "canvas.workspace.empty.hint": "从工具栏选择一种节点，或将素材拖到画布上。",
   "canvas.workspace.empty.browseExamples": "浏览示例画布",
 
   "canvas.workspace.loading.opening": "正在打开画布…",

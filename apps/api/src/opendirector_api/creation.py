@@ -5,6 +5,7 @@ from base64 import b64encode
 from hashlib import sha256
 from io import BytesIO
 import asyncio
+import threading
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 import json
@@ -24,7 +25,7 @@ from opendirector.application.creation_history import CreationHistory
 from opendirector.application.creation_timeline_packages import CreationTimelinePackages
 from opendirector.application.creation_video_compatibility import CreationVideoCompatibility, VideoConversionTask
 from opendirector.domain.creation.timeline_packages import TimelinePackageImportRequest, TimelinePackageImportReceipt
-from opendirector.domain.creation.assets import Asset, UploadInfo
+from opendirector.domain.creation.assets import ASSET_REVISION_HEADER, Asset, UploadInfo
 from opendirector.domain.creation.base import MediaKind
 from opendirector.domain.creation.commands import Command, CommandReceipt, Query as CreationQuery
 from opendirector.domain.creation.project import ProjectSnapshot, ViewState
@@ -33,7 +34,7 @@ from opendirector.application.prompt_optimization import PromptOptimizationInput
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.media.fonts import MAX_FONT_BYTES, inspect_font
-from opendirector_api.models import AssetSource, Session
+from opendirector_api.models import AssetSource, Session, UrlSource
 from opendirector_api.localization import localized_receipt
 
 from opendirector_api.localization import localized_error_for_language
@@ -422,6 +423,16 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
         return assets.stage_copy(project_id, handle_id, str(x_opendirector_session), source.projectId, source.assetId,
                                  source.fingerprint)
 
+    @router.put('/projects/{project_id}/uploads/{handle_id}/url', response_model=UploadInfo)
+    async def url_upload(project_id: UUID, handle_id: UUID, source: UrlSource, request: Request,
+                         x_opendirector_session: UUID = Header()):
+        stop = threading.Event()
+        try:
+            return await preview_until_disconnect(request, run_in_threadpool(
+                assets.stage_url, project_id, handle_id, str(x_opendirector_session), source.url, cancelled=stop.is_set))
+        finally:
+            stop.set()
+
     @router.get('/projects/{project_id}/uploads/{handle_id}', response_model=UploadInfo)
     def upload_info(project_id: UUID, handle_id: UUID, x_opendirector_session: UUID = Header()):
         return assets.uploads.info(project_id, handle_id, str(x_opendirector_session))
@@ -455,12 +466,13 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
             'X-Content-Type-Options': 'nosniff'})
 
     @router.get('/projects/{project_id}/assets/{asset_id}/content')
-    def content(project_id: UUID, asset_id: UUID, range_header: str | None = Header(default=None, alias='Range'),
+    def content(project_id: UUID, asset_id: UUID, revision: int | None = Query(default=None, ge=1),
+                range_header: str | None = Header(default=None, alias='Range'),
                 if_none_match: str | None = Header(default=None, alias='If-None-Match')):
-        stream, asset = assets.open_media(project_id, asset_id)
+        stream, asset = assets.open_media(project_id, asset_id, revision=revision)
         size, etag = asset.metadata.size, '"' + asset.fingerprint + '"'
         headers = {'Accept-Ranges': 'bytes', 'ETag': etag, 'Cache-Control': 'private, no-cache',
-                   'X-Content-Type-Options': 'nosniff',
+                   'X-Content-Type-Options': 'nosniff', ASSET_REVISION_HEADER: str(asset.revision),
                    'Content-Disposition': ('attachment' if asset.kind == 'file' else 'inline')
                        + "; filename*=utf-8''" + quote(asset.name, safe='')}
         if range_header is None and if_none_match == etag:

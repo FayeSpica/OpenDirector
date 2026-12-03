@@ -77,9 +77,11 @@ export const assistant = {
   "assistant.panel.pendingHint": "Click the message to insert; click outside or press Esc to cancel",
   "assistant.panel.resize": "Resize AI chat",
   "assistant.panel.float": "Float chat",
+  "assistant.panel.releaseDockLeft": "Release to dock on the left",
+  "assistant.panel.releaseDockRight": "Release to dock on the right",
   "assistant.panel.dockRight": "Dock chat to the right",
   "assistant.panel.dock": "Dock chat to the left",
-  "assistant.panel.moveHint": "Drag to move chat, or use the arrow keys. Hold Shift to move farther.",
+  "assistant.panel.moveHint": "Drag the title to move chat. Release at the left or right edge to dock. Arrow keys move chat, and Shift increases the step.",
   "assistant.panel.resizeValue": "{width} pixels; shrink to 200 pixels to collapse",
   "assistant.panel.resizeHint": "Drag to resize; double-click to restore the default width",
 

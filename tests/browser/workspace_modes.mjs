@@ -107,24 +107,29 @@ try {
     await mkdir(process.env.CREATION_SCREENSHOTS, { recursive: true });
     await page.screenshot({ path: join(process.env.CREATION_SCREENSHOTS, `workspace-${name}.png`) });
   }
-  async function dragChat(destination) {
+  async function startChatDrag() {
     const handle = await moveChat.boundingBox();
     const start = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    const end = destination(start);
+    return start;
+  }
+  async function dragChat(destination) {
+    const end = destination(await startChatDrag());
     await page.mouse.move(end.x, end.y, { steps: 8 });
     await page.mouse.up();
     await settleLayout();
     return assistant.boundingBox();
   }
-  async function assertLayout(value) {
+  async function assertLayout(value, side = "left") {
     const chat = await assistant.boundingBox();
     assert.ok(chat && await assistant.isVisible(), "chat remains visible");
     if (value === "canvas") {
       const area = await canvas.boundingBox();
       assert.ok(area && await canvas.isVisible());
-      assert.ok(chat.x + chat.width <= area.x + 2, "chat is left of the canvas without overlapping it");
+      assert.equal(await workspace.getAttribute("data-chat-dock"), side);
+      assert.ok(side === "right" ? area.x + area.width <= chat.x + 2 : chat.x + chat.width <= area.x + 2,
+        `docked chat must occupy the ${side} column beside the canvas`);
       assert.ok(Math.abs(area.width / chat.width - 2) < 0.15, "default canvas/chat widths are 2:1");
     } else {
       assert.equal(await canvas.isVisible(), false, "agent mode hides the canvas");
@@ -146,15 +151,32 @@ try {
   assert.equal(await workspace.getAttribute("data-workspace-mode"), "canvas");
   await editor.waitFor();
   assert.equal(await page.locator(".cw-chat-button").getAttribute("aria-expanded"), "true");
-  await assertLayout("canvas");
+  await assertLayout("canvas", "right");
+  await setLocale("en-US");
+  const dockKey = "opendirector.assistant-layout.v1";
+  await page.evaluate(key => localStorage.removeItem(key), dockKey);
+  await page.reload();
+  await page.locator('.cw-workspace[aria-busy="false"]').waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
+  await assertLayout("canvas", "right");
+
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ side: "left", width: 412 })), dockKey);
+  await page.reload();
+  await page.locator('.cw-workspace[aria-busy="false"][data-chat-dock="left"]').waitFor();
+  const savedLeft = await assistant.boundingBox();
+  assert.ok(savedLeft.x + savedLeft.width <= (await canvas.boundingBox()).x + 2);
+  assert.equal(Number(await assistant.getByRole("separator").getAttribute("aria-valuenow")), 412);
+  await setLocale("zh-CN");
   const dockRight = assistant.getByRole("button", { name: "停靠到右侧", exact: true });
   assert.equal(await dockRight.innerText(), "");
   assert.ok(await dockRight.locator("svg").isVisible());
   await dockRight.hover();
   await page.getByRole("tooltip", { name: "停靠到右侧", exact: true }).waitFor();
-  await dockRight.click();
+  await placement.click();
+  await dragChat(() => ({ x: page.viewportSize().width - 3, y: 300 }));
   await page.reload();
   await page.locator('.cw-workspace[aria-busy="false"][data-chat-dock="right"]').waitFor();
+  assert.equal(Number(await assistant.getByRole("separator").getAttribute("aria-valuenow")), 412);
   const rightBox = await assistant.boundingBox();
   const leftArea = await canvas.boundingBox();
   assert.ok(leftArea.x + leftArea.width <= rightBox.x && leftArea.x <= 2);
@@ -175,6 +197,8 @@ try {
   await dockRight.click();
   assert.equal(await assistant.getAttribute("data-floating"), null);
   await assistant.getByRole("button", { name: "停靠到左侧", exact: true }).click();
+  await page.reload();
+  await page.locator('.cw-workspace[aria-busy="false"][data-chat-dock="left"]').waitFor();
   await assertLayout("canvas");
   await page.setViewportSize({ width: 2560, height: 1440 });
   await settleLayout();
@@ -312,7 +336,7 @@ try {
     const nudged = await assistant.boundingBox();
     assert.ok(nudged.x < offset.x && nudged.y > offset.y, "arrow keys move the floating chat");
     const view = page.viewportSize();
-    const lowerRight = await dragChat(() => ({ x: view.width - 1, y: view.height - 1 }));
+    const lowerRight = await dragChat(() => ({ x: view.width - 64, y: view.height - 1 }));
     assert.ok(lowerRight.x + lowerRight.width <= view.width && lowerRight.y + lowerRight.height <= view.height);
     assert.ok(lowerRight.x + lowerRight.width >= view.width - 32 && lowerRight.y + lowerRight.height >= view.height - 32, "the bottom and right edges clamp to the workspace");
     const upperLeft = await dragChat(() => ({ x: 1, y: 1 }));
@@ -333,17 +357,6 @@ try {
     assert.deepEqual(await selection(), selected);
     assert.equal(await editorText(), draftText);
     assert.equal(await editor.evaluate((element) => element === window.__workspaceModeEditor), true);
-    const rail = canvas.getByRole("toolbar", { name: zh ? "画布创作工具" : "Canvas creation tools" });
-    assert.equal(await rail.getByRole("button").count(), 3);
-    const add = rail.getByRole("button", { name: zh ? "添加节点" : "Add node", exact: true });
-    await add.click();
-    const nodeMenu = page.getByRole("menu", { name: zh ? "新建节点" : "New node", exact: true });
-    for (const name of zh ? ["文本", "图片", "视频", "音频", "时间线", "主体"] : ["Text", "Image", "Video", "Audio", "Timeline", "Subject"]) {
-      assert.ok(await nodeMenu.getByRole("menuitem", { name, exact: true }).isVisible());
-    }
-    assert.equal(await nodeMenu.getByRole("menuitem").count(), 6);
-    await page.keyboard.press("Escape");
-    assert.equal(await add.evaluate((element) => element === document.activeElement), true);
     const switcher = page.getByRole("group", { name: locale === "zh-CN" ? "创作方式" : "Creation mode", exact: true });
     for (const label of locale === "zh-CN" ? ["对话", "画布"] : ["Chat", "Canvas"]) {
       assert.equal(await switcher.getByRole("button", { name: label, exact: true }).innerText(), label);
@@ -426,7 +439,45 @@ try {
     assert.equal(await workspace.getAttribute("data-workspace-mode"), "canvas");
     assert.equal(await editor.evaluate((element) => element === window.__workspaceModeEditor), true);
     assert.equal(await editorText(), draftText);
-    await placement.click();
+    const preview = page.locator("[data-dock-preview]");
+    const surface = await canvas.boundingBox();
+    const middle = { x: surface.x + surface.width / 2, y: surface.y + surface.height / 2 };
+    async function previewEdge(side) {
+      await startChatDrag();
+      await page.mouse.move(side === "left" ? surface.x + 3 : surface.x + surface.width - 3, middle.y, { steps: 8 });
+      await preview.waitFor();
+      assert.equal(await preview.getAttribute("data-dock-preview"), side);
+      assert.equal(await assistant.getAttribute("data-floating"), "true", "an edge preview must wait for release");
+      const box = await preview.boundingBox();
+      assert.ok(side === "left" ? box.x + box.width / 2 < middle.x : box.x + box.width / 2 > middle.x);
+    }
+    await previewEdge("left");
+    await page.mouse.move(middle.x, middle.y, { steps: 8 });
+    await preview.waitFor({ state: "hidden" });
+    await page.mouse.up();
+    await settleLayout();
+    assert.equal(await assistant.getAttribute("data-floating"), "true", "leaving an edge keeps the panel floating");
+    const beforeCancel = await assistant.boundingBox();
+    await previewEdge("right");
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+    await page.mouse.up();
+    await settleLayout();
+    assert.equal(await assistant.getAttribute("data-floating"), "true");
+    assert.deepEqual(await assistant.boundingBox(), beforeCancel, "cancel restores the free-floating position");
+    for (const side of ["right", "left"]) {
+      await previewEdge(side);
+      if (side === "right") await screenshot(`${locale}-dock-preview`);
+      await page.mouse.up();
+      await settleLayout();
+      await preview.waitFor({ state: "hidden" });
+      assert.equal(await assistant.getAttribute("data-floating"), null);
+      await assertLayout("canvas", side);
+      assert.deepEqual(await viewport(), savedViewport);
+      assert.deepEqual(await selection(), selected);
+      assert.equal(await editorText(), draftText);
+      if (side === "right") await placement.click();
+    }
     await selectMode("agent");
     await page.getByTestId("workspace-float-chat").press("Enter");
     await settleLayout();
@@ -704,6 +755,48 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   assert.equal(await pending.innerText(), pendingText, "pointer interactions in the modal preserve the pending reference");
+  for (const [width, locale] of [[390, "zh-CN"], [1720, "en-US"]]) {
+    const zh = locale === "zh-CN";
+    await page.setViewportSize({ width, height: 900 });
+    await selectMode("agent");
+    await setLocale(locale);
+    await selectMode("canvas");
+    if (!await canvas.isVisible()) await page.locator(".cw-narrow-region-toggle").press("Enter");
+    await canvas.waitFor();
+    const rail = canvas.getByRole("toolbar", { name: zh ? "画布创作工具" : "Canvas creation tools" });
+    const labels = zh ? ["添加文本", "添加图片", "添加视频", "添加音频", "添加时间线", "添加主体"] :
+      ["Add Text", "Add Image", "Add Video", "Add Audio", "Add Timeline", "Add Subject"];
+    const kinds = ["text", "image", "video", "audio", "timeline", "subject"];
+    for (const [index, label] of labels.entries()) {
+      const button = rail.getByRole("button", { name: label, exact: true });
+      const box = await button.boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 900, label);
+      const previous = new Set((await state()).canvasItems.map(item => item.id));
+      await button.click();
+      const saved = await until(state, value => value.canvasItems.some(item => !previous.has(item.id)), label);
+      assert.deepEqual(saved.canvasItems.filter(item => !previous.has(item.id)).map(item => item.kind), [kinds[index]], label);
+    }
+    const libraryName = zh ? "资产库" : "Asset library";
+    await rail.getByRole("button", { name: libraryName, exact: true }).click();
+    const library = page.getByRole("dialog", { name: libraryName, exact: true });
+    await library.waitFor();
+    await library.getByRole("button", { name: zh ? "关闭资产库" : "Close asset library", exact: true }).click();
+    await library.waitFor({ state: "hidden" });
+
+    await rail.getByRole("button", { name: labels[0], exact: true }).press("End");
+    const uploadButton = rail.getByRole("button", { name: zh ? "上传本地素材" : "Upload local asset", exact: true });
+    assert.ok(await uploadButton.evaluate(button => button === document.activeElement));
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+    const name = `workspace-rail-${locale}.png`;
+    const bytes = await rail.screenshot();
+    await chooser.setFiles({ name, mimeType: "image/png", buffer: bytes });
+    const uploaded = await until(state, value => value.assets.some(asset => asset.name === name), name);
+    const assets = uploaded.assets.filter(asset => asset.name === name);
+    assert.equal(assets.length, 1);
+    const downloaded = await page.request.get(`${base}/api${root}/assets/${assets[0].id}/content`, { headers });
+    assert.ok(downloaded.ok());
+    assert.deepEqual(await downloaded.body(), bytes);
+  }
   // Exercise the desktop project's sidebar alongside the same chat components.
   await page.setViewportSize({ width: 1720, height: 900 });
   await page.addInitScript(() => {
@@ -737,7 +830,7 @@ try {
   assert.ok(Math.abs(desktopCanvas.x - (sidebar.x + sidebar.width)) <= 1);
   assert.ok(desktopCanvas.x + desktopCanvas.width <= desktopChat.x + 1);
   assert.deepEqual(errors, []);
-  console.log("PASS workspace modes: bilingual chat docking, dragging, keyboard movement, bounds, persistence, shared draft, uninterrupted reference upload and running tasks");
+  console.log("PASS workspace modes: bilingual right default and saved docks, edge previews and release, keyboard, direct nodes and upload, shared draft and uninterrupted running tasks");
 } catch (error) {
   console.error(error);
   if (page) console.error({ errors, page: (await page.locator("body").innerText()).slice(-6000) });

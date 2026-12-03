@@ -45,6 +45,7 @@ import { CanvasActionsContext } from "../CanvasActionsContext";
 import { CanvasConnectionLine, CanvasConnectionPreview, CanvasInteractionOverlay } from "../CanvasConnections";
 
 import { CanvasCreationMenu, CreationMenuContent } from "../CanvasCreationMenu";
+import { VideoLinkDialog } from "../VideoLinkDialog";
 import { CanvasFlowSurface } from "../CanvasFlowSurface";
 
 import { CanvasIcon } from "../CanvasIcon";
@@ -224,6 +225,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     importDocument,
     importFiles,
     importInput,
+    importUrl,
     importLibrarySubjects,
     initializationError,
     insertLibraryItems,
@@ -393,6 +395,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     setWelcomeOpen(false);
   };
   const [exampleLoading, setExampleLoading] = useState(false);
+  const [linkImportPoint, setLinkImportPoint] = useState<{ x: number; y: number } | null>(null);
   const exampleCatalog = useRef<Promise<ExampleEntry[]> | null>(null);
   const optimizedPrompts = useRef(new Map<string, string>());
   const loadExamples = () =>
@@ -1313,34 +1316,29 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           }}
         />
       )}
-      <CanvasToolRail
-        menuOpen={Boolean(menu?.trigger)}
-        libraryOpen={libraryOpen}
-        onToggleMenu={(trigger) => {
-          if (menu?.trigger === trigger) {
-            setMenu(null);
-            return;
-          }
-          const { right, top } = trigger.getBoundingClientRect();
-          setMenu({ mode: "create", trigger, x: right, y: top, world: center() });
-        }}
-        onAssets={() => setLibraryOpen(true)}
-        onUpload={() => openFilePicker()}
-      />
-      {!doc.nodes.length && ready && (
-        <div className="cw-empty">
-          <h1>{t("canvas.workspace.empty.title")}</h1>
-          <p>{t("canvas.workspace.empty.hint")}</p>
-          <button
-            type="button"
-            disabled={readOnly || exampleLoading}
-            onClick={() => void openExamplePicker()}
-          >
-            {t("canvas.workspace.empty.browseExamples")}
-            <CanvasIcon name="chevronRight" size={14} />
-          </button>
-        </div>
-      )}
+      <div className="cw-canvas-tools">
+        <CanvasToolRail
+          readOnly={readOnly}
+          libraryOpen={libraryOpen}
+          onCreate={(kind) => addNode(kind)}
+          onAssets={() => setLibraryOpen(true)}
+          onUpload={() => openFilePicker()}
+        />
+        {!doc.nodes.length && ready && (
+          <div className="cw-empty">
+            <h1>{t("canvas.workspace.empty.title")}</h1>
+            <p>{t("canvas.workspace.empty.hint")}</p>
+            <button
+              type="button"
+              disabled={readOnly || exampleLoading}
+              onClick={() => void openExamplePicker()}
+            >
+              {t("canvas.workspace.empty.browseExamples")}
+              <CanvasIcon name="chevronRight" size={14} />
+            </button>
+          </div>
+        )}
+      </div>
       {!ready && <div className="cw-loading canvas-loading-message"><span className="canvas-loading-spinner" aria-hidden="true" />{t("canvas.workspace.loading.opening")}</div>}
 
       <div className="cw-bottom-left">
@@ -2147,7 +2145,6 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           x={menu.x}
           y={menu.y}
           mode={menu.mode ?? "context"}
-          anchor={menu.trigger}
           canPaste={Boolean(clipboard.current?.nodes.length)}
           canUndo={businessHistory.undo && !historyReplaying}
           canRedo={businessHistory.redo && !historyReplaying}
@@ -2158,6 +2155,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             setLibraryOpen(true);
           }}
           onUpload={() => openFilePicker()}
+          onImportUrl={readOnly ? undefined : () => setLinkImportPoint(menu.world)}
           onPaste={() => paste()}
           onUndo={() => replayHistory()}
           onRedo={() => replayHistory(true)}
@@ -2678,6 +2676,15 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         </button>
       )}
 
+      {assistantLayout.dockPreview && (
+        <div className="cw-assistant-dock-preview" data-dock-preview={assistantLayout.dockPreview}
+          style={{
+            top: assistantLayout.surface.top + 14,
+            left: assistantLayout.dockPreview === "left" ? assistantLayout.surface.left + 14 : undefined,
+          }}>
+          <span>{t(assistantLayout.dockPreview === "left" ? "assistant.panel.releaseDockLeft" : "assistant.panel.releaseDockRight")}</span>
+        </div>
+      )}
       {ready && !welcomeOpen && (
         <AssistantPanel
           key={doc.id}
@@ -2733,6 +2740,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         />
       )}
 
+      {linkImportPoint && (
+        <VideoLinkDialog
+          onClose={() => setLinkImportPoint(null)}
+          onSubmit={(url, signal) => importUrl(url, linkImportPoint, signal)}
+        />
+      )}
       <input
         ref={fileInput}
         className="sr-only"
