@@ -368,6 +368,9 @@ def real_opencode_worker(tmp_path, monkeypatch, request):
         result = subprocess.run([sys.executable, '-m', 'pytest', request.node.nodeid, '-s', '-q'],
             env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1'},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout + 30)
+        if os.getenv('OPENDIRECTOR_ORDER_PROBE') == '1':
+            print(f'OpenCode worker result {request.node.name}: exit={result.returncode}', flush=True)
+            print(result.stdout, end='', flush=True)
         assert result.returncode == 0, result.stdout
         return False
 

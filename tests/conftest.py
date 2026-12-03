@@ -4,14 +4,33 @@ Pytest loads this module before importing test modules. Capability markers are
 registered here too, so a gate reads the same everywhere and `pytest -ra` always
 explains why a case was skipped.
 """
-import pytest
+import os
 import socket
+import subprocess
+import sys
+
+import pytest
 
 pytest_plugins = ['ci_hardware', 'ci_profile']
 
 from opendirector.wiring import configure_runtime
 
 configure_runtime()
+
+
+def pytest_runtest_logreport(report):
+    if (report.when != 'teardown' or sys.platform != 'linux'
+            or os.getenv('OPENDIRECTOR_ORDER_PROBE') != '1'
+            or os.getenv('OPENDIRECTOR_REAL_CLI_WORKER') == '1'):
+        return
+    result = subprocess.run(['ps', '-eo', 'pid=,ppid=,stat=,comm='], capture_output=True,
+                            text=True, check=True, timeout=5)
+    processes = [line.split(maxsplit=3) for line in result.stdout.splitlines()]
+    opencode_pids = {pid for pid, _, _, command in processes if command == 'opencode'}
+    survivors = [f'{command}(pid={pid},ppid={parent},state={state})'
+                 for pid, parent, state, command in processes
+                 if pid in opencode_pids or parent in opencode_pids]
+    print(f'OpenCode processes after {report.nodeid}: {", ".join(survivors) or "none"}', flush=True)
 
 
 @pytest.fixture(autouse=True)
