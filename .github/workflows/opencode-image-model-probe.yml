@@ -15,7 +15,7 @@ jobs:
   image-model:
     if: github.repository == 'FayeSpica/OpenDirector'
     runs-on: ubuntu-22.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -35,7 +35,7 @@ jobs:
           sudo apt-get install --yes ffmpeg bubblewrap ripgrep
           python -m pip install -r requirements.txt
           python -m pip check
-      - name: Compare isolated and prefixed image-model trials
+      - name: Compare joined and split pytest invocations
         env:
           OPENDIRECTOR_REAL_CLI: '1'
           OPENDIRECTOR_ORDER_PROBE: '1'
@@ -52,30 +52,43 @@ jobs:
             rg --version
             ffmpeg -version
           } | tee "$evidence/environment.log"
-          printf 'trial\tarm\tpytest_exit\timage_model\n' | tee "$evidence/results.tsv"
+          printf 'trial\tarm\tprefix_exit\timage_pytest_exit\timage_model\n' | tee "$evidence/results.tsv"
           any_failed=0
           trial=0
           image='tests/test_agent_visual_gate.py::test_real_opencode_native_visual_input[image-model]'
-          for arm in A B B A A B; do
+          prefix=(tests/test_native_runtime.py -k real_opencode -m cpu)
+          for arm in joined split split joined joined split; do
             trial=$((trial + 1))
             directory="$evidence/trial-$trial"
             mkdir -p "$directory"
             export XDG_DATA_HOME="$RUNNER_TEMP/image-model-xdg-$trial/data"
             export XDG_STATE_HOME="$RUNNER_TEMP/image-model-xdg-$trial/state"
             export XDG_CACHE_HOME="$RUNNER_TEMP/image-model-xdg-$trial/cache"
-            cases=("$image")
-            limit=90s
-            if [ "$arm" = B ]; then
-              cases=(tests/test_native_runtime.py "$image" -k real_opencode -m cpu)
-              limit=480s
-            fi
+            export PYTEST_DEBUG_TEMPROOT="$RUNNER_TEMP/image-model-worker-$trial"
+            mkdir -p "$PYTEST_DEBUG_TEMPROOT"
+            base="$RUNNER_TEMP/image-model-pytest-$trial"
             echo "::group::image-model trial $trial ($arm)"
+            prefix_status=combined
             set +e
-            timeout --kill-after=5s "$limit" python -m pytest -q -s -ra --tb=short \
-              --basetemp "$RUNNER_TEMP/image-model-pytest-$trial" \
-              --junitxml "$directory/pytest.xml" "${cases[@]}" \
-              2>&1 | tee "$directory/trace.log"
-            status=${PIPESTATUS[0]}
+            if [ "$arm" = split ]; then
+              timeout --kill-after=5s 480s python -m pytest -q -s -ra --tb=short \
+                --basetemp "$base" --junitxml "$directory/prefix.xml" "${prefix[@]}" \
+                2>&1 | tee "$directory/prefix-trace.log"
+              prefix_status=${PIPESTATUS[0]}
+              if [ -d "$base" ]; then
+                touch "$base/.order-probe-prefix-finished"
+              fi
+              OPENDIRECTOR_KEEP_BASETEMP=1 timeout --kill-after=5s 90s python -m pytest -q -s -ra --tb=short \
+                --basetemp "$base" --junitxml "$directory/pytest.xml" "$image" \
+                2>&1 | tee "$directory/trace.log"
+              status=${PIPESTATUS[0]}
+            else
+              timeout --kill-after=5s 480s python -m pytest -q -s -ra --tb=short \
+                --basetemp "$base" --junitxml "$directory/pytest.xml" \
+                tests/test_native_runtime.py "$image" -k real_opencode -m cpu \
+                2>&1 | tee "$directory/trace.log"
+              status=${PIPESTATUS[0]}
+            fi
             set -e
             image_result=$(python - "$directory/pytest.xml" <<'PY_TEST'
           import sys
@@ -102,7 +115,7 @@ jobs:
                   print("failed")
           PY_TEST
             )
-            printf '%s\t%s\t%s\t%s\n' "$trial" "$arm" "$status" "$image_result" | tee -a "$evidence/results.tsv"
+            printf '%s\t%s\t%s\t%s\t%s\n' "$trial" "$arm" "$prefix_status" "$status" "$image_result" | tee -a "$evidence/results.tsv"
             echo "::endgroup::"
             if [ "$status" -ne 0 ] || [ "$image_result" != passed ]; then
               any_failed=1

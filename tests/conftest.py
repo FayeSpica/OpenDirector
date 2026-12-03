@@ -5,6 +5,7 @@ registered here too, so a gate reads the same everywhere and `pytest -ra` always
 explains why a case was skipped.
 """
 import os
+from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -61,6 +62,17 @@ def public_cdn(monkeypatch):
         return lookup(host, port, *args, **kwargs)
 
     monkeypatch.setattr(socket, 'getaddrinfo', resolve)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionstart(session):
+    config = session.config
+    if os.environ.pop('OPENDIRECTOR_KEEP_BASETEMP', '') == '1':
+        base = Path(config.option.basetemp).resolve(strict=True)
+        if not (base / '.order-probe-prefix-finished').is_file():
+            raise pytest.UsageError('Split probe requires the completed prefix basetemp')
+        config._tmp_path_factory._basetemp = base
+        print('OpenCode split probe: retained prefix basetemp', flush=True)
 
 
 def pytest_configure(config):
