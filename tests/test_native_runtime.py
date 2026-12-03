@@ -8,6 +8,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+from tempfile import mkdtemp
 import threading
 from time import monotonic
 from types import SimpleNamespace
@@ -357,6 +358,13 @@ def test_opencode_resume_rejects_unexpected_or_changing_session_ids(tmp_path, mo
     assert json.loads(saved.read_text()) == previous
 
 
+def opencode_pytest_worker_args(node_id):
+    args = [sys.executable, '-m', 'pytest', node_id, '-s', '-q']
+    if os.getenv('OPENDIRECTOR_ORDER_PROBE') == '1':
+        args.extend(['--basetemp', mkdtemp(prefix='opencode-worker-', dir=os.environ['PYTEST_DEBUG_TEMPROOT'])])
+    return args
+
+
 @pytest.fixture
 def real_opencode_worker(tmp_path, monkeypatch, request):
     """Bound real CLI cases in isolated workers and clean up owned processes."""
@@ -365,7 +373,7 @@ def real_opencode_worker(tmp_path, monkeypatch, request):
     assert native.executable('default') is not None, 'Bundled OpenCode is not installed'
     timeout = 105 if 'windows_unicode_pipeline' in request.node.name else 60
     if os.environ.get('OPENDIRECTOR_REAL_CLI_WORKER') != '1':
-        result = subprocess.run([sys.executable, '-m', 'pytest', request.node.nodeid, '-s', '-q'],
+        result = subprocess.run(opencode_pytest_worker_args(request.node.nodeid),
             env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1'},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout + 30)
         if os.getenv('OPENDIRECTOR_ORDER_PROBE') == '1':
@@ -783,7 +791,7 @@ def test_real_opencode_watchdog_cleans_up_stalled_cli(tmp_path):
         pytest.skip('Bundled OpenCode is not installed')
     marker = tmp_path / 'pid'
     case = f'{__file__}::test_real_opencode_native_skill_and_gateway_write[False-default]'
-    result = subprocess.run([sys.executable, '-m', 'pytest', case, '-s', '-q'],
+    result = subprocess.run(opencode_pytest_worker_args(case),
         env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1', 'OPENDIRECTOR_TEST_CLI_STALL': str(marker)},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=25)
     assert result.returncode != 0

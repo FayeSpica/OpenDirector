@@ -15,7 +15,7 @@ jobs:
   image-model:
     if: github.repository == 'FayeSpica/OpenDirector'
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -54,8 +54,8 @@ jobs:
           } | tee "$evidence/environment.log"
           printf 'trial\tarm\tprefix_exit\tprefix_watchdog\timage_pytest_exit\timage_model\n' | tee "$evidence/results.tsv"
           image='tests/test_agent_visual_gate.py::test_real_opencode_native_visual_input[image-model]'
-          fresh='tests/test_native_runtime.py::test_real_opencode_native_skill_and_gateway_write[False-default]'
-          resumed='tests/test_native_runtime.py::test_real_opencode_native_skill_and_gateway_write[True-default]'
+          full_prefix=(tests/test_native_runtime.py -k real_opencode -m cpu)
+          watchdog='tests/test_native_runtime.py::test_real_opencode_watchdog_cleans_up_stalled_cli'
 
           use_state() {
             local root=$1
@@ -70,7 +70,7 @@ jobs:
 
           any_failed=0
           trial=0
-          for arm in A F_same F_clean R_same A; do
+          for arm in A B_full B_clean W_same B_full A; do
             trial=$((trial + 1))
             directory="$evidence/trial-$trial"
             mkdir -p "$directory"
@@ -81,23 +81,38 @@ jobs:
             prefix_watchdog=none
             set +e
             if [ "$arm" != A ]; then
-              prefix="$fresh"
-              if [ "$arm" = R_same ]; then
-                prefix="$resumed"
+              prefix=("${full_prefix[@]}")
+              prefix_limit=480s
+              if [ "$arm" = W_same ]; then
+                prefix=("$watchdog")
+                prefix_limit=100s
               fi
-              timeout --kill-after=5s 100s python -m pytest -q -s -ra --tb=short \
-                --basetemp "$base" --junitxml "$directory/prefix.xml" "$prefix" \
+              timeout --kill-after=5s "$prefix_limit" python -m pytest -q -s -ra --tb=short \
+                --basetemp "$base" --junitxml "$directory/prefix.xml" "${prefix[@]}" \
                 2>&1 | tee "$directory/prefix-trace.log"
               prefix_status=${PIPESTATUS[0]}
               prefix_watchdog=no
-              if grep -q 'watchdog.fired' "$directory/prefix-trace.log"; then
+              if python - "$directory/prefix.xml" <<'PY_PREFIX'
+          import sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report = Path(sys.argv[1])
+          failed_with_watchdog = report.is_file() and any(
+              "watchdog.fired" in (entry.text or "")
+              for entry in ElementTree.parse(report).iter()
+              if entry.tag in ("error", "failure")
+          )
+          raise SystemExit(not failed_with_watchdog)
+          PY_PREFIX
+              then
                 prefix_watchdog=yes
               fi
             fi
             keep=0
             case "$arm" in
-              F_clean) use_state "$trial_root/clean-image" ;;
-              F_same|R_same)
+              B_clean) use_state "$trial_root/clean-image" ;;
+              B_full|W_same)
                 keep=1
                 touch "$base/.order-probe-prefix-finished"
                 ;;
