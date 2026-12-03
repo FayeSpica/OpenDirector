@@ -256,6 +256,11 @@
       ]
     },
     {
+      "file": "canvas_png_alpha.mjs",
+      "lanes": ["extended"],
+      "note": "Checks transparent, translucent and opaque canvas image pixels over another node in both themes. Seeds projects through /src on Vite."
+    },
+    {
       "file": "canvas_progressive_load.mjs",
       "lanes": ["gate"],
       "note": "Bilingual structure-first opening with one held and one failed media read, retained asset bindings, retry and late reads across a project switch. Seeds projects through /src on Vite."
