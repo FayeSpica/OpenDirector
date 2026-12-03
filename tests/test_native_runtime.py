@@ -357,6 +357,32 @@ def test_opencode_resume_rejects_unexpected_or_changing_session_ids(tmp_path, mo
     assert json.loads(saved.read_text()) == previous
 
 
+def _isolated_worker_launch(tmp_path: Path, node_id: str, extra_env: dict[str, str] | None = None) -> tuple[list[str], dict[str, str]]:
+    env = {**os.environ, **(extra_env or {}), 'OPENDIRECTOR_REAL_CLI_WORKER': '1'}
+    args = [sys.executable, '-m', 'pytest', node_id, '-s', '-q']
+    state = tmp_path / 'worker-state'
+    paths = {
+        'TMPDIR': 'tmp',
+        'TMP': 'tmp',
+        'TEMP': 'tmp',
+        'XDG_DATA_HOME': 'data',
+        'XDG_STATE_HOME': 'state',
+        'XDG_CACHE_HOME': 'cache',
+        'XDG_CONFIG_HOME': 'config',
+        'PYTEST_DEBUG_TEMPROOT': 'workers',
+    }
+    if os.name != 'nt':
+        paths.update(HOME='home', XDG_RUNTIME_DIR='runtime')
+    for variable, name in paths.items():
+        path = state / name
+        path.mkdir(parents=True, exist_ok=True)
+        env[variable] = str(path)
+    if os.name != 'nt':
+        Path(env['XDG_RUNTIME_DIR']).chmod(0o700)
+    env['OPENDIRECTOR_WORKER_STATE_ISOLATED'] = '1'
+    return [*args, '--basetemp', str(state / 'pytest')], env
+
+
 @pytest.fixture
 def real_opencode_worker(tmp_path, monkeypatch, request):
     """Bound real CLI cases in isolated workers and clean up owned processes."""
@@ -365,14 +391,15 @@ def real_opencode_worker(tmp_path, monkeypatch, request):
     assert native.executable('default') is not None, 'Bundled OpenCode is not installed'
     timeout = 105 if 'windows_unicode_pipeline' in request.node.name else 60
     if os.environ.get('OPENDIRECTOR_REAL_CLI_WORKER') != '1':
-        result = subprocess.run([sys.executable, '-m', 'pytest', request.node.nodeid, '-s', '-q'],
-            env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1'},
+        args, env = _isolated_worker_launch(tmp_path, request.node.nodeid)
+        result = subprocess.run(args, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout + 30)
         assert result.returncode == 0, result.stdout
         return False
 
-    for name in ('XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
-        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    if os.getenv('OPENDIRECTOR_WORKER_STATE_ISOLATED') != '1':
+        for name in ('XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
+            monkeypatch.setenv(name, str(tmp_path / name.lower()))
     from opendirector.agent.process import _signal_tree
     processes = []
     spawn = asyncio.create_subprocess_exec
@@ -780,8 +807,8 @@ def test_real_opencode_watchdog_cleans_up_stalled_cli(tmp_path):
         pytest.skip('Bundled OpenCode is not installed')
     marker = tmp_path / 'pid'
     case = f'{__file__}::test_real_opencode_native_skill_and_gateway_write[False-default]'
-    result = subprocess.run([sys.executable, '-m', 'pytest', case, '-s', '-q'],
-        env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1', 'OPENDIRECTOR_TEST_CLI_STALL': str(marker)},
+    args, env = _isolated_worker_launch(tmp_path, case, {'OPENDIRECTOR_TEST_CLI_STALL': str(marker)})
+    result = subprocess.run(args, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=25)
     assert result.returncode != 0
     assert 'stage: fresh turn' in result.stdout

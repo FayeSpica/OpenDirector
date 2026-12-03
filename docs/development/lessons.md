@@ -145,6 +145,7 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Forwarding streamed model responses through the loopback gateway.
 - **Lesson:** [Issue #274](https://github.com/ThinkFlowLab/OpenDirector/issues/274) reproduced bundled OpenCode 1.19.5 / Bun 1.4.4 receiving every byte of a close-delimited response but never completing its body reader. Tools could execute before a 300-second timeout replayed the same model context. Python consumers completed the same response, so Python-only tests missed the integration failure.
 - **Check:** Preserve incremental forwarding with explicit HTTP framing. Terminate the body only after successful upstream exhaustion; leave transport failures and cancellation distinguishable from completion. Exercise the actual bundled consumer with a local mock model, asserting request and tool execution counts, continuation with tool results, final text and persisted state. HTTP completion is not model completion or business acceptance.
+- **OpenCode worker follow-up:** A [same-runner comparison](https://github.com/FayeSpica/OpenDirector/actions/runs/47029419494) reproduced the visual watchdog after the full OpenCode prefix in three legacy runs. Three interleaved runs passed with per-worker temporary, XDG, pytest and POSIX home paths. Apply the same isolation before launching both ordinary workers and forced-timeout workers. The experiment changed these paths together, so it does not identify a single trigger.
 
 ## Native reply text can contain presentation protocols
 
