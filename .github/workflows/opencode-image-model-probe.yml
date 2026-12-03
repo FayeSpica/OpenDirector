@@ -15,7 +15,7 @@ jobs:
   image-model:
     if: github.repository == 'FayeSpica/OpenDirector'
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -35,7 +35,7 @@ jobs:
           sudo apt-get install --yes ffmpeg bubblewrap ripgrep
           python -m pip install -r requirements.txt
           python -m pip check
-      - name: Compare shared and isolated OpenCode state
+      - name: Compare full-prefix legacy and worker isolation
         env:
           OPENDIRECTOR_REAL_CLI: '1'
           OPENDIRECTOR_ORDER_PROBE: '1'
@@ -55,7 +55,6 @@ jobs:
           printf 'trial\tarm\tprefix_exit\tprefix_watchdog\timage_pytest_exit\timage_model\n' | tee "$evidence/results.tsv"
           image='tests/test_agent_visual_gate.py::test_real_opencode_native_visual_input[image-model]'
           full_prefix=(tests/test_native_runtime.py -k real_opencode -m cpu)
-          watchdog='tests/test_native_runtime.py::test_real_opencode_watchdog_cleans_up_stalled_cli'
 
           use_state() {
             local root=$1
@@ -70,54 +69,40 @@ jobs:
 
           any_failed=0
           trial=0
-          for arm in A B_full B_clean W_same B_full A; do
+          for arm in legacy isolated isolated legacy legacy isolated; do
             trial=$((trial + 1))
             directory="$evidence/trial-$trial"
             mkdir -p "$directory"
             trial_root="$RUNNER_TEMP/image-model-order-$trial"
             use_state "$trial_root/initial"
+            export OPENDIRECTOR_WORKER_ISOLATION="$arm"
             echo "::group::image-model trial $trial ($arm)"
-            prefix_status=none
-            prefix_watchdog=none
             set +e
-            if [ "$arm" != A ]; then
-              prefix=("${full_prefix[@]}")
-              prefix_limit=480s
-              if [ "$arm" = W_same ]; then
-                prefix=("$watchdog")
-                prefix_limit=100s
-              fi
-              timeout --kill-after=5s "$prefix_limit" python -m pytest -q -s -ra --tb=short \
-                --basetemp "$base" --junitxml "$directory/prefix.xml" "${prefix[@]}" \
-                2>&1 | tee "$directory/prefix-trace.log"
-              prefix_status=${PIPESTATUS[0]}
-              prefix_watchdog=no
-              if python - "$directory/prefix.xml" <<'PY_PREFIX'
+            timeout --kill-after=5s 480s python -m pytest -q -s -ra --tb=short \
+              --basetemp "$base" --junitxml "$directory/prefix.xml" "${full_prefix[@]}" \
+              2>&1 | tee "$directory/prefix-trace.log"
+            prefix_status=${PIPESTATUS[0]}
+            prefix_watchdog=no
+            if python - "$directory/prefix.xml" <<'PY_PREFIX'
           import sys
           from pathlib import Path
           from xml.etree import ElementTree
 
           report = Path(sys.argv[1])
           failed_with_watchdog = report.is_file() and any(
-              "watchdog.fired" in (entry.text or "")
-              for entry in ElementTree.parse(report).iter()
-              if entry.tag in ("error", "failure")
+            "watchdog.fired" in (entry.text or "")
+            for entry in ElementTree.parse(report).iter()
+            if entry.tag in ("error", "failure")
           )
           raise SystemExit(not failed_with_watchdog)
           PY_PREFIX
-              then
-                prefix_watchdog=yes
-              fi
+            then
+              prefix_watchdog=yes
             fi
-            keep=0
-            case "$arm" in
-              B_clean) use_state "$trial_root/clean-image" ;;
-              B_full|W_same)
-                keep=1
-                touch "$base/.order-probe-prefix-finished"
-                ;;
-            esac
-            OPENDIRECTOR_KEEP_BASETEMP="$keep" timeout --kill-after=5s 90s python -m pytest -q -s -ra --tb=short \
+            if [ -d "$base" ]; then
+              touch "$base/.order-probe-prefix-finished"
+            fi
+            OPENDIRECTOR_KEEP_BASETEMP=1 timeout --kill-after=5s 90s python -m pytest -q -s -ra --tb=short \
               --basetemp "$base" --junitxml "$directory/pytest.xml" "$image" \
               2>&1 | tee "$directory/trace.log"
             status=${PIPESTATUS[0]}
