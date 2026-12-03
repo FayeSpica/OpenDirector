@@ -718,15 +718,23 @@ def test_capabilities_names_commands_that_have_no_command_model(help_color):
     assert result.exit_code == 0, result.output
     listed = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
     assert {"job wait", "job show", "project show", "query", "model list", "model show",
-            "model availability", "asset import", "video create", "canvas add-material",
+            "model availability", "asset import", "video create", "video compress",
+            "video compression-task", "canvas add-material",
             "canvas text create", "timeline import", "timeline export", "timeline default-font",
             "voice list", "voice create", "voice delete"} <= set(listed)
     assert listed["canvas add-material"]["required"] == ["asset", "x", "y"]
     assert listed["job show"]["required"] == ["job_id"]
     assert "options" not in listed["job show"]
-    detailed = json.loads(CliRunner().invoke(cli.app, ["capabilities"]).output)["commands"]
-    assert "--asset-id" not in [option.split()[-1] for entry in detailed for option in entry.get("options", ())]
-    assert "--object-id" in [option for entry in detailed for option in entry.get("options", ())]
+    assert set(listed["video compress"]["required"]) == {"asset_id", "operation_id"}
+    assert listed["video compression-task"]["required"] == ["task_id"]
+    result = CliRunner().invoke(cli.app, ["capabilities"])
+    assert result.exit_code == 0, result.output
+    detailed = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
+    query_options = {option.split()[-1] for option in detailed["query"]["options"]}
+    assert "--asset-id" not in query_options
+    assert "--object-id" in query_options
+    assert {"--asset-id", "--operation-id", "--preset"} <= set(detailed["video compress"]["options"])
+    assert "--action" in detailed["video compression-task"]["options"]
 
 
 @pytest.mark.parametrize("live", [False, True], ids=["http", "agent"])
