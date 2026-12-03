@@ -6,10 +6,18 @@
  * translating on read preserves stable ids/values and avoids cloning the whole
  * catalog for every locale.
  */
+import { translate } from "../i18n/messages.ts";
 import type { Locale } from "../i18n/types.ts";
 import type { CanvasToolDefinition, ToolField } from "./toolCatalog.ts";
 
 const EN: Record<string, string> = {
+  "视频压缩": "Compress Video",
+  "压缩档位": "Compression preset",
+  "原分辨率 · 高画质": "Original resolution · High quality",
+  "1080p · 均衡（推荐）": "1080p · Balanced (recommended)",
+  "720p · 小文件": "720p · Small file",
+  "480p · 预览": "480p · Preview",
+
   "仅自定义画幅使用，单位像素；服务上限未确认。":
     "Only used for custom aspect ratios, in pixels; the service limit is unconfirmed.",
   "选区矩形数据无效。": "Invalid selection rectangle data.",
@@ -274,6 +282,7 @@ export function translateTool(
   locale: Locale,
   tool: CanvasToolDefinition,
 ): CanvasToolDefinition {
+  if (tool.id === "video-compress") return { ...tool, title: translate(locale, "tools.compression.title"), description: translate(locale, "tools.compression.hint") };
   if (locale === "zh-CN") return tool;
   return {
     ...tool,

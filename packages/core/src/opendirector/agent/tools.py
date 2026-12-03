@@ -301,6 +301,17 @@ def tools() -> list[dict]:
                               {'type': 'object', 'properties': {'type': command_type, 'payload': {'type': 'object'},
                                'expectedVersions': versions, 'expectedPreview': {'type': ['string', 'null']}}, '$defs': definitions,
                                'required': ['type', 'payload'], 'additionalProperties': False}))
+    result.append(tool_schema('video_compress',
+        'Start local MP4 compression without overwriting the source. Returns a durable task; inspect with compression_task and publish explicitly after success.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetId': {'type': 'string', 'format': 'uuid'},
+         'preset': {'type': 'string', 'enum': ['quality', 'balanced', 'small', 'preview']}},
+         'required': ['taskId', 'sourceAssetId', 'preset'], 'additionalProperties': False}))
+    result.append(tool_schema('compression_task',
+        'Inspect, request cancellation, or publish a successful compression result as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
     result.append(tool_schema('prompt_optimize',
         'Rewrite an image or video draft with its saved references and the configured text model. '
         'Return a draft only; does not edit the node or generate media. Use [[OD_REF_n]] and inlineReferences to retain inline reference positions.',
@@ -351,6 +362,22 @@ class AgentTools:
     async def execute(self, project_id: UUID, turn_id: UUID, session: str, call_id: str,
                       name: str, arguments: dict, roots: list[Path], config: dict | None, native_runtime: str | None = None,
                       execution_directory: Path | None = None, *, runtime_model=None, thinking='auto') -> JsonValue:
+        if name in {'video_compress', 'compression_task'}:
+            service = self.generation.tool_tasks
+            task_id = str(UUID(arguments['taskId']))
+            pid = str(project_id)
+            if name == 'video_compress':
+                return await service.submit(pid, dict(id=task_id, tool='video-compress',
+                    sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
+                    parameters={'preset': arguments['preset']}), session)
+            task = await asyncio.to_thread(service.get, pid, task_id)
+            if task['tool'] != 'video-compress':
+                raise ProjectError('Select a video compression task.', 422, code='invalid_input')
+            if arguments['action'] == 'cancel':
+                return await service.cancel(pid, task_id, session, wait=False)
+            if arguments['action'] == 'publish':
+                return await asyncio.to_thread(service.placement, pid, task_id, 'placed', session, policy='explicit')
+            return task
         if name == 'prompt_optimize':
             item_id = UUID(arguments['itemId'])
             value = PromptOptimizationInput.model_validate({k: v for k, v in arguments.items() if k != 'itemId'})

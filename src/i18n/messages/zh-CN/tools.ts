@@ -1,5 +1,13 @@
 /** Tool catalog, tool editors and local media tools. */
 export const tools = {
+  "tools.compression.title": "视频压缩",
+  "tools.compression.preset": "压缩档位",
+  "tools.compression.hint": "后台压缩为 MP4（H.264 + AAC），保持时长、比例与帧率，不放大画面。保留原文件，另存压缩结果；默认保留第一条音轨。大小取决于内容，已压缩的视频不保证进一步缩小。",
+  "tools.compression.start": "开始压缩",
+  "errors.tools.phase.compressVideo": "正在压缩视频",
+  "errors.tools.error.compressionPreset": "请选择有效的压缩档位。",
+  "errors.tools.error.compressionSource": "压缩时请选择一个视频。",
+
   "tools.nodeTask.presetNote": "生成结果会连接到当前节点。",
   "tools.nodeTask.panelAria": "{title}面板",
   "tools.nodeTask.close": "退出{title}",

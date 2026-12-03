@@ -1,4 +1,12 @@
 export const tools = {
+  "tools.compression.title": "Compress Video",
+  "tools.compression.preset": "Compression preset",
+  "tools.compression.hint": "Compress to MP4 (H.264 + AAC) in the background, preserving duration, aspect ratio and frame rate without upscaling. Save a new result and keep the original; retain the first audio track. Size depends on content; already compressed videos may not become smaller.",
+  "tools.compression.start": "Start compression",
+  "errors.tools.phase.compressVideo": "Compressing video",
+  "errors.tools.error.compressionPreset": "Choose a valid compression preset.",
+  "errors.tools.error.compressionSource": "Select one video to compress.",
+
   "tools.nodeTask.presetNote":
     "The result connects to this node.",
   "tools.nodeTask.panelAria": "{title} panel",

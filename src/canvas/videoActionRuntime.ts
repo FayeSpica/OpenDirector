@@ -108,6 +108,8 @@ export function initialVideoActionParameters(
   switch (tool) {
     case "video-trim":
       return { outputFormat: "webm" };
+    case "video-compress":
+      return { preset: "balanced" };
     case "video-upscale":
       return { resolution: "4K" };
     case "video-depth-capture":

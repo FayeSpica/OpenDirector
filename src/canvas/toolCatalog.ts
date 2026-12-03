@@ -1,7 +1,7 @@
 /** Authored local task contract. These descriptors are not a private API client.
  * Unverified dynamic model, price, distance, brightness and resolution options require capabilities.
  */
-import { getActiveLocale, tNow } from "../i18n/messages.ts";
+import { getActiveLocale, tNow, translate } from "../i18n/messages.ts";
 import { translateToolText } from "./toolText.ts";
 
 export type CanvasToolId =
@@ -27,6 +27,7 @@ export type CanvasToolId =
   | "video-edit"
   | "video-extend"
   | "video-partial-reshoot"
+  | "video-compress"
   | "video-upscale"
   | "video-frame-interpolation"
   | "video-depth-capture"
@@ -191,6 +192,8 @@ function tool(
   };
 }
 export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
+  tool("video-compress", translate("zh-CN", "tools.compression.title"), translate("zh-CN", "tools.compression.hint"), [],
+    { category: "video", sources: ["video"], parameterCoverage: "verified" }),
   tool(
     "layers",
     "图层工作台",

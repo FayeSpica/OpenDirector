@@ -224,3 +224,19 @@ opendirector --project PROJECT_UUID asset download --id ASSET_UUID --revision 1 
 ### Download original assets
 
 Use `project show` to get the asset ID and revision. `asset download` copies the original bytes of that revision to a new file. This read requires no editing lease or asset registration. In Agent Shell the active project is already selected, and the output path must stay inside the current execution directory.
+
+## Video compression / 视频压缩
+
+Open **Compress Video** on a video node, choose a preset, and start compression. The local FFmpeg task keeps the original and places a compressed H.264 MP4 on a new canvas node when it succeeds. The presets are original resolution, 1080p, 720p and 480p. Resolution presets cap the short edge and do not upscale the video. Audio is encoded as AAC when present.
+
+选中视频节点后打开**视频压缩**，选择档位并开始压缩。本地 FFmpeg 任务保留原片，成功后将压缩后的 H.264 MP4 放在新画布节点上。档位有原分辨率、1080p、720p 和 480p。分辨率档位限制短边，低于该分辨率的素材不会放大。有音轨时使用 AAC 编码。
+
+From the CLI, supply the source asset ID and a stable operation ID. The operation ID is also the task ID. Query the task, request cancellation with `--action cancel`, or publish a successful result with `--action publish`.
+
+在 CLI 中传入源素材 ID 和固定的操作 ID。操作 ID 同时也是任务 ID。可以查询任务，用 `--action cancel` 请求取消，或用 `--action publish` 将成功结果发布到画布。
+
+```sh
+opendirector video compress --asset-id ASSET_ID --operation-id TASK_ID --preset balanced
+opendirector video compression-task TASK_ID
+opendirector video compression-task TASK_ID --action publish
+```

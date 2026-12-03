@@ -1857,6 +1857,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 key={activeAction.token}
                 node={actionNode}
                 tool={activeAction.tool}
+                fields={toolCatalog.capabilities[activeAction.tool]?.fields}
                 nodes={doc.nodes}
                 draft={actionNode.data.taskDraft}
                 mediaContainer={actionMedia}

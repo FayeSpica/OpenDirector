@@ -186,6 +186,40 @@ def timeline_import(ctx: typer.Context, file: Path, operation_id: Annotated[UUID
     if value['status'] != 'applied': raise typer.Exit(1)
 
 
+@group("video").command("compress", help="Compress one asset in the background; keeps the original. Query the returned task ID.")
+def video_compress(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
+                   operation_id: Annotated[UUID, typer.Option()],
+                   preset: Annotated[Literal['quality', 'balanced', 'small', 'preview'], typer.Option()] = 'balanced'):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call('video_compress', dict(taskId=str(operation_id), sourceAssetId=str(asset_id), preset=preset), identity=operation_id)
+    else:
+        client.open()
+        value = client.request('POST', client.path('/tool-tasks'), json=dict(id=str(operation_id),
+            tool='video-compress', sourceAssetIds=[str(asset_id)], parameters={'preset': preset}))
+    emit(value)
+
+
+@group("video").command("compression-task", help="Query a compression task, request cancellation or publish its successful output.")
+def compression_task(ctx: typer.Context, task_id: Annotated[UUID, typer.Argument()],
+                     action: Annotated[Literal['get', 'cancel', 'publish'], typer.Option()] = 'get'):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call('compression_task', dict(taskId=str(task_id), action=action))
+    else:
+        value = client.request('GET', client.path(f'/tool-tasks/{task_id}'))
+        if value['tool'] != 'video-compress':
+            raise ProjectError('Select a video compression task.', 422)
+        if action != 'get':
+            client.open()
+            suffix = 'cancel' if action == 'cancel' else 'placement'
+            value = client.request('POST', client.path(f'/tool-tasks/{task_id}/{suffix}'),
+                json={'state': 'placed', 'policy': 'explicit'} if action == 'publish' else {})
+    emit(value)
+
+
 TAKE_OVER_HINT = {
     "en": ("Or, with the user's agreement, run the command again with --take-over before the subcommand; that window "
            "then switches to preview and can take editing back with \u201cEdit in this window\u201d."),

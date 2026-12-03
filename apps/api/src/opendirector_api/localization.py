@@ -19,6 +19,8 @@ from opendirector.domain.capability_messages import english_capability_message, 
 from opendirector.domain.creation.assets import ASSET_DOWNLOAD_ENGLISH
 
 ENGLISH_BY_CODE = {
+    'video_compression_preset': 'Choose a valid compression preset.',
+    'video_compression_source': 'Select one video to compress.',
     **ASSET_DOWNLOAD_ENGLISH,
     'keyframe_unsupported': 'This model or mode does not support keyframes. Clear the keyframe times or choose another model.',
     'keyframe_mode': 'Keyframes work in Universal reference mode only, not with first/last frames, continuation or structure control.',

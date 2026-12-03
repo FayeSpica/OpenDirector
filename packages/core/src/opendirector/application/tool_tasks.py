@@ -282,6 +282,11 @@ class ToolTasks(ToolTaskLifecycle):
         if spec.recipe is None:
             raise ProjectError(f"该工具需要接入具备「{'、'.join(LABELS[item] for item in spec.requires({}))}」能力的模型。", 409)
         parameters = value.get('parameters') or {}
+        if spec.id == 'video-compress':
+            from .tool_video_compression import compression_preset
+            compression_preset(parameters)
+            if len(value.get('sourceAssetIds') or []) != 1:
+                raise ProjectError('压缩时请选择一个视频。', 422, code='video_compression_source')
         mask_id = identifier(str(value['maskAssetId'])) if value.get('maskAssetId') else None
         annotation_id = identifier(str(value['annotationAssetId'])) if value.get('annotationAssetId') else None
         needs = spec.requires(parameters)

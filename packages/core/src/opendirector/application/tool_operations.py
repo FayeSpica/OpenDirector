@@ -13,6 +13,7 @@ from opendirector.application.tool_image_edits import (
     outpaint, panorama, product_replacement, smart_edit, view_control,
 )
 from opendirector.application.tool_image_segments import cutout, layer_decompose, select_image_objects
+from opendirector.application.tool_video_compression import PRESETS as COMPRESSION_PRESETS, video_compress
 from opendirector.domain.image_presets import PRESETS, preset_instructions
 from opendirector.application.tool_video_recipes import (
     AUDIO_MODES, audio_separation, depth_capture, mask_composite, frame_interpolation, partial_reshoot,
@@ -92,6 +93,8 @@ TOOLS: dict[str, ToolSpec] = {item.id: item for item in [
              lambda parameters: ('audio.separate',) if parameters.get('mode') in {'soundEffects', 'description'} else (),
              audio_separation, (_select('mode', '分离方式', list(AUDIO_MODES.items()), 'all'),),
              note='本地处理：完整音轨直接分离；人声/背景声为滤波近似，干净分轨需接入音轨分离模型。'),
+    ToolSpec('video-compress', ('video',), _needs(), video_compress,
+             (_select('preset', '压缩档位', [(key, value.label) for key, value in COMPRESSION_PRESETS.items()], 'balanced'),)),
     ToolSpec('video-upscale', ('video',), _needs(), video_upscale, note='本地 Lanczos 插值放大，不调用模型。'),
     ToolSpec('video-frame-interpolation', ('video',), _needs(), frame_interpolation,
              (_select('fps', '输出帧率', [(30, '30 fps'), (60, '60 fps')], 60),), note='本地运动补偿插帧，不调用模型。'),

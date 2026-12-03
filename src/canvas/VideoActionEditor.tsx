@@ -10,7 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../i18n/types.ts";
-import { translateTool } from "./toolText.ts";
+import { translateTool, translateToolText } from "./toolText.ts";
 import { CanvasIcon } from "./CanvasIcon";
 import { ControlSlider } from "./ControlSlider";
 import { TooltipButton } from "./TooltipButton";
@@ -25,6 +25,7 @@ import {
   type CanvasToolTask,
   type ToolParameters,
   type ToolValue,
+  type ToolField,
 } from "./toolCatalog";
 import { centeredVideoCrop, fitVideoCrop, type VideoCrop } from "./videoCrop";
 import { withMediaDuration } from "./editorMedia";
@@ -57,6 +58,7 @@ export interface VideoActionEditorProps {
   unavailableReason?: string;
   /** Canvas nodes offered as the second source of two-source tools. */
   nodes?: readonly CanvasNode[];
+  fields?: readonly ToolField[];
 }
 
 const LOCAL = new Set<CanvasToolId>([
@@ -106,6 +108,7 @@ function VideoActionSession({
   onGenerate,
   unavailableReason,
   nodes = [],
+  fields = [],
 }: VideoActionEditorProps) {
   const { t, locale } = useI18n();
   const definition = translateTool(
@@ -1312,6 +1315,14 @@ function VideoActionSession({
         {tool === "extract-audio" && (
           <p className="cw-va-hint">{t("tools.videoEditor.extract.hint")}</p>
         )}
+        {tool === "video-compress" && (
+          <>
+            {choices(t("tools.compression.preset"), "preset",
+              (fields.find((field) => field.key === "preset")?.options ?? []).map((option) =>
+                [option.value, translateToolText(locale, option.label)]))}
+            <p className="cw-va-hint">{t("tools.compression.hint")}</p>
+          </>
+        )}
         {tool === "video-trim" &&
           choices(t("tools.videoEditor.outputFormat"), "outputFormat", [
             ["webm", "WebM"],
@@ -1422,7 +1433,7 @@ function VideoActionSession({
                 }
               }}
             >
-              {t("tools.videoEditor.generate")}
+              {tool === "video-compress" ? t("tools.compression.start") : t("tools.videoEditor.generate")}
             </button>
           </>
         )}

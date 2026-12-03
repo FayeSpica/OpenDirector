@@ -65,6 +65,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     pipelines = PipelineExecutor(creation_projects, creation_generation, model_configs)
     creation_generation.pipelines = pipelines
     creation_tools = ToolTasks(store, model_configs, CreationToolAssets(creation_projects), projects=creation_projects, availability=availability)
+    creation_generation.tool_tasks = creation_tools
     catalog = ModelCatalog(model_configs, chat_provider or ChatCompletions(), availability)
 
     active_agents = {}
