@@ -31,7 +31,7 @@ async function patchInstalledTestCopy() {
     if (process.platform === 'darwin') {
       const hash = createHash('sha256').update(asar.getRawHeader(replacement).headerString).digest('hex');
       const plist = resolve(dirname(archive), '..', 'Info.plist');
-      execFileSync('/usr/libexec/private/tmp/opendirector-v017-fork-buildlistBuddy', ['-c', 'Set :ElectronAsarIntegrity:Resources/app.asar:hash ' + hash, plist]);
+      execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Set :ElectronAsarIntegrity:Resources/app.asar:hash ' + hash, plist]);
     }
     renameSync(replacement, archive);
     console.log('Matched every installed ASAR entry except the smoke fixture.');
