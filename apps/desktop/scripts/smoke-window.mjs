@@ -444,7 +444,7 @@ async function smokeTraceWindows(window, projectId) {
   await evaluate(`document.querySelector(${JSON.stringify(editor)}).focus()`);
   await window.webContents.insertText(' and continued afterward');
   await waitFor(async () => (await draft())?.includes('continued afterward'), 'Assistant composer stopped accepting input');
-  if (openedChat) await evaluate("document.querySelector('.cw-chat-button').click()");
+  if (openedChat) await evaluate("document.querySelector('.cw-assistant-collapse').click()");
 }
 
 async function waitFor(check, message, attempts = 150) {

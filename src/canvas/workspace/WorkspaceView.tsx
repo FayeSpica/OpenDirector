@@ -532,7 +532,6 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   }, [doc.id, doc.nodes]);
 
   const desktop = !!window.opendirectorDesktop;
-  const showDesktopNavigation = desktop && workspaceMode === "canvas";
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => {
     try { return desktop && localStorage.getItem("opendirector.desktop.sidebar.v1") === "open"; }
     catch { return false; }
@@ -639,7 +638,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       ref={root}
       data-testid="canvas-workspace"
       data-edit-mode={readOnly ? "preview" : "edit"}
-      data-desktop-sidebar={showDesktopNavigation && desktopSidebarOpen ? "open" : "closed"}
+      data-desktop-sidebar={desktop && desktopSidebarOpen ? "open" : "closed"}
       data-edge-motion={pageVisible && canvasVisible}
       data-assistant-open={assistantVisible}
       data-chat-dock={workspaceMode === "canvas" && !assistantLayout.mobile ? assistantLayout.side : undefined}
@@ -825,7 +824,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             {editSession.error && <span role="alert">{editSession.error}</span>}
           </> : <span className="cw-save-status" title={saveStatusText}>
             <i className={saveStatus.state === "saved" ? "saved" : ""} />
-            {showDesktopNavigation && desktopSidebarOpen ? saveStatusText : switchingStatus || saveStatusText}
+            {desktop && desktopSidebarOpen ? saveStatusText : switchingStatus || saveStatusText}
           </span>}
           {saveStatus.state === "failed" && (
             <div className="cw-save-conflict-actions">
@@ -938,7 +937,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           {!editing && modeSwitch}
         </div>
       </header>
-      {showDesktopNavigation && <DesktopSidebar open={desktopSidebarOpen} currentId={doc.id}
+      {desktop && <DesktopSidebar open={desktopSidebarOpen} currentId={doc.id}
         switchingStatus={switchingStatus}
         disabled={!ready || switching || projectRenaming}
         onToggle={() => setDesktopSidebarOpen(value => !value)}

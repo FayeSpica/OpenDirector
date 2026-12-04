@@ -802,23 +802,43 @@ try {
   await page.addInitScript(() => {
     window.opendirectorDesktop = { registerSession() {}, setLocale() {}, setExporting() {} };
     localStorage.setItem("opendirector.desktop.sidebar.v1", "open");
-    const markDesktop = () => { document.documentElement.dataset.desktopChrome = ""; };
+    const markDesktop = () => {
+      document.documentElement.dataset.desktopChrome = "";
+      document.documentElement.dataset.desktopPlatform = "darwin";
+    };
     if (document.documentElement) markDesktop();
     else window.addEventListener("DOMContentLoaded", markDesktop, { once: true });
   });
   await page.reload();
   await page.locator('.cw-workspace[data-desktop-sidebar="open"][aria-busy="false"]').waitFor();
+  const sidebarPanel = page.locator(".od-project-sidebar");
+  const captionActions = page.locator(".od-caption-actions");
+  const sidebarToggle = captionActions.getByRole("button", { name: "Toggle project sidebar", exact: true });
+  const projectTitle = page.locator(".cw-topbar .cw-project-title");
+  const canvasTitle = await projectTitle.boundingBox();
   await selectMode("agent");
-  assert.equal(await page.locator(".od-desktop-navigation").count(), 0);
-  const fullChat = await assistant.boundingBox();
-  assert.ok(Math.abs(fullChat.x) <= 1 && Math.abs(fullChat.width - page.viewportSize().width) <= 1);
+  assert.equal(await sidebarToggle.getAttribute("aria-expanded"), "true");
+  assert.ok(Math.abs((await projectTitle.boundingBox()).x - canvasTitle.x) <= 1);
+  const sidebar = await sidebarPanel.boundingBox();
+  const chatWithSidebar = await assistant.boundingBox();
+  assert.ok(Math.abs(chatWithSidebar.x - (sidebar.x + sidebar.width)) <= 1);
   await assertLayout("agent");
   await page.reload();
   await page.locator('.cw-workspace[data-workspace-mode="agent"][aria-busy="false"]').waitFor();
-  assert.equal(await page.locator(".od-project-sidebar").count(), 0);
+  assert.equal(await sidebarToggle.getAttribute("aria-expanded"), "true");
+  await sidebarToggle.click();
+  await until(async () => {
+    const actions = await captionActions.boundingBox();
+    const title = await projectTitle.boundingBox();
+    return title.x - (actions.x + actions.width);
+  }, gap => gap >= 8, "the closed desktop sidebar leaves room for the caption actions");
+  await captionActions.getByRole("button", { name: "New project", exact: true }).waitFor();
+  await until(() => assistant.boundingBox(),
+    chat => Math.abs(chat.x) <= 1 && Math.abs(chat.width - page.viewportSize().width) <= 1,
+    "closing the desktop sidebar expands the conversation");
+  await sidebarToggle.click();
   await selectMode("canvas");
   await page.locator('.cw-workspace[data-desktop-sidebar="open"]').waitFor();
-  const sidebar = await page.locator(".od-project-sidebar").boundingBox();
   const dockRightButton = assistant.getByRole("button", { name: "Dock chat to the right", exact: true });
   assert.equal(await dockRightButton.innerText(), "");
   await dockRightButton.hover();
@@ -829,6 +849,18 @@ try {
   const desktopChat = await assistant.boundingBox();
   assert.ok(Math.abs(desktopCanvas.x - (sidebar.x + sidebar.width)) <= 1);
   assert.ok(desktopCanvas.x + desktopCanvas.width <= desktopChat.x + 1);
+  assert.ok(await workspace.evaluate(element => {
+    const { backgroundColor, backgroundImage } = getComputedStyle(element);
+    return backgroundColor !== "rgba(0, 0, 0, 0)" || backgroundImage !== "none";
+  }), "the dock gutter does not expose the macOS window backdrop");
+  const desktopChatButton = page.locator(".cw-chat-button");
+  assert.equal(await desktopChatButton.isVisible(), false, "only the panel shows a collapse control");
+  await assistant.locator(".cw-assistant-collapse").click();
+  await desktopChatButton.waitFor();
+  assert.equal(await desktopChatButton.getAttribute("aria-expanded"), "false");
+  await desktopChatButton.click();
+  await assistant.waitFor();
+  assert.equal(await desktopChatButton.isVisible(), false);
   assert.deepEqual(errors, []);
   console.log("PASS workspace modes: bilingual right default and saved docks, edge previews and release, keyboard, direct nodes and upload, shared draft and uninterrupted running tasks");
 } catch (error) {
