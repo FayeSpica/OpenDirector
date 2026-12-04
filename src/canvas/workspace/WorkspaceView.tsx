@@ -108,6 +108,7 @@ import { TextNodeComposer } from "../TextNodeComposer";
 import "../themes.css";
 import { TimelineEditor } from "../TimelineEditor";
 import { TimelineOutputShortcut, useTimelineOutput } from "../TimelineOutput";
+import { sharedCanvasClipboardId } from "../sharedCanvasClipboard.ts";
 import { CANVAS_TOOLS, createCanvasToolTask, initialToolParameters } from "../toolCatalog";
 import { imagePresetsFromFields } from "../promptSkill.ts";
 
@@ -2178,7 +2179,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           x={menu.x}
           y={menu.y}
           mode={menu.mode ?? "context"}
-          canPaste={Boolean(clipboard.current?.nodes.length)}
+          canPaste={Boolean(clipboard.current || sharedCanvasClipboardId())}
           canUndo={businessHistory.undo && !historyReplaying}
           canRedo={businessHistory.redo && !historyReplaying}
           onCreate={(kind) => addNode(kind, menu.world)}

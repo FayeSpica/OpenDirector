@@ -234,6 +234,7 @@ export async function transferClipboardMedia(
       }
     }
   }
+  if (media.projectId === targetProjectId) return copy;
   const materialized = new Set<string>();
   for (const node of copy.nodes)
     if (

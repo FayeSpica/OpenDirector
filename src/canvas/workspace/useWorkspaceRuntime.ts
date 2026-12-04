@@ -22,8 +22,7 @@ import { validateNodeActionSource, type ResultSource } from "../linkedResults";
 import { newNodeGenerationSettings } from "../modelResolution.ts";
 import { preferredMediaModel } from "../agentPreferences.ts";
 import { type CanvasDocument, type CanvasNode, type CanvasNodeData, type CanvasNodeKind, type Point } from "../model";
-import { type CanvasFragment } from "../operations";
-import { type ClipboardMedia } from "../clipboardMedia.ts";
+import type { SharedCanvasClipboard } from "../sharedCanvasClipboard.ts";
 
 import { CanvasPointerGesture } from "../pointerGesture";
 import { type SubjectMediaSlot } from "../subjectMedia.ts";
@@ -213,8 +212,7 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
       ),
     [activeGenerations, doc.id, doc.nodes, jobs],
   );
-  const clipboard = useRef<CanvasFragment | null>(null);
-  const clipboardMedia = useRef<ClipboardMedia | null>(null);
+  const clipboard = useRef<SharedCanvasClipboard | null>(null);
   const pasting = useRef(false);
   const pasteCount = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -371,7 +369,6 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
   runtime.serviceRuns = serviceRuns;
   runtime.generationByNode = generationByNode;
   runtime.clipboard = clipboard;
-  runtime.clipboardMedia = clipboardMedia;
   runtime.pasting = pasting;
   runtime.pasteCount = pasteCount;
   runtime.fileInput = fileInput;

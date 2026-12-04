@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { errorMessage } from "../../backend/api.ts";
 
 import {
@@ -36,10 +36,18 @@ import { buildCanvasArchive, readCanvasArchive } from "../canvasArchive.ts";
 import {
   captureClipboardMedia,
   transferClipboardMedia,
-  type ClipboardMedia,
+  type RegisterMedia,
 } from "../clipboardMedia.ts";
 import { resourceNodeData } from "../projectAssets";
 import { persistCurrentDocument } from "../projectManagement";
+import {
+  isCanvasClipboard,
+  markCanvasClipboard,
+  readSharedCanvasClipboard,
+  sharedCanvasClipboardId,
+  writeSharedCanvasClipboard,
+  type SharedCanvasClipboard,
+} from "../sharedCanvasClipboard.ts";
 import { measureSubjectNodeHeight } from "../subjectLayoutMeasurement.ts";
 import {
   librarySubjectCommand,
@@ -61,7 +69,6 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     center,
     change,
     clipboard,
-    clipboardMedia,
     command,
     commitCanvasCommand,
     doc,
@@ -98,6 +105,7 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     uploadSource,
     uploadTarget,
   } = rt;
+  const receivedClipboard = useRef<SharedCanvasClipboard | null>(null);
 
   useEffect(() => {
     if (ready) prefetchWorkspaceProjects();
@@ -478,18 +486,22 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       },
     });
   };
-  const copy = () => {
-    clipboard.current = copySelection(
-      historyRef.current.present,
-      selectedRef.current,
-    );
-    clipboardMedia.current = captureMedia(clipboard.current);
+  const rememberClipboard = (fragment: CanvasFragment, message: string) => {
+    const entry = { id: crypto.randomUUID(), fragment, media: captureMedia(fragment) };
+    clipboard.current = entry;
     pasteCount.current = 0;
-    notify(
-      t("canvas.workspace.toast.copied", {
-        count: clipboard.current.nodes.length,
-      }),
+    void writeSharedCanvasClipboard(entry).then(
+      () => { if (clipboard.current === entry) notify(message); },
+      () => {
+        if (clipboard.current === entry) notify(t("canvas.workspace.toast.clipboardLocalOnly"));
+      },
     );
+    markCanvasClipboard(entry.id);
+  };
+  const copy = () => {
+    const fragment = copySelection(historyRef.current.present, selectedRef.current);
+    if (!fragment.nodes.length) return;
+    rememberClipboard(fragment, t("canvas.workspace.toast.copied", { count: fragment.nodes.length }));
   };
   const cut = () => {
     const movable = selectedRef.current.filter((id) => !lockedIds.has(id));
@@ -503,63 +515,48 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       return;
     }
     const fragment = result.fragment;
+    rememberClipboard(fragment, t("canvas.workspace.toast.cut", { count: fragment.nodes.length }));
     change(() => result.document);
-    clipboard.current = fragment;
-    clipboardMedia.current = captureMedia(fragment);
-    pasteCount.current = 0;
     setSelected([]);
     setMenu(null);
-    notify(
-      t("canvas.workspace.toast.cut", { count: fragment.nodes.length }),
-    );
   };
   const paste = (duplicate = false) => {
+    if (readOnly || !ready || switchPending.current) return;
     const before = historyRef.current.present;
-    const fragment = duplicate
-      ? copySelection(before, selectedRef.current)
-      : clipboard.current;
-    if (!fragment?.nodes.length) return;
-    const media = clipboardMedia.current;
-    if (!duplicate && media && media.projectId !== before.id) {
-      void pasteFromProject(fragment, media);
+    if (duplicate) {
+      const fragment = copySelection(before, selectedRef.current);
+      if (fragment.nodes.length) insertFragment(fragment, 40, "duplicate");
       return;
     }
-    insertFragment(
-      fragment,
-      40 * (duplicate ? 1 : ++pasteCount.current),
-      duplicate ? "duplicate" : "paste",
-    );
+    const id = sharedCanvasClipboardId();
+    const local = clipboard.current;
+    if (local?.media.projectId === before.id && (!id || local.id === id)) {
+      insertFragment(local.fragment, 40 * ++pasteCount.current);
+      return;
+    }
+    void pasteClipboard(id, before.id);
   };
-  const pasteFromProject = async (
-    fragment: CanvasFragment,
-    media: ClipboardMedia,
-  ) => {
+  const pasteClipboard = async (id: string | null, projectId: string) => {
     if (pasting.current) return;
     pasting.current = true;
-    const projectId = historyRef.current.present.id;
     try {
-      const transferred = await transferClipboardMedia(
-        fragment,
-        media,
-        projectId,
-        async (blob, title, kind, source) => {
-          const client = creationClient(projectId);
-          const upload = () =>
-            client.importBlob(blob, withMediaSuffix(title, blob.type), kind);
-          // Saved media is copied on the server. Unsaved media, or a source
-          // that changed or is gone, is uploaded from the bytes captured at copy.
-          const ref = source
-            ? await client.copyAsset(source).catch(upload)
-            : await upload();
-          // The page already holds these bytes; reading them back is not needed.
-          return {
-            assetId: ref.assetId,
-            src: await client.adoptMedia(ref.assetId, blob),
-          };
-        },
-      );
-      if (historyRef.current.present.id !== projectId) return;
-      insertFragment(transferred, 40 * ++pasteCount.current);
+      let entry = clipboard.current;
+      if (!entry || (id && entry.id !== id)) {
+        const received = receivedClipboard.current;
+        if (received && received.id === id) {
+          entry = received;
+        } else {
+          entry = await readSharedCanvasClipboard(id);
+          receivedClipboard.current = entry;
+          pasteCount.current = 0;
+        }
+      }
+      if (switchPending.current || historyRef.current.present.id !== projectId) return;
+      if (!entry) return;
+      const { fragment, media } = entry;
+      const prepared = await transferClipboardMedia(fragment, media, projectId, registerClipboardMedia(projectId));
+      if (switchPending.current || historyRef.current.present.id !== projectId) return;
+      insertFragment(prepared, 40 * ++pasteCount.current);
     } catch (error) {
       notify(
         t("canvas.workspace.toast.crossCanvasPasteFailed", {
@@ -569,6 +566,19 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     } finally {
       pasting.current = false;
     }
+  };
+  const registerClipboardMedia = (projectId: string): RegisterMedia => async (blob, title, kind, source) => {
+    const client = creationClient(projectId);
+    if (source?.projectId === projectId && client.snapshot.assets.some((asset) => (
+      asset.id === source.assetId && asset.fingerprint === source.fingerprint
+    ))) {
+      return { assetId: source.assetId, src: await client.adoptMedia(source.assetId, blob) };
+    }
+    const upload = () => client.importBlob(blob, withMediaSuffix(title, blob.type), kind);
+    const ref = source && source.projectId !== projectId
+      ? await client.copyAsset(source).catch(upload)
+      : await upload();
+    return { assetId: ref.assetId, src: await client.adoptMedia(ref.assetId, blob) };
   };
   const insertFragment = (
     fragment: CanvasFragment,
@@ -962,6 +972,8 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
         event.preventDefault();
         uploadTarget.current = null;
         void importFiles([...event.clipboardData.files]);
+      } else if (isCanvasClipboard(event.clipboardData)) {
+        void paste();
       }
     };
     window.addEventListener("paste", onPaste);
@@ -981,7 +993,6 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
   rt.copy = copy;
   rt.cut = cut;
   rt.paste = paste;
-  rt.pasteFromProject = pasteFromProject;
   rt.insertFragment = insertFragment;
   rt.group = group;
   rt.ungroup = ungroup;

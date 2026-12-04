@@ -233,6 +233,7 @@ export const canvasWorkspace = {
     other: "Copied {count} nodes",
   },
   "canvas.workspace.toast.selectEditable": "Select an editable node first.",
+  "canvas.workspace.toast.clipboardLocalOnly": "Paste these nodes in this tab. Clipboard sharing is unavailable.",
   "canvas.workspace.toast.cutLocked":
     "The node or its members are protected by a locked reference; nothing was cut.",
   "canvas.workspace.toast.cut": {
