@@ -1,0 +1,71 @@
+name: Verify fork Windows package 461f31e
+
+on:
+  push:
+    branches: [recovery/desktop-461f31e]
+    paths:
+      - .github/desktop-recovery/**
+      - .github/workflows/fork-desktop-461f31e-verify-windows.yml
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: source
+
+env:
+  BUILD_SOURCE_SHA: 461f31e44249fcccc12f152adc1e2b79b3348b50
+
+jobs:
+  windows:
+    if: github.repository == 'FayeSpica/OpenDirector'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out recovery harness
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: harness
+          sparse-checkout: .github/desktop-recovery
+          persist-credentials: false
+      - name: Check out the exact source commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ThinkFlowLab/OpenDirector
+          ref: ${{ env.BUILD_SOURCE_SHA }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: source/.nvmrc
+      - name: Download the installer built from 461f31e
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-windows-461f31e
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: 47338458078
+      - name: Verify checksum, install, smoke test and uninstall
+        run: |
+          if ((git rev-parse HEAD) -ne $env:BUILD_SOURCE_SHA -or (node -p process.arch) -ne 'x64') {
+            throw 'Expected the exact source SHA and Windows x64'
+          }
+          npm ci --ignore-scripts --prefix apps/desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke fixture tool installation failed' }
+          $installer = Join-Path $env:GITHUB_WORKSPACE 'candidate/OpenDirector-v0.1.7-win-x64-unsigned.exe'
+          $expected = ((Get-Content "$installer.sha256" -Raw) -split '\s+')[0]
+          if ((Get-FileHash -Algorithm SHA256 $installer).Hash -ine $expected) { throw 'Installer checksum mismatch' }
+          $install = Join-Path $env:RUNNER_TEMP 'OpenDirector'
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$install" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          $harness = Join-Path $env:GITHUB_WORKSPACE 'harness/.github/desktop-recovery'
+          node (Join-Path $harness 'patch-smoke.cjs') (Join-Path $install 'resources/app.asar') (Join-Path $harness 'smoke-window.mjs')
+          if ($LASTEXITCODE -ne 0) { throw 'Recovery smoke fixture preparation failed' }
+          Copy-Item (Join-Path $harness 'smoke.mjs') 'apps/desktop/scripts/recovery-smoke.mjs'
+          node apps/desktop/scripts/recovery-smoke.mjs (Join-Path $install 'OpenDirector.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'Installed application smoke test failed' }
+          $uninstaller = Join-Path $install 'Uninstall OpenDirector.exe'
+          $removal = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($removal.ExitCode -ne 0 -or (Test-Path (Join-Path $install 'OpenDirector.exe'))) { throw 'Uninstall failed' }

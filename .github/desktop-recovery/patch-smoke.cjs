@@ -12,9 +12,9 @@ async function patchInstalledTestCopy() {
   assert.ok(rawArchive && rawHarness, 'Expected installed app.asar and the smoke module');
   const archive = resolve(rawArchive);
   const harness = resolve(rawHarness);
-  const testPath = 'scripts/smoke-window.mjs';
+  const testPath = join('scripts', 'smoke-window.mjs');
   assert.ok(!existsSync(archive + '.unpacked'), 'Unexpected unpacked application files');
-  const files = asar.listPackage(archive).map(path => path.slice(1).replaceAll('\\', '/'));
+  const files = asar.listPackage(archive).map(path => path.slice(1));
   assert.ok(files.includes(testPath), 'Missing installed smoke module');
   const staging = mkdtempSync(join(tmpdir(), 'opendirector-recovery-'));
   const replacement = join(dirname(archive), 'recovery-smoke.asar');
