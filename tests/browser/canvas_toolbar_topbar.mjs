@@ -36,8 +36,7 @@ async function seed(browser, zoom) {
     });
     const suffix = crypto.randomUUID().slice(0, 8);
     const first = createDocument(`Toolbar A ${suffix}`);
-    // The same top-left placement as canvas_progressive_load's Delayed node.
-    const top = image("Top", 40, 20);
+    const top = image("Top", 240, 20);
     const second = image("Second", 460, 120);
     first.nodes = [top, second];
     const other = createDocument(`Toolbar B ${suffix}`);
