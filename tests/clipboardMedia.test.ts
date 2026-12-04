@@ -132,6 +132,16 @@ test("copied media survives the source project revoking its object URLs", async 
   assert.equal(clip.data.src, urls[1]);
 });
 
+test("restoring previews in a second tab of the same project keeps generation intent and references", async () => {
+  const { fragment, generated } = fixture();
+  const media = captureClipboardMedia("project-a", fragment);
+  const restored = await transferClipboardMedia(fragment, media, "project-a", registrar().register);
+  assert.equal(restored.nodes[0]?.data.src, "blob:target/1");
+  assert.equal(restored.nodes[0]?.data.mediaRole, "generation");
+  assert.equal(restored.nodes[0]?.data.prompt, generated.data.prompt);
+  assert.deepEqual(restored.edges, fragment.edges);
+});
+
 test("a generated image pastes into another project as material without its task", async () => {
   const { fragment } = fixture();
   const media = captureClipboardMedia("project-a", fragment);
