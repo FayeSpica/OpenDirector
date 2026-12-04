@@ -357,6 +357,8 @@ The table records current execution before cutover, including main reruns and ni
 
 L1–L4 的自动检查不调用付费模型、不依赖真实服务；真实凭证与真实模型的验收属于需要明确授权的范围，不纳入本体系的自动执行。建议性结论与阻断性结论的边界见下节；已知失败模式的解读见 [CI 失败模式](ci-failures.md)。
 
+桌面安装检查也纳入 Release checks 汇总。PR、合并组合和 main push 按打包输入的变更范围运行，nightly gate-parity 完整运行。macOS 和 Windows 从各自安装包启动，流程与 tag 发布共用。 / The Release checks aggregate also includes installed desktop smoke tests. PRs, merge groups, and main pushes select the jobs by packaging inputs, while nightly gate parity runs both platforms. The tag release uses the same workflow. [桌面验证 / Desktop validation](desktop.zh-CN.md)
+
 ### 发布决策与 lane 政策
 
 - 切换前，候选 `v0.1.x` 仍须通过当前 gate-parity 发布门槛。队列完成验证并强制生效后，发布依据切换为与准确 main 内容对应的成功队列证据；nightly 不作为替代门槛，也不自动打 tag 或触发发布。/ Before cutover, candidate `v0.1.x` releases retain the current gate-parity bar. After queue validation and enforcement, release decisions use successful queue evidence proven to match exact main content; nightly is not a substitute gate and never automatically tags or publishes.

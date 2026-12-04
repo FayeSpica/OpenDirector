@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       run-heavy: ${{ steps.scope.outputs.run-heavy }}
+      run-desktop: ${{ steps.scope.outputs.run-desktop }}
       scope-reason: ${{ steps.scope.outputs.scope-reason }}
       changed-files: ${{ steps.scope.outputs.changed-files }}
     steps:
@@ -59,7 +60,13 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
         run: python scripts/ci/select_checks.py
+
+  desktop:
+    needs: static
+    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-desktop != 'false') || (!inputs.static-checks && needs.static.result == 'skipped')) }}
+    uses: ./.github/workflows/desktop-installers.yml
 
   python:
     needs: static
@@ -324,7 +331,7 @@ jobs:
   # cancelled or unexpectedly skipped lanes, including static-gate failures.
   checks:
     if: always()
-    needs: [static, python, frontend, browser]
+    needs: [static, python, frontend, browser, desktop]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:

@@ -16,13 +16,21 @@ let largeVideo;
 try {
  const runtime = resolve(dirname(binary), process.platform === 'darwin' ? '../Resources/runtime' : 'resources/runtime');
  const { python } = JSON.parse(await readFile(join(runtime, 'manifest.json'), 'utf8'));
+ const pythonBinary = join(runtime, python);
  // Give the isolated smoke process a real installed harness for the welcome flow.
- const harnessBin = execFileSync(join(runtime, python), ['-I', '-B', '-X', 'utf8', '-c',
+ const harnessBin = execFileSync(pythonBinary, ['-I', '-B', '-X', 'utf8', '-c',
   'from opendirector.installation import BUNDLED; print(BUNDLED / "bin")'], { encoding: 'utf8' }).trim();
  await access(join(harnessBin, process.platform === 'win32' ? 'opencode.exe' : 'opencode'));
  await access(join(runtime, 'bin/LICENSE.three.txt'));
- execFileSync(join(runtime, python), ['-I', '-B', '-X', 'utf8', '-c',
+ execFileSync(pythonBinary, ['-I', '-B', '-X', 'utf8', '-c',
   'from opendirector.installation import web_root; w = web_root() / "assets/motion-templates"; assert (w / "three.min.js").is_file() and "three.js authors" in (w / "LICENSE").read_text(encoding="utf-8")'], { encoding: 'utf8' });
+ execFileSync(pythonBinary, ['-I', '-B', '-X', 'utf8', '-c', [
+  'from pathlib import Path',
+  'from opendirector.infrastructure.model_configs import ModelConfigs',
+  'import sys',
+  'ModelConfigs(Path(sys.argv[1])).save("image", "http://127.0.0.1:1/v1", "desktop-smoke-image", "",',
+  '    connection_type="self_hosted", protocol="openai", auth_mode="none", capability_auto_check=False)',
+ ].join('\n'), join(directory, 'workspace')]);
  const video = process.platform === 'win32'
   ? await createLargeVideo(join(directory, 'large-video.mp4'))
   : null;

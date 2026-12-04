@@ -293,18 +293,21 @@ async function completeWelcome(window) {
     ['.cw-welcome-intro .cw-welcome-primary', null, 'Welcome did not offer Get started'],
     ['.cw-welcome-connection-options > button:last-child', null, 'Welcome did not offer an existing harness'],
     ['.cw-welcome-options > button', 'OpenCode', 'Bundled OpenCode was not available in Welcome'],
+    ['.cw-welcome-mode-canvas', null, 'Welcome did not offer Canvas mode after connecting OpenCode'],
   ]) {
     await waitFor(() => webContents.executeJavaScript(`(() => {
       const label = ${JSON.stringify(label)};
       const buttons = document.querySelectorAll(${JSON.stringify(`dialog.cw-welcome[open] ${selector}`)});
-      const button = [...buttons].find(item => !item.disabled && (!label || item.querySelector('strong')?.textContent === label));
+      const button = [...buttons].find(item => !item.matches(':disabled') && (!label || item.querySelector('strong')?.textContent === label));
       if (!button) return false;
       button.click();
       return true;
     })()`), error);
   }
   const input = 'dialog.cw-welcome[open] input[type="file"]';
-  await waitFor(() => webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(input)})`), 'Welcome did not reach the task chooser');
+  await waitFor(() => webContents.executeJavaScript(
+    '!!document.querySelector(\'dialog.cw-welcome[open] button[aria-labelledby$="-import"]:enabled\')',
+  ), 'Welcome did not enable Import media in Canvas mode');
   const debuggerSession = webContents.debugger;
   debuggerSession.attach();
   try {
@@ -410,10 +413,15 @@ async function smokeTraceWindows(window, projectId) {
   const editor = ".cw-assistant-composer [contenteditable=true]";
   await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(editor)})?.checkVisibility()`), 'Assistant composer did not open');
   await waitFor(() => evaluate(`(() => {
+    const workspace = document.querySelector('.cw-workspace');
     const chat = document.querySelector('#canvas-assistant').getBoundingClientRect();
     const canvas = document.querySelector('.cw-canvas-region').getBoundingClientRect();
-    const sidebar = document.querySelector('.cw-workspace[data-desktop-sidebar=open] .od-project-sidebar');
-    return chat.left >= (sidebar?.getBoundingClientRect().right ?? 0) && chat.right <= canvas.left;
+    const sidebar = workspace.dataset.desktopSidebar === 'open' ? workspace.querySelector('.od-project-sidebar') : null;
+    const sidebarRight = sidebar?.getBoundingClientRect().right ?? 0;
+    const tolerance = 2;
+    if (sidebarRight > Math.min(chat.left, canvas.left) + tolerance) return false;
+    if (workspace.dataset.chatDock === 'left') return chat.right <= canvas.left + tolerance;
+    return workspace.dataset.chatDock === 'right' && canvas.right <= chat.left + tolerance;
   })()`), 'The project sidebar, conversation and canvas overlap');
   await evaluate(`document.querySelector(${JSON.stringify(editor)}).focus()`);
   await window.webContents.insertText('Draft before opening trace');
@@ -427,17 +435,34 @@ async function smokeTraceWindows(window, projectId) {
     const first = live ? 'Live trace begins' : 'Historical trace';
     writeFileSync(file, event(first));
     const query = new URLSearchParams({ traceProject: projectId, turn, runtime: 'opencode', ...(live ? { live: '1' } : {}) });
-    await evaluate(`window.open('/?${query}', '_blank', 'noopener,noreferrer'); undefined`);
-    const child = await waitFor(() => BrowserWindow.getAllWindows().find(item =>
-      item.getParentWindow() === window && item.webContents.getURL().includes(turn)), 'Desktop trace did not open in its own window');
-    const contains = text => child.webContents.executeJavaScript(
-      `document.querySelector('.cw-trace-page')?.innerText.includes(${JSON.stringify(text)})`);
-    await waitFor(() => contains(first), 'Trace window did not read the stored trace');
-    appendFileSync(file, event('Trace file updated'));
-    if (live) await waitFor(() => contains('Trace file updated'), 'Live trace did not refresh');
-    else if (await contains('Trace file updated')) throw new Error('Historical trace unexpectedly refreshed');
-    child.close();
-    await waitFor(() => child.isDestroyed(), 'Trace window did not close');
+    const { webRequest } = window.webContents.session;
+    if (live) {
+      const prefix = `opendirector://app/api/creation/projects/${projectId}/assistant/traces/${turn}/`;
+      webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, done) => {
+        if (!details.url.startsWith(prefix) || !new URL(details.url).searchParams.has('cursor')) {
+          done({});
+          return;
+        }
+        const headers = Object.fromEntries(Object.entries(details.responseHeaders ?? {})
+          .filter(([name]) => name.toLowerCase() !== 'x-trace-running'));
+        done({ responseHeaders: { ...headers, 'X-Trace-Running': ['1'] } });
+      });
+    }
+    try {
+      await evaluate(`window.open('/?${query}', '_blank', 'noopener,noreferrer'); undefined`);
+      const child = await waitFor(() => BrowserWindow.getAllWindows().find(item =>
+        item.getParentWindow() === window && item.webContents.getURL().includes(turn)), 'Desktop trace did not open in its own window');
+      const contains = text => child.webContents.executeJavaScript(
+        `document.querySelector('.cw-trace-page')?.innerText.includes(${JSON.stringify(text)})`);
+      await waitFor(() => contains(first), 'Trace window did not read the stored trace');
+      appendFileSync(file, event('Trace file updated'));
+      if (live) await waitFor(() => contains('Trace file updated'), 'Live trace did not refresh');
+      else if (await contains('Trace file updated')) throw new Error('Historical trace unexpectedly refreshed');
+      child.close();
+      await waitFor(() => child.isDestroyed(), 'Trace window did not close');
+    } finally {
+      if (live) webRequest.onHeadersReceived(null);
+    }
     if (!(await draft())?.includes('Draft before opening trace')) throw new Error('Closing the trace lost the assistant draft');
   }
   window.focus();
