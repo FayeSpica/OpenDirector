@@ -52,7 +52,7 @@ try {
   await mkdir(userCliBin, { recursive: true });
   await mkdir(userInterpBin, { recursive: true });
   const interp = join(userInterpBin, 'od-smoke-node');
-  await writeFile(interp, `#!/bin/sh\nexec "${pythonBinary}" "$@"\n`, 'utf8');
+  await writeFile(interp, `#!/bin/sh\nexec "${pythonBinary}" -I -B "$@"\n`, 'utf8');
   await chmod(interp, 0o755);
   const piShim = join(userCliBin, 'pi');
   await writeFile(piShim, [
