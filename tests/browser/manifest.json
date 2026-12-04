@@ -189,6 +189,10 @@
       "note": "The model service editor keeps the shared control metrics, font and checkbox rows in the first-run host as well as in the settings dialog."
     },
     {
+      "file": "canvas_clipboard_order.mjs",
+      "lanes": ["extended"]
+    },
+    {
       "file": "canvas_crop.mjs",
       "previewSafe": true,
       "lanes": [

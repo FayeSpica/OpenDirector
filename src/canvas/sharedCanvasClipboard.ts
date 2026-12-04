@@ -20,16 +20,16 @@ interface StoredCanvasClipboard
   blobs: Map<string, Blob | null>;
 }
 
-function withClipboardLock<T>(operation: () => Promise<T>): Promise<T> {
+function withClipboardLock<T>(id: string, operation: () => Promise<T>): Promise<T> {
   return navigator.locks
-    ? navigator.locks.request(DATABASE, operation)
+    ? navigator.locks.request(`${DATABASE}.${id}`, operation)
     : operation();
 }
 
 async function accessClipboard<T>(
   mode: IDBTransactionMode,
-  access: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
+  access: (store: IDBObjectStore) => IDBRequest<T> | undefined,
+): Promise<T | undefined> {
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
@@ -37,10 +37,10 @@ async function accessClipboard<T>(
     request.onerror = () => reject(request.error);
   });
   try {
-    return await new Promise<T>((resolve, reject) => {
+    return await new Promise<T | undefined>((resolve, reject) => {
       const transaction = database.transaction(STORE, mode);
       const request = access(transaction.objectStore(STORE));
-      transaction.oncomplete = () => resolve(request.result);
+      transaction.oncomplete = () => resolve(request?.result);
       transaction.onabort = () => reject(transaction.error);
     });
   } finally {
@@ -72,19 +72,17 @@ export function markCanvasClipboard(id: string): void {
 }
 
 export function isCanvasClipboard(data: DataTransfer | null): boolean {
-  if (!data?.types.length) return true;
-  return data.getData(CANVAS_CLIPBOARD_TYPE) === sharedCanvasClipboardId();
+  const id = data?.getData(CANVAS_CLIPBOARD_TYPE);
+  return Boolean(id && id === sharedCanvasClipboardId());
 }
 
 export async function writeSharedCanvasClipboard({
   id,
   fragment,
   media,
-}: SharedCanvasClipboard): Promise<void> {
-  try {
-    localStorage.setItem(DATABASE, id);
-  } catch {}
-  await withClipboardLock(async () => {
+}: SharedCanvasClipboard): Promise<boolean> {
+  localStorage.setItem(DATABASE, id);
+  return withClipboardLock(id, async () => {
     const blobs = await Promise.all(Array.from(
       media.blobs,
       async ([src, pending]): Promise<[string, Blob | null]> =>
@@ -97,17 +95,20 @@ export async function writeSharedCanvasClipboard({
       sources: media.sources,
       blobs: new Map(blobs),
     };
-    await accessClipboard("readwrite", (store) => store.put(stored, LATEST));
+    const written = await accessClipboard("readwrite", (store) => {
+      if (sharedCanvasClipboardId() === id) return store.put(stored, LATEST);
+    });
+    return written !== undefined;
   });
 }
 
-export async function readSharedCanvasClipboard(id: string | null): Promise<SharedCanvasClipboard | null> {
-  return withClipboardLock(async () => {
+export async function readSharedCanvasClipboard(id: string): Promise<SharedCanvasClipboard | null> {
+  return withClipboardLock(id, async () => {
     const stored = await accessClipboard<StoredCanvasClipboard | undefined>(
       "readonly",
       (store) => store.get(LATEST),
     );
-    if (!stored || (id && stored.id !== id)) return null;
+    if (stored?.id !== id) return null;
     return {
       id: stored.id,
       fragment: stored.fragment,

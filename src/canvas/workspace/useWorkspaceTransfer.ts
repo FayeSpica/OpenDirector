@@ -490,8 +490,9 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     const entry = { id: crypto.randomUUID(), fragment, media: captureMedia(fragment) };
     clipboard.current = entry;
     pasteCount.current = 0;
+    if (entry.media.blobs.size) notify(t("canvas.workspace.toast.preparingClipboard"));
     void writeSharedCanvasClipboard(entry).then(
-      () => { if (clipboard.current === entry) notify(message); },
+      (written) => { if (written && clipboard.current === entry) notify(message); },
       () => {
         if (clipboard.current === entry) notify(t("canvas.workspace.toast.clipboardLocalOnly"));
       },
@@ -537,34 +538,36 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
     void pasteClipboard(id, before.id);
   };
   const pasteClipboard = async (id: string | null, projectId: string) => {
-    if (pasting.current) return;
-    pasting.current = true;
     try {
       let entry = clipboard.current;
-      if (!entry || (id && entry.id !== id)) {
+      if (id && entry?.id !== id) {
         const received = receivedClipboard.current;
         if (received && received.id === id) {
           entry = received;
         } else {
           entry = await readSharedCanvasClipboard(id);
+          if (sharedCanvasClipboardId() !== id) return;
           receivedClipboard.current = entry;
           pasteCount.current = 0;
         }
       }
       if (switchPending.current || historyRef.current.present.id !== projectId) return;
-      if (!entry) return;
+      if (!entry || pasting.current) return;
+      pasting.current = true;
       const { fragment, media } = entry;
-      const prepared = await transferClipboardMedia(fragment, media, projectId, registerClipboardMedia(projectId));
-      if (switchPending.current || historyRef.current.present.id !== projectId) return;
-      insertFragment(prepared, 40 * ++pasteCount.current);
+      try {
+        const prepared = await transferClipboardMedia(fragment, media, projectId, registerClipboardMedia(projectId));
+        if (switchPending.current || historyRef.current.present.id !== projectId) return;
+        insertFragment(prepared, 40 * ++pasteCount.current);
+      } finally {
+        pasting.current = false;
+      }
     } catch (error) {
       notify(
         t("canvas.workspace.toast.crossCanvasPasteFailed", {
           error: errorMessage(error),
         }),
       );
-    } finally {
-      pasting.current = false;
     }
   };
   const registerClipboardMedia = (projectId: string): RegisterMedia => async (blob, title, kind, source) => {
