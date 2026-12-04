@@ -51,6 +51,10 @@ The OpenCode hang tracked as #162 is unrelated and was not verified here.
 
 The toolbar top-bar test timed out on both main and PR #689 at 50% zoom. The center of the fixture node was behind the left rail, so the drag pressed Add Text. Use an exposed point on the node and check its hit target before sending pointer input. [Main run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47344640055/job/145081431931) · [PR run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47378835105/job/145201585744)
 
+## Desktop installer dependency resolution
+
+A Windows installer rerun resolved FastAPI 0.165.1 with OpenTelemetry API 1.46.0 and returned HTTP 500 in FastAPI's telemetry middleware. Desktop packaging constrains wheel dependencies to the repository lock. Compare the installed versions in the build log across reruns and run the packaged smoke test before shipping. [Windows run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47382086691/job/145228863573)
+
 ## 历史注记
 
 - 2026-11-07 前，Release checks 为单 job 顺序执行：Python 套件失败会静默跳过后续的契约检查、生产构建、wheel 验证与浏览器阶段（#158 之前，run 42224427798 印证）。现各步骤独立运行，失败不再互相掩盖。
