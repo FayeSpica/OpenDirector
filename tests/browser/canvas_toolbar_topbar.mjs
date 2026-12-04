@@ -36,7 +36,7 @@ async function seed(browser, zoom) {
     });
     const suffix = crypto.randomUUID().slice(0, 8);
     const first = createDocument(`Toolbar A ${suffix}`);
-    const top = image("Top", 220, 20);
+    const top = image("Top", 240, 20);
     const second = image("Second", 460, 120);
     first.nodes = [top, second];
     const other = createDocument(`Toolbar B ${suffix}`);
