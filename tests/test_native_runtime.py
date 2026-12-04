@@ -119,10 +119,17 @@ def test_cli_bridge_preserves_utf8_with_legacy_stdio_encoding():
         assert json.loads(result.stdout) == response
 
 
-@pytest.mark.parametrize('runtime', ['default', 'opencode', 'codex', 'claude'])
-@pytest.mark.parametrize("missing_rollout", [False, True])
+@pytest.mark.parametrize(
+    ('runtime', 'missing_rollout'),
+    [
+        pytest.param('default', False, id='False-default'),
+        pytest.param('opencode', False, id='False-opencode'),
+        pytest.param('codex', False, id='False-codex'),
+        pytest.param('codex', True, id='True-codex'),
+        pytest.param('claude', False, id='False-claude'),
+    ],
+)
 def test_native_events_real_cli_and_shared_write(tmp_path, monkeypatch, runtime, missing_rollout):
-    missing_rollout = missing_rollout and runtime == "codex"
     monkeypatch.setattr(native, "codex_session_available", lambda _: not missing_rollout)
     monkeypatch.setenv("TEST_MISSING_ROLLOUT", "1" if missing_rollout else "0")
     local = LocalProjects(tmp_path)
