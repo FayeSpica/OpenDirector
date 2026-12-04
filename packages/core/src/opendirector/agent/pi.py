@@ -1,8 +1,11 @@
 """pi coding agent: one `pi --mode json` process per turn over its JSONL event stream."""
 import asyncio
+import logging
 
 from opendirector.agent.process import terminate
 from opendirector.domain.projects import ProjectError
+
+logger = logging.getLogger(__name__)
 
 
 # A turn only inspects media and edits intermediates; project changes go through the CLI.
@@ -89,9 +92,12 @@ def parse_models(output: str) -> list[dict]:
 async def _run(binary: str, args: list[str], timeout: float) -> tuple[int, str]:
     process = await asyncio.create_subprocess_exec(
         binary, *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+        stderr=asyncio.subprocess.PIPE, start_new_session=True)
     try:
-        output, _ = await asyncio.wait_for(process.communicate(), timeout)
+        output, err = await asyncio.wait_for(process.communicate(), timeout)
+        if process.returncode:
+            detail = next((line.strip() for line in err.decode('utf-8', 'replace').splitlines() if line.strip()), '')[:200]
+            logger.warning('pi probe %s exited with %s%s', args, process.returncode, f': {detail}' if detail else '')
         return process.returncode, output.decode('utf-8', 'replace')
     finally:
         await terminate(process, group=True)

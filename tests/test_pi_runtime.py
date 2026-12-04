@@ -1,7 +1,9 @@
 import asyncio
 from contextlib import aclosing
 import json
+import logging
 from pathlib import Path
+import sys
 from uuid import uuid4
 
 import pytest
@@ -236,3 +238,36 @@ def test_runtime_ids_and_api_models_admit_every_runtime():
     for name in RUNTIMES:
         assert Turn(id=uuid4(), text='hi', runtime=name).runtime == name
         assert Draft(runtime=name).runtime == name
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='POSIX env shebang test')
+def test_shebang_cli_requires_interpreter_on_path_and_logs_stderr(tmp_path, monkeypatch, caplog):
+    cli_dir = tmp_path / 'cli-bin'
+    interp_dir = tmp_path / 'interp-bin'
+    cli_dir.mkdir()
+    interp_dir.mkdir()
+    interp = interp_dir / 'od-test-pi-interp'
+    interp.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding='utf-8')
+    interp.chmod(0o755)
+    binary = cli_dir / 'pi'
+    binary.write_text('#!/usr/bin/env od-test-pi-interp\n' + FAKE, encoding='utf-8')
+    binary.chmod(0o755)
+    monkeypatch.setattr('opendirector.agent.native.executable', lambda _: str(binary))
+    monkeypatch.setattr('opendirector.agent.catalog.executable', lambda _: str(binary))
+    monkeypatch.setenv('PI_TABLE', TABLE)
+    monkeypatch.setenv('PI_READY_PROVIDER', 'acme')
+
+    minimal_path = '/usr/bin:/bin:/usr/sbin:/sbin'
+    monkeypatch.setenv('PATH', minimal_path)
+    with caplog.at_level(logging.WARNING, logger='opendirector.agent.pi'):
+        assert asyncio.run(runtime_readiness('pi')) == 'unknown'
+        with pytest.raises(ProjectError) as error:
+            asyncio.run(model_choices('pi'))
+        assert error.value.status == 503
+    assert any('127' in record.message and 'od-test-pi-interp' in record.message for record in caplog.records)
+
+    monkeypatch.setenv('PATH', f'{interp_dir}:{minimal_path}')
+    assert asyncio.run(runtime_readiness('pi')) == 'ready'
+    assert [row['id'] for row in asyncio.run(model_choices('pi'))] == [
+        'acme/think-fast', 'acme/plain', 'other/other-model',
+    ]

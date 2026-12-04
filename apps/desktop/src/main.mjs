@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { Host, ownedURL, proxyRequest } from './host.mjs';
+import { resolveHostEnv } from './environment.mjs';
 import { messages, localeFor } from './locale.mjs';
 import { registerCommand, commandPath } from './command.mjs';
 
@@ -126,9 +127,9 @@ async function start() {
   const manifest = JSON.parse(readFileSync(join(runtime, 'manifest.json'), 'utf8'));
   if (typeof manifest.python !== 'string' || manifest.python.startsWith('/') || manifest.python.split(/[\\/]/).includes('..')) throw new Error('Invalid runtime Python path');
   if (manifest.version !== 1 || manifest.platform !== process.platform || manifest.arch !== process.arch) throw new Error('Runtime platform does not match this application');
+  const hostEnv = await resolveHostEnv({ runtimeBin: join(runtime, 'bin'), workspace, log });
   host = new Host({ python: join(runtime, manifest.python), directory: workspace, log,
-    env: { ...process.env, OPENDIRECTOR_ROOT: workspace,
-      PATH: join(runtime, 'bin') + (process.platform === 'win32' ? ';' : ':') + process.env.PATH },
+    env: hostEnv,
     onExit: () => { if (!quitting) void fatal(new Error(text().interrupted)); },
   });
   await host.ready;

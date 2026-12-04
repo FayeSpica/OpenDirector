@@ -51,6 +51,18 @@ export async function smokeWindow({ window, host, getLocale }) {
     if (fixture) result.largeVideo = await smokeLargeVideo(window, host, projectId, JSON.parse(fixture), result.projectIds.length === 1);
   }
   if (result.projectIds.length === 1) await smokeTraceWindows(window, result.projectIds[0]);
+  if (process.env.OPENDIRECTOR_DESKTOP_SMOKE_USER_PATH === '1') {
+    const projectId = result.projectIds[0];
+    const headers = { 'X-OpenDirector-Request': '1', 'X-OpenDirector-Desktop': host.token };
+    const statusResponse = await fetch(`${host.url}/api/creation/projects/${projectId}/assistant/runtimes/pi/status`, { headers });
+    const statusPayload = statusResponse.ok ? await statusResponse.json() : { status: `http-${statusResponse.status}` };
+    const modelsResponse = await fetch(`${host.url}/api/creation/projects/${projectId}/assistant/runtimes/pi/models`, { headers });
+    const modelsPayload = modelsResponse.ok ? await modelsResponse.json() : [];
+    result.inheritedUserPath = {
+      status: statusPayload.status,
+      models: Array.isArray(modelsPayload) ? modelsPayload.map(item => item.id) : [],
+    };
+  }
   result.sidebarInitiallyOpen = await window.webContents.executeJavaScript("document.querySelector('.cw-workspace').dataset.desktopSidebar === 'open'");
   if (!result.sidebarInitiallyOpen) {
     await window.webContents.executeJavaScript("document.querySelector('.od-caption-actions button').click()");
