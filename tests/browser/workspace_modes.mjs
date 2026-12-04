@@ -801,7 +801,6 @@ try {
   await page.setViewportSize({ width: 1720, height: 900 });
   await page.addInitScript(() => {
     window.opendirectorDesktop = { registerSession() {}, setLocale() {}, setExporting() {} };
-    localStorage.setItem("opendirector.desktop.sidebar.v1", "open");
     const markDesktop = () => {
       document.documentElement.dataset.desktopChrome = "";
       document.documentElement.dataset.desktopPlatform = "darwin";
@@ -810,16 +809,18 @@ try {
     else window.addEventListener("DOMContentLoaded", markDesktop, { once: true });
   });
   await page.reload();
-  await page.locator('.cw-workspace[data-desktop-sidebar="open"][aria-busy="false"]').waitFor();
+  await page.locator('.cw-workspace[data-desktop-sidebar="closed"][aria-busy="false"]').waitFor();
   const sidebarPanel = page.locator(".od-project-sidebar");
   const captionActions = page.locator(".od-caption-actions");
   const sidebarToggle = captionActions.getByRole("button", { name: "Toggle project sidebar", exact: true });
   const projectTitle = page.locator(".cw-topbar .cw-project-title");
+  await sidebarToggle.click();
+  const sidebar = await until(() => sidebarPanel.boundingBox(),
+    box => box && Math.abs(box.x) <= 1, "opening the desktop sidebar places it against the window edge");
   const canvasTitle = await projectTitle.boundingBox();
   await selectMode("agent");
   assert.equal(await sidebarToggle.getAttribute("aria-expanded"), "true");
   assert.ok(Math.abs((await projectTitle.boundingBox()).x - canvasTitle.x) <= 1);
-  const sidebar = await sidebarPanel.boundingBox();
   const chatWithSidebar = await assistant.boundingBox();
   assert.ok(Math.abs(chatWithSidebar.x - (sidebar.x + sidebar.width)) <= 1);
   await assertLayout("agent");
