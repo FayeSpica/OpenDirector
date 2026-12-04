@@ -8,50 +8,77 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-# OpenDirector
+<p align="center">
+  <strong>From an idea to a finished film — chat, canvas, Motion Studio, media editing, and timeline export in one local workspace.</strong>
+</p>
 
-**[Download OpenDirector](https://thinkflowlab.github.io/OpenDirector/#download)** for Apple Silicon Macs and Windows x64 PCs.
-
-**From an idea to a downloadable short film: generate through chat, organize on a canvas, edit media, and export from a timeline.**
-
-OpenDirector is an AI video creation workspace that runs locally and is accessed through your browser. Discuss ideas with the assistant and generate assets, organize and iterate on them on the canvas, edit images, video, and audio, then arrange your material on a timeline and export an MP4.
-
-Use it to explore visual ideas, refine assets, and make short films. Projects stay on your machine; generation uses the provider APIs or self-hosted model services you choose.
-
-[Official website](https://thinkflowlab.github.io/OpenDirector/en/) · [Download for macOS or Windows](https://thinkflowlab.github.io/OpenDirector/en/#download) · [Watch the example film](https://thinkflowlab.github.io/OpenDirector/en/#film) · [Installation guide](docs/guides/installation.md)
-
-[News](#news) · [Example film](#example-film-we-can-still-win) · [Quick start](#quick-start) · [Documentation](#documentation) · [Community](#community) · [Contributing](#contributing)
-
-Welcome to follow our official Bilibili account, which includes tutorials and shares splendid creations from our users!
-<p>
+<p align="center">
+  <a href="https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7">
+    <img src="https://img.shields.io/badge/Release-v0.1.7-111111?style=flat-square" alt="Latest release v0.1.7" />
+  </a>
+  <a href="https://thinkflowlab.github.io/OpenDirector/en/#download">
+    <img src="https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="Download for macOS and Windows" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 License" />
+  </a>
   <a href="https://space.bilibili.com/3747582748658251">
-    <img src="https://img.shields.io/badge/Bilibili-OpenDirector-00A1D6?logo=bilibili&amp;logoColor=white" alt="OpenDirector official Bilibili account" />
+    <img src="https://img.shields.io/badge/Bilibili-OpenDirector-00A1D6?style=flat-square&amp;logo=bilibili&amp;logoColor=white" alt="OpenDirector official Bilibili account" />
   </a>
 </p>
 
+<p align="center">
+  <a href="https://thinkflowlab.github.io/OpenDirector/en/">Website</a> ·
+  <a href="#news">News</a> ·
+  <a href="#motion-studio">Motion Studio</a> ·
+  <a href="#what-you-can-do">What you can do</a> ·
+  <a href="#example-film-we-can-still-win">Example film</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="#community">Community</a>
+</p>
+
+---
+
+OpenDirector is a local-first AI video creation workspace for desktop and browser. Start in **Chat** or **Canvas** mode, collaborate with AI agents to generate media or declarative motion graphics, refine clips and subtitles on the timeline, and export an MP4. Projects stay on your machine; generation runs against the model APIs or self-hosted services you configure.
+
 ## News
 
-- [2026/11/06] We released [v0.1.0](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.0), the first OpenDirector release, bringing AI-assisted generation, canvas asset management, media editing, and timeline export into one local workspace. See the release notes for highlights and installation instructions.
+- **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** — Introduced **Motion Studio** (declarative web motion graphics editor, headless MP4 renderer, and CLI), web-link video import, video version comparison and export, local video compression, and Chat / Canvas dual creation modes.
+- **[2026/11/21] [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5)** — Shipped native installers for macOS (Apple Silicon) and Windows (x64), task-based onboarding, and downloadable example canvases.
+- **[2026/11/06] [v0.1.0](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.0)** — First OpenDirector release, uniting AI-assisted generation, canvas asset management, media editing, and timeline export in one local workspace.
+
+## Motion Studio
+
+> **Turn a prompt into an editable 1080p motion video — then iterate in conversation or on the timeline.**
+
+Motion Studio brings declarative web animation directly into the OpenDirector canvas. Describe a promo or explainer in chat, tweak timing, sound cues, and visuals across multiple turns, inspect every frame on a sandboxed stage, and render H.264/AAC MP4s straight back into your project canvas.
+
+<!-- TODO(draft-pr): Drag OpenDirector_Motion_Studio_宣传片.mp4 into GitHub PR to get a https://github.com/user-attachments/assets/... URL and paste it on its own line below for native inline playback. -->
+
+[![Motion Studio on the OpenDirector canvas: prompt conversation, declarative motion node, and rendered MP4 node connected by reference](docs/guides/assets/motion-studio-showcase.jpg)](docs/guides/assets/motion-studio-showcase.jpg)
+
+*Still from the Motion Studio promo film (50s · 1920 × 1080 · 30 fps), created end-to-end with OpenDirector Motion Studio. Click to view full resolution.*
+
+| | |
+| --- | --- |
+| **Prompt to Film & Multi-Turn Iteration**<br>Ask the **AI Motion Director** to build a complete motion video, then refine specifics in follow-up turns (such as syncing clapperboard sound cues or updating branding) without losing previous versions. | **Declarative Document & Sandboxed Stage**<br>Author animations with HTML, CSS, SVG, Canvas, and Three.js inside a sandboxed 1080p/30fps stage with live preview and frame-by-frame inspection. |
+| **4-Track Timeline & Inspector**<br>Adjust clip ranges, entrance/exit motion, and orthogonal overrides directly in the visual timeline and parameter inspector. | **Headless Render, Canvas & CLI**<br>Render H.264 + AAC MP4s via headless Chromium + FFmpeg, publish results as canvas video nodes, or automate everything with `opendirector motion` CLI and agent skills. |
 
 ## What you can do
 
-- **Work with AI**: Describe what you want to create, reference canvas assets, and ask the assistant to save text or generate content with your configured models.
-- **Canvas and reference assets**: Upload files, connect nodes, or use `@` to add references. Organize assets in one place and review generation history.
-- **Media editing**: Crop, adjust colors, and work with layers and clips. AI tools such as image extension, erasing, and background removal depend on the connected models' capabilities.
-- **Image presets**: Select an image, choose Character three-view, Character four-view, Face three-view, Product three-view, Storyboard, or Multi-camera from **Presets**, then click **Generate**. Character four-view adds a frontal close-up to the right of the full-body front, side, and rear views. Enable **Face emphasis** to ask the model to frame the front and side views from the chin down, keeping the full rear view and frontal close-up. The view presets each produce one reference sheet; Storyboard and Multi-camera each produce four separate images connected to the source.
-- **Timeline editing**: Arrange assets, adjust start and end points, speed, and volume, then preview and render an MP4. You can also export JSON, FCPXML, and asset bundles.
-- **Local projects, your choice of models**: The canvas saves automatically to your machine. Configure multiple models for a service and switch between them as needed.
-
-If image generation repeatedly times out or disconnects through a system proxy, open **Settings → Model connections → Edit service → Advanced connection** and set **Network connection mode** to **Direct (no proxy)**. This affects that service's model requests and result downloads without changing the system proxy. Check the provider's records before starting another attempt when request acceptance is unknown.
+| | |
+| --- | --- |
+| **Chat & Canvas Modes**<br>Create directly in Chat mode or switch to the node canvas for fine-grained orchestration. Organize work with colored groups, automatic layout, Markdown fullscreen editing, multi-window preview, and hosted example canvases. | **Multi-Agent Runtimes & Built-In Skills**<br>Work with the built-in assistant, DeepSeek Harness, Pi Coding Agent, or Antigravity CLI. Ship reusable skills including **Character Replacement** (mask, depth, composite & concurrent DAG execution), **Science Explainer**, image presets, and multimodal prompt optimization, with full trace inspection and ZIP export. |
+| **Canvas, References & Presets**<br>Upload assets, connect nodes, or type `@` to bind references. Generate multi-view sheets, storyboards, and multi-camera shots from image presets, and compare or adopt historical versions without losing earlier runs. | **Media Editing & Toolkit**<br>Crop, color-adjust, and edit layers and clips, or run model-backed extend, erase, and cutout tools. Import videos from web page links, compare video versions, compress videos locally, trim to MP4/WebM, convert MKV to MP4 in one click, and upload HEIC/HEIF images. |
+| **Timeline & Export**<br>Arrange video, image, and audio tracks with editable captions, text overlays, speed, and volume controls. Output timeline videos directly from the canvas or export MP4, JSON, FCPXML, and asset bundles. | **Local Projects & Broad Model Ecosystem**<br>Projects save automatically to disk. Connect self-hosted or hosted services across **FastH3-Omni** (continuation, masked editing, keyframes, LoRA gateway), **Kling 4.0 / Flash**, **MAGI-2**, **GPT Image**, **MiniMax-H3-Image**, **MOSS**, **GLM-TTS / MiniMax** voice libraries with search, and major chat presets. |
 
 ## Example film: We Can Still Win
 
-*We Can Still Win* (《我们还能赢》) is a 60-second short about a middle-aged Dota 2 player.
-
-The screenshot shows the script, video shots, timeline, and finished film. Video generation used FastH3 served through [vLLM-Omni](https://github.com/vllm-project/vllm-omni).
+*We Can Still Win* (《我们还能赢》) is a 60-second narrative short about a middle-aged Dota 2 player — illustrating the full script, shot generation, timeline, and export workflow alongside Motion Studio. Video shots were generated with FastH3 served through [vLLM-Omni](https://github.com/vllm-project/vllm-omni).
 
 [![The We Can Still Win project in OpenDirector, showing its script, six shots, timeline, and rendered film](docs/guides/assets/dota2-short-film-canvas.jpg)](docs/guides/assets/dota2-short-film-canvas.jpg)
 
@@ -79,9 +106,9 @@ Install and start OpenDirector for me by following this skill: https://github.co
 
 ### Manual installation
 
-Source installation requires Python **3.11+**, Node.js **24.22.1+** with npm, Git, and FFmpeg/ffprobe with `libx264`. We recommend a virtual environment to avoid dependency conflicts.
+Source installation requires Python **3.11+**, Node.js **24.22.1+** with npm, Git, and FFmpeg/ffprobe with `libx264`. A virtual environment is recommended.
 
-For macOS/Linux, using a `python3` that meets the version requirement:
+For macOS / Linux:
 
 ```sh
 git clone https://github.com/ThinkFlowLab/OpenDirector.git
@@ -94,26 +121,26 @@ opendirector serve
 
 Open <http://127.0.0.1:8000>. Installation builds the frontend automatically; no separate npm commands are needed. See the [installation guide](docs/guides/installation.md) for Windows, macOS prerequisites, and updates.
 
-Configure a model service in **Settings → Model connections** to use AI chat and generation, or upload local media to start editing. The workflow is **connect models → generate assets → edit → arrange a timeline → export**. See [Make your first short film](docs/guides/user-guide.md#make-your-first-short-film).
+Configure a model service in **Settings → Model connections** to use AI chat and generation, or upload local media to start editing right away. See [Make your first short film](docs/guides/user-guide.md#make-your-first-short-film).
 
-Use Chrome or Edge for MP4 export, and keep the page and editor open while rendering.
+> Use Chrome or Edge for browser-side timeline MP4 export, and keep the editor open while rendering.
 
 ## Documentation
 
-- [Installation and updates](docs/guides/installation.md): Prerequisites, platform instructions, startup, and updates.
-- [User guide](docs/guides/user-guide.md): Model connections, AI collaboration, canvas, media editing, and export.
-- [Troubleshooting](docs/guides/user-guide.md#troubleshooting): Installation, generation, saving, and export issues.
-- [Business CLI (Chinese)](docs/guides/cli.md): Work with projects through a terminal or Agent Shell.
-- [DeepSeek Harness plugin](plugins/deepseek-harness/README.md): Generate media from DSH, track jobs, and continue editing in OpenDirector.
-- [Documentation index (Chinese)](docs/README.md): Architecture, development, and validation documents.
+- [Installation and updates](docs/guides/installation.md) — Prerequisites, platform instructions, startup, and updates.
+- [User guide](docs/guides/user-guide.md) — Creation modes, model connections, AI collaboration, canvas, media editing, and export.
+- [Troubleshooting](docs/guides/user-guide.md#troubleshooting) — Installation, proxy/network settings, generation, saving, and export issues.
+- [Business CLI (Chinese)](docs/guides/cli.md) — Drive projects and Motion Studio from a terminal or Agent Shell.
+- [DeepSeek Harness plugin](plugins/deepseek-harness/README.md) — Generate media from DSH, track jobs, and continue editing in OpenDirector.
+- [Documentation index (Chinese)](docs/README.md) — Architecture, development, and validation documents.
 
 ## Community
 
-Join the **OpenDirector with vLLM-Omni (3)** WeChat group to discuss OpenDirector and share your creations. Scan the QR code below in WeChat, or click the image to view it at full resolution.
+Join the **OpenDirector with vLLM-Omni (3)** WeChat group to discuss OpenDirector and share your creations, or follow our [official Bilibili account](https://space.bilibili.com/3747582748658251) for tutorials and showcases.
 
 <p align="center">
   <a href="docs/guides/assets/opendirector-wechat-group-3.png">
-    <img src="docs/guides/assets/opendirector-wechat-group-3.png" alt="QR code for the OpenDirector with vLLM-Omni (3) WeChat group" width="360" />
+    <img src="docs/guides/assets/opendirector-wechat-group-3.png" alt="QR code for the OpenDirector with vLLM-Omni (3) WeChat group" width="320" />
   </a>
 </p>
 
@@ -134,6 +161,4 @@ We welcome bug reports and suggestions through [Issues](https://github.com/Think
 
 ## License
 
-OpenDirector is released under the [Apache License 2.0](LICENSE). See
-[NOTICE](NOTICE) for the third-party components distributed with this
-application and for the artwork under `src/assets`.
+OpenDirector is released under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the third-party components distributed with this application and for the artwork under `src/assets`.
