@@ -1,0 +1,17 @@
+name: Fork macOS arm64 build 461f31e
+
+on:
+  push:
+    branches: [recovery/desktop-461f31e]
+    paths: [.github/workflows/fork-desktop-461f31e-macos.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'FayeSpica/OpenDirector'
+    uses: ./.github/workflows/fork-desktop-461f31e.yml
+    with:
+      macos-runner: macos-15
+      macos-only: true

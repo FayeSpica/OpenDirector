@@ -7,6 +7,15 @@ on:
       - '.github/desktop-recovery/**'
       - '.github/workflows/fork-desktop-461f31e.yml'
       - '.github/workflows/fork-desktop-461f31e-verify-windows.yml'
+      - '.github/workflows/fork-desktop-461f31e-macos.yml'
+  workflow_call:
+    inputs:
+      macos-runner:
+        type: string
+        default: macos-latest
+      macos-only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,7 +31,7 @@ defaults:
 jobs:
   macos:
     if: github.repository == 'FayeSpica/OpenDirector'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos-runner || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - name: Check out recovery harness
@@ -113,7 +122,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    if: github.repository == 'FayeSpica/OpenDirector'
+    if: github.repository == 'FayeSpica/OpenDirector' && !inputs.macos-only
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
