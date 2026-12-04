@@ -48,7 +48,7 @@ OpenDirector is a local-first AI video creation workspace for desktop and browse
 ## News
 
 - **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** — Introduced **Motion Studio** (declarative web motion graphics editor, headless MP4 renderer, and CLI), web-link video import, video version comparison and export, local video compression, and Chat / Canvas dual creation modes.
-- **[2026/11/21] [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5)** — Shipped native installers for macOS (Apple Silicon) and Windows (x64), task-based onboarding, and downloadable example canvases.
+- **[2026/11/21] [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5)** — Shipped native installers for macOS (Apple Silicon) and Windows (x64) and downloadable example canvases.
 - **[2026/11/06] [v0.1.0](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.0)** — First OpenDirector release, uniting AI-assisted generation, canvas asset management, media editing, and timeline export in one local workspace.
 
 ## Motion Studio
@@ -57,11 +57,9 @@ OpenDirector is a local-first AI video creation workspace for desktop and browse
 
 Motion Studio brings declarative web animation directly into the OpenDirector canvas. Describe a promo or explainer in chat, tweak timing, sound cues, and visuals across multiple turns, inspect every frame on a sandboxed stage, and render H.264/AAC MP4s straight back into your project canvas.
 
-<!-- TODO(draft-pr): Drag OpenDirector_Motion_Studio_宣传片.mp4 into GitHub PR to get a https://github.com/user-attachments/assets/... URL and paste it on its own line below for native inline playback. -->
+https://github.com/user-attachments/assets/ba7e2e00-6fd0-4af9-ba8a-e1fbc6dfa11d
 
-[![Motion Studio on the OpenDirector canvas: prompt conversation, declarative motion node, and rendered MP4 node connected by reference](docs/guides/assets/motion-studio-showcase.jpg)](docs/guides/assets/motion-studio-showcase.jpg)
-
-*Still from the Motion Studio promo film (50s · 1920 × 1080 · 30 fps), created end-to-end with OpenDirector Motion Studio. Click to view full resolution.*
+*Motion Studio promo film (50s · 1920 × 1080 · 30 fps) — created end-to-end with OpenDirector Motion Studio.*
 
 | | |
 | --- | --- |
