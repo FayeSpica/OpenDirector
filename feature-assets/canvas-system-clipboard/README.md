@@ -2,7 +2,7 @@
 
 These captures use an isolated creation server and synthetic project content.
 The baseline is `93bd25b08a53633c08a9d904b1043e8cf6c2de65`. The recording and
-corrected screenshots use the build from `8a92ae310c268ec00a7b1d9a800550e0a3379820`.
+corrected screenshots use the build from `cd82ad1ae2294decdd3162806228922b2117bd86`.
 
 1. Copy an image node. Copy `External clipboard en-US` from a separate
    text field, then paste it onto the canvas.
