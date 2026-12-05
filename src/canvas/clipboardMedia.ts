@@ -13,9 +13,6 @@ const KINDS = new Set<CanvasResource["kind"]>([
   "file",
 ]);
 
-/** Media copied with a fragment. Switching projects revokes the source's object
- * URLs, so the bytes are read while the copy is made; saved assets also keep
- * their source identity, so a paste can copy them on the server. */
 export interface ClipboardMedia {
   projectId: string;
   blobs: Map<string, Promise<Blob>>;
@@ -88,7 +85,6 @@ async function readBlob(src: string): Promise<Blob> {
   return response.blob();
 }
 
-/** Starts reading every inline media field before the source project can close. */
 export function captureClipboardMedia(
   projectId: string,
   fragment: CanvasFragment,
@@ -101,18 +97,23 @@ export function captureClipboardMedia(
     resolve?: (
       src: string,
       assetId: string | undefined,
-    ) => Omit<MediaSource, "projectId"> | undefined;
+    ) => (Omit<MediaSource, "projectId"> & { cacheBytes?: boolean }) | undefined;
   } = {},
 ): ClipboardMedia {
   const blobs = new Map<string, Promise<Blob>>();
   const sources = new Map<string, MediaSource>();
   for (const node of fragment.nodes)
     visitMedia(node, (record, key, src) => {
+      if (sources.has(src)) return;
       const saved =
         key === "src"
           ? resolve(src, savedAssetId(node, record, key))
           : undefined;
-      if (saved && !sources.has(src)) sources.set(src, { projectId, ...saved });
+      if (saved) {
+        const { assetId, fingerprint, cacheBytes } = saved;
+        sources.set(src, { projectId, assetId, fingerprint });
+        if (cacheBytes === false) return;
+      }
       if (blobs.has(src)) return;
       const pending = read(src, key === "src" && typeof record.mimeType === "string" ? record.mimeType : undefined);
       // A failed read is reported by the paste that needs it.
@@ -133,6 +134,7 @@ export async function transferClipboardMedia(
   media: ClipboardMedia,
   targetProjectId: string,
   register: RegisterMedia,
+  registerSaved?: (source: MediaSource) => Promise<RegisteredMedia>,
 ): Promise<CanvasFragment> {
   const copy = structuredClone(fragment);
   const registrations: Promise<void>[] = [];
@@ -170,7 +172,7 @@ export async function transferClipboardMedia(
       : undefined;
     visitMedia(node, (record, key, src) => {
       const blob = media.blobs.get(src);
-      if (!blob) throw new Error(tNow("errors.files.clipboardExpired"));
+      const source = media.sources.get(src);
       const title =
         typeof record.title === "string" ? record.title : node.data.title;
       const kind =
@@ -183,19 +185,23 @@ export async function transferClipboardMedia(
       const cacheKey = `${targetProjectId}\n${src}`;
       let pending = media.registered.get(cacheKey);
       if (!pending) {
-        pending = blob
-          .then((bytes) =>
-            register(
-              bytes,
-              title,
-              kind ?? mediaKind(bytes.type),
-              media.sources.get(src),
-            ),
-          )
-          .catch((error) => {
-            media.registered.delete(cacheKey);
-            throw error;
-          });
+        const copySaved = source && registerSaved
+          ? () => registerSaved(source)
+          : undefined;
+        if (blob) {
+          pending = blob.then(
+            (bytes) => register(bytes, title, kind ?? mediaKind(bytes.type), source),
+            copySaved,
+          );
+        } else if (copySaved) {
+          pending = copySaved();
+        } else {
+          throw new Error(tNow("errors.files.clipboardExpired"));
+        }
+        pending = pending.catch((error) => {
+          media.registered.delete(cacheKey);
+          throw error;
+        });
         media.registered.set(cacheKey, pending);
       }
       registrations.push(

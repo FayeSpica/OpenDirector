@@ -5,7 +5,6 @@ import type { CanvasFragment } from "./operations.ts";
 const DATABASE = "opendirector.canvasClipboard.v1";
 const STORE = "clipboard";
 const LATEST = "latest";
-const CANVAS_CLIPBOARD_TYPE = "application/x-opendirector-canvas";
 
 export interface SharedCanvasClipboard {
   id: string;
@@ -54,26 +53,6 @@ export function sharedCanvasClipboardId(): string | null {
   } catch {
     return null;
   }
-}
-
-export function markCanvasClipboard(id: string): void {
-  const write = (event: ClipboardEvent) => {
-    if (!event.clipboardData) return;
-    event.clipboardData.setData(CANVAS_CLIPBOARD_TYPE, id);
-    event.preventDefault();
-  };
-  document.addEventListener("copy", write);
-  try {
-    document.execCommand("copy");
-  } catch {
-  } finally {
-    document.removeEventListener("copy", write);
-  }
-}
-
-export function isCanvasClipboard(data: DataTransfer | null): boolean {
-  const id = data?.getData(CANVAS_CLIPBOARD_TYPE);
-  return Boolean(id && id === sharedCanvasClipboardId());
 }
 
 export async function writeSharedCanvasClipboard({

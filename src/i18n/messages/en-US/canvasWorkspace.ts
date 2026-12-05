@@ -233,6 +233,11 @@ export const canvasWorkspace = {
     other: "Copied {count} nodes",
   },
   "canvas.workspace.toast.selectEditable": "Select an editable node first.",
+  "canvas.workspace.toast.clipboardWriteFailed": "Could not write to the system clipboard.",
+  "canvas.workspace.toast.clipboardPasteShortcut": "Use {shortcut} to paste from the clipboard.",
+  "canvas.workspace.toast.clipboardImageFailed": "Could not paste this image. Copy it as an image or save it and upload the file.",
+  "canvas.workspace.toast.clipboardTextTooLong": "The clipboard text exceeds the text node size limit.",
+  "canvas.workspace.clipboard.imageName": "Pasted image",
   "canvas.workspace.toast.clipboardLocalOnly": "Paste these nodes in this tab. Clipboard sharing is unavailable.",
   "canvas.workspace.toast.preparingClipboard": "Preparing nodes for cross-tab paste…",
   "canvas.workspace.toast.cutLocked":

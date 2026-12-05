@@ -7,6 +7,7 @@ import { launchBrowser } from "./engine.mjs";
 import { chooseGenerationModel } from "./model_picker.mjs";
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
 const api = process.env.CREATION_API_URL ?? "http://127.0.0.1:8019";
+const modifier = process.platform === "darwin" ? "Meta" : "Control";
 const headers = { "X-OpenDirector-Request": "1", "Content-Type": "application/json" };
 async function call(path, body) {
   const response = await fetch(api + path, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
@@ -82,9 +83,9 @@ try {
   await loadedImages(2);
 
   await page.locator(".cw-workspace").focus();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press(`${modifier}+a`);
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node.selected").length === 2);
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press(`${modifier}+c`);
   // Switching closes the source client and revokes its preview URLs.
   await page.getByRole("button", { name: "Switch project", exact: true }).click();
   await page.getByRole("menuitemradio", { name: target.name, exact: true }).click();
@@ -99,7 +100,7 @@ try {
       transfers.push(`${request.method()} ${path.replace(/^.*\/projects\/[^/]+/, "")}`);
   };
   page.on("request", watch);
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press(`${modifier}+v`);
   await nodes.nth(1).waitFor();
   await loadedImages(2);
   page.off("request", watch);
@@ -117,7 +118,7 @@ try {
   assert.ok(pasted.assets.every((asset) => asset.projectId === target.id));
 
   // Paste again: the copied media is registered once per target project.
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press(`${modifier}+v`);
   await until(async () => (await target.state()).canvasItems.filter((item) => item.visible).length === 4);
   await saved();
   assert.equal((await target.state()).assets.length, 2);
@@ -138,7 +139,6 @@ try {
   await otherTab.goto(`${base}/ai-tool/ai-canvas/${tabTarget.id}`);
   await savedInOtherTab();
   await page.bringToFront();
-  const modifier = process.platform === "darwin" ? "Meta" : "Control";
   await page.evaluate(() => {
     const input = document.createElement("textarea");
     input.id = "external-clipboard-fixture";
@@ -181,6 +181,7 @@ try {
     return images.length === 4 && images.every((image) => image.complete && image.naturalWidth > 0);
   });
   if (artifacts) await otherTab.screenshot({ path: join(artifacts, "cross-tab-paste-after.png") });
+  await context.grantPermissions(["clipboard-read"], { origin: base });
   await otherTab.locator(".react-flow__pane").click({ button: "right", position: { x: 800, y: 220 } });
   await otherTab.getByRole("menuitem", { name: /^粘贴/ }).click();
   await until(async () => (await tabTarget.state()).canvasItems.filter((item) => item.visible).length === 8);

@@ -193,6 +193,11 @@
       "lanes": ["extended"]
     },
     {
+      "file": "canvas_system_clipboard.mjs",
+      "previewSafe": true,
+      "lanes": ["gate"]
+    },
+    {
       "file": "canvas_crop.mjs",
       "previewSafe": true,
       "lanes": [
