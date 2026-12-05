@@ -1115,8 +1115,10 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
         return false;
       const active = document.activeElement;
       const target = event.target;
-      const editor = "input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=dialog]";
-      if (active?.closest(editor) || (target instanceof Element && target.closest(editor))) return false;
+      const editor = "textarea,select,[contenteditable]:not([contenteditable=false]),[role=dialog]";
+      if (active?.closest(`input,${editor}`) ||
+          (target instanceof Element && target.closest(`input:not([type=file]),${editor}`)))
+        return false;
       const isCanvasElement = (element: Element) =>
         element === root.current || Boolean(root.current?.contains(element) && element.closest(".react-flow"));
       if (!(active && isCanvasElement(active)) &&
