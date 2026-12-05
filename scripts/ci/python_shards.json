@@ -4,6 +4,7 @@
     "core": [
       "tests/test_a2_repros.py",
       "tests/test_app_settings.py",
+      "tests/test_ark_availability.py",
       "tests/test_ark_plan_models.py",
       "tests/test_asset_names.py",
       "tests/test_atlascloud.py",
