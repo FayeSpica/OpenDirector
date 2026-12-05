@@ -174,6 +174,7 @@ ENGLISH_BY_CODE = {
     "antigravity_failed": "Antigravity did not finish this turn. Check its sign-in, the selected model, or the native trace.",
     "antigravity_denied": "Antigravity requested a tool outside OpenDirector's allowed scope. It was denied and this turn has no reply.",
     "antigravity_empty": "Antigravity returned no reply for this turn. Check the native trace.",
+    "pi_context_limit": "Pi reached the context or output token limit without generating a reply. Start a new conversation or switch to a model with a larger context window.",
     "agent_dependency_unavailable": "Bundled Agent is unavailable. Reinstall with pip install --force-reinstall opendirector; for a source checkout, use pip install -e .",
     "motion_model_missing": "No chat/agent model is configured. Add an Agent model in Model Settings first.",
     "motion_media_missing": "One or more connected media assets referenced by this composition are missing or unreadable. Reconnect the media node and try again.",

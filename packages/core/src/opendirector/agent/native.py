@@ -388,6 +388,8 @@ class NativeRuntime:
                         else:
                             yield event
                     await pump
+                    if runtime == 'pi':
+                        pi.finish(pi_state)
             finally:
                 try:
                     await gateway.close()
