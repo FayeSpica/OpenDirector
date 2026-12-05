@@ -54,6 +54,12 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - In a narrow chat, dismissing the pending canvas references on pointer-down moved a result button before pointer-up. The click landed on the card and never reached the button. Exercise a real pointer click after returning from a selected canvas node and verify that the node becomes visible again. / 窄屏聊天曾在按下鼠标时收起待引用面板，使结果按钮在松开鼠标前移位。回归应从已有选区的画布返回对话，实际点击结果按钮，并检查对应节点是否重新进入视口。
 - **Clipboard follow-up:** Chromium can target a prior DOM selection when the canvas already owns focus. A toast, project title, or file picker input can receive the clipboard event even though the canvas is the active element. Check both the active element and selection. Use real copy, cut, and paste keystrokes after moving focus between the canvas and a text field. [Browser regression](../../tests/browser/canvas_system_clipboard.mjs)
 
+## Clipboard HTML parsing stays outside the browser document
+
+- **Trigger:** Reading HTML from the system clipboard before deciding what to paste.
+- **Evidence:** [CodeQL on PR #698](https://github.com/ThinkFlowLab/OpenDirector/runs/145564305656) flagged assignment of clipboard HTML to a template element.
+- **Check:** Parse the clipboard string into a data tree without a browser document. Verify known markers, mixed text and images, and inline image paste with the [parser tests](../../tests/canvasSystemClipboard.test.ts) and the real browser clipboard.
+
 ## Pointer capture does not transfer keyboard focus
 
 - **Trigger:** Starting a canvas gesture while chat or another editor still owns keyboard focus, or pressing Escape in an inline editor while chat has staged references.

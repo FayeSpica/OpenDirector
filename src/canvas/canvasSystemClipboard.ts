@@ -1,7 +1,8 @@
+import { defaultTreeAdapter, html as htmlTree, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { downloadFilename } from "./assets.ts";
 
 const MARKER = "data-opendirector-clipboard";
-const HTML_WRAPPERS = new Set(["HTML", "BODY", "DIV", "P", "SPAN"]);
+const HTML_WRAPPERS = new Set(["html", "body", "div", "p", "span"]);
 const COPY_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const IMAGE_BYTES = 32 * 1024 * 1024;
 const RASTER_IMAGE = /^image\/(?:png|jpe?g|webp|gif|avif|bmp|tiff?|heic|heif)$/i;
@@ -72,29 +73,31 @@ export function writeClipboardFromMenu(formats: ReturnType<typeof canvasClipboar
   }
 }
 
-function clipboardHtml(html: string): DocumentFragment | undefined {
+function clipboardHtml(html: string) {
   if (!html || html.length > IMAGE_BYTES * 2) return;
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  return template.content;
+  return parseFragment(html);
 }
 
-function isIgnorableClipboardNode(node: Node) {
-  return node.nodeType === Node.COMMENT_NODE ||
-    (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) ||
-    (node instanceof Element && node.tagName === "META");
+function isIgnorableClipboardNode(node: DefaultTreeAdapterTypes.ChildNode) {
+  return defaultTreeAdapter.isCommentNode(node) ||
+    (defaultTreeAdapter.isTextNode(node) && !node.value.trim()) ||
+    (defaultTreeAdapter.isElementNode(node) && node.tagName === "meta");
 }
 
 export function canvasClipboardId(html: string) {
   if (!html.includes(MARKER)) return;
-  let content: ParentNode | undefined = clipboardHtml(html);
+  let content: DefaultTreeAdapterTypes.ParentNode | undefined = clipboardHtml(html);
   while (content) {
-    const nodes: ChildNode[] = Array.from(content.childNodes).filter((node) => !isIgnorableClipboardNode(node));
+    const nodes: DefaultTreeAdapterTypes.ChildNode[] = content.childNodes.filter(
+      (node) => !isIgnorableClipboardNode(node),
+    );
     const node = nodes[0];
-    if (nodes.length !== 1 || !(node instanceof HTMLElement)) return;
-    const id = node.getAttribute(MARKER);
-    if (node.tagName === "SPAN" && id) {
-      if (node.children.length) return;
+    if (nodes.length !== 1 || !node || !defaultTreeAdapter.isElementNode(node) ||
+        node.namespaceURI !== htmlTree.NS.HTML)
+      return;
+    const id = node.attrs.find((attr) => attr.name === MARKER)?.value;
+    if (node.tagName === "span" && id) {
+      if (node.childNodes.some(defaultTreeAdapter.isElementNode)) return;
       return COPY_ID.test(id) ? id : undefined;
     }
     if (!HTML_WRAPPERS.has(node.tagName)) return;
@@ -109,9 +112,18 @@ type ClipboardImage =
 export function clipboardHtmlImage(html: string): ClipboardImage | undefined {
   const content = clipboardHtml(html);
   if (!content) return;
-  const images = content.querySelectorAll("img");
-  if (images.length !== 1 || content.textContent?.trim()) return;
-  const src = images[0]?.getAttribute("src");
+  const pending = [...content.childNodes];
+  let image: DefaultTreeAdapterTypes.Element | undefined;
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    if (defaultTreeAdapter.isTextNode(node) && node.value.trim()) return;
+    if (!defaultTreeAdapter.isElementNode(node)) continue;
+    if (node.tagName === "img" && node.namespaceURI === htmlTree.NS.HTML) {
+      if (image) return;
+      image = node;
+    }
+    for (const child of node.childNodes) pending.push(child);
+  }
+  const src = image?.attrs.find((attr) => attr.name === "src")?.value;
   if (!src) return;
   const inline = /^data:([^;,]+);base64,/i.exec(src);
   const mime = inline?.[1];
