@@ -195,11 +195,38 @@ def test_audit_shards_rejects_incomplete_shard_or_skipped_representative(evidenc
         )
 
 
+def test_default_shard_automatically_absorbs_new_test_modules(evidence):
+    inventory, shard_profiles, _, contract, manifest = _shard_fixture(evidence)
+    shards_manifest = {
+        'schema_version': 1,
+        'default_shard': 'core',
+        'shards': {'core': [], 'media': ['tests/test_media.py']},
+    }
+    shard_profiles[0]['metadata']['paths'] = ['tests/test_core.py', 'tests/test_new_feature.py']
+    result = audit_module.audit_shards(
+        inventory, shard_profiles, shards_manifest, contract, manifest,
+        require_executed=True,
+        test_files=['tests/test_core.py', 'tests/test_media.py', 'tests/test_new_feature.py'],
+    )
+    assert result['shards'] == {'core': 1, 'media': 1}
+
+
+def test_default_shard_rejects_missing_explicit_module():
+    shards_manifest = {
+        'schema_version': 1,
+        'default_shard': 'core',
+        'shards': {'core': [], 'media': ['tests/test_deleted.py']},
+    }
+    with pytest.raises(ValueError, match='missing test files'):
+        audit_module.load_shards_manifest(shards_manifest, test_files=['tests/test_core.py'])
+
+
 def test_repo_python_shards_manifest_covers_every_test_module_once():
     import json
     root = Path(__file__).resolve().parents[1]
     manifest = json.loads((root / 'scripts/ci/python_shards.json').read_text(encoding='utf-8'))
-    shards = audit_module.load_shards_manifest(manifest)
+    assert manifest['default_shard'] == 'core'
+    on_disk = audit_module.discover_test_files(root)
+    shards = audit_module.load_shards_manifest(manifest, test_files=on_disk)
     listed = {path for files in shards.values() for path in files}
-    on_disk = {f'tests/{path.name}' for path in (root / 'tests').glob('test_*.py')}
-    assert listed == on_disk
+    assert listed == set(on_disk)

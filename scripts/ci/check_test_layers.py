@@ -9,13 +9,22 @@ ROOT = Path(__file__).resolve().parents[2]
 LAYERS = {'ready', 'merge', 'nightly'}
 
 
-def load_shards_manifest(manifest):
+def discover_test_files(root=ROOT):
+    return sorted(f'tests/{path.name}' for path in (Path(root) / 'tests').glob('test_*.py'))
+
+
+def load_shards_manifest(manifest, *, test_files=None):
     if manifest.get('schema_version') != 1 or not isinstance(manifest.get('shards'), dict) or not manifest['shards']:
         raise ValueError('Unsupported or empty Python shards manifest')
+    default_shard = manifest.get('default_shard')
+    if default_shard is not None and (not isinstance(default_shard, str) or default_shard not in manifest['shards']):
+        raise ValueError('Invalid default shard: ' + str(default_shard))
     shards = {}
     seen = set()
     for name, files in manifest['shards'].items():
-        if not isinstance(name, str) or not name or not isinstance(files, list) or not files:
+        if not isinstance(name, str) or not name or not isinstance(files, list):
+            raise ValueError('Invalid shard entry: ' + str(name))
+        if not files and name != default_shard:
             raise ValueError('Invalid shard entry: ' + str(name))
         if any(not isinstance(path, str) or not path.startswith('tests/') for path in files):
             raise ValueError('Invalid test path in shard: ' + name)
@@ -26,6 +35,15 @@ def load_shards_manifest(manifest):
             raise ValueError('Test path listed in multiple shards: ' + ', '.join(sorted(overlap)))
         seen.update(files)
         shards[name] = list(files)
+    if default_shard is not None:
+        discovered = sorted(set(discover_test_files() if test_files is None else test_files))
+        missing = sorted(seen - set(discovered))
+        if missing:
+            raise ValueError('Shard manifest references missing test files: ' + ', '.join(missing[:5]))
+        remainder = [path for path in discovered if path not in seen]
+        shards[default_shard] = sorted(set(shards[default_shard]).union(remainder))
+        if not shards[default_shard]:
+            raise ValueError('Default shard resolved to no test files: ' + default_shard)
     return shards
 
 
@@ -85,9 +103,12 @@ def audit(profile, contract, manifest, *, require_executed=False):
     }
 
 
-def audit_shards(inventory, shard_profiles, shards_manifest, contract, manifest, *, require_executed=False):
+def audit_shards(
+    inventory, shard_profiles, shards_manifest, contract, manifest,
+    *, require_executed=False, test_files=None,
+):
     audit(inventory, contract, manifest, require_executed=False)
-    shards = load_shards_manifest(shards_manifest)
+    shards = load_shards_manifest(shards_manifest, test_files=test_files)
     if len(shard_profiles) != len(shards):
         raise ValueError(f'Expected {len(shards)} shard profiles, got {len(shard_profiles)}')
     expected_selection = inventory['metadata'].get('selection', '')

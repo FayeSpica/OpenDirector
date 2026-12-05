@@ -123,10 +123,11 @@ jobs:
           PYTEST_MARK_EXPRESSION: ${{ inputs.python-mark-expression }}
           PYTHON_SHARD: ${{ matrix.shard }}
         run: |
+          shard_list="$(python scripts/ci/check_test_layers.py --list-shard "$PYTHON_SHARD")"
           files=()
           while IFS= read -r path; do
             if [ -n "$path" ]; then files+=("$path"); fi
-          done < <(python scripts/ci/check_test_layers.py --list-shard "$PYTHON_SHARD")
+          done <<< "$shard_list"
           python -m pytest "${files[@]}" -q -ra -m "cpu${PYTEST_MARK_EXPRESSION:+ and ($PYTEST_MARK_EXPRESSION)}" --durations=50 --junitxml="test-results/python-${PYTHON_SHARD}.xml" --ci-profile="test-results/python-${PYTHON_SHARD}.json"
       - name: Upload Python timing evidence / 上传 Python 耗时证据
         if: always() && steps.install.outcome == 'success'
