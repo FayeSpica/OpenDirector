@@ -2,7 +2,7 @@
 
 These captures use an isolated creation server and synthetic project content.
 The baseline is `93bd25b08a53633c08a9d904b1043e8cf6c2de65`. The recording and
-corrected screenshots use the build from `16bdb83735f8c7b68dc14a56d41db5a2c244bba3`.
+corrected screenshots use the build from `8a92ae310c268ec00a7b1d9a800550e0a3379820`.
 
 1. Copy an image node. Copy `External clipboard en-US` from a separate
    text field, then paste it onto the canvas.
@@ -13,6 +13,7 @@ corrected screenshots use the build from `16bdb83735f8c7b68dc14a56d41db5a2c244bb
 
 The [video](clipboard.mp4) shows the same reproduction, cut and paste, menu
 paste, screenshot and HTML image paste, and the project after reopening.
+It also shows a large UTF-8 paste rejected before the canvas changes.
 The model service is a fixture. The recording does not call a real provider.
 
 The [browser regression](../../tests/browser/canvas_system_clipboard.mjs)
