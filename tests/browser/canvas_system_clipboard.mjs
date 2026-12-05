@@ -13,8 +13,8 @@ assert.equal((await health.json()).isolated, true);
 const browser = await launchBrowser();
 try {
   for (const language of [
-    { locale: "en-US", saved: "Saved on this device", files: "Choose local asset files", paste: /^Paste/, shortcutHint: `Use ${pasteShortcut} to paste from the clipboard.` },
-    { locale: "zh-CN", saved: "已保存到本机", files: "选择本地素材文件", paste: /^粘贴/, shortcutHint: `请按 ${pasteShortcut} 从剪贴板粘贴。` },
+    { locale: "en-US", saved: "Saved on this device", files: "Choose local asset files", paste: /^Paste/, shortcutHint: `Use ${pasteShortcut} to paste from the clipboard.`, largeTextHint: "The clipboard text exceeds the text node size limit." },
+    { locale: "zh-CN", saved: "已保存到本机", files: "选择本地素材文件", paste: /^粘贴/, shortcutHint: `请按 ${pasteShortcut} 从剪贴板粘贴。`, largeTextHint: "剪贴板内容超出文本节点长度上限。" },
   ]) {
     const projectId = crypto.randomUUID();
     const created = await fetch(api + `/api/creation/projects/${projectId}/commands`, {
@@ -135,6 +135,21 @@ try {
     await nodes.filter({ hasText: menuText }).waitFor();
     await nodes.filter({ hasText: external }).waitFor();
     await image.nth(2).waitFor();
+
+    const nodeCount = await nodes.count();
+    let saveRequests = 0;
+    const recordSave = (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/commands"))
+        saveRequests++;
+    };
+    page.on("request", recordSave);
+    await page.evaluate(() => navigator.clipboard.writeText("界".repeat(350_000)));
+    await workspace.focus();
+    await page.keyboard.press(`${modifier}+v`);
+    await page.getByText(language.largeTextHint, { exact: true }).first().waitFor({ timeout: 5000 });
+    assert.equal(await nodes.count(), nodeCount);
+    assert.equal(saveRequests, 0);
+    page.off("request", recordSave);
 
     await page.evaluate(() => {
       Object.defineProperty(navigator.clipboard, "read", {

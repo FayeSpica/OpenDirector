@@ -75,6 +75,8 @@ import { prefetchLibrary } from "../library/libraryPrefetch";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 import { assetSource, parseAssetSource } from "../../backend/assetSource.ts";
 
+const MAX_CLIPBOARD_TEXT_BYTES = 1024 * 1024;
+
 export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
   const {
     center,
@@ -1079,7 +1081,8 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       }
     }
     if (!snapshot.text.trim()) return;
-    if (snapshot.text.length > 1024 * 1024) {
+    if (snapshot.text.length > MAX_CLIPBOARD_TEXT_BYTES ||
+        new TextEncoder().encode(snapshot.text).byteLength > MAX_CLIPBOARD_TEXT_BYTES) {
       notify(t("canvas.workspace.toast.clipboardTextTooLong"));
       return;
     }
