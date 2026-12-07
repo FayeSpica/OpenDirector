@@ -2,11 +2,11 @@ name: PyPI wheel matrix rehearsal
 'on':
   push:
     branches:
-    - test/pypi-release-wheel-matrix
+    - test/pypi-release-wheel-linux-retry
 permissions:
   contents: read
 concurrency:
-  group: pypi-matrix-rehearsal
+  group: pypi-linux-retry
   cancel-in-progress: true
 defaults:
   run:
@@ -17,10 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - os: macos-15
-          platform: macosx_15_0_arm64
-        - os: windows-2022
-          platform: win_amd64
         - os: ubuntu-22.04
           platform: manylinux_2_35_x86_64
     runs-on: ${{ matrix.os }}
