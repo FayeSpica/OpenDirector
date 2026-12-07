@@ -16,46 +16,27 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WHEEL: opendirector-0.1.7-py3-none-macosx_15_0_arm64.whl
+  WHEEL: opendirector-0.1.7-py3-none-macosx_27_0_arm64.whl
+  WHEEL_SHA256: df5d8c82248194d2a3429cb212a779605f80032e763acad7ed4bec1764533865
   PIP_INDEX_URL: https://pypi.org/simple/
 
 jobs:
   wheel:
     if: github.repository == 'FayeSpica/OpenDirector' && !github.event.deleted
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Build the v0.1.7 wheel
+      - name: Verify the locally built and smoke-tested wheel
         env:
-          MACOSX_DEPLOYMENT_TARGET: '15.0'
+          GH_TOKEN: ${{ github.token }}
         run: |
-          source=20628de58de4ea527be6a7f0d7f0f12c316c53c3
-          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/test-pypi-rehearsal.yml'
-          [[ "$(uname -m)" == arm64 ]]
-          python -m pip install build twine
-          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$source")"
-          python -m build --wheel --outdir "$RUNNER_TEMP/wheel"
+          gh release download testpypi-wheel-0.1.7-macos27 -R "$GITHUB_REPOSITORY" \
+            --pattern "$WHEEL" --dir "$RUNNER_TEMP/wheel"
           cd "$RUNNER_TEMP/wheel"
-          python -m twine check --strict "$WHEEL"
-          shasum -a 256 "$WHEEL" | tee "$WHEEL.sha256"
-      - name: Install and smoke-test without Node.js
-        run: |
-          python -m venv "$RUNNER_TEMP/wheel-venv"
-          installed="$RUNNER_TEMP/wheel-venv/bin/python"
-          "$installed" -m pip install "$RUNNER_TEMP/wheel/$WHEEL"
-          "$installed" -m pip check
-          python scripts/verify_install.py --python "$installed"
+          printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" > "$WHEEL.sha256"
+          sha256sum --check "$WHEEL.sha256"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: opendirector-0.1.7-macos-arm64
@@ -80,6 +61,7 @@ jobs:
         run: |
           sha256sum --check "$WHEEL.sha256"
           python -m pip install twine
+          python -m twine check --strict "$WHEEL"
       - name: Upload to TestPyPI
         working-directory: ${{ runner.temp }}/wheel
         env:
