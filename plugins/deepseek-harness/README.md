@@ -19,7 +19,7 @@ Open the full DSH Web address printed at startup, then choose a workspace and a 
 
 When upgrading a profile that installed `@opendirector/dsh-plugin`, run `dsh plugin --profile studio remove @opendirector/dsh-plugin` before adding the new tarball. Use that profile's name in both commands.
 
-The default OpenDirector connection is `http://127.0.0.1:8000`, so a normal local installation needs no extra configuration. The plugin row is named `opendirector`. DSH calls its eight native tools as part of its own agent loop.
+When `baseUrl` is left empty (the default), the plugin automatically discovers a running OpenDirector Desktop instance from `<workspace>/.opendirector/server.json` (defaulting to `http://127.0.0.1:18000` or its stepped port) and falls back to `http://127.0.0.1:8000` for standalone `opendirector serve`. The plugin row is named `opendirector`. DSH calls its eight native tools as part of its own agent loop.
 
 For development, install this checkout's dependencies before linking it into an existing profile:
 
@@ -68,7 +68,7 @@ A row override replaces its entire `config`. Loading the plugin validates this c
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `baseUrl` | `http://127.0.0.1:8000` | OpenDirector API address; HTTP or HTTPS, without credentials, query, or fragment. |
+| `baseUrl` | `""` (auto-discover Desktop `server.json`, else `http://127.0.0.1:8000`) | OpenDirector API address; HTTP or HTTPS, without credentials, query, or fragment. |
 | `canvasBaseUrl` | same as `baseUrl` | OpenDirector frontend address; project links are appended here. |
 | `locale` | `en-US` | `en-US` or `zh-CN` for tool descriptions, summaries, and errors. |
 | `requestTimeoutMs` | `30000` | Timeout for one request. Media headers and each pending body read have a timeout capped at five seconds. A timeout does not cancel an accepted generation job. |

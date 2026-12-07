@@ -48,7 +48,10 @@ def test_desktop_bind_local_listener_steps_past_busy_ports():
         try:
             chosen = listener.getsockname()[1]
             assert chosen != base_port
-            assert base_port < chosen < base_port + 5 or chosen > 0
+            if base_port <= 65531:
+                assert base_port < chosen < base_port + 5
+            else:
+                assert chosen > 0
         finally:
             listener.close()
 
