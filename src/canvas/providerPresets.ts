@@ -182,7 +182,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     name: "阿里云百炼",
     logoOrganization: "Wan-AI",
     kinds: ["video"],
-    url: "https://workspace-id.cn-beijing.maas.aliyuncs.com/api/v1",
+    url: "",
     protocol: "happywan_video",
     connectionType: "api",
     authMode: "bearer",

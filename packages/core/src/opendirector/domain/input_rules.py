@@ -92,8 +92,7 @@ def _adapter_rules(config):
                      videoModes=['first_frame'], frameRoles=['first_frame', 'last_frame'], aspectRatios=[])
         return rules
     if kind == 'video' and config.get('protocol') == 'happywan_video':
-        from opendirector.domain.happywan import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, RATIOS, validate_connection
-        validate_connection(config)
+        from opendirector.domain.happywan import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, RATIOS
         rules.update(profile='happywan', allowedKinds=['text', 'image', 'video', 'audio'],
                      maxImages=50, maxVideos=10, maxAudios=10, imageBytes=IMAGE_BYTES, videoBytes=VIDEO_BYTES,
                      audioBytes=AUDIO_BYTES, requestBytes=50 * IMAGE_BYTES + 10 * VIDEO_BYTES + 10 * AUDIO_BYTES,

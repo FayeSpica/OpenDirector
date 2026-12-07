@@ -12,7 +12,7 @@ IMAGE_BYTES = 30 * 1024 * 1024
 VIDEO_BYTES = 200 * 1024 * 1024
 AUDIO_BYTES = 15 * 1024 * 1024
 
-_WORKSPACE_HOST = re.compile(r'[a-z0-9][a-z0-9-]*\.(' + '|'.join(REGIONS) + r')\.maas\.aliyuncs\.com')
+_WORKSPACE_HOST = re.compile(r'(?:llm|ws)-[a-z0-9]{1,59}\.(' + '|'.join(REGIONS) + r')\.maas\.aliyuncs\.com')
 
 
 def validate_connection(config):
@@ -20,7 +20,7 @@ def validate_connection(config):
     if (url.scheme != 'https' or not _WORKSPACE_HOST.fullmatch(url.hostname or '') or url.port not in {None, 443}
             or url.path.rstrip('/') not in {'', '/api/v1'} or url.username or url.password or url.query or url.fragment
             or config.get('authMode', 'bearer') != 'bearer'):
-        raise ProjectError('HappyWan 需要百炼工作空间 HTTPS 地址及同地域 API Key。', 422, code='happywan_connection')
+        raise ProjectError('请填写有效的百炼工作空间 ID，并使用同地域的 API Key。', 422, code='happywan_connection')
     if config['modelId'] not in MODELS:
         raise ProjectError('请选择 HappyWan 标准版或优速版。', 422, code='happywan_model')
 

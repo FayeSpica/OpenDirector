@@ -606,3 +606,41 @@ def test_storage_settings_are_configured_through_the_api(api):
                           headers={'accept-language': 'en-US'})
     assert english.json()['detail'].startswith('Object storage needs an access key')
     assert client.post(f"/api/model-services/{uuid4()}/storage", json={}).status_code == 404
+
+
+def test_happywan_settings_reject_placeholder_workspace_on_save_and_edit(api):
+    client, _ = api
+    valid = payload('video', url='https://llm-example.cn-beijing.maas.aliyuncs.com/api/v1',
+                    modelId='happywan', protocol='happywan_video')
+    placeholder = {**valid, 'url': valid['url'].replace('llm-example', 'workspace-id')}
+    response = client.post('/api/model-configs/batch', json={**placeholder, 'modelIds': ['happywan']})
+    assert response.status_code == 422
+    assert response.json()['code'] == 'happywan_connection'
+    assert client.get('/api/model-configs').json() == []
+
+    saved = client.post('/api/model-configs', json=valid)
+    assert saved.status_code == 200
+    response = client.patch(f"/api/model-configs/{saved.json()['id']}", json=placeholder)
+    assert response.status_code == 422
+    assert response.json()['code'] == 'happywan_connection'
+    assert client.get('/api/model-configs').json()[0]['url'] == valid['url']
+
+
+def test_happywan_legacy_placeholder_service_can_be_listed_and_repaired(api):
+    client, store = api
+    agent_id = client.post('/api/model-configs', json=payload()).json()['id']
+    saved = payload('video', url='https://ws-example.ap-southeast-1.maas.aliyuncs.com/api/v1',
+                    modelId='happywan', protocol='happywan_video')
+    original_id = client.post('/api/model-configs', json=saved).json()['id']
+    path = ModelConfigs(store.repository).path
+    path.write_text(path.read_text().replace('ws-example', 'workspace-id'))
+
+    listed = client.get('/api/model-configs')
+    assert listed.status_code == 200
+    assert {model['id'] for model in listed.json()} == {agent_id, original_id}
+    assert any('workspace-id' in model['url'] for model in listed.json())
+
+    updated = client.post('/api/model-configs/batch', json={**saved, 'configId': original_id, 'modelIds': ['happywan']})
+    assert updated.status_code == 200
+    assert updated.json()[0]['id'] == original_id
+    assert updated.json()[0]['url'] == saved['url']

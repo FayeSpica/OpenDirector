@@ -30,3 +30,22 @@ evidence covers request mapping, persistence and playback.
 视频编辑和向后续写。[Agent 录像](agent-references.mp4)覆盖上传 70 个独立素材、
 重开草稿和提交对话任务。[模式回执](mode-receipts.json)记录实际提交的媒体类型、
 参数和结果。模型测试替身对各操作返回同一个可播放视频。
+
+The [workspace setup recording](workspace-setup.mp4) shows the required
+Workspace ID and region fields in Chinese and English. Save stays disabled
+for a placeholder ID. A test workspace on an isolated local API is saved
+and reopened under the selected region.
+
+[工作空间配置录像](workspace-setup.mp4)覆盖中英文界面中的工作空间 ID 和地域。
+保存会拦截占位 ID。录像用隔离的本地 API 保存测试工作空间并核对地域回显。
+
+[Live Standard text-to-video output](live-standard-text.mp4) came from the
+Beijing workspace using the canvas with HappyWan Standard on the adapter
+at `a66a376c37fe91485ba7f108952fdc431561ced0`. The input was a Chinese
+prompt describing a sunset lake, distant mountains and ambient lakeside
+sound. The canvas requested 480P, 16:9, three seconds and audio. The
+generated clip was saved and adopted in the project.
+
+[标准版实网文生视频](live-standard-text.mp4)使用北京地域的百炼工作空间。
+输入为夕阳湖面、远山和自然环境声的中文提示词，参数为 480P、16:9、3 秒和音频。
+生成视频已保存并采用到画布。

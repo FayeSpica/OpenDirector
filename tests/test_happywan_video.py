@@ -25,7 +25,7 @@ from opendirector.integrations.happywan_video import HappyWanVideoGeneration
 from opendirector.integrations.providers import GenerationProviders
 
 pytestmark = [pytest.mark.cpu, pytest.mark.requires_ffmpeg]
-WORKSPACE = 'https://workspace-fixture.cn-beijing.maas.aliyuncs.com/api/v1'
+WORKSPACE = 'https://ws-fixture.cn-beijing.maas.aliyuncs.com/api/v1'
 CDN = 'https://happywan-output.example'
 UPLOAD = 'https://fixture.oss-cn-beijing.aliyuncs.com'
 KEY = 'fixture-not-a-real-key'

@@ -9,6 +9,7 @@ from uuid import uuid4
 from filelock import FileLock
 
 from opendirector.domain.projects import ProjectError, identifier
+from opendirector.domain.happywan import validate_connection as validate_happywan_connection
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.capabilities import agent_input_modalities
 from opendirector.domain.model_connection import connection_fields, model_fields
@@ -123,6 +124,8 @@ class ModelConfigs:
             raise ProjectError("无效的模型类别。")
         fields = model_fields(url, model_id, api_key)
         connection = connection_fields(kind, connection_type, protocol, auth_mode, proxy_mode)
+        if connection['protocol'] == 'happywan_video':
+            validate_happywan_connection({**fields, **connection})
         with self.lock:
             models = self._read()
             existing = next((item for item in models if item["id"] == config_id), None)
@@ -226,6 +229,9 @@ class ModelConfigs:
             raise ProjectError('模型能力配置必须属于本次选择的模型。')
         connection = connection_fields(kind, connection_type, protocol, auth_mode, proxy_mode)
         fields = [model_fields(url, model_id, api_key) for model_id in model_ids]
+        if connection['protocol'] == 'happywan_video':
+            for field in fields:
+                validate_happywan_connection({**field, **connection})
         if len({item['modelId'] for item in fields}) != len(fields):
             raise ProjectError('模型列表不能重复。')
         with self.lock:
