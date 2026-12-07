@@ -16,6 +16,27 @@ A published tag is immutable and points at one `main` commit: the commit after t
 
 Pushing the tag starts [Desktop release](../../.github/workflows/desktop-release.yml). Wait for it to attach both verified installers and their checksums to the draft, then publish the GitHub Release. Notes are English and list the merges since the previous tag.
 
+## Stage the DSH plugin on npm
+
+```mermaid
+flowchart LR
+    A["Protected release tag on main"] --> B["Pack and test on DSH"]
+    B --> C["CI stages the tarball"]
+    C --> D["Maintainer approves to next with 2FA"]
+    D --> E["Verify the npm install"]
+    E --> F["Maintainer promotes to latest"]
+```
+
+1. A repository admin enables a release tag ruleset that limits tag creation to release maintainers and protects tags against updates and deletion. Add the `NPM_TOKEN` Actions secret using a granular token scoped to `dsh-opendirector` with **Read and write (stage only)** permissions.
+2. Bump the plugin version in its own package and lockfile when its tarball changes. A protected official release tag starts [DSH npm release](../../.github/workflows/dsh-npm-release.yml). It tests the tarball on DSH `0.2.2-rc.1` and `0.2.2-rc.5`, retains it with its SHA-256 in the run, and stages it for `next`. A rerun skips identical pending or published versions and stops on conflicts.
+3. The npm maintainer reviews the stage ID from Actions and runs `npm stage approve <stage-id>` with 2FA. Verify the npm version from a clean DSH desktop installation and through the CLI. After the release acceptance in [RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) passes, the maintainer runs `npm dist-tag add dsh-opendirector@<version> latest`.
+
+### DSH 插件发布
+
+1. 仓库管理员启用正式标签保护规则，仅允许发布维护者创建正式标签，并保护标签免于修改或删除。在 Actions Secrets 添加 `NPM_TOKEN`，范围限于 `dsh-opendirector`，权限选 **Read and write (stage only)**。
+2. 插件产物有变化时，单独更新包清单和锁文件中的插件版本。受保护的正式标签触发打包，在 DSH `0.2.2-rc.1` 和 `0.2.2-rc.5` 试装后，保留 tarball 和 SHA-256，再提交到 npm 的 `next` 待审。重跑时，内容一致就跳过，发现冲突就停止。
+3. npm 维护者根据 Actions 里的 stage ID 执行 `npm stage approve <stage-id>`，用 2FA 批准后版本进入 `next`。从 npm 用 DSH 桌面版和 CLI 验证安装。[RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) 的首发验收通过后，再执行 `npm dist-tag add dsh-opendirector@<version> latest`。
+
 ## When to cut
 
 Do not tag every merge. One cut covers that day's landed work: a version-bump pull request, then one tag.
