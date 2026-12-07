@@ -231,3 +231,9 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Adding main-chat CLI recipes to the Motion Director root skill for issue #678.
 - **Evidence:** The built-in Director includes the root skill in every system prompt. The added recipes expanded that prompt to 9,943 characters and failed its existing 7,500-character budget tests.
 - **Check:** Keep transport-specific recipes in an explicitly requested reference file and point the corresponding harness to it. Verify both skill discovery and the built-in prompt budget; a successful CLI skill read alone does not validate the other consumer. [Regression](../../tests/test_motion_wave2_wave3.py)
+
+## Redirected launcher output can use a legacy encoding
+
+- **Trigger:** Starting the installed Windows console entry point with stdout redirected.
+- **Evidence:** The [Windows wheel rehearsal](https://github.com/FayeSpica/OpenDirector/actions/runs/47838923243/job/146697101502) reached a healthy API, then exited when the launcher's ready message failed to encode on the redirected stream.
+- **Check:** Keep the launch URL printable on legacy streams and verify that the installed launcher still serves requests after it reports readiness.

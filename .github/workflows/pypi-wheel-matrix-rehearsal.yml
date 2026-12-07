@@ -5,6 +5,9 @@ name: PyPI wheel matrix rehearsal
     - test/pypi-release-wheel-matrix
 permissions:
   contents: read
+concurrency:
+  group: pypi-matrix-rehearsal
+  cancel-in-progress: true
 defaults:
   run:
     shell: bash
@@ -27,11 +30,11 @@ jobs:
     steps:
     - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       with:
-        persist-credentials: 'false'
+        persist-credentials: false
     - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
       with:
         node-version-file: .nvmrc
-        package-manager-cache: 'false'
+        package-manager-cache: false
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       with:
         python-version: '3.12'
@@ -59,35 +62,20 @@ jobs:
       run: mv wheel-dist release-wheels
     - name: Validate metadata and checksum
       working-directory: release-wheels
-      run: 'python -m twine check --strict "$WHEEL"
-
-        python -c ''import os, pathlib; assert pathlib.Path(os.environ["WHEEL"]).stat().st_size
-        <= 100 * 1024**2''
-
-        sha256sum --binary "$WHEEL" > "$WHEEL.sha256"
-
-        '
+      run: "python -m twine check --strict \"$WHEEL\"\npython -c 'import os, pathlib;\
+        \ assert pathlib.Path(os.environ[\"WHEEL\"]).stat().st_size <= 100 * 1024**2'\n\
+        if [[ \"$RUNNER_OS\" == macOS ]]; then\n  shasum -a 256 --binary \"$WHEEL\"\
+        \nelse\n  sha256sum --binary \"$WHEEL\"\nfi > \"$WHEEL.sha256\"\n"
     - name: Smoke-test the native wheel without Node
-      run: 'python -m venv wheel-venv
-
-        installed=wheel-venv/bin/python
-
-        if [[ "$RUNNER_OS" == Windows ]]; then installed=wheel-venv/Scripts/python.exe;
-        fi
-
-        "$installed" -m pip --isolated install --index-url https://pypi.org/simple/
-        "release-wheels/$WHEEL"
-
-        "$installed" -m pip check
-
-        python scripts/verify_install.py --python "$installed"'
+      run: "python -m venv wheel-venv\ninstalled=wheel-venv/bin/python\nif [[ \"$RUNNER_OS\"\
+        \ == Windows ]]; then\n  installed=wheel-venv/Scripts/python.exe\n  export\
+        \ PYTHONIOENCODING=cp1252\nfi\n\"$installed\" -m pip --isolated install --index-url\
+        \ https://pypi.org/simple/ \"release-wheels/$WHEEL\"\n\"$installed\" -m pip\
+        \ check\npython scripts/verify_install.py --python \"$installed\""
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: pypi-wheel-${{ matrix.os }}
         path: release-wheels/${{ env.WHEEL }}*
         if-no-files-found: error
-        compression-level: '0'
-        overwrite: 'true'
-concurrency:
-  group: pypi-matrix-rehearsal
-  cancel-in-progress: true
+        compression-level: 0
+        overwrite: true

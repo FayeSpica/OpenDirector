@@ -91,7 +91,11 @@ jobs:
         run: |
           python -m twine check --strict "$WHEEL"
           python -c 'import os, pathlib; assert pathlib.Path(os.environ["WHEEL"]).stat().st_size <= 100 * 1024**2'
-          sha256sum --binary "$WHEEL" > "$WHEEL.sha256"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            shasum -a 256 --binary "$WHEEL"
+          else
+            sha256sum --binary "$WHEEL"
+          fi > "$WHEEL.sha256"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pypi-wheel-${{ matrix.os }}
@@ -154,7 +158,14 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then installed=wheel-venv/Scripts/python.exe; fi
           "$installed" -m pip --isolated download --no-cache-dir --no-deps --only-binary=:all: \
             --index-url https://test.pypi.org/simple/ --dest index-wheels "opendirector==$VERSION"
-          (cd index-wheels && sha256sum --check ../release-wheels/*.sha256)
+          (
+            cd index-wheels
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              shasum -a 256 --check ../release-wheels/*.sha256
+            else
+              sha256sum --check ../release-wheels/*.sha256
+            fi
+          )
           "$installed" -m pip --isolated install --index-url https://pypi.org/simple/ index-wheels/*.whl
           "$installed" -m pip check
           python scripts/verify_install.py --python "$installed"
