@@ -46,6 +46,9 @@ const SETTINGS_KEYS = [
   "count",
   "audioEnabled",
   "videoMode",
+  "videoAutoDuration",
+  "videoOutputFormat",
+  "returnLastFrame",
   "firstFrameNodeId",
   "lastFrameNodeId",
   "frameSlotsInitialized",
@@ -119,7 +122,12 @@ export function isGenerationSettings(
       value.videoMode === "reference" ||
       value.videoMode === "first-last" ||
       value.videoMode === "continuation" ||
-      value.videoMode === "control") &&
+      value.videoMode === "control" ||
+      value.videoMode === "edit" ||
+      value.videoMode === "extend") &&
+    (value.videoAutoDuration === undefined || typeof value.videoAutoDuration === "boolean") &&
+    (value.videoOutputFormat === undefined || value.videoOutputFormat === "mp4" || value.videoOutputFormat === "mov") &&
+    (value.returnLastFrame === undefined || typeof value.returnLastFrame === "boolean") &&
     (value.firstFrameNodeId === undefined ||
       nonempty(value.firstFrameNodeId)) &&
     (value.lastFrameNodeId === undefined || nonempty(value.lastFrameNodeId)) &&

@@ -420,4 +420,10 @@ export const generation = {
   "generation.role.subject": "Subject reference",
   "generation.role.tool": "Tool parameter context",
   "generation.role.unsupported": "Unsupported reference",
+  "generation.mode.edit": "Edit video",
+  "generation.mode.extend": "Extend video",
+  "generation.duration.autoVideo": "Automatic duration",
+  "generation.videoOutputFormat": "Video format",
+  "generation.returnLastFrame": "Save final frame",
+  "generation.extendOutput": "Describe the direction in the prompt. One direction returns the new clip. Both directions return a complete video that includes the source clip.",
 } as const;

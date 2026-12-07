@@ -490,11 +490,15 @@ export function NodeComposer({
         ? { min: MUSIC_SECONDS.min, max: MUSIC_SECONDS.max, step: 1 }
         : model?.duration;
   const serviceModes = config?.inputRules.videoModes ?? [];
+  const happywan = mode === "video" && config?.protocol === "happywan_video";
+  const videoEdit = settings.videoMode === "edit";
+  const adaptiveVideo = videoEdit || settings.videoMode === "extend";
+  const autoVideoDuration = happywan && (videoEdit || settings.videoAutoDuration);
   const supportsControl = mode === "video" && serviceModes.includes("control");
   // The adapter derives duration from the control clip and aligns to model frames.
   const followsControl =
     backend && mode === "video" && settings.videoMode === "control";
-  const durationValues = followsControl
+  const durationValues = followsControl || autoVideoDuration
     ? []
     : backend && mode === "video"
       ? serviceSeconds
@@ -507,10 +511,12 @@ export function NodeComposer({
             (_, index) => duration.min + index * duration.step,
           )
         : [];
-  const hasDurationPicker = supportsControl || durationValues.length > 0;
+  const hasDurationPicker = supportsControl || happywan || durationValues.length > 0;
   const videoModes = [
     ["reference", t("generation.mode.reference")],
     ["first-last", t("generation.mode.firstLast")],
+    ...(serviceModes.includes("edit") ? [["edit", t("generation.mode.edit")] as const] : []),
+    ...(serviceModes.includes("extend") ? [["extend", t("generation.mode.extend")] as const] : []),
     ...(serviceModes.includes("continuation")
       ? [["continuation", t("generation.mode.continuation")] as const]
       : []),
@@ -527,7 +533,7 @@ export function NodeComposer({
         ),
       )) ||
     (backend
-      ? !(value === "continuation" || value === "control"
+      ? !(value === "continuation" || value === "control" || value === "edit" || value === "extend"
           ? serviceModes.includes(value)
           : value === "first-last"
             ? serviceModes.includes("first_frame")
@@ -541,7 +547,7 @@ export function NodeComposer({
         model: value,
         modelConfigId: undefined,
         ...(settings.videoMode === "continuation" ||
-        settings.videoMode === "control"
+        settings.videoMode === "control" || adaptiveVideo
           ? { videoMode: "reference" as const }
           : {}),
       });
@@ -1472,11 +1478,11 @@ export function NodeComposer({
               <span>
                 {followsControl
                   ? t("generation.duration.followsControl")
-                  : durationValues.length
-                    ? t("generation.duration.seconds", {
-                        count: settings.durationSeconds,
-                      })
-                    : t("generation.duration.default")}
+                  : autoVideoDuration
+                    ? t("generation.duration.autoVideo")
+                    : durationValues.length
+                      ? t("generation.duration.seconds", { count: settings.durationSeconds })
+                      : t("generation.duration.default")}
               </span>
               <CanvasIcon name="chevronDown" size={12} />
             </button>
@@ -1577,6 +1583,13 @@ export function NodeComposer({
               />
             </label>
           )}
+          {happywan && (
+            <label className="cw-audio-toggle">
+              <span>{t("generation.duration.autoVideo")}</span>
+              <input type="checkbox" checked={Boolean(autoVideoDuration)} disabled={videoEdit || running || optimizing}
+                onChange={(event) => updateSettings({ videoAutoDuration: event.target.checked })} />
+            </label>
+          )}
           {durationValues.length > 0 && (
             <DurationControl
               fractional={!!config?.inputRules.fractionalDuration}
@@ -1588,7 +1601,7 @@ export function NodeComposer({
               values={durationValues}
               value={settings.durationSeconds}
               disabled={running || optimizing}
-              scale={{ min: 0, max: 30, step: 5 }}
+              scale={{ min: 0, max: happywan ? 45 : 30, step: 5 }}
               onChange={(durationSeconds) =>
                 updateSettings({ durationSeconds })
               }
@@ -1630,6 +1643,7 @@ export function NodeComposer({
                           !backendAspectRatios(settings, config).includes(
                             ratio,
                           )) ||
+                        (adaptiveVideo && ratio !== "auto") ||
                         (settings.imagePreset === "product-views" &&
                           ratio !== "16:9")
                       }
@@ -1686,6 +1700,26 @@ export function NodeComposer({
                   </span>
                 )}
               </div>
+            </div>
+          )}
+          {happywan && (
+            <div className="cw-parameter-section">
+              <label className="cw-field-label">
+                {t("generation.videoOutputFormat")}
+                <select value={settings.videoOutputFormat ?? "mp4"}
+                  onChange={(event) => updateSettings({ videoOutputFormat: event.target.value === "mov" ? "mov" : "mp4" })}>
+                  <option value="mp4">MP4</option>
+                  <option value="mov">MOV</option>
+                </select>
+              </label>
+              <label className="cw-audio-toggle">
+                <span>{t("generation.returnLastFrame")}</span>
+                <input type="checkbox" checked={settings.returnLastFrame ?? false}
+                  onChange={(event) => updateSettings({ returnLastFrame: event.target.checked })} />
+              </label>
+              {settings.videoMode === "extend" && (
+                <p className="cw-model-note">{t("generation.extendOutput")}</p>
+              )}
             </div>
           )}
           {Boolean(imageQualities?.length) && (

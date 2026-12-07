@@ -297,7 +297,7 @@ export const assistant = {
     "The reply did not complete. Check the backend log.",
   "assistant.error.runtimeRemoved": "The previous agent engine was removed; choose a model to continue.",
   "assistant.error.draft": "Could not save the draft; the current content is kept: {detail}",
-  "assistant.error.tooManyReferences": "You can add at most 64 reference assets at a time.",
+  "assistant.error.tooManyReferences": "This message exceeds the content limit.",
   "assistant.error.batchNotInserted": "{detail} Nothing was inserted.",
   "assistant.error.noUsableAssets": "The selected nodes have no usable assets; nothing was inserted.",
   "assistant.error.referenceChanged": "The reference content changed; copy it again.",
@@ -350,7 +350,7 @@ export const assistant = {
   "assistant.reference.placeholder":
     "Type an idea or script, upload a reference, use / for skills and type @ to reference project assets",
   "assistant.reference.tooManySkills": "Only one skill is allowed per message; the content was not changed.",
-  "assistant.reference.limit": "A message holds at most 20,000 characters and 64 different references.",
+  "assistant.reference.limit": "A message holds at most 20,000 characters.",
   "assistant.reference.picker": "Reference project assets",
   "assistant.reference.pickerHint": "↑↓ select · ←→ category · Enter confirm · Esc close",
   "assistant.reference.categories": "Reference asset types",

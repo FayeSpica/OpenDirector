@@ -1,0 +1,30 @@
+{
+  "providerEvidence": "local HTTP fixture; no live API request",
+  "modelId": "happywan-prime",
+  "status": "succeeded",
+  "externalTaskId": "happywan-fixture-task",
+  "providerRequestId": "submit-fixture",
+  "prompt": "A blue frame with an audible tone",
+  "adapterParameters": {
+    "reference_task_type": "auto",
+    "ratio": "adaptive",
+    "resolution": "480P",
+    "duration": 2,
+    "audio": true,
+    "watermark": false,
+    "return_last_frame": true,
+    "output_format": "mp4"
+  },
+  "outputs": {
+    "last_frame": {
+      "file": "fixture-final-frame.jpg",
+      "fingerprint": "sha256:0c61f7a36abcf486e39e49bfb96faf101c58ca417dd1afddfff5027d5cef35f7",
+      "kind": "image"
+    },
+    "primary": {
+      "file": "fixture-output.mp4",
+      "fingerprint": "sha256:2a89e70995d7d3835550c546503f4cca0d64faad4eb974c052f926d6fb971a85",
+      "kind": "video"
+    }
+  }
+}

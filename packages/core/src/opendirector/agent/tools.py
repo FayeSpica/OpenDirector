@@ -27,7 +27,6 @@ from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import Query, COMMAND_MODELS, parse_command
 from opendirector.domain.creation.models import ModelSnapshot
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.rule_facts import MAX_REFERENCES
 from opendirector.domain.voices import VOICE_CREATE_TEXT_LIMITS
 from opendirector.infrastructure.creation_projects import directory
 from opendirector.infrastructure.local_projects import child
@@ -149,7 +148,7 @@ def tools() -> list[dict]:
     result = [tool_schema('read_project', 'Read project objects, model catalog and user selections. turnReferences carries the selected nodes and frozen assets in chat order, plus fields for pinned generation references. Pass referenceIds to look up known IDs from earlier turns of this conversation. Use view="summary" to inspect large projects compactly and itemIds to scope canvas items. Model configuration IDs come from models.',
                          {'type': 'object', 'properties': {
                              'referenceIds': {'type': 'array', 'minItems': 1,
-                                              'maxItems': MAX_REFERENCES, 'items': {'type': 'string', 'format': 'uuid'}},
+                                              'items': {'type': 'string', 'format': 'uuid'}},
                              'view': {'type': 'string', 'enum': ['full', 'summary'], 'default': 'full',
                                       'description': 'Full snapshot or compact object summary.'},
                              'itemIds': {'type': 'array', 'items': {'type': 'string', 'format': 'uuid'}, 'maxItems': 100,

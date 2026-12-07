@@ -24,7 +24,7 @@ import type { ModelAvailability } from "../contracts/generated.ts";
 
 /** Model configurations and input rules published by the local API. */
 export type ModelKind = "agent" | "image" | "video" | "audio" | "vision";
-export type BackendVideoMode = "first_frame" | "reference" | "continuation" | "control";
+export type BackendVideoMode = "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
 export type VideoAdapter = "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
 export interface VideoCapabilities {
   outputs: {
@@ -86,6 +86,7 @@ export interface ModelConfig {
     | "volcengine"
     | "higgsfield_open"
     | "minimax_video_v2"
+    | "happywan_video"
     | "kling_video"
     | "bigmodel_video"
     | "vllm_omni"
@@ -271,6 +272,9 @@ export function backendReferenceIssue(
     ["video", "audio"].includes(kind)
   )
     return tNow("errors.rules.firstLastReference");
+  if (settings.mode === "video" && (settings.videoMode === "edit" || settings.videoMode === "extend") &&
+      kind !== "video" && kind !== "text")
+    return tNow("errors.rules.happywanSource");
   if (kind === "subject") {
     if (!nodeDownstreamKinds(node).includes(settings.mode))
       return tNow("errors.rules.videoSubject");
@@ -601,10 +605,17 @@ export function serviceVideoSettings(
   if (durations.length && !durationMatches(next.durationSeconds, durations, config.inputRules.fractionalDuration))
     next.durationSeconds = caps!.defaultDuration;
   if (
-    (next.videoMode === "continuation" || next.videoMode === "control") &&
+    (next.videoMode === "continuation" || next.videoMode === "control" || next.videoMode === "edit" || next.videoMode === "extend") &&
     !config.inputRules.videoModes.includes(next.videoMode)
   )
     next.videoMode = "reference";
+  if (config.protocol !== "happywan_video") {
+    next.videoAutoDuration = undefined;
+    next.returnLastFrame = undefined;
+    next.videoOutputFormat = undefined;
+  } else if (next.videoMode === "edit" || next.videoMode === "extend") {
+    next.aspectRatio = "auto";
+  }
   const resolutions = backendResolutions(next, config, incoming);
   if (modelChanged || !resolutions.includes(next.resolution)) {
     const preferred =
@@ -776,7 +787,7 @@ export function backendBlocker(
   if (settings.mode === "video") {
     const durations = backendDurations(config);
     if (
-      settings.videoMode !== "control" &&
+      settings.videoMode !== "control" && !settings.videoAutoDuration &&
       durations.length &&
       !durationMatches(settings.durationSeconds, durations, rules.fractionalDuration)
     )
@@ -811,6 +822,9 @@ export function backendBlocker(
       references.filter((item) => item.role === "continuation").length !== 1
     )
       return tNow("errors.rules.continuationSource");
+    if ((settings.videoMode === "edit" || settings.videoMode === "extend") &&
+        references.filter((item) => item.node.data.kind === "video").length !== 1)
+      return tNow("errors.rules.happywanSource");
     if (settings.videoMode === "control") {
       const control = references.filter((item) => item.role === "control");
       if (control.length !== 1) return tNow("errors.rules.controlSource");

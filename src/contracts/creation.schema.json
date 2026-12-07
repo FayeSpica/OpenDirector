@@ -8776,7 +8776,9 @@
                 "first_frame",
                 "reference",
                 "continuation",
-                "control"
+                "control",
+                "edit",
+                "extend"
               ],
               "type": "string"
             },
@@ -9160,6 +9162,21 @@
             "default": null,
             "description": "Provider task ID for polling or recovery.",
             "title": "Externaltaskid"
+          },
+          "providerRequestId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Provider request ID reported when the generation was accepted.",
+            "title": "Providerrequestid"
           },
           "asset": {
             "anyOf": [
@@ -10510,6 +10527,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -10697,6 +10715,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -10861,6 +10880,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -10993,6 +11013,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -15361,7 +15382,8 @@
               "primary",
               "dubbed_video",
               "audio_track",
-              "subtitle"
+              "subtitle",
+              "last_frame"
             ],
             "title": "Role",
             "type": "string"
@@ -19481,10 +19503,41 @@
               "first_frame",
               "reference",
               "continuation",
-              "control"
+              "control",
+              "edit",
+              "extend"
             ],
             "title": "Videomode",
             "type": "string"
+          },
+          "autoDuration": {
+            "default": false,
+            "description": "Let the video model select the duration.",
+            "title": "Autoduration",
+            "type": "boolean"
+          },
+          "outputFormat": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mp4",
+                  "mov"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Requested video container.",
+            "title": "Outputformat"
+          },
+          "returnLastFrame": {
+            "default": false,
+            "description": "Save the returned final frame as a separate image.",
+            "title": "Returnlastframe",
+            "type": "boolean"
           },
           "durationSeconds": {
             "anyOf": [
@@ -29609,7 +29662,9 @@
                 "first_frame",
                 "reference",
                 "continuation",
-                "control"
+                "control",
+                "edit",
+                "extend"
               ],
               "type": "string"
             },
@@ -29998,6 +30053,21 @@
             "default": null,
             "description": "Provider task ID for polling or recovery.",
             "title": "Externaltaskid"
+          },
+          "providerRequestId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Provider request ID reported when the generation was accepted.",
+            "title": "Providerrequestid"
           },
           "asset": {
             "anyOf": [
@@ -31412,6 +31482,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -31589,6 +31660,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -31758,6 +31830,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -31894,6 +31967,7 @@
               "volcengine",
               "higgsfield_open",
               "bigmodel_video",
+              "happywan_video",
               "kling_video",
               "minimax_video_v2",
               "vllm_omni",
@@ -36397,7 +36471,8 @@
               "primary",
               "dubbed_video",
               "audio_track",
-              "subtitle"
+              "subtitle",
+              "last_frame"
             ],
             "title": "Role",
             "type": "string"
@@ -40688,10 +40763,41 @@
               "first_frame",
               "reference",
               "continuation",
-              "control"
+              "control",
+              "edit",
+              "extend"
             ],
             "title": "Videomode",
             "type": "string"
+          },
+          "autoDuration": {
+            "default": false,
+            "description": "Let the video model select the duration.",
+            "title": "Autoduration",
+            "type": "boolean"
+          },
+          "outputFormat": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mp4",
+                  "mov"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Requested video container.",
+            "title": "Outputformat"
+          },
+          "returnLastFrame": {
+            "default": false,
+            "description": "Save the returned final frame as a separate image.",
+            "title": "Returnlastframe",
+            "type": "boolean"
           },
           "durationSeconds": {
             "anyOf": [

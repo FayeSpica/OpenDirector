@@ -334,15 +334,7 @@ export function AssistantPanel({
   };
 
   const mentionOptions = open
-    ? referenceCandidates(visibleNodes, []).map((option) => ({
-        ...option,
-        disabledReason:
-          option.disabledReason ||
-          (value.assets.length >= 64 &&
-          !value.assets.some((asset) => option.id === assetOptionId(asset))
-            ? t("assistant.panel.mentionLimit")
-            : null),
-      }))
+    ? referenceCandidates(visibleNodes, [])
     : [];
   const chooseMention = async (option: MentionOption, signal: AbortSignal) => {
     if (option.id.startsWith("node:")) {
@@ -856,7 +848,7 @@ export function AssistantPanel({
               className="cw-assistant-icon-button cw-assistant-upload"
               aria-label={t("assistant.panel.upload")}
               title={t("assistant.panel.uploadHint")}
-              disabled={referenceDisabled || value.assets.length >= 64}
+              disabled={referenceDisabled}
               onClick={() => fileInput.current?.click()}
             >
               {collapsible ? (

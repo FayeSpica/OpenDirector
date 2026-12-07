@@ -59,6 +59,7 @@ const PROTOCOLS: Record<
   video: [
     ["vllm_omni", "models.protocolOption.videos"],
     ["minimax_video_v2", "models.protocolOption.minimaxVideo"],
+    ["happywan_video", "models.protocolOption.happywanVideo"],
     ["kling_video", "models.protocolOption.klingVideo"],
     ["higgsfield_open", "models.protocolOption.higgsfieldOpen"],
     ["bigmodel_video", "models.protocolOption.bigmodelVideo"],
@@ -228,7 +229,7 @@ export function ModelServiceForm({
     setValue((current) => ({
       ...current,
       ...patch,
-      ...(["minimax_video_v2", "kling_video", "bigmodel_video", "higgsfield_open"].includes(patch.protocol ?? "")
+      ...(["minimax_video_v2", "happywan_video", "kling_video", "bigmodel_video", "higgsfield_open"].includes(patch.protocol ?? "")
         ? ({
             connectionType: "api",
             authMode: "bearer",
@@ -688,6 +689,9 @@ export function ModelServiceForm({
         )}
         {["minimax_video_v2", "kling_video", "bigmodel_video"].includes(value.protocol) && (
           <p className="cw-model-note">{t("models.service.minimaxNote")}</p>
+        )}
+        {value.protocol === "happywan_video" && (
+          <p className="cw-model-note">{t("models.service.happywanNote")}</p>
         )}
         {value.protocol === "higgsfield_open" && (
           <p className="cw-model-note">{t("models.service.higgsfieldNote")}</p>

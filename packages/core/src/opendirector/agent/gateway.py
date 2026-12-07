@@ -15,9 +15,8 @@ from opendirector.agent.tools import AgentTools, parse_query, tools
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.creation.commands import COMMAND_MODELS, CanvasStatusQuery, JobStatusQuery
 from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES
-from opendirector.domain.rule_facts import MAX_REFERENCES
 
-REFERENCE_IDS = TypeAdapter(Annotated[list[UUID], Field(min_length=1, max_length=MAX_REFERENCES)])
+REFERENCE_IDS = TypeAdapter(Annotated[list[UUID], Field(min_length=1)])
 
 
 @dataclass(frozen=True, kw_only=True)

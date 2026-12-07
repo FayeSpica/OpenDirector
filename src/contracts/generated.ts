@@ -865,7 +865,7 @@ export interface InputRulesInput extends ContractInput {
   readonly referenceMediaMinSeconds?: number | null;
   readonly referenceMediaSeconds?: number | null;
   readonly requestBytes: number;
-  readonly videoModes: ReadonlyArray<"first_frame" | "reference" | "continuation" | "control">;
+  readonly videoModes: ReadonlyArray<"first_frame" | "reference" | "continuation" | "control" | "edit" | "extend">;
   readonly imageOutputs?: ReadonlyArray<ImageOutputInput>;
   readonly imageQualities?: ReadonlyArray<"auto" | "low" | "medium" | "high"> | null;
   readonly outputResolutions?: ReadonlyArray<string>;
@@ -896,6 +896,7 @@ export interface JobInput extends ProjectEntityInput {
   readonly status?: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
   readonly phase?: "queued" | "prepare" | "submit" | "poll" | "download" | "check" | "save" | "adopt" | "complete";
   readonly externalTaskId?: string | null;
+  readonly providerRequestId?: string | null;
   readonly asset?: AssetRefInput | null;
   readonly errorDetails?: GenerationFailureInput | null;
   readonly recovery?: "submit" | "remote" | "download" | "local" | "review" | "retry" | "done";
@@ -1046,7 +1047,7 @@ export interface ModelConnectionInput extends ContractInput {
   readonly url: string;
   readonly modelId: string;
   readonly connectionType: "api" | "self_hosted";
-  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
+  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "happywan_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
   readonly authMode: "none" | "bearer";
   readonly proxyMode?: "system" | "direct";
   readonly inputModalities?: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
@@ -1059,7 +1060,7 @@ export interface ModelSnapshotInput extends ContractInput {
   readonly kind: "agent" | "image" | "video" | "audio" | "vision";
   readonly modelId: string;
   readonly url: string;
-  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
+  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "happywan_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
   readonly connectionType: "api" | "self_hosted";
   readonly proxyMode?: "system" | "direct";
   readonly inputModalities?: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
@@ -1556,7 +1557,7 @@ export interface ResultVersionInput extends ProjectEntityInput {
   readonly jobId: string;
   readonly asset: AssetRefInput;
   readonly inputFingerprint: string;
-  readonly role?: "primary" | "dubbed_video" | "audio_track" | "subtitle";
+  readonly role?: "primary" | "dubbed_video" | "audio_track" | "subtitle" | "last_frame";
   readonly variant?: string | null;
   readonly track?: string | null;
 }
@@ -2019,7 +2020,10 @@ export interface VideoOutputInput {
 
 export interface VideoParametersInput extends ContractInput {
   readonly generateAudio?: boolean;
-  readonly videoMode?: "first_frame" | "reference" | "continuation" | "control";
+  readonly videoMode?: "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
+  readonly autoDuration?: boolean;
+  readonly outputFormat?: "mp4" | "mov" | null;
+  readonly returnLastFrame?: boolean;
   readonly durationSeconds?: number | null;
   readonly aspectRatio?: string | null;
   readonly resolution?: string;
@@ -2105,7 +2109,7 @@ export type RoleActionInput = "configure_generation" | "save_manual_text" | "upl
 
 export type ModelKindInput = "agent" | "image" | "video" | "audio" | "vision";
 
-export type VideoModeInput = "first_frame" | "reference" | "continuation" | "control";
+export type VideoModeInput = "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
 
 export interface ArtifactPublish extends Contract {
   readonly path: string;
@@ -2970,7 +2974,7 @@ export interface InputRules extends Contract {
   readonly referenceMediaMinSeconds?: number | null;
   readonly referenceMediaSeconds?: number | null;
   readonly requestBytes: number;
-  readonly videoModes: ReadonlyArray<"first_frame" | "reference" | "continuation" | "control">;
+  readonly videoModes: ReadonlyArray<"first_frame" | "reference" | "continuation" | "control" | "edit" | "extend">;
   readonly imageOutputs: ReadonlyArray<ImageOutput>;
   readonly imageQualities?: ReadonlyArray<"auto" | "low" | "medium" | "high"> | null;
   readonly outputResolutions: ReadonlyArray<string>;
@@ -3001,6 +3005,7 @@ export interface Job extends ProjectEntity {
   readonly status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
   readonly phase: "queued" | "prepare" | "submit" | "poll" | "download" | "check" | "save" | "adopt" | "complete";
   readonly externalTaskId: string | null;
+  readonly providerRequestId?: string | null;
   readonly asset: AssetRef | null;
   readonly errorDetails: GenerationFailure | null;
   readonly recovery: "submit" | "remote" | "download" | "local" | "review" | "retry" | "done";
@@ -3150,7 +3155,7 @@ export interface ModelConnection extends Contract {
   readonly url: string;
   readonly modelId: string;
   readonly connectionType: "api" | "self_hosted";
-  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
+  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "happywan_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
   readonly authMode: "none" | "bearer";
   readonly proxyMode: "system" | "direct";
   readonly inputModalities: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
@@ -3163,7 +3168,7 @@ export interface ModelSnapshot extends Contract {
   readonly kind: "agent" | "image" | "video" | "audio" | "vision";
   readonly modelId: string;
   readonly url: string;
-  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
+  readonly protocol: "openai" | "volcengine" | "higgsfield_open" | "bigmodel_video" | "happywan_video" | "kling_video" | "minimax_video_v2" | "vllm_omni" | "vllm_omni_segmentation" | "vllm_omni_music" | "vllm_omni_depth" | "vllm_omni_score" | "vllm_omni_bodies";
   readonly connectionType: "api" | "self_hosted";
   readonly proxyMode?: "system" | "direct";
   readonly inputModalities?: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
@@ -3660,7 +3665,7 @@ export interface ResultVersion extends ProjectEntity {
   readonly jobId: string;
   readonly asset: AssetRef;
   readonly inputFingerprint: string;
-  readonly role: "primary" | "dubbed_video" | "audio_track" | "subtitle";
+  readonly role: "primary" | "dubbed_video" | "audio_track" | "subtitle" | "last_frame";
   readonly variant?: string | null;
   readonly track?: string | null;
 }
@@ -4123,7 +4128,10 @@ export interface VideoOutput {
 
 export interface VideoParameters extends Contract {
   readonly generateAudio: boolean;
-  readonly videoMode: "first_frame" | "reference" | "continuation" | "control";
+  readonly videoMode: "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
+  readonly autoDuration?: boolean;
+  readonly outputFormat?: "mp4" | "mov" | null;
+  readonly returnLastFrame?: boolean;
   readonly durationSeconds: number | null;
   readonly aspectRatio: string | null;
   readonly resolution: string;
@@ -4209,4 +4217,4 @@ export type RoleAction = "configure_generation" | "save_manual_text" | "upload_m
 
 export type ModelKind = "agent" | "image" | "video" | "audio" | "vision";
 
-export type VideoMode = "first_frame" | "reference" | "continuation" | "control";
+export type VideoMode = "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";

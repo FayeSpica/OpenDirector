@@ -256,4 +256,5 @@ export const canvasNodes = {
   "canvasNodes.versionComposer.referenceMissing": "参考素材缺失",
   "canvasNodes.versionComposer.noPrompt": "（无提示词）",
   "canvasNodes.versionComposer.noRecord": "此版本没有模型生成记录。",
+  "canvasNodes.version.artifact.last_frame": "尾帧",
 } as const;

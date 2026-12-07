@@ -182,6 +182,10 @@ class VolcengineGeneration:
     async def _download_artifacts(self, config, records):
         from opendirector.integrations.providers import GeneratedArtifact
 
+        if config.get('protocol') == 'happywan_video':
+            return [GeneratedArtifact(suffix, data, role=record['role'])
+                    for record in records for suffix, data in
+                    [await self.resume_result(config, record['suffix'], record['url'])]]
         produced = []
         try:
             async with httpx.AsyncClient(event_hooks=MODEL_HTTP_HOOKS, transport=self.transport,

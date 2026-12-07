@@ -1,8 +1,8 @@
 """Explicit adapter profiles, not model-name guesses or online capability probes."""
 from urllib.parse import urlsplit
 from typing import Literal
-from opendirector.domain.rule_facts import (AGENT_IMAGE_BYTES, DEFAULT_VIDEO_BYTES, MAX_REFERENCES,
-    SEED_AUDIO_MODEL_PREFIX)
+from opendirector.domain.rule_facts import (AGENT_IMAGE_BYTES, DEFAULT_VIDEO_BYTES,
+    REFERENCE_CONTENT_PARTS, SEED_AUDIO_MODEL_PREFIX)
 from opendirector.domain.video_capabilities import capability_fields, seedance_20_variant, seedance_25_variant
 from .moss_image import MOSS_IMAGE_PROMPT_CHARACTERS, is_moss_image
 from .moss_speech import is_moss_speech
@@ -13,7 +13,7 @@ from .kling_models import KLING_MODELS, KLING_RATIOS, kling_capabilities
 from .bigmodel_image import is_bigmodel_image
 from .zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_SPEECH_CHARACTERS, is_zhipu_speech
 
-VideoMode = Literal['first_frame', 'reference', 'continuation']
+VideoMode = Literal['first_frame', 'reference', 'continuation', 'edit', 'extend']
 H3_KEYFRAMES = 8
 
 
@@ -30,7 +30,7 @@ def _adapter_rules(config):
         rules.update(profile=PROFILE, allowedKinds=['text', 'image', 'video', 'audio'],
                      maxImages=10, maxVideos=5, maxAudios=5, imageBytes=IMAGE_BYTES,
                      videoBytes=VIDEO_BYTES, audioBytes=AUDIO_BYTES,
-                     requestBytes=10 * IMAGE_BYTES + 5 * VIDEO_BYTES + 5 * AUDIO_BYTES + MAX_REFERENCES * 64 * 1024,
+                     requestBytes=10 * IMAGE_BYTES + 5 * VIDEO_BYTES + 5 * AUDIO_BYTES + 2 * 1024 * 1024,
                      referenceMediaMinSeconds=2, referenceMediaSeconds=30, maxPromptCharacters=15000,
                      videoModes=['first_frame', 'reference'], frameRoles=['first_frame', 'last_frame'],
                      audioReferenceStandalone=True, aspectRatios=list(RATIOS))
@@ -91,6 +91,16 @@ def _adapter_rules(config):
                      imageBytes=5 * 1024 * 1024, requestBytes=16 * 1024 * 1024, maxPromptCharacters=512,
                      videoModes=['first_frame'], frameRoles=['first_frame', 'last_frame'], aspectRatios=[])
         return rules
+    if kind == 'video' and config.get('protocol') == 'happywan_video':
+        from opendirector.domain.happywan import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, RATIOS, validate_connection
+        validate_connection(config)
+        rules.update(profile='happywan', allowedKinds=['text', 'image', 'video', 'audio'],
+                     maxImages=50, maxVideos=10, maxAudios=10, imageBytes=IMAGE_BYTES, videoBytes=VIDEO_BYTES,
+                     audioBytes=AUDIO_BYTES, requestBytes=50 * IMAGE_BYTES + 10 * VIDEO_BYTES + 10 * AUDIO_BYTES,
+                     referenceMediaMinSeconds=2, referenceMediaSeconds=45, maxPromptCharacters=25000,
+                     videoModes=['first_frame', 'reference', 'edit', 'extend'], frameRoles=['first_frame', 'last_frame'],
+                     audioReferenceStandalone=True, generateAudioOptions=[True, False], aspectRatios=list(RATIOS))
+        return rules
     if kind == 'video' and config.get('protocol') == 'kling_video':
         kling_capabilities(model)
         rules.update(profile='kling-official', allowedKinds=['text', 'image'], maxImages=10,
@@ -131,7 +141,7 @@ def _adapter_rules(config):
         rules.update(profile='standard-video', maxImages=1, videoModes=['first_frame'])
         return rules
     if kind == 'agent':
-        rules.update(allowedKinds=['text', 'image', 'video', 'audio'], maxImages=MAX_REFERENCES, imageBytes=AGENT_IMAGE_BYTES)
+        rules.update(allowedKinds=['text', 'image', 'video', 'audio'], maxImages=REFERENCE_CONTENT_PARTS, imageBytes=AGENT_IMAGE_BYTES)
         if host == 'api.deepseek.com' and path in {'', '/v1'} and model == 'deepseek-flash':
             rules['profile'] = 'deepseek-flash'
     elif host == 'ark.cn-beijing.volces.com' and path == '/api/plan/v3':

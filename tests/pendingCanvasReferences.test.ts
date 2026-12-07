@@ -53,15 +53,8 @@ test("batch insertion keeps existing text, respects the clicked caret and reject
     () => pendingReferenceInsertion("before after", 7, items, 15),
     /整批未插入/,
   );
-  assert.throws(
-    () =>
-      pendingReferenceInsertion(
-        "",
-        0,
-        Array.from({ length: 65 }, () => items[0]!),
-      ),
-    /最多添加 64/,
-  );
+  const many = Array.from({ length: 70 }, () => items[0]!);
+  assert.equal(pendingReferenceInsertion("", 0, many).value, "@A ".repeat(70));
 });
 
 test("same-named selected nodes retain separate identities; title and material changes invalidate preparation", () => {

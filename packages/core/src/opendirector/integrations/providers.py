@@ -19,6 +19,7 @@ from opendirector.integrations.volcengine import VolcengineGeneration, bounded, 
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.minimax_video import MinimaxVideoGeneration
 from opendirector.integrations.kling_video import KlingVideoGeneration
+from opendirector.integrations.happywan_video import HappyWanVideoGeneration
 from opendirector.integrations.higgsfield_open import HiggsfieldOpenGeneration
 from opendirector.integrations.bigmodel_video import BigModelVideoGeneration
 from opendirector.integrations.vllm_omni import VllmOmniGeneration, _continuation_failure, _missing_latents, _upload, continuation_rejection, timeline_guide_parts
@@ -41,7 +42,7 @@ class GeneratedArtifact(NamedTuple):
 
 ARTIFACT_KINDS = {'mp4': 'video', 'mov': 'video', 'webm': 'video',
                   'mp3': 'audio', 'wav': 'audio', 'm4a': 'audio', 'ogg': 'audio', 'flac': 'audio',
-                  'srt': 'text', 'jsonl': 'text'}
+                  'srt': 'text', 'jsonl': 'text', 'jpg': 'image'}
 
 
 def artifact_kind(suffix):
@@ -55,6 +56,7 @@ class GenerationProviders(VolcengineGeneration):
         super().__init__(store, transport, poll_interval, retry_delays)
         self.minimax_video = MinimaxVideoGeneration(store, transport, poll_interval, retry_delays)
         self.bigmodel_video = BigModelVideoGeneration(store, transport, poll_interval, retry_delays)
+        self.happywan_video = HappyWanVideoGeneration(store, transport, retry_delays=retry_delays)
         self.kling_video = KlingVideoGeneration(store, transport, poll_interval, retry_delays)
         self.higgsfield_open = HiggsfieldOpenGeneration(store, transport, poll_interval, retry_delays)
         self.vllm_omni = VllmOmniGeneration(store, transport, poll_interval, retry_delays)
@@ -67,6 +69,8 @@ class GenerationProviders(VolcengineGeneration):
         self.zhipu_speech = ZhipuSpeech(transport, poll_interval)
 
     def _profile_adapter(self, config):
+        if config and config.get('protocol') == 'happywan_video':
+            return self.happywan_video
         if config and config.get('protocol') == 'higgsfield_open':
             return self.higgsfield_open
         if config and config.get('protocol') == 'bigmodel_video':
@@ -154,7 +158,7 @@ class GenerationProviders(VolcengineGeneration):
             raise protocol_failure('download') from None
 
     async def generate_all(self, config, task, submitted, *, result_ready=None, recovery_cache=None):
-        if not config or config.get('protocol') in {None, 'volcengine'}:
+        if not config or config.get('protocol') in {None, 'volcengine', 'happywan_video'}:
             return await super().generate_all(config, task, submitted, result_ready=result_ready,
                                               recovery_cache=recovery_cache)
         suffix, data = await self.generate(config, task, submitted, result_ready=result_ready, recovery_cache=recovery_cache)
@@ -162,6 +166,8 @@ class GenerationProviders(VolcengineGeneration):
 
     async def generate(self, config, task, submitted, *, result_ready=None, recovery_cache=None,
                        extra_ready=None):
+        if config.get('protocol') == 'happywan_video':
+            return await self.happywan_video.generate(config, task, submitted, result_ready=result_ready, extra_ready=extra_ready)
         if config.get('protocol') == 'higgsfield_open':
             return await self.higgsfield_open.generate(config, task, submitted, result_ready=result_ready, recovery_cache=recovery_cache)
         if input_rules(config)['profile'] == 'bigmodel-glm-image':

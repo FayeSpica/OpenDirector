@@ -269,4 +269,5 @@ export const canvasNodes = {
   "canvasNodes.versionComposer.noPrompt": "(no prompt)",
   "canvasNodes.versionComposer.noRecord":
     "This version has no model generation record.",
+  "canvasNodes.version.artifact.last_frame": "Final frame",
 } as const;

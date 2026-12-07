@@ -182,4 +182,8 @@ export const models = {
   "models.protocolOption.music":
     "vLLM-Omni music generation (MiniMax Music 3, YuE2)",
   "models.protocolOption.score": "vLLM-Omni transcription API (SheetSage2)",
+  "models.protocolOption.happywanVideo": "Model Studio HappyWan video API",
+  "models.service.happywanNote": "Replace workspace-id in the endpoint with your Model Studio workspace ID and enter an API key from the same region.",
+  "models.service.happywanSummary": "Text, key frames, multimodal references, video editing and extension.",
+  "models.service.happywanReferences": "Up to 50 images, 10 video clips and 10 audio clips. You can save the final frame.",
 } satisfies Record<string, string | { one: string; other: string }>;

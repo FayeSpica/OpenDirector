@@ -177,6 +177,16 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     },
   },
   {
+    id: "happywan-video",
+    name: "HappyWan",
+    kinds: ["video"],
+    url: "https://workspace-id.cn-beijing.maas.aliyuncs.com/api/v1",
+    protocol: "happywan_video",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["happywan", "happywan-prime"] },
+  },
+  {
     id: "kling-video",
     logoOrganization: "KlingAI",
     name: "可灵官方视频",

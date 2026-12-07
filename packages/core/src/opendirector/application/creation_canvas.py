@@ -150,6 +150,8 @@ def reference_policy(spec, values, rules=None, *, selected_frame=False):
         ignored = spec.kind == 'audio' and not (kind in {'image', 'video', 'audio'} and accepted)
         if spec.kind == 'video' and spec.parameters.videoMode == 'first_frame':
             ignored = kind not in {'text', 'image'} or kind == 'image' and (value.subjectRole is not None or not selected_frame or value.role not in frame_roles)
+            if ignored and rules and rules.profile == 'happywan' and value.subjectRole is None and kind in {'audio', 'video'}:
+                raise ContractError('reference_invalid', 'HappyWan 首尾帧与普通媒体参考互斥。', value.referenceId)
             if selected_frame and value.role in {'first_frame', 'last_frame'} and ignored:
                 raise ContractError('reference_invalid', '指定的首尾帧不能作为图片传入当前模型；请使用明确的图片素材引用，且不要填写主体槽位 subjectRole。', value.referenceId)
         if value.subjectRole is not None and rules is not None:

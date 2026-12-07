@@ -38,6 +38,9 @@ async def read_service_models(config, transport=None):
         return [{'id': MAGI2_MODEL, 'videoCapabilities': magi2_capabilities()}]
     if config.get('protocol') == 'bigmodel_video':
         return [{'id': COGVIDEO_MODEL, 'videoCapabilities': cogvideo_capabilities()}]
+    if config.get('protocol') == 'happywan_video':
+        from opendirector.domain.happywan import MODELS, capabilities
+        return [{'id': name, 'videoCapabilities': capabilities()} for name in MODELS]
     if config.get('protocol') == 'kling_video':
         return [{'id': name, 'videoCapabilities': kling_capabilities(name)} for name in KLING_MODELS]
     if config.get('protocol') == 'minimax_video_v2':

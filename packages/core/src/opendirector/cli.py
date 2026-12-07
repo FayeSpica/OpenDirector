@@ -1912,13 +1912,23 @@ def video_create(ctx: typer.Context,
                  x: Annotated[float, typer.Option(help="Canvas X coordinate. Choose using the current item positions and sizes.")],
                  y: Annotated[float, typer.Option(help="Canvas Y coordinate. Choose using the current item positions and sizes.")],
                  first_frame: Annotated[UUID | None, typer.Option(help="Source image canvas item for first-frame mode.")] = None,
+                 last_frame: Annotated[UUID | None, typer.Option(help="Source image canvas item for the final frame.")] = None,
+                 video_operation: Annotated[Literal['edit', 'extend'] | None, typer.Option(help="HappyWan video operation. Supply one source video using --reference-item.")] = None,
+                 auto_duration: Annotated[bool, typer.Option(help="Let HappyWan select the output duration.")] = False,
+                 output_format: Annotated[Literal['mp4', 'mov'] | None, typer.Option(help="HappyWan output container.")] = None,
+                 return_last_frame: Annotated[bool, typer.Option(help="Save the final frame as a separate image.")] = False,
                  reference_item: Annotated[list[UUID] | None, typer.Option(help="Source canvas items for reference mode. Repeat for multiple inputs.")] = None,
                  keyframe: Annotated[list[str] | None, typer.Option(help="Pin an image canvas item at a moment of the output, as ITEM_UUID@SECONDS (e.g. 3f2a...@1.25). Repeat for several keyframes. Needs reference mode, at least one --reference-item, and a model whose inputRules.maxKeyframes is set.")] = None):
     client = ctx.obj
     client.command = ctx.command_path
     config = select_model([value for value in client.models() if value["kind"] == "video"], model)
-    if first_frame and (reference_item or keyframe):
-        raise ProjectError("Choose --first-frame, or --reference-item with optional --keyframe, for the selected video mode.")
+    frames = [(item, role) for item, role in ((first_frame, "first_frame"), (last_frame, "last_frame")) if item]
+    if frames and (reference_item or keyframe or video_operation):
+        raise ProjectError("Choose frame slots or reference items for the selected video mode.")
+    if any(role == "last_frame" for _, role in frames) and "last_frame" not in (config["inputRules"].get("frameRoles") or ()):
+        raise ProjectError("The selected model does not support a final-frame input.")
+    if video_operation and (len(reference_item or []) != 1 or keyframe):
+        raise ProjectError("Video editing and extension require one source video.")
     pinned = []
     for value in keyframe or []:
         item, _, seconds = value.partition("@")
@@ -1931,7 +1941,9 @@ def video_create(ctx: typer.Context,
     if pinned and not config["inputRules"].get("maxKeyframes"):
         raise ProjectError("Selected model does not support keyframes (inputRules.maxKeyframes is not set).")
     allowed = config["inputRules"]["videoModes"]
-    if first_frame:
+    if video_operation:
+        mode = video_operation
+    elif frames:
         mode = "first_frame"
     elif reference_item or pinned:
         mode = "reference"
@@ -1944,12 +1956,12 @@ def video_create(ctx: typer.Context,
     spec_id, item_id = str(uuid5(operation, "spec")), str(uuid5(operation, "item"))
     project_id = snapshot["project"]["id"]
     references = []
-    for index, source_id in enumerate(([first_frame] if first_frame else reference_item) or []):
+    for index, (source_id, role) in enumerate(frames or [(item, "reference") for item in reference_item or []]):
         source = next((item for item in snapshot["canvasItems"] if item["id"] == str(source_id)), None)
         if source is None:
             raise ProjectError(f"Source canvas item {source_id} is not in this project.")
         references.append({"id": str(uuid5(operation, f"reference-{index}")), "projectId": project_id,
-            "targetSpecId": spec_id, "role": "first_frame" if first_frame else "reference",
+            "targetSpecId": spec_id, "role": role,
             "order": index, "binding": "follow_current", "source": {"id": str(source_id)}})
     for source_id, milliseconds in pinned:
         if not any(item["id"] == str(source_id) and item["kind"] == "image" for item in snapshot["canvasItems"]):
@@ -1958,10 +1970,17 @@ def video_create(ctx: typer.Context,
         references.append({"id": str(uuid5(operation, f"reference-{index}")), "projectId": project_id,
             "targetSpecId": spec_id, "role": "keyframe", "frameTimeMs": milliseconds,
             "order": index, "binding": "follow_current", "source": {"id": str(source_id)}})
+    parameters = {"videoMode": mode, "durationSeconds": None if auto_duration or mode == "edit" else duration}
+    if auto_duration:
+        parameters["autoDuration"] = True
+    if output_format:
+        parameters["outputFormat"] = output_format
+    if return_last_frame:
+        parameters["returnLastFrame"] = True
     receipt = client.execute("canvas.createGeneration", {
         "spec": {"id": spec_id, "projectId": project_id, "kind": "video", "purpose": "generation",
                  "modelConfigId": config["id"], "prompt": prompt,
-                 "parameters": {"videoMode": mode, "durationSeconds": duration}},
+                 "parameters": parameters},
         "item": {"id": item_id, "projectId": project_id, "kind": "video",
                  "position": {"x": x, "y": y},
                  "binding": {"role": "generation", "objectRef": {"id": spec_id}}},

@@ -155,9 +155,11 @@ class GenerationRuntime(ABC):
             if conflict is not None:
                 raise conflict
 
-        async def submitted(external_id):
+        async def submitted(external_id, *, request_id=None):
             nonlocal stage
             task["externalTaskId"] = external_id
+            if request_id is not None:
+                task["providerRequestId"] = request_id
             task['phase'] = 'poll'
             stage = 'save'
             await save()

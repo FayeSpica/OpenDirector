@@ -288,7 +288,7 @@ export const assistant = {
   "assistant.error.replyFailed": "回复未完成，请检查后端日志。",
   "assistant.error.runtimeRemoved": "原 Agent 引擎已移除，请重新选择模型后继续。",
   "assistant.error.draft": "保存草稿失败，当前内容已保留：{detail}",
-  "assistant.error.tooManyReferences": "每次最多添加 64 份参考素材。",
+  "assistant.error.tooManyReferences": "当前消息内容超出上限。",
   "assistant.error.batchNotInserted": "{detail} 整批未插入。",
   "assistant.error.noUsableAssets": "所选节点尚无可用素材，整批未插入。",
   "assistant.error.referenceChanged": "参考内容已变化，请重新复制。",
@@ -341,7 +341,7 @@ export const assistant = {
   "assistant.reference.placeholder":
     "输入想法、剧本或上传参考，支持 / 使用技能，输入 @ 引用项目素材，和 Agent 一起创作",
   "assistant.reference.tooManySkills": "每条消息只能选择一个技能，原内容未修改。",
-  "assistant.reference.limit": "正文最多 20000 字、64 份不同参考。",
+  "assistant.reference.limit": "正文最多 20000 字。",
   "assistant.reference.picker": "引用项目资产",
   "assistant.reference.pickerHint": "↑↓ 选择 · ←→ 分类 · Enter 确认 · Esc 关闭",
   "assistant.reference.categories": "参考资产类型",

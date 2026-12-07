@@ -366,4 +366,10 @@ export const generation = {
   "generation.role.subject": "主体参考",
   "generation.role.tool": "工具参数上下文",
   "generation.role.unsupported": "不支持的参考",
+  "generation.mode.edit": "编辑视频",
+  "generation.mode.extend": "延长视频",
+  "generation.duration.autoVideo": "智能时长",
+  "generation.videoOutputFormat": "视频格式",
+  "generation.returnLastFrame": "保存尾帧",
+  "generation.extendOutput": "在提示词说明延长方向。单向生成新增片段，双向生成包含源片的完整视频。",
 } as const;

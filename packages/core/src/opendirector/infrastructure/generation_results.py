@@ -17,7 +17,7 @@ def _submission_digest(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
-ARTIFACT_SUFFIXES = frozenset({'mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'mov', 'webm', 'srt', 'jsonl'})
+ARTIFACT_SUFFIXES = frozenset({'mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'mov', 'webm', 'srt', 'jsonl', 'jpg'})
 
 
 def _artifact_key(role, variant, track):

@@ -13,6 +13,7 @@ export interface ArtifactNoteVersion extends ArtifactVersion {
 const SOURCE_DETAILS = new Set(["source_srt", "source_jsonl"]);
 
 const ROLES: Record<string, MessageKey> = {
+  last_frame: "canvasNodes.version.artifact.last_frame",
   audio_track: "canvasNodes.version.artifact.audio_track",
   subtitle: "canvasNodes.version.artifact.subtitle",
   dubbed_video: "canvasNodes.version.artifact.dubbed_video",

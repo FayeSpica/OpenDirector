@@ -19,8 +19,6 @@ SEED_AUDIO_SUBTITLE_BYTES = 2 * 1024 * 1024
 SEED_AUDIO_SEPARATION_MS = (1000, 360000)
 SEED_AUDIO_SEPARATION_TOTAL_MS = 2160000
 
-# Storage/structure guard. Provider budgets are checked separately.
-MAX_REFERENCES = 64
 TEXT_REFERENCE_BYTES = 64 * 1024
 # Chat and agent image references, and the browser fallback when a payload
 # omits imageBytes. Adapter profiles publish their own imageBytes.
@@ -42,6 +40,7 @@ TIMELINE_FONT_TOTAL_BYTES = 64 * 1024 * 1024
 TIMELINE_DURATION_EPSILON = 0.0005
 FRAME_IMAGE_LIMIT = 2
 PROMPT_MAX_LENGTH = 20000
+REFERENCE_CONTENT_PARTS = 2000
 TEXT_MAX_TOKENS = 32768
 TEXT_DEFAULT_MAX_TOKENS = 8192
 LYRICS_MAX_LENGTH = 5000
@@ -73,12 +72,12 @@ def facts_payload():
         'timelineFontBytes': TIMELINE_FONT_BYTES,
         'timelineFontTotalBytes': TIMELINE_FONT_TOTAL_BYTES,
         'timelineDurationEpsilon': TIMELINE_DURATION_EPSILON,
-        'maxReferences': MAX_REFERENCES,
         'textReferenceBytes': TEXT_REFERENCE_BYTES,
         'agentImageBytes': AGENT_IMAGE_BYTES,
         'defaultVideoBytes': DEFAULT_VIDEO_BYTES,
         'frameImageLimit': FRAME_IMAGE_LIMIT,
         'promptMaxLength': PROMPT_MAX_LENGTH,
+        'referenceContentParts': REFERENCE_CONTENT_PARTS,
         'textMaxTokens': TEXT_MAX_TOKENS,
         'textDefaultMaxTokens': TEXT_DEFAULT_MAX_TOKENS,
         'lyricsMaxLength': LYRICS_MAX_LENGTH,
@@ -107,7 +106,7 @@ def aspect_ratio_choices(spec):
     if kind == 'image':
         return ['auto', *_unique(ratio for ratio in spec.get('imageOutputRatios') or [] if ratio != 'auto')]
     if kind == 'video' and published is not None:
-        if video_mode == 'control' or video_mode == 'first-last' and spec.get('protocol') != 'higgsfield_open':
+        if video_mode in {'control', 'edit', 'extend'} or video_mode == 'first-last' and spec.get('protocol') not in {'higgsfield_open', 'happywan_video'}:
             return ['auto']
         return ['auto', *list(published)]
     framed = spec.get('protocol') == 'volcengine' or bool(spec.get('dimensioned'))
@@ -153,7 +152,7 @@ def effective_video_mode(spec):
     the model allows it. The same function freezes a job and fills the menu.
     """
     mode = spec.get('mode')
-    if mode in {'continuation', 'control'}:
+    if mode in {'continuation', 'control', 'edit', 'extend'}:
         return mode
     if mode in {'first-last', 'first_frame'}:
         return 'first_frame'
@@ -185,8 +184,8 @@ def reference_byte_limit(spec):
 
 
 def prompt_optional_with_media(spec):
-    """MAGI-2 image/reference endpoints allow an omitted prompt."""
-    return spec.get('profile') == 'higgsfield-magi-2' and bool(spec.get('hasMedia'))
+    """These profiles can generate with media alone."""
+    return spec.get('profile') in {'higgsfield-magi-2', 'happywan'} and bool(spec.get('hasMedia'))
 
 
 DERIVATIONS = {
@@ -359,7 +358,7 @@ export function aspectRatioChoices(input: {
     ];
   }
   if (input.kind === "video" && input.publishedRatios != null) {
-    if (input.videoMode === "control" || input.videoMode === "first-last" && input.protocol !== "higgsfield_open") return ["auto"];
+    if (input.videoMode === "control" || input.videoMode === "edit" || input.videoMode === "extend" || input.videoMode === "first-last" && input.protocol !== "higgsfield_open" && input.protocol !== "happywan_video") return ["auto"];
     return ["auto", ...input.publishedRatios];
   }
   const framed = input.protocol === "volcengine" || input.dimensioned;
@@ -437,8 +436,8 @@ export function effectiveVideoMode(input: {
   readonly allowedModes: readonly string[];
   readonly hasNonTextMedia: boolean;
   readonly configured: boolean;
-}): "continuation" | "control" | "first_frame" | "reference" {
-  if (input.mode === "continuation" || input.mode === "control") return input.mode;
+}): "continuation" | "control" | "first_frame" | "reference" | "edit" | "extend" {
+  if (input.mode === "continuation" || input.mode === "control" || input.mode === "edit" || input.mode === "extend") return input.mode;
   if (input.mode === "first-last" || input.mode === "first_frame") {
     return "first_frame";
   }
@@ -477,7 +476,7 @@ export function promptOptionalWithMedia(input: {
   readonly profile?: string;
   readonly hasMedia: boolean;
 }): boolean {
-  return input.profile === "higgsfield-magi-2" && input.hasMedia;
+  return (input.profile === "higgsfield-magi-2" || input.profile === "happywan") && input.hasMedia;
 }
 
 export const RULE_DERIVATION_VECTORS = __VECTORS__ as const;

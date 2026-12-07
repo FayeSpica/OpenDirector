@@ -410,11 +410,6 @@ export function useAssistantChat(
       const assets = await read(abort.signal);
       abort.signal.throwIfAborted();
       if (!alive.current || !canWrite.current) return false;
-      if (
-        new Set([...current.current.assets, ...assets].map((asset) => asset.id))
-          .size > 64
-      )
-        throw new Error(t("assistant.error.tooManyReferences"));
       if (commit) {
         setAdding(false);
         return await commit(assets);

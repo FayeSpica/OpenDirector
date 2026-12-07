@@ -288,3 +288,12 @@ Saving projects locally does not imply offline inference. Generation prompts and
 ### Output a timeline from the canvas
 
 Select an unlocked timeline node and use **Output video** in its toolbar. **⌘Enter** on macOS or **Ctrl+Enter** on Windows/Linux performs the same action when focus is outside a text field or dialog. The saved timeline supplies the output size, frame rate, clips and audio. A pending video node appears below the timeline immediately, with rendering progress and a cancel control. Successful publication replaces that preview with the playable MP4 under the same node identity, connected to its timeline by an output-source line. Repeated output adds a version to that video node; use its version picker to preview or restore earlier outputs. The editable timeline remains available. Failed output can be retried from the pending node. Keep the page open while rendering. Cancel stops rendering; retrying a failed publication reuses the rendered video and operation identity.
+
+### HappyWan video in Alibaba Cloud Model Studio
+
+Add **HappyWan** under video model connections. Enter your Model Studio workspace
+endpoint and a key from the same region. Select `happywan` or `happywan-prime`,
+then choose it in a video node or ask the Agent to use it. Use **First/last frame**
+for either frame or both, **Reference** for mixed media, and **Edit video** or
+**Extend video** with a single source video. **Save final frame** adds a JPEG
+to the same generation's version history. [HappyWan API reference](https://docs.bailian.console.aliyun.com/zh/model-studio/happywan-video-generation-api-reference)

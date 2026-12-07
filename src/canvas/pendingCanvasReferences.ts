@@ -100,10 +100,6 @@ export function pendingReferenceInsertion(
   items: readonly PendingCanvasReference[],
   maxLength: number = RULE_FACTS.promptMaxLength,
 ) {
-  if (items.length > RULE_FACTS.maxReferences)
-    throw new Error(
-      tNow("errors.pendingRef.limit", { count: RULE_FACTS.maxReferences }),
-    );
   const invalid = items.filter((item) => item.error);
   if (invalid.length)
     throw new Error(

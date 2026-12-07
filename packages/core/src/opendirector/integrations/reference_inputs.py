@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from opendirector.domain.input_rules import MAX_REFERENCES, input_rules
+from opendirector.domain.input_rules import input_rules
 from opendirector.domain.rule_facts import (
     CONTROL_VIDEO_SECONDS, FASTH3_MEDIA_REFERENCE_LIMIT, REFERENCE_MEDIA_SECONDS, SEED_AUDIO_DUBBING_MS, SEED_AUDIO_SEPARATION_MS, SEED_AUDIO_SEPARATION_TOTAL_MS, SEED_AUDIO_REFERENCE_BYTES, SEED_AUDIO_SUBTITLE_BYTES, SEED_AUDIO_REFERENCE_MS,
     SEED_AUDIO_REFERENCE_TOTAL_MS, TEXT_REFERENCE_BYTES, keyframe_frame,
@@ -33,8 +33,6 @@ def image_type(data):
 
 def references(store, owner, ids, overrides=None):
     ids = list(dict.fromkeys(map(str, ids)))
-    if len(ids) > MAX_REFERENCES:
-        raise ProjectError(f'参考数量超过系统上限 {MAX_REFERENCES}。')
     for asset_id in ids:
         data, meta = (overrides or {}).get(asset_id) or store.asset(owner, asset_id)
         fingerprint = meta.get('fingerprint', '')
@@ -59,7 +57,10 @@ def reference_content(store, owner, message, *, manifest=None, overrides=None):
     structured = message.get('content') is not None
     text = project_content(message['content'])[0] if structured else message['text']
     blocks = [{'type': 'text', 'text': text}] if text else []
+    limit = agent_rules['requestBytes']
+    encoded_size = len(json.dumps(blocks, ensure_ascii=False).encode())
     for index, (data, meta, kind) in enumerate(references(store, owner, [asset['id'] for asset in message['assets']], overrides), 1):
+        previous = len(blocks)
         entry = {'assetId': meta['id'], 'fingerprint': meta['fingerprint'], 'kind': kind,
                  'transmission': 'metadata' if kind in {'video', 'audio'} else 'content'}
         if manifest is not None:
@@ -78,9 +79,15 @@ def reference_content(store, owner, message, *, manifest=None, overrides=None):
                 raise ProjectError('当前对话支持图片及文本内容，视频和音频仅传素材信息；此文件格式不支持引用。')
             if len(data) > agent_rules['imageBytes']:
                 raise ProjectError('单张对话参考图片应不超过 32 MB。', 413)
+            if encoded_size + 4 * ((len(data) + 2) // 3) > limit:
+                raise ProjectError('正文和参考编码后的请求过大，请减少参考或缩小文件；当前输入已保留。', 413)
             blocks.append({'type': 'image_url', 'image_url': {'url': data_uri(data, mime)}})
+        encoded_size += sum(len(json.dumps(block, ensure_ascii=False).encode()) + (2 if index else 0)
+                            for index, block in enumerate(blocks[previous:], previous))
+        if encoded_size > limit:
+            raise ProjectError('正文和参考编码后的请求过大，请减少参考或缩小文件；当前输入已保留。', 413)
     content = blocks if message['assets'] else text
-    request_size(content, agent_rules['requestBytes'])
+    request_size(content, limit)
     return content
 
 
