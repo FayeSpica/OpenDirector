@@ -71,7 +71,7 @@ jobs:
 
   publish-pypi:
     needs: [wheels, attach-installers]
-    if: needs.wheels.result == 'success' && needs.attach-installers.result == 'success'
+    if: ${{ !cancelled() && needs.wheels.result == 'success' && needs.attach-installers.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
