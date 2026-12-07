@@ -77,7 +77,15 @@ jobs:
         run: |
           export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
           python -m pip install build twine
-          python -m build --wheel --outdir wheel-dist
+          build_args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            [[ "$(uname -m)" == arm64 && "$(sw_vers -productVersion)" == 15.* ]]
+            build_args+=(-C=--build-option=--plat-name=macosx-15.0-arm64)
+          fi
+          python -m build --wheel --outdir wheel-dist "${build_args[@]}"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            [[ "$(lipo -archs packages/core/src/opendirector/_bundled/bin/opencode)" == arm64 ]]
+          fi
       - name: Repair the Linux wheel for glibc 2.35
         if: runner.os == 'Linux'
         run: |
@@ -151,6 +159,29 @@ jobs:
         with:
           name: pypi-wheel-${{ matrix.os }}
           path: release-wheels
+      - name: Prepare FFmpeg and ffprobe for media smoke
+        run: |
+          mkdir media-tools
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+            for tool in ffmpeg ffprobe; do
+              ln -s "$(command -v "$tool")" "media-tools/$tool"
+            done
+          else
+            target=darwin-arm64
+            extension=
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              target=win32-x64
+              extension=.exe
+            fi
+            for tool in ffmpeg ffprobe; do
+              curl --fail --silent --show-error --location --retry 3 \
+                "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/$tool-$target" \
+                --output "media-tools/$tool$extension"
+              chmod +x "media-tools/$tool$extension"
+            done
+          fi
       - name: Install the verified TestPyPI wheel and run the isolated smoke test
         run: |
           python -m venv wheel-venv
@@ -168,4 +199,4 @@ jobs:
           )
           "$installed" -m pip --isolated install --index-url https://pypi.org/simple/ index-wheels/*.whl
           "$installed" -m pip check
-          python scripts/verify_install.py --python "$installed"
+          python scripts/verify_install.py --python "$installed" --media-bin-dir media-tools

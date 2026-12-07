@@ -42,13 +42,13 @@ jobs:
       env:
         MACOSX_DEPLOYMENT_TARGET: '15.0'
         OPENDIRECTOR_RELEASE_WHEEL: '1'
-      run: 'export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-
-        python -m pip install build twine
-
-        python -m build --wheel --outdir wheel-dist
-
-        '
+      run: "export SOURCE_DATE_EPOCH=\"$(git show -s --format=%ct HEAD)\"\npython\
+        \ -m pip install build twine\nbuild_args=()\nif [[ \"$RUNNER_OS\" == macOS\
+        \ ]]; then\n  [[ \"$(uname -m)\" == arm64 && \"$(sw_vers -productVersion)\"\
+        \ == 15.* ]]\n  build_args+=(-C=--build-option=--plat-name=macosx-15.0-arm64)\n\
+        fi\npython -m build --wheel --outdir wheel-dist \"${build_args[@]}\"\nif [[\
+        \ \"$RUNNER_OS\" == macOS ]]; then\n  [[ \"$(lipo -archs packages/core/src/opendirector/_bundled/bin/opencode)\"\
+        \ == arm64 ]]\nfi\n"
     - name: Repair the Linux wheel for glibc 2.35
       if: runner.os == 'Linux'
       run: 'python -m pip install auditwheel patchelf
@@ -66,12 +66,23 @@ jobs:
         \ assert pathlib.Path(os.environ[\"WHEEL\"]).stat().st_size <= 100 * 1024**2'\n\
         if [[ \"$RUNNER_OS\" == macOS ]]; then\n  shasum -a 256 --binary \"$WHEEL\"\
         \nelse\n  sha256sum --binary \"$WHEEL\"\nfi > \"$WHEEL.sha256\"\n"
-    - name: Smoke-test the native wheel without Node
+    - name: Prepare FFmpeg and ffprobe for media smoke
+      run: "mkdir media-tools\nif [[ \"$RUNNER_OS\" == Linux ]]; then\n  sudo apt-get\
+        \ update\n  sudo apt-get install -y ffmpeg\n  for tool in ffmpeg ffprobe;\
+        \ do\n    ln -s \"$(command -v \"$tool\")\" \"media-tools/$tool\"\n  done\n\
+        else\n  target=darwin-arm64\n  extension=\n  if [[ \"$RUNNER_OS\" == Windows\
+        \ ]]; then\n    target=win32-x64\n    extension=.exe\n  fi\n  for tool in\
+        \ ffmpeg ffprobe; do\n    curl --fail --silent --show-error --location --retry\
+        \ 3 \\\n      \"https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/$tool-$target\"\
+        \ \\\n      --output \"media-tools/$tool$extension\"\n    chmod +x \"media-tools/$tool$extension\"\
+        \n  done\nfi\n"
+    - name: Smoke-test the installed wheel and media without Node
       run: "python -m venv wheel-venv\ninstalled=wheel-venv/bin/python\nif [[ \"$RUNNER_OS\"\
         \ == Windows ]]; then\n  installed=wheel-venv/Scripts/python.exe\n  export\
         \ PYTHONIOENCODING=cp1252\nfi\n\"$installed\" -m pip --isolated install --index-url\
         \ https://pypi.org/simple/ \"release-wheels/$WHEEL\"\n\"$installed\" -m pip\
-        \ check\npython scripts/verify_install.py --python \"$installed\""
+        \ check\npython scripts/verify_install.py --python \"$installed\" --media-bin-dir\
+        \ media-tools"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: pypi-wheel-${{ matrix.os }}

@@ -1213,7 +1213,7 @@ class _ChromePipeSession:
             "--mute-audio",
         ]
         if sys.platform.startswith("linux") or os.environ.get("OPENDIRECTOR_CHROME_NO_SANDBOX") == "1":
-            chrome_args.append("--no-sandbox")
+            chrome_args.extend(["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
         chrome_args.extend(
             [
                 f"--window-size={self.width},{self.height}",
@@ -1237,12 +1237,14 @@ class _ChromePipeSession:
         )
         self._stderr_thread.start()
 
-        deadline = time.monotonic() + 15.0
+        deadline = time.monotonic() + 30.0
         while time.monotonic() < deadline:
             if self.cancel_event is not None and self.cancel_event.is_set():
                 self.close()
                 raise RuntimeError("Operation cancelled")
             if self._ws_ready.wait(timeout=0.05):
+                break
+            if self.proc.poll() is not None:
                 break
 
         if not self._ws_url:

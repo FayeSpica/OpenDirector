@@ -19,7 +19,7 @@ dsh --profile studio
 
 如果旧 profile 装过 `@opendirector/dsh-plugin`，先执行 `dsh plugin --profile studio remove @opendirector/dsh-plugin`，再安装新的 tarball。两条命令都用同一个 profile 名称。
 
-默认 OpenDirector 地址为 `http://127.0.0.1:8000`，普通本地安装无需额外配置。插件行名为 `opendirector`，DSH 在自己的对话与规划流程中调用它提供的八个原生工具。
+当 `baseUrl` 留空（默认）时，插件会自动从 `<workspace>/.opendirector/server.json` 发现运行中的 OpenDirector Desktop 实例（默认 `http://127.0.0.1:18000` 或冲突顺延后的端口），未发现时回退到独立 `opendirector serve` 默认的 `http://127.0.0.1:8000`。插件行名为 `opendirector`，DSH 在自己的对话与规划流程中调用它提供的八个原生工具。
 
 开发时，也可以先安装本检出的依赖，再链接到已有 profile：
 
@@ -70,7 +70,7 @@ dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-
 
 | 配置 | 默认值 | 用途 |
 | --- | --- | --- |
-| `baseUrl` | `http://127.0.0.1:8000` | OpenDirector API 地址；支持 HTTP/HTTPS，不带账号密码、查询参数或片段。 |
+| `baseUrl` | `""`（自动发现 Desktop `server.json`，否则 `http://127.0.0.1:8000`） | OpenDirector API 地址；支持 HTTP/HTTPS，不带账号密码、查询参数或片段。 |
 | `canvasBaseUrl` | 与 `baseUrl` 相同 | OpenDirector 前端地址，工程链接会追加到此地址后。 |
 | `locale` | `en-US` | 工具描述、摘要和错误支持 `en-US`、`zh-CN`。 |
 | `requestTimeoutMs` | `30000` | 单次请求的超时。媒体响应头和等待下一块数据各最多等五秒。超时不会取消已接受的生成任务。 |
