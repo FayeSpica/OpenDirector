@@ -49,3 +49,8 @@ generated clip was saved and adopted in the project.
 [标准版实网文生视频](live-standard-text.mp4)使用北京地域的百炼工作空间。
 输入为夕阳湖面、远山和自然环境声的中文提示词，参数为 480P、16:9、3 秒和音频。
 生成视频已保存并采用到画布。
+
+[All seven live Standard cases](live-standard/README.md) include the original
+provider outputs, the separate final frame, and the associated receipts.
+
+[7 个标准版实网用例](live-standard/README.md)包含百炼返回的全部视频、独立尾帧和任务回执。
