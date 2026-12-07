@@ -11,7 +11,7 @@
 ```sh
 npm pack
 dsh --profile studio --from-default-profile web --dump-config
-dsh plugin --profile studio add ./opendirector-dsh-plugin-0.1.0.tgz
+dsh plugin --profile studio add ./dsh-opendirector-0.1.0.tgz
 dsh --profile studio
 ```
 
@@ -85,7 +85,7 @@ dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-
 改为 `disabled: false` 可重新启用。支持热重载的 profile 会在重载时应用变更，其他 profile 需要重启。卸载命令：
 
 ```sh
-dsh plugin --profile <profile> remove @opendirector/dsh-plugin
+dsh plugin --profile <profile> remove dsh-opendirector
 ```
 
 停用插件或停止等待不会中断 OpenDirector 已接受的任务。重新启用后，用 `opendirector_job` 可以继续查询已保存的结果。

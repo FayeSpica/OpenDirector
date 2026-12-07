@@ -11,7 +11,7 @@ Use DSH **0.2.2-rc.1** with Node.js **24.9.0 or newer** and `pnpm` on `PATH`. St
 ```sh
 npm pack
 dsh --profile studio --from-default-profile web --dump-config
-dsh plugin --profile studio add ./opendirector-dsh-plugin-0.1.0.tgz
+dsh plugin --profile studio add ./dsh-opendirector-0.1.0.tgz
 dsh --profile studio
 ```
 
@@ -83,7 +83,7 @@ Disable the plugin with this profile override:
 Set `disabled: false` to enable it again. Live profiles apply the change when they reload; profiles without hot reload need a restart. To uninstall:
 
 ```sh
-dsh plugin --profile <profile> remove @opendirector/dsh-plugin
+dsh plugin --profile <profile> remove dsh-opendirector
 ```
 
 Accepted OpenDirector jobs keep running when the DSH plugin is disabled or an agent stops waiting. Re-enable it and use `opendirector_job` to read their saved results.
