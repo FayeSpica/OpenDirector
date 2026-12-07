@@ -41,18 +41,23 @@ jobs:
           (cd "$artifacts" && sha256sum "$filename" > "$filename.sha256")
           npm stage publish "$artifacts/$filename" --tag fork-test --dry-run
           printf 'filename=%s\n' "$filename" >> "$GITHUB_OUTPUT"
-      - name: Install the packed plugin in a clean DSH Web profile
+      - name: Install the tarball on each supported DSH version
         env:
-          DSH_HOME: ${{ runner.temp }}/dsh-home
           PLUGIN_TARBALL: ${{ runner.temp }}/dsh-npm-release/${{ steps.package.outputs.filename }}
         run: |
-          tooling="$RUNNER_TEMP/dsh-tooling"
-          dsh_version="$(node -p 'require("./package.json").engines.dsh')"
-          npm install --prefix "$tooling" --no-audit --no-fund "@deepseek-ai/dsh@$dsh_version" pnpm@11.13.1
-          export PATH="$tooling/node_modules/.bin:$PATH"
-          dsh --profile publish-smoke --from-default-profile web --dump-config > /dev/null
-          dsh plugin --profile publish-smoke add "$PLUGIN_TARBALL"
-          dsh --profile publish-smoke --dump-config | grep -F dsh-opendirector
+          read -r -a versions <<< "$(node -p 'require("./package.json").engines.dsh.split(" || ").join(" ")')"
+          for dsh_version in "${versions[@]}"; do
+            tooling="$RUNNER_TEMP/dsh-tooling-$dsh_version"
+            npm install --prefix "$tooling" --no-audit --no-fund "@deepseek-ai/dsh@$dsh_version" pnpm@11.13.1
+            (
+              export PATH="$tooling/node_modules/.bin:$PATH"
+              export DSH_HOME="$RUNNER_TEMP/dsh-home-$dsh_version"
+              dsh --version
+              dsh --profile publish-smoke --from-default-profile web --dump-config > /dev/null
+              dsh plugin --profile publish-smoke add "$PLUGIN_TARBALL"
+              dsh --profile publish-smoke --dump-config | grep -F dsh-opendirector
+            )
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.package.outputs.filename }}
