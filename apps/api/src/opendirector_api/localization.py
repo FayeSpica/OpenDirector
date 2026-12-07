@@ -49,7 +49,6 @@ ENGLISH_BY_CODE = {
     'higgsfield_frames': 'Each frame slot accepts one image. A last frame requires a first frame.',
     'higgsfield_references': 'Reference mode requires at least one image, video, or audio clip. Check the reference roles.',
     'higgsfield_prompt': 'MAGI-2 prompts allow up to 15,000 characters. Text-to-video requires a prompt.',
-    "desktop_auth_required": "The desktop connection has expired. Reopen the application.",
     'prompt_optimization_empty': 'Enter a prompt to optimize.',
     'prompt_optimization_refs': 'Prompt references changed. Try again.',
     'prompt_optimization_node': 'Select an image or video node.',
