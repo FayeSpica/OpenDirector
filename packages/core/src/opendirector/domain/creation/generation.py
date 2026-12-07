@@ -510,6 +510,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
                if spec.promptContent is not None else bool(spec.prompt.strip()))
     optional_prompt = prompt_optional_with_media({
         'profile': model.inputRules.profile,
+        'mode': spec.parameters.videoMode if spec.kind == 'video' else None,
         'hasMedia': any(ref.transmission != 'context_only' and ref.asset.kind in {'image', 'video', 'audio'} for ref in references),
     })
     has_preset = spec.kind == 'image' and spec.parameters.preset in PRESETS
@@ -660,6 +661,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         maximum = rules.referenceMediaSeconds if rules.referenceMediaSeconds is not None else REFERENCE_MEDIA_SECONDS
         if any(value is None or value < minimum or value <= 0 for value in seconds) or sum(seconds) > maximum:
             label = '视频' if kind == 'video' else '音频'
+            if rules.profile == 'happywan':
+                raise ProjectError('HappyWan 参考视频和音频每段须为 2–45 秒，同类素材总时长最多 45 秒。', 422, code='happywan_duration')
             if rules.referenceMediaSeconds is not None:
                 raise ProjectError('参考视频和音频每段须为 2–30 秒，同类素材总时长不能超过 30 秒。', 422, code='higgsfield_duration')
             raise ValueError(f'{label}参考的时长必须已知，且总时长不能超过 {REFERENCE_MEDIA_SECONDS} 秒。')

@@ -104,6 +104,7 @@ ENGLISH_BY_CODE = {
     'happywan_model': 'Choose HappyWan Standard or HappyWan Prime.',
     'happywan_options': 'The selected duration, aspect ratio or output options are unavailable for this model and mode.',
     'happywan_source': 'Video editing and extension require a single source video.',
+    'happywan_duration': 'Each HappyWan reference video or audio clip must be 2–45 seconds. Each media type is limited to 45 seconds in total.',
     'happywan_media': 'Check the reference file format, dimensions, length and the model reference limits.',
     'happywan_prompt': 'Enter a HappyWan prompt or reference. Editing and extension require an instruction of up to 25,000 characters.',
     'kling_cancel': 'Remote Kling cancellation is not connected. The task may continue running and incur charges.',

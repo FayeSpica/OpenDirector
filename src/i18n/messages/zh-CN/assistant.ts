@@ -288,7 +288,7 @@ export const assistant = {
   "assistant.error.replyFailed": "回复未完成，请检查后端日志。",
   "assistant.error.runtimeRemoved": "原 Agent 引擎已移除，请重新选择模型后继续。",
   "assistant.error.draft": "保存草稿失败，当前内容已保留：{detail}",
-  "assistant.error.tooManyReferences": "当前消息内容超出上限。",
+  "assistant.error.tooManyReferences": "当前消息内容超出上限，整批未插入。",
   "assistant.error.batchNotInserted": "{detail} 整批未插入。",
   "assistant.error.noUsableAssets": "所选节点尚无可用素材，整批未插入。",
   "assistant.error.referenceChanged": "参考内容已变化，请重新复制。",

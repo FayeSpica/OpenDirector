@@ -216,7 +216,7 @@ def input_rules(config):
         if library is not None:
             rules['voiceLibrary'] = library
     if config['kind'] == 'video':
-        rules['generateAudioOptions'] = [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True]
+        rules.setdefault('generateAudioOptions', [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True])
     if config['kind'] == 'image' and rules['profile'] != 'vllm-omni-segmentation':
         from .image_output import image_outputs
         rules['imageOutputs'] = image_outputs(config, rules['profile'])

@@ -185,7 +185,9 @@ def reference_byte_limit(spec):
 
 def prompt_optional_with_media(spec):
     """These profiles can generate with media alone."""
-    return spec.get('profile') in {'higgsfield-magi-2', 'happywan'} and bool(spec.get('hasMedia'))
+    profile = spec.get('profile')
+    return bool(spec.get('hasMedia')) and (profile == 'higgsfield-magi-2'
+        or profile == 'happywan' and spec.get('mode') not in {'edit', 'extend'})
 
 
 DERIVATIONS = {
@@ -205,6 +207,8 @@ _CASES = (
     ('magi2-media-prompt-optional', 'promptOptionalWithMedia', {'profile': 'higgsfield-magi-2', 'hasMedia': True}),
     ('magi2-text-prompt-required', 'promptOptionalWithMedia', {'profile': 'higgsfield-magi-2', 'hasMedia': False}),
     ('other-model-prompt-required', 'promptOptionalWithMedia', {'profile': 'minimax-h3-official', 'hasMedia': True}),
+    ('happywan-frame-prompt-optional', 'promptOptionalWithMedia', {'profile': 'happywan', 'mode': 'first_frame', 'hasMedia': True}),
+    ('happywan-edit-prompt-required', 'promptOptionalWithMedia', {'profile': 'happywan', 'mode': 'edit', 'hasMedia': True}),
     ('image-ratios-drop-auto-and-duplicates', 'aspectRatioChoices', {
         'kind': 'image', 'videoMode': None, 'publishedRatios': None, 'protocol': None,
         'dimensioned': False, 'imageOutputRatios': ['16:9', 'auto', '16:9', '1:1']}),
@@ -474,9 +478,11 @@ export function referenceByteLimit(input: {
 
 export function promptOptionalWithMedia(input: {
   readonly profile?: string;
+  readonly mode?: string;
   readonly hasMedia: boolean;
 }): boolean {
-  return (input.profile === "higgsfield-magi-2" || input.profile === "happywan") && input.hasMedia;
+  return input.hasMedia && (input.profile === "higgsfield-magi-2" ||
+    (input.profile === "happywan" && input.mode !== "edit" && input.mode !== "extend"));
 }
 
 export const RULE_DERIVATION_VECTORS = __VECTORS__ as const;

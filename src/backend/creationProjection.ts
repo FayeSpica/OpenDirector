@@ -1177,7 +1177,9 @@ export class CreationProjection {
               settings?.videoMode === "first-last"
                 ? "first_frame"
                 : (settings?.videoMode ?? "reference"),
-            durationSeconds: settings?.videoAutoDuration ? null : (settings?.durationSeconds ?? null),
+            durationSeconds: settings?.videoAutoDuration || settings?.videoMode === "edit"
+              ? null
+              : (settings?.durationSeconds ?? null),
             ...(settings?.videoAutoDuration ? { autoDuration: true } : {}),
             ...(settings?.videoOutputFormat ? { outputFormat: settings.videoOutputFormat } : {}),
             ...(settings?.returnLastFrame ? { returnLastFrame: true } : {}),

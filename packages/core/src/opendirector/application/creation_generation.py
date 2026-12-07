@@ -343,6 +343,10 @@ class CreationGeneration(GenerationRuntime):
             return dict(kind=kind, voice=parameters.get('voice') or ('default' if config['connectionType'] == 'self_hosted' else 'alloy') if config['protocol'] == 'openai' else None,
                 speaker=parameters.get('speaker') if config['protocol'] != 'openai' else None,
                 format='mp3', sampleRate=24000 if config['protocol'] != 'openai' else None)
+        if config['protocol'] == 'happywan_video':
+            return dict(kind=kind, durationSeconds=None if parameters['duration'] == -1 else parameters['duration'],
+                        resolution=parameters['resolution'], watermark=parameters['watermark'],
+                        generateAudio=parameters['audio'])
         mapping = {'durationSeconds': 'duration', 'size': 'size', 'resolution': 'resolution', 'fps': 'fps',
             'numFrames': 'num_frames', 'numInferenceSteps': 'num_inference_steps', 'guidanceScale': 'guidance_scale',
             'seed': 'seed', 'watermark': 'watermark', 'generateAudio': 'generate_audio'}

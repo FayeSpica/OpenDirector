@@ -11,6 +11,10 @@ from PIL import Image
 import pytest
 
 from generation_helpers import new_project, prepared
+from opendirector.domain.creation.assets import MediaMetadata
+from opendirector.domain.creation.generation import ResolvedReference, VideoGenerationSpec, validate_generation
+from opendirector.domain.creation.models import ModelConfigPublic
+from opendirector.domain.input_rules import input_rules
 from opendirector.application.creation_generation import CreationGeneration
 from opendirector.application.creation_tool_assets import CreationToolAssets
 from opendirector.domain.generation import GenerationError
@@ -196,3 +200,42 @@ async def test_video_and_requested_tail_are_persisted_as_separate_assets(tmp_pat
         stream, media = runner.assets.open_media(project_id, version.asset.assetId)
         with stream:
             assert stream.read() == files['video' if media.kind == 'video' else 'tail']
+
+
+def test_project_validation_uses_happywan_duration_and_allows_silent_video(config):
+    project_id = uuid4()
+    public = ModelConfigPublic(id=uuid4(), inputRules=input_rules(config), **{key: value for key, value in config.items() if key != 'apiKey'})
+    spec = VideoGenerationSpec(id=uuid4(), projectId=project_id, kind='video', purpose='generation',
+        modelConfigId=public.id, prompt='Generate a silent video',
+        parameters={'videoMode': 'reference', 'generateAudio': False, 'durationSeconds': 2})
+    refs = tuple(ResolvedReference(referenceId=uuid4(), role='reference',
+        asset={'assetId': uuid4(), 'revision': 1, 'fingerprint': 'sha256:' + '1' * 64, 'kind': 'audio'},
+        metadata=MediaMetadata(mimeType='audio/wav', size=100, durationSeconds=23)) for _ in range(2))
+    validate_generation(spec, public, refs[:1], submitting=True)
+    assert parameters(config, spec.parameters.model_dump(), watermark=False)['audio'] is False
+    with pytest.raises(ProjectError, match='45 秒') as error:
+        validate_generation(spec, public, refs, submitting=True)
+    assert error.value.code == 'happywan_duration'
+
+
+@pytest.mark.anyio
+async def test_automatic_edit_duration_is_preserved_in_request_not_seconds_contract(tmp_path, config, files):
+    project = new_project(tmp_path)
+    projects, project_id, session = project
+    configs = ModelConfigs(tmp_path)
+    model = configs.save('video', WORKSPACE, config['modelId'], KEY, protocol='happywan_video')
+    runner = CreationGeneration(projects, configs)
+    transport = FixtureTransport(files)
+    runner.provider = GenerationProviders(runner.store, httpx.MockTransport(transport))
+    source = CreationToolAssets(projects).import_file(str(project_id), str(uuid4()), 'source.mp4', files['video'], session)
+    task, directory, credentials = prepared(runner, project, model, references=[source['id']], prompt='Edit the blue source',
+        parameters={'videoMode': 'edit', 'generateAudio': False})
+    await runner._run(task, directory, credentials)
+    job, = projects.snapshot(project_id).jobs
+    assert job.status == 'succeeded', job.errorDetails
+    assert job.execution.durationSeconds is None
+    assert job.execution.generateAudio is False
+    submission, = transport.submissions
+    assert submission['parameters']['reference_task_type'] == 'edit'
+    assert submission['parameters']['duration'] == -1
+    assert submission['parameters']['audio'] is False

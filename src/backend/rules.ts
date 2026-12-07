@@ -689,6 +689,7 @@ export function backendBlocker(
     !hasImplicitTextPrompt(settings, [...incoming, ...pinned], config) &&
     !promptOptionalWithMedia({
       profile: config.inputRules.profile,
+      mode: settings.videoMode,
       hasMedia: references.some((ref) => ["image", "video", "audio"].includes(ref.node.data.kind)),
     })
   )

@@ -183,9 +183,11 @@ export function referenceByteLimit(input: {
 
 export function promptOptionalWithMedia(input: {
   readonly profile?: string;
+  readonly mode?: string;
   readonly hasMedia: boolean;
 }): boolean {
-  return (input.profile === "higgsfield-magi-2" || input.profile === "happywan") && input.hasMedia;
+  return input.hasMedia && (input.profile === "higgsfield-magi-2" ||
+    (input.profile === "happywan" && input.mode !== "edit" && input.mode !== "extend"));
 }
 
 export const RULE_DERIVATION_VECTORS = [
@@ -241,6 +243,26 @@ export const RULE_DERIVATION_VECTORS = [
     "fn": "promptOptionalWithMedia",
     "input": {
       "profile": "minimax-h3-official",
+      "hasMedia": true
+    },
+    "expected": false
+  },
+  {
+    "name": "happywan-frame-prompt-optional",
+    "fn": "promptOptionalWithMedia",
+    "input": {
+      "profile": "happywan",
+      "mode": "first_frame",
+      "hasMedia": true
+    },
+    "expected": true
+  },
+  {
+    "name": "happywan-edit-prompt-required",
+    "fn": "promptOptionalWithMedia",
+    "input": {
+      "profile": "happywan",
+      "mode": "edit",
       "hasMedia": true
     },
     "expected": false

@@ -65,6 +65,8 @@ def test_menu_derivations_follow_published_rules_then_the_catalog():
         'magi2-media-prompt-optional': True,
         'magi2-text-prompt-required': False,
         'other-model-prompt-required': False,
+        'happywan-frame-prompt-optional': True,
+        'happywan-edit-prompt-required': False,
         'image-ratios-drop-auto-and-duplicates': ['auto', '16:9', '1:1'],
         'video-published-first-last-is-auto-only': ['auto'],
         'video-published-ratios-keep-order': ['auto', '9:16', '9:16'],
