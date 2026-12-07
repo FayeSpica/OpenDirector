@@ -97,7 +97,7 @@ In **General** settings, you can switch themes and adjust the watermark removal 
 
 ### HappyWan video in Alibaba Cloud Model Studio
 
-Add **HappyWan** under video model connections. Enter your Model Studio workspace
+Choose **Alibaba Cloud Model Studio** under video model connections. Enter your workspace
 endpoint and a key from the same region. Select `happywan` or `happywan-prime`,
 then choose it in a video node or ask the Agent to use it. Use **First/last frame**
 for either frame or both, **Reference** for mixed media, and **Edit video** or

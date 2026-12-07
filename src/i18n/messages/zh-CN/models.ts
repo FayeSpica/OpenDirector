@@ -157,7 +157,7 @@ export const models = {
   "models.protocolOption.volcengineAudio": "火山引擎语音 / Agent Plan",
   "models.protocolOption.music": "vLLM-Omni 音乐生成（MiniMax Music 3、YuE2）",
   "models.protocolOption.score": "vLLM-Omni 扒谱接口（SheetSage2）",
-  "models.protocolOption.happywanVideo": "百炼 HappyWan 视频接口",
+  "models.protocolOption.happywanVideo": "阿里云百炼视频接口",
   "models.service.happywanNote": "将服务地址中的 workspace-id 换成百炼工作空间 ID，并填写同地域 API Key。",
   "models.service.happywanSummary": "文生视频、首尾帧、全模态参考、视频编辑和续写。",
   "models.service.happywanReferences": "最多 50 张图片、10 段视频和 10 段音频。可保存生成视频的尾帧。",
