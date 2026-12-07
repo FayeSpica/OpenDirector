@@ -1,0 +1,90 @@
+name: PyPI wheel matrix rehearsal
+'on':
+  push:
+    branches:
+    - test/pypi-release-wheel-matrix
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      fail-fast: 'false'
+      matrix:
+        include:
+        - os: macos-15
+          platform: macosx_15_0_arm64
+        - os: windows-2022
+          platform: win_amd64
+        - os: ubuntu-22.04
+          platform: manylinux_2_35_x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: '35'
+    env:
+      WHEEL: opendirector-0.1.7-py3-none-${{ matrix.platform }}.whl
+    steps:
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      with:
+        persist-credentials: 'false'
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: 'false'
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      with:
+        python-version: '3.12'
+    - name: Build the wheel
+      env:
+        MACOSX_DEPLOYMENT_TARGET: '15.0'
+        OPENDIRECTOR_RELEASE_WHEEL: '1'
+      run: 'export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+
+        python -m pip install build twine
+
+        python -m build --wheel --outdir wheel-dist
+
+        '
+    - name: Repair the Linux wheel for glibc 2.35
+      if: runner.os == 'Linux'
+      run: 'python -m pip install auditwheel patchelf
+
+        auditwheel repair --only-plat --plat manylinux_2_35_x86_64 --wheel-dir release-wheels
+        wheel-dist/*.whl
+
+        '
+    - name: Collect the native wheel
+      if: runner.os != 'Linux'
+      run: mv wheel-dist release-wheels
+    - name: Validate metadata and checksum
+      working-directory: release-wheels
+      run: 'python -m twine check --strict "$WHEEL"
+
+        python -c ''import os, pathlib; assert pathlib.Path(os.environ["WHEEL"]).stat().st_size
+        <= 100 * 1024**2''
+
+        sha256sum --binary "$WHEEL" > "$WHEEL.sha256"
+
+        '
+    - name: Smoke-test the native wheel without Node
+      run: 'python -m venv wheel-venv
+
+        installed=wheel-venv/bin/python
+
+        if [[ "$RUNNER_OS" == Windows ]]; then installed=wheel-venv/Scripts/python.exe;
+        fi
+
+        "$installed" -m pip --isolated install --index-url https://pypi.org/simple/
+        "release-wheels/$WHEEL"
+
+        "$installed" -m pip check
+
+        python scripts/verify_install.py --python "$installed"'
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: pypi-wheel-${{ matrix.os }}
+        path: release-wheels/${{ env.WHEEL }}*
+        if-no-files-found: error
+        compression-level: '0'
+        overwrite: 'true'
