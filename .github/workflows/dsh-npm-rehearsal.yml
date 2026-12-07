@@ -41,12 +41,11 @@ jobs:
           (cd "$artifacts" && sha256sum "$filename" > "$filename.sha256")
           npm stage publish "$artifacts/$filename" --tag fork-test --dry-run
           printf 'filename=%s\n' "$filename" >> "$GITHUB_OUTPUT"
-      - name: Install the tarball on each supported DSH version
+      - name: Install the tarball on the minimum and rc.5 DSH hosts
         env:
           PLUGIN_TARBALL: ${{ runner.temp }}/dsh-npm-release/${{ steps.package.outputs.filename }}
         run: |
-          read -r -a versions <<< "$(node -p 'require("./package.json").engines.dsh.split(" || ").join(" ")')"
-          for dsh_version in "${versions[@]}"; do
+          for dsh_version in 0.2.2-rc.1 0.2.2-rc.5; do
             tooling="$RUNNER_TEMP/dsh-tooling-$dsh_version"
             npm install --prefix "$tooling" --no-audit --no-fund "@deepseek-ai/dsh@$dsh_version" pnpm@11.13.1
             (
