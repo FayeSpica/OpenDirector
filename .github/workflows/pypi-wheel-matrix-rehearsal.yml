@@ -11,7 +11,7 @@ defaults:
 jobs:
   build:
     strategy:
-      fail-fast: 'false'
+      fail-fast: false
       matrix:
         include:
         - os: macos-15
@@ -21,7 +21,7 @@ jobs:
         - os: ubuntu-22.04
           platform: manylinux_2_35_x86_64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: '35'
+    timeout-minutes: 35
     env:
       WHEEL: opendirector-0.1.7-py3-none-${{ matrix.platform }}.whl
     steps:
@@ -88,3 +88,6 @@ jobs:
         if-no-files-found: error
         compression-level: '0'
         overwrite: 'true'
+concurrency:
+  group: pypi-matrix-rehearsal
+  cancel-in-progress: true
