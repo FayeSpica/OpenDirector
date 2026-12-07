@@ -1,0 +1,105 @@
+name: TestPyPI OpenDirector 0.1.7 rehearsal
+
+on:
+  push:
+    branches: [test/pypi-0.1.7-rehearsal]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: test-pypi-opendirector-0.1.7
+  cancel-in-progress: false
+
+env:
+  WHEEL: opendirector-0.1.7-py3-none-macosx_15_0_arm64.whl
+  PIP_INDEX_URL: https://pypi.org/simple/
+
+jobs:
+  wheel:
+    if: github.repository == 'FayeSpica/OpenDirector' && !github.event.deleted
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Build the v0.1.7 wheel
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          source=20628de58de4ea527be6a7f0d7f0f12c316c53c3
+          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/test-pypi-rehearsal.yml'
+          [[ "$(uname -m)" == arm64 ]]
+          python -m pip install build twine
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$source")"
+          python -m build --wheel --outdir "$RUNNER_TEMP/wheel"
+          cd "$RUNNER_TEMP/wheel"
+          python -m twine check --strict "$WHEEL"
+          shasum -a 256 "$WHEEL" | tee "$WHEEL.sha256"
+      - name: Install and smoke-test without Node.js
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          installed="$RUNNER_TEMP/wheel-venv/bin/python"
+          "$installed" -m pip install "$RUNNER_TEMP/wheel/$WHEEL"
+          "$installed" -m pip check
+          python scripts/verify_install.py --python "$installed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: opendirector-0.1.7-macos-arm64
+          path: ${{ runner.temp }}/wheel/
+          if-no-files-found: error
+          overwrite: true
+
+  testpypi:
+    needs: wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: opendirector-0.1.7-macos-arm64
+          path: ${{ runner.temp }}/wheel
+      - name: Install Twine and verify the artifact
+        working-directory: ${{ runner.temp }}/wheel
+        run: |
+          sha256sum --check "$WHEEL.sha256"
+          python -m pip install twine
+      - name: Upload to TestPyPI
+        working-directory: ${{ runner.temp }}/wheel
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
+        run: |
+          : "${TWINE_PASSWORD:?Set TEST_PYPI_API_TOKEN on the fork}"
+          python -m twine upload --non-interactive --skip-existing \
+            --repository-url https://test.pypi.org/legacy/ "$WHEEL"
+      - name: Verify the public TestPyPI checksum
+        working-directory: ${{ runner.temp }}/wheel
+        run: |
+          read -r sha _ < "$WHEEL.sha256"
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 10 https://test.pypi.org/pypi/opendirector/0.1.7/json \
+              | jq -er --arg file "$WHEEL" --arg sha "$sha" \
+                '.urls[] | select(.filename == $file and .digests.sha256 == $sha) | .url'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::TestPyPI did not report the verified wheel checksum."
+          exit 1
