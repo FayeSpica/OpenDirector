@@ -31,8 +31,12 @@
   <a href="https://thinkflowlab.github.io/OpenDirector/zh-cn/#download">
     <img src="https://img.shields.io/badge/下载桌面版-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="下载 macOS 或 Windows 版" />
   </a>
-  <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="opendirector 的 PyPI 正式发布占位" />
-  <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="dsh-opendirector 的 npm 正式发布占位" />
+  <a href="https://pypi.org/project/opendirector/">
+    <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="PyPI 上的 opendirector" />
+  </a>
+  <a href="https://www.npmjs.com/package/dsh-opendirector">
+    <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="npm 上的 dsh-opendirector" />
+  </a>
 </p>
 
 <p align="center">
@@ -113,6 +117,23 @@ https://github.com/user-attachments/assets/11babc03-e35c-40e7-b5f6-7d476b6bf11a
 ```
 
 ### 手动安装
+
+#### 用 pip 安装
+
+需要 Python **3.11+**，支持 macOS 15+（Apple 芯片）、Windows x64 和 Linux x64（glibc 2.35+）。
+
+```sh
+python -m pip install opendirector
+opendirector serve
+```
+
+打开 `opendirector serve` 打印的地址。处理视频需要安装支持 `libx264` 的 FFmpeg 和 ffprobe。
+
+#### 安装 DeepSeek Harness 插件
+
+先按上一步启动 OpenDirector。在 DeepSeek Harness 桌面版中打开**插件**，点击**添加插件**，输入 `dsh-opendirector@fork-test`，再点击**安装**。`fork-test` 是预览版标签。
+
+#### 从源码安装
 
 源码安装需要 Python **3.11+**、Node.js **24.22.1+**（含 npm）、Git，以及可运行的 FFmpeg/ffprobe（含 `libx264`）。推荐使用虚拟环境，避免依赖冲突。
 

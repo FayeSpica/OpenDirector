@@ -31,8 +31,12 @@
   <a href="https://thinkflowlab.github.io/OpenDirector/en/#download">
     <img src="https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="Download for macOS and Windows" />
   </a>
-  <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="PyPI release placeholder for opendirector" />
-  <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="npm release placeholder for dsh-opendirector" />
+  <a href="https://pypi.org/project/opendirector/">
+    <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="opendirector on PyPI" />
+  </a>
+  <a href="https://www.npmjs.com/package/dsh-opendirector">
+    <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="dsh-opendirector on npm" />
+  </a>
 </p>
 
 <p align="center">
@@ -113,6 +117,23 @@ Install and start OpenDirector for me by following this skill: https://github.co
 ```
 
 ### Manual installation
+
+#### Install with pip
+
+Use Python **3.11+** on macOS 15+ (Apple Silicon), Windows x64, or Linux x64 (glibc 2.35+).
+
+```sh
+python -m pip install opendirector
+opendirector serve
+```
+
+Open the address printed by `opendirector serve`. For video processing, install FFmpeg with `libx264` and ffprobe.
+
+#### Install the DeepSeek Harness plugin
+
+Start OpenDirector as shown above. In DeepSeek Harness Desktop, open **Plugins**, select **Add plugin**, enter `dsh-opendirector@fork-test`, and select **Install**. The `fork-test` tag points to the preview release.
+
+#### Install from source
 
 Source installation requires Python **3.11+**, Node.js **24.22.1+** with npm, Git, and FFmpeg/ffprobe with `libx264`. A virtual environment is recommended.
 
