@@ -237,13 +237,25 @@ export function openExampleWorkspaceProject(
 
 let routedOpening: Promise<CanvasDocument> | undefined;
 
+export function workspaceProjectPath(id: string) {
+  return `/projects/${encodeURIComponent(id)}`;
+}
+
 export function primeRoutedWorkspace() {
-  const project = window.location.pathname.split("/ai-canvas/")[1];
-  if (!project || routedOpening) return;
-  routedOpening = Promise.resolve().then(() =>
-    openWorkspaceProject({ id: decodeURIComponent(project) }),
-  );
+  if (routedOpening) return routedOpening;
+  const route = /^\/(?:projects|ai-canvas|ai-tool\/ai-canvas)\/(.*?)\/?$/.exec(window.location.pathname);
+  if (!route) return;
+  routedOpening = Promise.resolve().then(() => {
+    let id: string;
+    try {
+      id = decodeURIComponent(route[1]).toLowerCase();
+    } catch {
+      throw new ApiError(tNow("errors.backend.projectRequired"), 409, "invalid_project");
+    }
+    return openWorkspaceProject({ id });
+  });
   void routedOpening.catch(() => {});
+  return routedOpening;
 }
 
 let initialization: Promise<CanvasDocument> | undefined;
@@ -251,13 +263,9 @@ export function initializeWorkspace() {
   // StrictMode's concurrent mount effects share in-flight work. A later mount
   // must reread the current project, not reinstall the first empty document.
   initialization ??= (async () => {
-    const routeProject = window.location.pathname.split("/ai-canvas/")[1];
-    if (routeProject) {
-      primeRoutedWorkspace();
-      const opened = routedOpening!;
-      routedOpening = undefined;
-      return opened;
-    }
+    const opened = primeRoutedWorkspace();
+    routedOpening = undefined;
+    if (opened) return opened;
     let { projects } = await listWorkspaceProjects();
     let selected: string | undefined;
     try {
