@@ -50,13 +50,15 @@ function paint() {
   show('error', !!error);
   if (error) fill('error', reason(error));
 
+  const settingsOnly = detection?.settingsPending && !detection.total;
   if (run?.phase === 'running') {
-    fill('title', copy.migrating);
-    fill('description', pausing ? copy.pausing : copy.verifying);
+    fill('title', settingsOnly ? copy.settingsMigrating : copy.migrating);
+    fill('description', pausing ? copy.pausing : settingsOnly ? '' : copy.verifying);
     show('progress', true);
     const total = run.total;
     const done = run.results.length;
-    fill('progress-label', total ? format(copy.progress, { done: number(done), total: number(total) }) : copy.preparing);
+    fill('progress-label', total ? format(copy.progress, { done: number(done), total: number(total) })
+      : settingsOnly ? '' : copy.preparing);
     const completion = element('completion');
     completion.max = total || 1;
     if (total) completion.value = done;
@@ -68,8 +70,10 @@ function paint() {
     const results = run.results ?? [];
     const retryable = results.some(item => ['conflict', 'skipped', 'failed'].includes(item.status));
     fill('title', run.phase === 'paused' ? copy.paused : copy.summary);
-    fill('description', run.phase === 'paused' ? copy.pausedDetail : copy.summaryDetail);
-    show('counts', true);
+    let description = run.phase === 'paused' ? copy.pausedDetail : copy.summaryDetail;
+    if (settingsOnly) description = run.phase === 'finished' && !run.settingsReason ? copy.settingsComplete : '';
+    fill('description', description);
+    show('counts', !settingsOnly);
     const list = element('counts');
     list.replaceChildren();
     for (const status of counts) {
@@ -86,7 +90,8 @@ function paint() {
       show('error', true);
       fill('error', format(copy.settingsIssue, { reason: reason(run.settingsReason) }));
     }
-    const next = run.phase === 'paused' ? copy.resume : retryable || run.settingsReason ? copy.retry : run.phase === 'error' ? copy.refresh : '';
+    const next = { paused: copy.resume, error: copy.refresh }[run.phase]
+      ?? (retryable ? copy.retry : run.settingsReason ? copy.retrySettings : '');
     button('secondary', next, () => run.phase === 'paused' || run.phase === 'error' ? refresh() : start(true));
     button('primary', copy.openProjects, () => window.migration.action('done', true));
   } else {
@@ -94,10 +99,15 @@ function paint() {
     const total = detection?.total ?? 0;
     const summary = detection?.interrupted ? copy.remaining : copy.found;
     const plural = new Intl.PluralRules(locale).select(total);
-    fill('description', total ? format(summary[plural] ?? summary.other, {
-      count: number(total), size: bytes(detection.bytes), free: bytes(detection.freeBytes),
-    }) + '\n' + copy.preserve + (detection.partialSpace ? '\n' + copy.partialSpace : '') : detection?.error ? '' : copy.none);
-    if (detection?.source) {
+    let description = detection?.error ? '' : copy.none;
+    if (total) {
+      description = format(summary[plural] ?? summary.other, {
+        count: number(total), size: bytes(detection.bytes), free: bytes(detection.freeBytes),
+      }) + '\n' + copy.preserve + (detection.partialSpace ? '\n' + copy.partialSpace : '');
+    }
+    if (detection?.settingsPending) description = total ? description + '\n' + copy.settingsPending : copy.settingsPending;
+    fill('description', description);
+    if (detection?.source && !settingsOnly) {
       show('paths', true);
       fill('source-label', copy.source);
       fill('target-label', copy.target);
@@ -110,9 +120,11 @@ function paint() {
       fill('error', reason(detection.blocker));
     }
     const refreshNeeded = detection?.blocker || detection?.error;
-    button('secondary', total || refreshNeeded ? copy.later : '', later);
-    button('primary', refreshNeeded ? copy.refresh : total ? copy.start : copy.close,
-      refreshNeeded ? refresh : total ? () => start(false) : () => window.migration.action('done'));
+    const hasWork = total > 0 || settingsOnly;
+    button('secondary', hasWork || refreshNeeded ? copy.later : '', later);
+    const startLabel = settingsOnly ? copy.migrateSettings : copy.start;
+    button('primary', refreshNeeded ? copy.refresh : hasWork ? startLabel : copy.close,
+      refreshNeeded ? refresh : hasWork ? () => start(false) : () => window.migration.action('done'));
   }
 }
 
@@ -189,6 +201,6 @@ window.migration.opened(value => {
 window.migration.closing(() => {
   if (busy) return;
   if (run?.phase === 'running') void pause();
-  else if (run || !detection?.total) void window.migration.action('done', !!run);
+  else if (run || (!detection?.total && !detection?.settingsPending)) void window.migration.action('done', !!run);
   else later();
 });

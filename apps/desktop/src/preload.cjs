@@ -15,7 +15,7 @@ function markDesktop() {
   try {
     const preferred = localStorage.getItem('opendirector.lastUnifiedFilesystemProject');
     if (preferred) ipcRenderer.send('desktop:legacy-project', preferred);
-  } catch { /* The previous project is an optional migration hint. */ }
+  } catch {}
   document.documentElement.dataset.desktopPlatform = process.platform;
   if (['darwin', 'win32'].includes(process.platform)) document.documentElement.dataset.desktopChrome = '';
   const theme = () => ipcRenderer.send('desktop:theme', document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');

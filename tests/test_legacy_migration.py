@@ -342,6 +342,46 @@ InterruptedMigration(Path(sys.argv[2]), Path(sys.argv[1])).run(stop=Event(), rep
         assert current.snapshot(key) == old.snapshot(key)
 
 
+@pytest.mark.parametrize('with_project', [True, False], ids=['published-project', 'settings-only'])
+def test_incomplete_settings_are_discoverable_and_retryable_after_restart(workspaces, with_project):
+    source, target = workspaces
+    settings = AppSettings(source)
+    settings.path.write_text('invalid fixture settings', encoding='utf-8')
+    original = CreationProjects(LocalProjects(source))
+    key = new_project(original, 'Legacy project') if with_project else None
+
+    initial = LegacyMigration(target, source)
+    detection = initial.detect()
+    assert not target.exists()
+    first = initial.run(stop=Event(), report=lambda _: None)
+    assert first['settingsReason'] == 'invalid_project'
+    assert [item['status'] for item in first['results']] == (['copied'] if with_project else [])
+
+    current = CreationProjects(LocalProjects(target))
+    if with_project:
+        rename(current, key, 'Edited after migration')
+
+    restarted = LegacyMigration(target, source)
+    pending = restarted.detect()
+    assert pending['total'] == 0
+    assert pending['settingsPending'] is True
+    assert detection['settingsPending'] is True
+
+    settings.path.write_text('{"version":1,"removeWatermark":true}', encoding='utf-8')
+    paused = Event()
+    paused.set()
+    assert restarted.run(stop=paused, report=lambda _: None)['phase'] == 'paused'
+    assert restarted.detect()['settingsPending'] is True
+    retry = restarted.run(stop=Event(), report=lambda _: None)
+    assert retry['results'] == []
+    assert retry['settingsReason'] is None
+    assert AppSettings(target).get()['removeWatermark'] is True
+    assert LegacyMigration(target, source).detect()['settingsPending'] is False
+    if with_project:
+        assert current.snapshot(key).project.name == 'Edited after migration'
+    assert not (target / 'projects' / 'Legacy project').exists()
+
+
 def test_adopts_missing_models_without_overwriting_unified_credentials(workspaces):
     source, target = workspaces
     old = ModelConfigs(source)

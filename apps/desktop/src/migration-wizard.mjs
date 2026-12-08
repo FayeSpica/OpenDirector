@@ -50,7 +50,8 @@ export function migrationWizard({ parent, host, getLocale, preferredProject, def
     try {
       const active = await host.migration('/status');
       const detection = active.phase === 'running' ? null : await host.migration();
-      if (detection && (!detection.enabled || (automatic && !detection.error && (detection.total === 0
+      const hasWork = detection?.total > 0 || detection?.settingsPending;
+      if (detection && (!detection.enabled || (automatic && !detection.error && (!hasWork
           || (deferred() && !detection.interrupted))))) {
         if (detection.error) log.write(`Legacy migration detection failed (${detection.error})\n`);
         return;

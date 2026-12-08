@@ -314,9 +314,11 @@ class LegacyMigration:
                 entry.reason != 'same_id' for entry in pending):
             blocker = 'disk_space'
         partial = not blocker and sum(entry.size for entry in copyable) > free
-        last = _optional_json(self.state / 'run.json') if pending else None
+        settings_pending = self._settings_pending()
+        last = _optional_json(self.state / 'run.json') if pending or settings_pending else None
         return dict(enabled=True, source=str(self.source / 'projects'), target=str(self.root),
                     total=len(pending), bytes=sum(entry.size for entry in pending), freeBytes=free,
+                    settingsPending=settings_pending,
                     blocker=blocker, partialSpace=partial, interrupted=isinstance(last, dict) and last.get('phase') in {'running', 'paused'},
                     issues=[dict(name=entry.name, reason=entry.reason) for entry in pending if entry.reason])
 
@@ -332,7 +334,7 @@ class LegacyMigration:
         pending, blocker = self._inventory(sizes=False)
         if blocker:
             raise MigrationProblem(blocker)
-        if not pending and not self._has_config():
+        if not pending and not self._settings_pending():
             return dict(phase='finished', results=[], total=0, current=None)
         directory(self.state)
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -357,7 +359,8 @@ class LegacyMigration:
             except (*DATA_ERRORS, MigrationProblem) as error:
                 settings_reason = migration_reason(error)
         if not pending:
-            return dict(phase='finished', results=[], total=0, current=None, settingsReason=settings_reason)
+            phase = 'paused' if stop.is_set() and self._settings_pending() else 'finished'
+            return dict(phase=phase, results=[], total=0, current=None, settingsReason=settings_reason)
         local = LocalProjects(self.target)
         projects = CreationProjects(local)
         results = []
@@ -388,14 +391,13 @@ class LegacyMigration:
         durable_json(state, dict(phase=phase))
         return progress(phase)
 
-    def _has_config(self):
-        return any((self._source_state() / name).exists() for name in ('models.json', 'settings.json'))
+    def _settings_pending(self):
+        state = self._source_state()
+        return (any((state / name).exists() for name in ('models.json', 'settings.json'))
+                and _optional_json(self.state / 'settings.json') != {'source': str(self.source)})
 
     def _adopt_config(self):
-        if not self._has_config():
-            return
-        receipt = self.state / 'settings.json'
-        if _optional_json(receipt) == {'source': str(self.source)}:
+        if not self._settings_pending():
             return
         self._check_host()
         state = self._source_state()
@@ -406,7 +408,7 @@ class LegacyMigration:
             except FileNotFoundError:
                 continue
             store(self.target).adopt_legacy(path)
-        durable_json(receipt, {'source': str(self.source)})
+        durable_json(self.state / 'settings.json', {'source': str(self.source)})
 
     def _migrate(self, entry, local, projects, stop):
         source_state = self._source_state()
