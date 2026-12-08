@@ -365,6 +365,7 @@ async def test_generation_precheck_has_zero_side_effects_and_localizes_errors(tm
     before_snapshot = ctx['projects'].snapshot(project_id)
 
     api = TestClient(create_app(ctx['local']), headers={'X-OpenDirector-Request': '1'})
+    monkeypatch.setenv('OPENDIRECTOR_API_URL', 'http://testserver')
     original_client = httpx.Client
     monkeypatch.setattr(
         cli.httpx,

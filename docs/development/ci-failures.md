@@ -126,6 +126,12 @@ In the assistant-session replay, history was closed after a click while
 the active draft was still loading. Wait for the draft to reappear after
 reload before opening history and checking the persisted inactive title.
 
+## CLI transport in generation checks / 生成检查的 CLI 传输方式
+
+[PR #750](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47989003013) exposed two assumptions about the old default HTTP address. Set an explicit test URL when a fixture replaces the HTTP transport. For the Agent CLI, run the wait command from the accepted receipt in a workspace with no HTTP discovery entry and verify the persisted job completes.
+
+[PR #750](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47989003013) 暴露了对旧版默认 HTTP 地址的两处依赖。替换 HTTP 传输层的夹具应显式配置测试地址。Agent CLI 测试应在无 HTTP 服务发现记录的工作区运行回执里的等待命令，并核对持久化的任务状态。
+
 ## 历史注记
 
 - 2026-11-07 前，Release checks 为单 job 顺序执行：Python 套件失败会静默跳过后续的契约检查、生产构建、wheel 验证与浏览器阶段（#158 之前，run 42224427798 印证）。现各步骤独立运行，失败不再互相掩盖。

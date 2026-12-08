@@ -429,22 +429,31 @@ def test_model_selector_requires_a_unique_exact_name():
     assert identity in str(error.value) and other["id"] in str(error.value)
 
 
-def test_accepted_cli_receipt_provides_wait_commands(monkeypatch):
-    project = str(uuid4())
+@pytest.mark.parametrize("transport", ["agent", "http"])
+def test_accepted_cli_receipt_provides_wait_commands(monkeypatch, transport):
+    project = uuid4()
     jobs = [str(uuid4()), str(uuid4())]
-    monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "/test-only.sock")
-    client = cli.Client(None, "http://localhost:18765", None, None)
-    receipt = {"status": "accepted", "projectId": project, "jobIds": jobs, "changed": []}
-    monkeypatch.setattr(client, "call", lambda *args, **kwargs: receipt)
-    try:
-        result = client.execute("generation.submit", {})
-        commands = result["next"]["commands"]
-        assert len(commands) == 1
-        assert shlex.split(commands[0]) == ["opendirector", "--url", "http://localhost:18765",
-            "--project", project, "job", "wait", *jobs, "--timeout", "60"]
-        assert "next" not in receipt
-    finally:
-        client.http.close()
+    receipt = {"status": "accepted", "projectId": str(project), "jobIds": jobs, "changed": []}
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    if transport == "agent":
+        monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "/test-only.sock")
+        client = cli.Client(project, None, None, None)
+        monkeypatch.setattr(client, "call", lambda *args, **kwargs: receipt)
+        endpoint = []
+    else:
+        monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+        url = "http://localhost:18765"
+        client = cli.Client(project, url, None, None)
+        monkeypatch.setattr(client, "request", lambda *args, **kwargs: receipt)
+        endpoint = ["--url", url]
+
+    spec = str(uuid4())
+    result = client.execute("generation.submit", {"specId": spec, "expectedSpecRevision": 1},
+        versions=[{"objectType": "generation_spec", "id": spec, "revision": 1}])
+    command, = result["next"]["commands"]
+    assert shlex.split(command) == ["opendirector", *endpoint, "--project", str(project),
+        "job", "wait", *jobs, "--timeout", "60"]
+    assert "next" not in receipt
 
 
 def previous_delivery(snapshot, job):

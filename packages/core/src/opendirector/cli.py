@@ -1300,10 +1300,13 @@ class Client:
             emit(value)
             raise typer.Exit(1)
         if value.get("status") == "accepted" and value.get("jobIds"):
+            wait_command = ["opendirector"]
+            if not self.live:
+                wait_command.extend(["--url", str(httpx.URL(self._url)).rstrip("/")])
+            wait_command.extend(["--project", value["projectId"], "job", "wait", *value["jobIds"], "--timeout", "60"])
             value = {**value, "next": {
                 "description": "Wait for every accepted job in one call. On timeout, run the same wait command again.",
-                "commands": [shlex.join(["opendirector", "--url", str(httpx.URL(self._url)).rstrip("/"),
-                    "--project", value["projectId"], "job", "wait", *value["jobIds"], "--timeout", "60"])],
+                "commands": [shlex.join(wait_command)],
             }}
         canvas_versions = {item["id"]: item["revision"] for item in value.get("changed", [])
                            if item["objectType"] == "canvas_item"}
