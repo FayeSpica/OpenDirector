@@ -44,26 +44,20 @@ flowchart LR
     A["Plugin release tag on main"] --> B["Pack and test on DSH"]
     B --> C["CI publishes to npm next"]
     C --> D["Verify installation from next"]
-    D --> E["Dispatch Actions on the same tag to set latest"]
+    D -->|Pass| E["CI sets npm latest in the same run"]
 ```
 
 1. In [npm package settings](https://www.npmjs.com/package/dsh-opendirector/access), add a GitHub Actions Trusted Publisher for `ThinkFlowLab/OpenDirector` and workflow `dsh-npm-release.yml`. Leave **Environment name** empty. Enable **Allow npm publish** and **Allow npm dist-tag**.
-2. When the plugin tarball changes, bump the version in `plugins/deepseek-harness/package.json` and its lockfile. Tag the release commit on `main` with the matching plugin version, such as `dsh-opendirector-v0.1.0`. [DSH npm release](../../.github/workflows/dsh-npm-release.yml) tests the tarball on DSH `0.2.2-rc.1` and `0.2.2-rc.5`, saves it with its SHA-256, and publishes it to `next` using OIDC. The version is publicly installable at this point.
-3. Install `dsh-opendirector@next` from a clean DSH desktop installation and through the CLI. After the checks in [RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) pass, dispatch DSH npm release on the same tag. Actions checks the tarball integrity and `next` before moving `latest`.
+2. Bump the version in `plugins/deepseek-harness/package.json` and its lockfile. Tag the release commit on `main` with the matching version, such as `dsh-opendirector-v0.1.0`, and push the tag. [DSH npm release](../../.github/workflows/dsh-npm-release.yml) runs the whole release automatically.
 
-   ```sh
-   gh workflow run dsh-npm-release.yml --repo ThinkFlowLab/OpenDirector --ref dsh-opendirector-vX.Y.Z
-   ```
+Actions tests the tarball on DSH `0.2.2-rc.1` and `0.2.2-rc.5`, publishes it to `next` using OIDC, then installs `dsh-opendirector@next` from npm on both versions. After both installs and the integrity check pass, Actions updates `latest` in the same run. If either install fails, `latest` stays on the previous release.
 
 ### DSH 插件发布
 
 1. 在 [npm 包设置](https://www.npmjs.com/package/dsh-opendirector/access) 添加 GitHub Actions Trusted Publisher，填写 `ThinkFlowLab/OpenDirector` 和 `dsh-npm-release.yml`，**Environment name** 留空。勾选 **Allow npm publish** 和 **Allow npm dist-tag**。
-2. 插件产物有变化时，更新 `plugins/deepseek-harness/package.json` 和锁文件里的版本。在 `main` 的发布提交上打对应标签，例如 `dsh-opendirector-v0.1.0`。Actions 打包，在 DSH `0.2.2-rc.1` 和 `0.2.2-rc.5` 试装，保存 tarball 和 SHA-256，再通过 OIDC 发布到 `next`。此时该版本已可公开安装。
-3. 在干净的 DSH 桌面环境和 CLI 中试装 `dsh-opendirector@next`。通过 [RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) 的验收后，在同一个标签上触发 DSH npm release。Actions 校验 tarball 完整性和 `next`，再更新 `latest`。
+2. 更新 `plugins/deepseek-harness/package.json` 和锁文件里的版本。在 `main` 的发布提交上打对应标签，例如 `dsh-opendirector-v0.1.0`，然后推送标签。[DSH npm release](../../.github/workflows/dsh-npm-release.yml) 会自动跑完整个发布流程。
 
-   ```sh
-   gh workflow run dsh-npm-release.yml --repo ThinkFlowLab/OpenDirector --ref dsh-opendirector-vX.Y.Z
-   ```
+Actions 在 DSH `0.2.2-rc.1` 和 `0.2.2-rc.5` 试装 tarball，通过 OIDC 发布到 `next`，再用两个 DSH 版本从 npm 试装 `dsh-opendirector@next`。两次试装和完整性检查通过后，同一次运行自动更新 `latest`。任一次试装失败，`latest` 继续指向上一版。
 
 ## When to cut
 

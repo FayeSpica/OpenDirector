@@ -3,10 +3,13 @@ name: DSH npm release
 on:
   push:
     tags: ['dsh-opendirector-v[0-9]+.[0-9]+.[0-9]+']
-  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: dsh-npm-dist-tags
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -60,18 +63,7 @@ jobs:
           PLUGIN_VERSION: ${{ steps.release.outputs.version }}
         run: |
           tarball="$RUNNER_TEMP/dsh-npm-release/dsh-opendirector-$PLUGIN_VERSION.tgz"
-          for dsh_version in 0.2.2-rc.1 0.2.2-rc.5; do
-            tooling="$RUNNER_TEMP/dsh-tooling-$dsh_version"
-            npm install --prefix "$tooling" --no-audit --no-fund "@deepseek-ai/dsh@$dsh_version" pnpm@11.13.1
-            (
-              export PATH="$tooling/node_modules/.bin:$PATH"
-              export DSH_HOME="$RUNNER_TEMP/dsh-home-$dsh_version"
-              dsh --version
-              dsh --profile publish-smoke --from-default-profile web --dump-config > /dev/null
-              dsh plugin --profile publish-smoke add "$tarball"
-              dsh --profile publish-smoke --dump-config | grep -F 'name: dsh-opendirector'
-            )
-          done
+          bash scripts/ci/verify_dsh_install.sh "$tarball" "$PLUGIN_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dsh-npm-release
@@ -80,16 +72,14 @@ jobs:
           overwrite: true
 
   publish:
-    if: github.event_name == 'push'
     needs: package
     runs-on: ubuntu-22.04
     permissions:
       contents: read
       id-token: write
     timeout-minutes: 10
-    concurrency:
-      group: dsh-npm-dist-tags
-      cancel-in-progress: false
+    outputs:
+      verify_next: ${{ steps.release.outputs.verify_next }}
     steps:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -102,6 +92,7 @@ jobs:
       - name: Install the npm release CLI
         run: npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund
       - name: Publish the verified tarball to next
+        id: release
         working-directory: ${{ runner.temp }}/dsh-npm-release
         env:
           VERSION: ${{ needs.package.outputs.version }}
@@ -116,7 +107,17 @@ jobs:
               echo "::error::$package@$VERSION is already published with different bytes. Bump the plugin version."
               exit 1
             fi
-            echo "$package@$VERSION is already published with matching integrity."
+            tags=$(npm view "$package" dist-tags --json --prefer-online)
+            if [[ "$(jq -r .latest <<< "$tags")" == "$VERSION" ]]; then
+              echo "$package@$VERSION is already latest."
+              exit 0
+            fi
+            if [[ "$(jq -r .next <<< "$tags")" != "$VERSION" ]]; then
+              echo "::error::$package@$VERSION is already published but is no longer npm next."
+              exit 1
+            fi
+            echo "$package@$VERSION is already published to next with matching integrity."
+            echo 'verify_next=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           jq -e '.error.code == "E404"' <<< "$published" > /dev/null
@@ -134,18 +135,33 @@ jobs:
             fi
           done
           npm publish "./$tarball" --tag next --ignore-scripts
+          echo 'verify_next=true' >> "$GITHUB_OUTPUT"
+
+  verify-next:
+    if: needs.publish.outputs.verify_next == 'true'
+    needs: [package, publish]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: ${{ needs.package.outputs.node-version }}
+          package-manager-cache: false
+      - name: Install the public npm next package on DSH
+        env:
+          PLUGIN_VERSION: ${{ needs.package.outputs.version }}
+        run: bash scripts/ci/verify_dsh_install.sh dsh-opendirector@next "$PLUGIN_VERSION"
 
   promote:
-    if: github.event_name == 'workflow_dispatch'
-    needs: package
+    needs: [package, verify-next]
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
-    concurrency:
-      group: dsh-npm-dist-tags
-      cancel-in-progress: false
     steps:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
