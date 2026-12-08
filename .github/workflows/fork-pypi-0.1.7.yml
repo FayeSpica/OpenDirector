@@ -1,0 +1,155 @@
+name: Publish OpenDirector 0.1.7 to PyPI
+
+on:
+  push:
+    branches: [release/pypi-0.1.7]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: opendirector-pypi-0.1.7
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: '0.1.7'
+  WHEEL_RUN_ID: '47862003991'
+
+jobs:
+  source:
+    if: github.repository == 'FayeSpica/OpenDirector' && !github.event.deleted
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the release source and wheel run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source=215b396c72458dbf3567b2b3b62cc56c23ac42c1
+          [[ "$(git rev-parse HEAD^)" == "$source" ]]
+          git diff --exit-code "$source" HEAD -- . ':!.github/workflows/fork-pypi-0.1.7.yml'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WHEEL_RUN_ID" |
+            jq -e '.head_sha == "574b91ecf72e7d51ee73137a61cc758fa97d7bf9" and .conclusion == "success"'
+
+  testpypi:
+    needs: source
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pypi-wheel-*
+          github-token: ${{ github.token }}
+          run-id: ${{ env.WHEEL_RUN_ID }}
+          path: release-wheels
+          merge-multiple: true
+      - run: python -m pip install twine
+      - name: Upload the wheel set to TestPyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
+        run: python scripts/ci/pypi_release.py testpypi "$VERSION" release-wheels
+
+  verify:
+    needs: testpypi
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-22.04]
+        python: ['3.11', '3.12']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pypi-wheel-${{ matrix.os }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.WHEEL_RUN_ID }}
+          path: release-wheels
+      - name: Prepare FFmpeg and ffprobe for media smoke
+        run: |
+          mkdir media-tools
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+            for tool in ffmpeg ffprobe; do
+              ln -s "$(command -v "$tool")" "media-tools/$tool"
+            done
+          else
+            target=darwin-arm64
+            extension=
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              target=win32-x64
+              extension=.exe
+            fi
+            for tool in ffmpeg ffprobe; do
+              curl --fail --silent --show-error --location --retry 3 \
+                "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/$tool-$target" \
+                --output "media-tools/$tool$extension"
+              chmod +x "media-tools/$tool$extension"
+            done
+          fi
+      - name: Install the verified TestPyPI wheel and run the isolated smoke test
+        run: |
+          python -m venv wheel-venv
+          installed=wheel-venv/bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then installed=wheel-venv/Scripts/python.exe; fi
+          "$installed" -m pip --isolated download --no-cache-dir --no-deps --only-binary=:all: \
+            --index-url https://test.pypi.org/simple/ --dest index-wheels "opendirector==$VERSION"
+          (
+            cd index-wheels
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              shasum -a 256 --check ../release-wheels/*.sha256
+            else
+              sha256sum --check ../release-wheels/*.sha256
+            fi
+          )
+          "$installed" -m pip --isolated install --index-url https://pypi.org/simple/ index-wheels/*.whl
+          "$installed" -m pip check
+          python scripts/verify_install.py --python "$installed" --media-bin-dir media-tools
+
+  publish-pypi:
+    needs: verify
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pypi-wheel-*
+          github-token: ${{ github.token }}
+          run-id: ${{ env.WHEEL_RUN_ID }}
+          path: release-wheels
+          merge-multiple: true
+      - run: python -m pip install twine
+      - name: Upload the verified wheels to PyPI
+        shell: bash
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: python scripts/ci/pypi_release.py pypi "$VERSION" release-wheels
