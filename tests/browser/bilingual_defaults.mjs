@@ -15,6 +15,7 @@ try {
   await page.goto(base + "/?setup=welcome");
   const request = await opening;
   const project = new URL(request.url()).pathname.replace(/\/open-canvas$/, "");
+  const projectId = project.split("/").at(-1);
   const session = request.headers()["x-opendirector-session"];
   assert.ok(session, "The browser must acquire the editing session");
   const projectName = page.locator(".cw-project-name");
@@ -78,7 +79,7 @@ try {
   assert.ok(chooser.isMultiple());
   await chooser.setFiles({ name: "first-run.txt", mimeType: "text/plain", buffer: Buffer.from("A first draft") });
   await setup.waitFor({ state: "hidden" });
-  assert.equal(page.url(), `${base}/`);
+  await page.waitForURL(`${base}/projects/${projectId}`);
   await page.locator(".react-flow__node-text").waitFor();
   await projectName.filter({ hasText: /^Untitled project$/ }).waitFor();
 

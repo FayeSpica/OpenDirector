@@ -172,13 +172,17 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), null);
   assert.ok(await videoTask.isChecked());
   assert.equal(new URL(page.url()).searchParams.get("setup"), "welcome");
+  const exampleOpening = page.waitForRequest((request) =>
+    request.method() === "POST" && /^\/api\/creation\/projects\/[^/]+\/open-canvas$/.test(new URL(request.url()).pathname));
   await welcome.getByRole("button", { name: "重试", exact: true }).click();
+  const exampleId = new URL((await exampleOpening).url()).pathname.split("/").at(-2);
+  assert.notEqual(exampleId, projectId);
   await welcome.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 2);
   assert.equal(attempts, 3);
   assert.equal(await dialog.count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), "dismissed");
-  assert.equal(page.url(), `${base}/?from=example`);
+  await page.waitForURL(`${base}/projects/${exampleId}?from=example`);
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 2);
   assert.equal(await welcome.isVisible(), false);
