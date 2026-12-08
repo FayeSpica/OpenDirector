@@ -530,6 +530,7 @@ def test_a_cancelled_handle_is_refused_before_downloading(project, fake_download
     ('zh-CN', '不能从本机或局域网地址下载视频。', '无法从该链接下载视频：[site] 1: HTTP Error 412'),
 ])
 def test_cli_errors_follow_the_cli_language(monkeypatch, capsys, language, private, failed, fake_download):
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     monkeypatch.setenv('OPENDIRECTOR_LANGUAGE', language)
     monkeypatch.delenv('OPENDIRECTOR_AGENT_SOCKET', raising=False)
     monkeypatch.setattr(sys, 'argv', ['opendirector', '--project', str(uuid4()), 'asset', 'import-url', 'http://192.168.1.10/v'])
@@ -569,6 +570,7 @@ def test_link_staging_route_localizes_rejections_and_registers_nothing(tmp_path,
 
 @pytest.fixture(params=['http', 'live'], ids=['http-testclient', 'live-bridge'])
 def link_cli(request, tmp_path, monkeypatch, fake_download):
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     local = LocalProjects(tmp_path / 'data')
     projects = CreationProjects(local)
     project, turn = uuid4(), uuid4()

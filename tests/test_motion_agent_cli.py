@@ -53,6 +53,7 @@ def _create_project(projects: CreationProjects, name: str = "MotionTest") -> tup
 
 
 def test_motion_skills_catalog_omits_nonexistent_dir_and_reads_skills(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     monkeypatch.setattr(motion_skills, "data_root", lambda: tmp_path / "empty-user")
     monkeypatch.setattr(motion_skills, "SOURCE_ROOT", Path(__file__).resolve().parents[1])
 
@@ -124,6 +125,7 @@ def test_motion_skills_catalog_omits_nonexistent_dir_and_reads_skills(tmp_path: 
 
 
 def test_http_cli_motion_save_files_scene_incremental_edits_cas_and_locks(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     def invoke(_app, arguments):
         monkeypatch.setattr(sys, "argv", ["opendirector", *arguments])
         with pytest.raises(SystemExit) as exited:
@@ -692,6 +694,7 @@ def test_motion_shared_edits_replay_after_later_save_and_reject_atomic_patch(tmp
 
 
 def test_motion_theme_clear_scoped_scene_bilingual_errors_and_future_revision(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     def invoke(arguments):
         monkeypatch.setattr(sys, "argv", ["opendirector", *arguments])
         with pytest.raises(SystemExit) as exited:
