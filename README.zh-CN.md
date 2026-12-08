@@ -131,7 +131,7 @@ opendirector serve
 
 #### 安装 DeepSeek Harness 插件
 
-先按上一步启动 OpenDirector。在 DeepSeek Harness 桌面版中打开**插件**，点击**添加插件**，输入 `dsh-opendirector@fork-test`，再点击**安装**。`fork-test` 是预览版标签。
+npm 正式版发布后，先按上一步启动 OpenDirector。在 DeepSeek Harness 桌面版中打开**插件**，点击**添加插件**，输入 `dsh-opendirector`，再点击**安装**。
 
 #### 从源码安装
 

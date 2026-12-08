@@ -131,7 +131,7 @@ Open the address printed by `opendirector serve`. For video processing, install 
 
 #### Install the DeepSeek Harness plugin
 
-Start OpenDirector as shown above. In DeepSeek Harness Desktop, open **Plugins**, select **Add plugin**, enter `dsh-opendirector@fork-test`, and select **Install**. The `fork-test` tag points to the preview release.
+Once the stable plugin is published on npm, start OpenDirector as shown above. In DeepSeek Harness Desktop, open **Plugins**, select **Add plugin**, enter `dsh-opendirector`, and select **Install**.
 
 #### Install from source
 
