@@ -94,6 +94,22 @@ The toolbar top-bar test timed out on both main and PR #689 at 50% zoom. The cen
 
 The core shard failed on both main and PR #698 because the Ark availability test was missing from the shard manifest. Register each new test module in one shard and run the existing inventory test. [Main run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47460479983/job/145484772476) · [PR run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47484854000/job/145564214390)
 
+## Running generation and assistant drafts
+
+PR #741's auxiliary-panels browser test saw the generation job become
+`running` before the fixture provider reached its closed gate. The assistant
+draft then overlapped a generation checkpoint and got a 409. Wait for the
+provider fixture to observe the exact job ID before typing or sending the
+draft. Keep the generation active for the panel assertions.
+[Assistant browser job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47893226604/job/146889453128)
+
+## Detached browser process cleanup on POSIX
+
+PR #741's frontend lane sampled an orphan just after its process group was
+signaled. `ps` still showed it runnable. Allow a bounded interval for the
+process to disappear or become a zombie and fail if it remains runnable.
+[Frontend job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47893226604/job/146889452880)
+
 ## Packaged runtime dependency resolution
 
 A Windows installer rerun and the independent Linux wheel check resolved FastAPI 0.165.1 with OpenTelemetry API 1.46.0. FastAPI passed positional arguments that the newer logging API accepts only as keywords, so HTTP requests returned 500. The wheel declares the compatible OpenTelemetry range until FastAPI supports the new API. Desktop packaging also constrains wheel dependencies to the repository lock. Verify fresh wheel installation and both desktop builds when changing these constraints. [Windows run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47382086691/job/145228863573) · [Linux run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47389658023/job/145239847848)

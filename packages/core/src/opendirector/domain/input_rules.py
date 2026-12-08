@@ -4,6 +4,7 @@ from typing import Literal
 from opendirector.domain.rule_facts import (AGENT_IMAGE_BYTES, DEFAULT_VIDEO_BYTES,
     REFERENCE_CONTENT_PARTS, SEED_AUDIO_MODEL_PREFIX)
 from opendirector.domain.video_capabilities import capability_fields, seedance_20_variant, seedance_25_variant
+from . import happywan
 from .moss_image import MOSS_IMAGE_PROMPT_CHARACTERS, is_moss_image
 from .moss_speech import is_moss_speech
 from .minimax_speech import MINIMAX_SPEECH_MODELS, MINIMAX_SPEECH_TEXT_CHARACTERS, is_minimax_speech
@@ -92,13 +93,13 @@ def _adapter_rules(config):
                      videoModes=['first_frame'], frameRoles=['first_frame', 'last_frame'], aspectRatios=[])
         return rules
     if kind == 'video' and config.get('protocol') == 'happywan_video':
-        from opendirector.domain.happywan import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, RATIOS
         rules.update(profile='happywan', allowedKinds=['text', 'image', 'video', 'audio'],
-                     maxImages=50, maxVideos=10, maxAudios=10, imageBytes=IMAGE_BYTES, videoBytes=VIDEO_BYTES,
-                     audioBytes=AUDIO_BYTES, requestBytes=50 * IMAGE_BYTES + 10 * VIDEO_BYTES + 10 * AUDIO_BYTES,
+                     maxImages=50, maxVideos=10, maxAudios=10, imageBytes=happywan.IMAGE_BYTES,
+                     videoBytes=happywan.VIDEO_BYTES, audioBytes=happywan.AUDIO_BYTES,
+                     requestBytes=50 * happywan.IMAGE_BYTES + 10 * happywan.VIDEO_BYTES + 10 * happywan.AUDIO_BYTES,
                      referenceMediaMinSeconds=2, referenceMediaSeconds=45, maxPromptCharacters=25000,
                      videoModes=['first_frame', 'reference', 'edit', 'extend'], frameRoles=['first_frame', 'last_frame'],
-                     audioReferenceStandalone=True, generateAudioOptions=[True, False], aspectRatios=list(RATIOS))
+                     audioReferenceStandalone=True, generateAudioOptions=[True, False], aspectRatios=list(happywan.RATIOS))
         return rules
     if kind == 'video' and config.get('protocol') == 'kling_video':
         kling_capabilities(model)
