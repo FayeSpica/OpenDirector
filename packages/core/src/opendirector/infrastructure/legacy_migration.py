@@ -34,6 +34,11 @@ from opendirector.ports.files import CHUNK_BYTES
 MARKER = '.opendirector-legacy-migration.json'
 COMPLETE = frozenset({'copied', 'renamed', 'reused'})
 DATA_ERRORS = (OSError, ValueError, ProjectError, sqlite3.Error, Timeout)
+MIGRATION_PROBLEM_REASONS = (
+    'asset_integrity', 'disabled', 'disk_space', 'diverged', 'duplicate_id',
+    'invalid_project', 'pending_commit', 'permission', 'source_busy', 'source_changed',
+    'source_session', 'target_busy', 'unsupported_file', 'unsupported_format',
+)
 
 
 class MigrationProblem(Exception):
@@ -184,7 +189,7 @@ def _entries(root):
 
 def migration_reason(error):
     if isinstance(error, MigrationProblem):
-        return str(error)
+        return next((reason for reason in MIGRATION_PROBLEM_REASONS if error.args == (reason,)), 'unexpected')
     if isinstance(error, OSError) and error.errno in {errno.ENOSPC, getattr(errno, 'EDQUOT', -1)}:
         return 'disk_space'
     if isinstance(error, PermissionError):

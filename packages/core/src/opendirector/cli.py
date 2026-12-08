@@ -1413,14 +1413,14 @@ def migration_detect():
 def migration_run(yes: Annotated[bool, typer.Option('--yes', help='Confirm copying. / 确认复制。')] = False,
                   preferred: Annotated[UUID | None, typer.Option(help='Copy this project first. / 优先复制此工程。')] = None):
     from threading import Event
-    from opendirector.infrastructure.legacy_migration import MigrationProblem
+    from opendirector.infrastructure.legacy_migration import MigrationProblem, migration_reason
     if not yes:
         raise typer.BadParameter('Run migration detect, then confirm with --yes. / 请先检测，再使用 --yes 确认。')
     try:
         result = _local_migration().run(stop=Event(), preferred=str(preferred) if preferred else None,
                                         report=lambda value: typer.echo(json.dumps(value, ensure_ascii=False), err=True))
     except MigrationProblem as error:
-        emit({'code': str(error)})
+        emit({'code': migration_reason(error)})
         raise typer.Exit(1) from None
     emit(result)
     if result.get('settingsReason') or any(item['status'] in {'failed', 'skipped', 'conflict'} for item in result['results']):

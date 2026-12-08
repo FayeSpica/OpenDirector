@@ -234,6 +234,46 @@ def test_host_detection_requires_the_desktop_confirmation_channel(workspaces):
         assert authorized.json()['total'] == 1
         assert not target.exists()
 
+@pytest.mark.parametrize('scope', ['workspace', 'project'])
+@pytest.mark.parametrize(('detail', 'code'), [
+    ('unsupported_file', 'unsupported_file'),
+    ('Could not access /private/legacy/fixture-project.json', 'unexpected'),
+])
+def test_desktop_detection_returns_only_public_error_codes(workspaces, monkeypatch, scope, detail, code):
+    source, target = workspaces
+    new_project(CreationProjects(LocalProjects(source)), 'Legacy fixture')
+    desktop = DesktopMigration(target, source, 'fixture-token')
+
+    def fail(*args, **kwargs):
+        raise MigrationProblem(detail)
+
+    if scope == 'workspace':
+        monkeypatch.setattr(desktop.service, '_inventory', fail)
+    else:
+        monkeypatch.setattr('opendirector.infrastructure.legacy_migration._tree', fail)
+    wrapper = FastAPI()
+    wrapper.include_router(desktop.routes())
+    with TestClient(wrapper) as client:
+        response = client.get('/api/desktop/legacy-migration', headers={'X-OpenDirector-Migration': 'fixture-token'})
+    assert response.is_success
+    detection = response.json()
+    if scope == 'workspace':
+        assert detection == {'enabled': True, 'error': code}
+    else:
+        assert detection['issues'] == [{'name': 'Legacy fixture', 'reason': code}]
+    assert not target.exists()
+
+
+def test_cli_migration_reports_public_error_code(workspaces, monkeypatch):
+    def fail(self, **kwargs):
+        raise MigrationProblem('Could not access /private/legacy/fixture-project.json')
+
+    monkeypatch.setattr(LegacyMigration, 'run', fail)
+    result = CliRunner().invoke(cli, ['migration', 'run', '--yes'])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout) == {'code': 'unexpected'}
+
+
 @pytest.mark.parametrize('checkpoint', ['copy', 'publish'])
 def test_real_process_kill_recovers_per_project_checkpoint(workspaces, tmp_path, checkpoint):
     source, target = workspaces

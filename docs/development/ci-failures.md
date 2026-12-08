@@ -132,6 +132,12 @@ reload before opening history and checking the persisted inactive title.
 
 [PR #750](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47989003013) 暴露了对旧版默认 HTTP 地址的两处依赖。替换 HTTP 传输层的夹具应显式配置测试地址。Agent CLI 测试应在无 HTTP 服务发现记录的工作区运行回执里的等待命令，并核对持久化的任务状态。
 
+## CodeQL findings in a successful run / 扫描成功时的 CodeQL 告警
+
+A successful analysis means GitHub processed the results. Also check the open alerts on the PR merge ref. [PR #750](https://github.com/ThinkFlowLab/OpenDirector/pull/750) had two exception exposure alerts in legacy migration detection while the workflow was green. Return codes from a fixed catalog and test both the top-level failure and the issues reported for individual projects.
+
+分析成功表示 GitHub 已处理扫描结果。还要检查 PR 合并引用上仍开启的告警。[PR #750](https://github.com/ThinkFlowLab/OpenDirector/pull/750) 的迁移检测接口在工作流通过时仍有两条异常信息暴露告警。接口应从固定目录返回错误代码，并测试检测整体失败与单个工程问题这两条路径。
+
 ## 历史注记
 
 - 2026-11-07 前，Release checks 为单 job 顺序执行：Python 套件失败会静默跳过后续的契约检查、生产构建、wheel 验证与浏览器阶段（#158 之前，run 42224427798 印证）。现各步骤独立运行，失败不再互相掩盖。
