@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { eventSchema, proxyRequest } from '../src/host.mjs';
 import { messages } from '../src/locale.mjs';
+import { migrationMessages } from '../src/migration-locale.mjs';
 import { registerCommand } from '../src/command.mjs';
 import { mkdtemp, readlink, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 test('Host readiness rejects foreign origins and malformed control messages', () => {
-  const ready = { type: 'ready', version: 1, runtime: {} };
+  const ready = { type: 'ready', version: 1, runtime: {}, workspace: '/path/to/workspace' };
   for (const url of ['https://evil.test', 'http://localhost:80', 'http://127.0.0.1:42/?token=x', 'http://u:p@127.0.0.1:42']) {
     assert.equal(eventSchema.safeParse({ ...ready, url }).success, false);
   }
@@ -38,6 +39,10 @@ test('Proxy forwards only the owned Host and streams media range responses', asy
 
 test('Native dialogs have matching bilingual keys', () => {
   assert.deepEqual(Object.keys(messages['en-US']).sort(), Object.keys(messages['zh-CN']).sort());
+  for (const key of ['reasons', 'statuses']) {
+    assert.deepEqual(Object.keys(migrationMessages['en-US'][key]).sort(), Object.keys(migrationMessages['zh-CN'][key]).sort());
+  }
+  assert.deepEqual(Object.keys(migrationMessages['en-US']).sort(), Object.keys(migrationMessages['zh-CN']).sort());
 });
 
 test('Command registration preserves existing files and supports repeated installation', async () => {

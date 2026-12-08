@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, open } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { spawnSync } from 'node:child_process';
 import { Host } from '../src/host.mjs';
 
@@ -62,5 +63,63 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
     log.end();
     await file.close();
     await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test('Packaged migration detects the legacy catalog and publishes only after confirmation', { skip: !runtime }, async () => {
+  const root = resolve(runtime);
+  const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));
+  const python = join(root, manifest.python);
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'od-host-migration-')));
+  const logFile = await open(join(directory, 'host.log'), 'w');
+  const log = logFile.createWriteStream({ autoClose: false });
+  const home = join(directory, 'home');
+  const env = { ...process.env, HOME: home, USERPROFILE: home,
+    APPDATA: join(home, 'AppData'), XDG_CONFIG_HOME: join(home, '.config'), PATH: join(root, 'bin') };
+  delete env.OPENDIRECTOR_ROOT;
+  delete env.OPENDIRECTOR_DESKTOP_DATA;
+  let host;
+  try {
+    const legacy = spawnSync(python, ['-I', '-B', '-c', [
+      'from uuid import uuid4',
+      'from opendirector.domain.creation.commands import parse_command',
+      'from opendirector.infrastructure.creation_projects import CreationProjects',
+      'from opendirector.infrastructure.local_projects import LocalProjects',
+      'from opendirector.installation import legacy_workspace',
+      'from opendirector.wiring import configure_runtime',
+      'configure_runtime()',
+      'old = CreationProjects(LocalProjects(legacy_workspace()))',
+      "command = parse_command(dict(type='project.create', projectId=uuid4(), commandId=uuid4(), payload={'name': 'Upgrade fixture'}))",
+      "assert old.execute(command).status == 'applied'",
+      'print(old.root / "Upgrade fixture" / "project.json")',
+    ].join('\n')], { env, encoding: 'utf8' });
+    assert.equal(legacy.status, 0, legacy.stderr);
+    const original = await readFile(legacy.stdout.trim());
+    host = new Host({ python, directory, env, log, port: 0, onExit: () => {} });
+    const ready = await host.ready;
+    assert.equal(ready.workspace, join(home, '.opendirector'));
+    const preview = await host.migration();
+    assert.equal(preview.total, 1, JSON.stringify(preview));
+    assert.equal(preview.blocker, null, JSON.stringify(preview));
+    const destination = join(ready.workspace, 'projects', 'Upgrade fixture', 'project.json');
+    await assert.rejects(readFile(destination), { code: 'ENOENT' });
+
+    assert.equal((await host.migration('/start', {})).phase, 'running');
+    let result;
+    const deadline = Date.now() + 10_000;
+    do {
+      await delay(100);
+      result = await host.migration('/status');
+    } while (result.phase === 'running' && Date.now() < deadline);
+    assert.equal(result.phase, 'finished', JSON.stringify(result));
+    assert.equal(result.results[0].status, 'copied', JSON.stringify(result));
+    assert.deepEqual(await readFile(destination), original);
+    assert.deepEqual(await readFile(legacy.stdout.trim()), original);
+    assert.equal((await host.migration()).total, 0);
+  } finally {
+    await host?.stop();
+    log.end();
+    await logFile.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });

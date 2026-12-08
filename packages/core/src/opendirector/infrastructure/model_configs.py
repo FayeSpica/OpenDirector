@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from filelock import FileLock
 
@@ -15,6 +15,7 @@ from opendirector.domain.capabilities import agent_input_modalities
 from opendirector.domain.model_connection import connection_fields, model_fields
 from opendirector.domain.video_capabilities import check_video_config
 from opendirector.infrastructure.local_projects import child, read_json, write_json
+from opendirector.installation import legacy_state_file
 
 MODEL_KINDS = ("agent", "image", "video", "audio", "vision")
 STORAGE_KEYS = ("accessKey", "secretKey", "bucket", "region")
@@ -34,7 +35,8 @@ def storage_settings(storage, *, existing=None):
 
 class ModelConfigs:
     def __init__(self, repository: Path):
-        self.directory = repository.resolve() / ".opendirector"
+        self.repository = repository.resolve()
+        self.directory = self.repository / ".opendirector"
         if self.directory.is_symlink():
             raise ProjectError("模型配置目录不能是符号链接。", 409)
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -44,12 +46,19 @@ class ModelConfigs:
         self.lock = FileLock(self.directory / "models.lock", timeout=15)
 
     def _read(self) -> list[dict]:
-        if not self.path.exists() and not self.path.is_symlink():
-            return []
+        path = self.path
+        if not path.exists() and not path.is_symlink():
+            path = legacy_state_file(self.repository, 'models.json')
+            if path is None:
+                return []
+        if os.name == 'posix' and path == self.path and not path.is_symlink():
+            path.chmod(0o600)
+        return self._read_path(path)
+
+    @staticmethod
+    def _read_path(path: Path) -> list[dict]:
         try:
-            if os.name == "posix" and not self.path.is_symlink():
-                self.path.chmod(0o600)
-            value = read_json(self.path)
+            value = read_json(path)
             if value["version"] != 1 or not isinstance(value["models"], list):
                 raise ValueError()
             services = value.get('services', {})
@@ -203,6 +212,21 @@ class ModelConfigs:
             if len(remaining) == len(models):
                 raise ProjectError("模型配置已被删除，请重新加载。", 404)
             self._write(remaining)
+
+    def adopt_legacy(self, path: Path) -> None:
+        with self.lock:
+            if not self.path.exists() and not self.path.is_symlink():
+                self._write(self._read_path(path))
+                return
+            models = self._read()
+            ids = {item['id'] for item in models}
+            providers = {item['providerId'] for item in models if 'providerId' in item}
+            additions = [item for item in self._read_path(path) if item['id'] not in ids]
+            for item in additions:
+                if item.get('providerId') in providers:
+                    item['providerId'] = str(uuid5(NAMESPACE_URL, f'opendirector:legacy-service:{item["providerId"]}'))
+            if additions:
+                self._write(models + additions)
 
     def _write(self, models: list[dict]) -> None:
         services = {}

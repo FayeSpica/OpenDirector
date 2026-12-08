@@ -25,7 +25,7 @@ flowchart LR
 
 Host 与独立 API 共用工程存储、命令校验和编辑会话规则。桌面壳管理窗口，并通过原生对话框选择文件和保存下载。
 
-安装包提供 Web UI、Python 运行时和内置工具。Host 将工程和配置写入 Electron 用户数据目录下的 `workspace/`。该用户数据目录也保存桌面日志和语言缓存。源码版和 pip 安装版已有的工作区保留在原位置。
+安装包提供 Web UI、Python 运行时和内置工具。Host 和终端命令共用 Python 数据目录解析器，默认使用 `~/.opendirector/`，也支持 `OPENDIRECTOR_ROOT`。隔离测试未指定显式根目录时使用 `OPENDIRECTOR_DESKTOP_DATA/workspace`。桌面日志和语言偏好留在 Electron 用户数据目录。共享迁移服务只读盘点旧版桌面工作区，用户确认后才复制工程。参见[安装与升级指南](../guides/installation.zh-CN.md#从旧版桌面应用升级)。
 
 ## 关窗后 Host 继续运行
 

@@ -85,7 +85,7 @@ def group(name: str) -> typer.Typer:
 
 # Discovery must not fall behind the parser: commands that are not built from a
 # command model are described from the registered click command itself.
-HIDDEN_COMMANDS = frozenset({"capabilities", "serve", "dev", "desktop"})
+HIDDEN_COMMANDS = frozenset({"capabilities", "serve", "dev", "desktop", "migration"})
 
 
 def registered_commands():
@@ -1186,6 +1186,11 @@ class Client:
     @property
     def http(self):
         if self._http is None:
+            if self._url is None:
+                chinese = os.environ.get('OPENDIRECTOR_LANGUAGE', '').lower().startswith('zh')
+                message = ('当前数据目录没有可发现的桌面服务。请启动该目录的桌面服务，或通过 --url 指定服务地址。'
+                           if chinese else 'No Desktop Host was found for this data directory. Start its host or specify --url.')
+                raise ProjectError(message, 409, code='workspace_server_unavailable')
             self._http = httpx.Client(base_url=self._url, trust_env=False, timeout=120,
                 headers={"X-OpenDirector-Request": "1", "X-OpenDirector-Session": self.session,
                          "Accept-Language": os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')})
@@ -1339,11 +1344,18 @@ class Client:
 @app.callback()
 def options(ctx: typer.Context,
             project: Annotated[UUID | None, typer.Option(envvar="OPENDIRECTOR_PROJECT_ID", help="Target project UUID.")] = None,
-            url: Annotated[str, typer.Option(envvar="OPENDIRECTOR_API_URL", help="Running OpenDirector server.")] = "http://127.0.0.1:18000",
+            url: Annotated[str | None, typer.Option(envvar="OPENDIRECTOR_API_URL", help="Running OpenDirector server.")] = None,
             session: Annotated[UUID | None, typer.Option(envvar="OPENDIRECTOR_SESSION", help="Existing authorized edit session.")] = None,
             operation_id: Annotated[UUID | None, typer.Option(help="Stable write identity for safe replay.")] = None,
             take_over: Annotated[bool, typer.Option("--take-over",
                 help="Take editing over from a window that holds the project instead of failing; that window switches to preview. Agents: ask the user first.")] = False):
+    from opendirector.infrastructure.desktop_discovery import desktop_server_url
+    from opendirector.installation import data_root, default_data_root
+    if url is None:
+        workspace = data_root()
+        url = desktop_server_url(workspace)
+        if url is None and workspace == default_data_root():
+            url = "http://127.0.0.1:18000"
     client = Client(project, url, session, operation_id, take_over)
     ctx.obj = client
 
@@ -1380,6 +1392,42 @@ def desktop():
     if not executable or not Path(executable).is_file():
         raise typer.BadParameter('Install the command from the desktop application menu. / 请从桌面应用菜单安装终端命令。')
     subprocess.Popen([executable], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+migration_cli = typer.Typer(no_args_is_help=True,
+                            help="Check or copy legacy Desktop projects. / 检测或复制旧版桌面工程。")
+app.add_typer(migration_cli, name='migration')
+
+
+def _local_migration():
+    from opendirector.infrastructure.legacy_migration import LegacyMigration
+    from opendirector.installation import data_root, legacy_workspace
+    if os.environ.get('OPENDIRECTOR_AGENT_SOCKET') or os.environ.get('OPENDIRECTOR_AGENT_HOST'):
+        raise typer.BadParameter('Run migration from a user terminal. / 请在用户终端运行迁移。')
+    return LegacyMigration(data_root(), legacy_workspace())
+
+
+@migration_cli.command('detect', help='Inspect the legacy workspace without writing. / 只读检测旧版工作区。')
+def migration_detect():
+    emit(_local_migration().detect())
+
+
+@migration_cli.command('run', help='Copy and verify legacy projects. / 复制并校验旧版工程。')
+def migration_run(yes: Annotated[bool, typer.Option('--yes', help='Confirm copying. / 确认复制。')] = False,
+                  preferred: Annotated[UUID | None, typer.Option(help='Copy this project first. / 优先复制此工程。')] = None):
+    from threading import Event
+    from opendirector.infrastructure.legacy_migration import MigrationProblem
+    if not yes:
+        raise typer.BadParameter('Run migration detect, then confirm with --yes. / 请先检测，再使用 --yes 确认。')
+    try:
+        result = _local_migration().run(stop=Event(), preferred=str(preferred) if preferred else None,
+                                        report=lambda value: typer.echo(json.dumps(value, ensure_ascii=False), err=True))
+    except MigrationProblem as error:
+        emit({'code': str(error)})
+        raise typer.Exit(1) from None
+    emit(result)
+    if result.get('settingsReason') or any(item['status'] in {'failed', 'skipped', 'conflict'} for item in result['results']):
+        raise typer.Exit(1)
 
 
 @app.command("serve", help="Start the API and serve the built application.")

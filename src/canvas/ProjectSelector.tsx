@@ -5,6 +5,7 @@ import { ProjectDeleteDialog } from "./ProjectDeleteDialog";
 import { ProjectNameDialog } from "./ProjectNameDialog";
 import {
   cleanupUnreadableWorkspaceProjects,
+  invalidateWorkspaceProjects,
   listWorkspaceProjects,
   listWorkspaceNavigation,
   peekWorkspaceProjects,
@@ -135,6 +136,13 @@ export function ProjectSelector({
     setUnreadable(result.unreadable);
     setError(result.warnings.join("\n"));
   }, []);
+  useEffect(() => window.opendirectorDesktop?.onMigrationDone?.(() => {
+    invalidateWorkspaceProjects();
+    if (!disabled && !editingRef.current) {
+      setOpen(true);
+      void loadProjects().catch(error => setError(errorMessage(error)));
+    }
+  }), [disabled, loadProjects]);
   const openActions = (
     project: WorkspaceProject,
     button: HTMLButtonElement,

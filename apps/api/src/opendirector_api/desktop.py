@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 import uvicorn
 
 from opendirector.infrastructure.local_projects import LocalProjects
-from opendirector.installation import data_root
+from opendirector.installation import data_root, legacy_workspace
+from opendirector_api.legacy_migration import DesktopMigration
 from opendirector_api.main import create_app
 from opendirector_api.server import logging_config
 
@@ -31,6 +32,7 @@ class Initialize(BaseModel):
     type: Literal['initialize']
     version: Literal[1]
     port: int | None = Field(default=None, ge=0, le=65535)
+    migrationToken: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
 class Control(BaseModel):
@@ -147,7 +149,7 @@ def runtime_check() -> dict[str, str]:
     return versions
 
 
-async def serve(preferred_port: int | None = None) -> None:
+async def serve(preferred_port: int | None = None, migration_token: str | None = None) -> None:
     output = sys.stdout
 
     def emit(event: dict[str, object]) -> None:
@@ -159,6 +161,8 @@ async def serve(preferred_port: int | None = None) -> None:
         versions = await asyncio.to_thread(runtime_check)
         store = LocalProjects(data_root())
         app = create_app(store)
+    migration = DesktopMigration(store.repository, legacy_workspace(), migration_token)
+    app.include_router(migration.routes())
     listener = bind_local_listener(preferred_port)
     port = listener.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
@@ -182,7 +186,7 @@ async def serve(preferred_port: int | None = None) -> None:
             await super().startup(sockets)
             if not self.should_exit:
                 discovery_path = write_server_discovery(store.state_dir, url=url, port=port, workspace=store.repository)
-                emit({'type': 'ready', 'version': 1, 'url': url, 'runtime': versions})
+                emit({'type': 'ready', 'version': 1, 'url': url, 'runtime': versions, 'workspace': str(store.repository)})
 
     server = DesktopServer(uvicorn.Config(app, log_config=logging_config(), access_log=False,
                                          timeout_graceful_shutdown=15))
@@ -213,6 +217,7 @@ async def serve(preferred_port: int | None = None) -> None:
             raise reader.exception()
         await serving
     finally:
+        await migration.close()
         reader.cancel()
         await asyncio.gather(reader, return_exceptions=True)
         listener.close()
@@ -225,7 +230,7 @@ async def serve(preferred_port: int | None = None) -> None:
 def main() -> None:
     try:
         message = Initialize.model_validate_json(sys.stdin.readline(65537))
-        asyncio.run(serve(message.port))
+        asyncio.run(serve(message.port, message.migrationToken))
     except ValueError:
         print(json.dumps({'type': 'fatal', 'version': 1, 'message': 'Invalid desktop control message.'}), flush=True)
         raise SystemExit(1) from None

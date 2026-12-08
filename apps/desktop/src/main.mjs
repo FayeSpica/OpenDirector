@@ -4,6 +4,8 @@ import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
+import { migrationWizard } from './migration-wizard.mjs';
+import { migrationMessages } from './migration-locale.mjs';
 import { Host, ownedURL, proxyRequest } from './host.mjs';
 import { resolveHostEnv } from './environment.mjs';
 import { messages, localeFor } from './locale.mjs';
@@ -21,6 +23,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'opendirector', privileges: {
 } }]);
 let host;
 let window;
+let migration;
+let workspace;
+let preferredLegacyProject;
 let exporting = false;
 let quitting = false;
 let quitPending = false;
@@ -28,13 +33,16 @@ let locale = localeFor(app.getLocale());
 const text = () => messages[locale];
 const userData = app.getPath('userData');
 const logs = join(userData, 'logs');
-const workspace = join(userData, 'workspace');
+const deferredMigration = join(userData, 'legacy-migration-deferred');
+let migrationDeferred = false;
 mkdirSync(logs, { recursive: true });
-mkdirSync(workspace, { recursive: true });
 const logFile = join(logs, 'desktop.log');
 const log = createWriteStream(logFile, { flags: 'a', mode: 0o600 });
 try { locale = localeFor(readFileSync(join(userData, 'locale'), 'utf8')); }
 catch (error) { if (error.code !== 'ENOENT') log.write(`Locale read failed: ${error.message}\n`); }
+
+try { migrationDeferred = readFileSync(deferredMigration, 'utf8') === 'true'; }
+catch (error) { if (error.code !== 'ENOENT') log.write('Legacy migration preference could not be read\n'); }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -49,6 +57,7 @@ ipcMain.on('desktop:locale', (event, value) => {
   if (!trusted(event) || !['en-US', 'zh-CN'].includes(value)) return;
   locale = value;
   writeFileSync(join(userData, 'locale'), value, { mode: 0o600 });
+  migration?.localize();
   menu();
 });
 ipcMain.on('desktop:theme', (event, value) => {
@@ -60,12 +69,22 @@ ipcMain.on('desktop:session', (event, value) => {
   const parsed = z.uuid().safeParse(value);
   if (trusted(event) && parsed.success) host.registerSession(parsed.data);
 });
+ipcMain.on('desktop:legacy-project', (event, value) => {
+  const parsed = z.uuid().safeParse(value);
+  if (trusted(event) && parsed.success) preferredLegacyProject ??= parsed.data;
+});
 ipcMain.on('desktop:exporting', (event, value) => {
   if (trusted(event) && typeof value === 'boolean') exporting = value;
 });
 
+function migrationAction() {
+  return { label: migrationMessages[locale].title, click: () => migration?.open(),
+    enabled: !!migration && !isolated && !process.env.OPENDIRECTOR_ROOT };
+}
+
 function desktopActions() {
   return [
+    migrationAction(),
     { label: text().command, click: manageCommand },
     { label: text().data, click: () => shell.openPath(workspace) },
     { label: text().logs, click: () => shell.openPath(logs) },
@@ -95,7 +114,7 @@ function menu() {
   }
   const about = { role: 'about', label: text().app };
   Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'darwin' ? [
-    { label: text().app, submenu: [about, quit, ...shortcuts.slice(0, -1)] },
+    { label: text().app, submenu: [about, migrationAction(), quit, ...shortcuts.slice(0, -1)] },
   ] : [
     { label: text().app, submenu: [about, ...desktopActions(), quit] },
     { label: text().edit, submenu: editing },
@@ -127,12 +146,12 @@ async function start() {
   const manifest = JSON.parse(readFileSync(join(runtime, 'manifest.json'), 'utf8'));
   if (typeof manifest.python !== 'string' || manifest.python.startsWith('/') || manifest.python.split(/[\\/]/).includes('..')) throw new Error('Invalid runtime Python path');
   if (manifest.version !== 1 || manifest.platform !== process.platform || manifest.arch !== process.arch) throw new Error('Runtime platform does not match this application');
-  const hostEnv = await resolveHostEnv({ runtimeBin: join(runtime, 'bin'), workspace, log });
-  host = new Host({ python: join(runtime, manifest.python), directory: workspace, log,
+  const hostEnv = await resolveHostEnv({ runtimeBin: join(runtime, 'bin'), log });
+  host = new Host({ python: join(runtime, manifest.python), log,
     env: hostEnv,
     onExit: () => { if (!quitting) void fatal(new Error(text().interrupted)); },
   });
-  await host.ready;
+  ({ workspace } = await host.ready);
   const ownedSession = session.fromPartition('persist:opendirector');
   ownedSession.setPermissionCheckHandler(() => false);
   ownedSession.setPermissionRequestHandler((contents, permission, callback, details) => {
@@ -205,8 +224,27 @@ async function start() {
   });
   window.on('close', event => { if (!quitting) { event.preventDefault(); window.hide(); } });
   app.on('activate', () => { window?.show(); window?.focus(); });
+  migration = migrationWizard({
+    parent: window, host, getLocale: () => locale, log,
+    preferredProject: () => preferredLegacyProject,
+    deferred: () => migrationDeferred,
+    setDeferred: value => {
+      if (value === migrationDeferred) return;
+      migrationDeferred = value;
+      try { writeFileSync(deferredMigration, String(value), { mode: 0o600 }); }
+      catch { log.write('Legacy migration preference could not be saved\n'); }
+    },
+    onPublished: () => setImmediate(() => {
+      if (!window.isDestroyed()) window.webContents.send('desktop:migration-done');
+    }),
+    onClose: () => { if (!quitting && !window.isDestroyed()) window.focus(); },
+  });
+  menu();
   await window.loadURL('opendirector://app/');
   window.show();
+  if (!isolated && !process.env.OPENDIRECTOR_ROOT && !process.argv.includes('--smoke')) {
+    void migration.open({ automatic: true });
+  }
   if (process.argv.includes('--smoke')) {
     try {
       const { smokeWindow } = await import('../scripts/smoke-window.mjs');
@@ -242,6 +280,7 @@ function applyBackdrop() {
 
 async function fatal(error) {
   log.write(`Host failure: ${error.message}\n`);
+  migration?.destroy();
   await host?.stop();
   if (process.argv.includes('--smoke')) { app.exit(1); return; }
   await dialog.showMessageBox({ type: 'error', message: text().startup, detail: `${error.message}\n${logFile}`, buttons: [text().close] });
@@ -266,6 +305,7 @@ app.on('before-quit', event => {
         if (response !== 1) return;
       }
       quitting = true;
+      migration?.destroy();
       window?.destroy();
       await host?.stop();
       app.quit();

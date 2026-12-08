@@ -68,8 +68,9 @@ export function subscribeWorkspaceProjects(onChange: () => void) {
   return () => projectCatalogChanges.removeEventListener("change", onChange);
 }
 
-function invalidateWorkspaceProjects() {
+export function invalidateWorkspaceProjects() {
   invalidateCached(PROJECTS_KEY);
+  invalidateCached(NAVIGATION_KEY);
   projectCatalogChanges.dispatchEvent(new Event("change"));
 }
 

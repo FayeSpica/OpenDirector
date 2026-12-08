@@ -7,8 +7,7 @@ from opendirector.application.creation_assets import CreationAssets
 from opendirector.application.creation_canvas import CreationCanvas
 from opendirector.application.creation_history import CreationHistory
 from opendirector.application.creation_segment_run_publication import publish_segment_plan, save_segment_plan
-from opendirector.domain.creation.project import ProjectSnapshot
-from opendirector.domain.projects import ProjectError, project_name
+from opendirector.domain.projects import ProjectError
 from opendirector.ports.dispatch import register_command_dispatcher
 
 _ASSET_COMMANDS = {'asset.import', 'asset.writeText', 'asset.updateMetadata'}
@@ -42,15 +41,8 @@ class CreationCommands:
         if command.type != 'project.rename':
             return CreationCanvas(projects).execute(command, session=session, source=source)
 
-        def rename(snapshot):
-            name = project_name(command.payload.name)
-            if snapshot.project.name == name and snapshot.project.defaultNameIndex is None:
-                return snapshot
-            data = snapshot.model_dump()
-            data['project'] = dict(id=snapshot.project.id, name=name, revision=snapshot.project.revision + 1)
-            return ProjectSnapshot.model_validate(data)
-
-        return projects.commit(command, rename, session=session, source=source)
+        return projects.commit(command, lambda snapshot: snapshot.renamed(command.payload.name),
+                               session=session, source=source)
 
 
 def register_creation_commands() -> None:

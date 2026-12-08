@@ -25,7 +25,7 @@ Local browsers, the DSH plugin, and the `opendirector` CLI can connect to the sa
 
 The Host uses the same project storage, command validation, and edit-session rules as the standalone API. The desktop shell handles window behavior and opens native dialogs for file input and downloads.
 
-The installed application supplies the Web UI, Python runtime, and bundled tools as application resources. The Host writes project and configuration data to `workspace/` under Electron's user data directory. The same user data directory also holds desktop logs and the cached language preference. Existing source and pip workspaces stay in their original locations.
+The installed application supplies the Web UI, Python runtime, and bundled tools as application resources. The Host and the terminal command use the Python data-root resolver, which defaults to `~/.opendirector/` and honors `OPENDIRECTOR_ROOT`. An isolated desktop test uses `OPENDIRECTOR_DESKTOP_DATA/workspace` when there is no explicit root. Electron keeps its logs and language preference in its own user data directory. The shared migration service inventories the old Desktop workspace read-only and copies projects only after confirmation. See the [installation and upgrade guide](../guides/installation.md#upgrade-from-an-earlier-desktop-release).
 
 ## Closing a window keeps the Host running
 

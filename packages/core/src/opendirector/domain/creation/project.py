@@ -9,6 +9,7 @@ from .base import Contract, NonNegative, ObjectVersion, Point, ProjectEntity, Re
 from .canvas import CanvasItem, EditorBinding, GenerationBinding, MaterialBinding, MediaCanvasItem
 from .editors import EditorDocument, MediaEditDocument, LayerDocument, StackDocument, SubjectDocument, TimelineDocument
 from .generation import FollowingReference, GenerationSpec, Job, PromptReference, Reference, ResultVersion
+from ..projects import project_name
 from ..rule_facts import TIMELINE_DURATION_EPSILON
 
 
@@ -63,6 +64,15 @@ class ProjectSnapshot(Contract):
     results: tuple[ResultVersion, ...] = Field(default=(), description='Generated result candidates and adoption history.')
     eventCursor: int = Field(default=0, strict=True, ge=0, description='Latest committed project event cursor.')
     undoClearedThrough: int = Field(default=0, strict=True, ge=0, description='Event cursor through which undo history was cleared.')
+
+    def renamed(self, name: str) -> 'ProjectSnapshot':
+        name = project_name(name)
+        if self.project.name == name and self.project.defaultNameIndex is None:
+            return self
+        return ProjectSnapshot.model_validate({
+            **self.model_dump(),
+            'project': dict(id=self.project.id, name=name, revision=self.project.revision + 1),
+        })
 
     @model_validator(mode='after')
     def project_relations(self):

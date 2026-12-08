@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 
@@ -8,7 +9,7 @@ export const eventSchema = z.discriminatedUnion('type', [
     const url = new URL(value);
     return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port !== '' &&
       url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash;
-  }), runtime: z.record(z.string(), z.string()) }),
+  }), runtime: z.record(z.string(), z.string()), workspace: z.string().min(1) }),
   z.object({ type: z.literal('fatal'), version: z.literal(1), message: z.string() }),
   z.object({ type: z.literal('inspection'), requestId: z.number().int().positive(),
     agents: z.number().int().nonnegative(), generations: z.number().int().nonnegative(), tools: z.number().int().nonnegative() }),
@@ -17,6 +18,7 @@ export const eventSchema = z.discriminatedUnion('type', [
 
 export class Host {
   url;
+  #migrationToken = randomBytes(32).toString('hex');
   pending = new Map();
   nextId = 0;
   stopping = false;
@@ -64,8 +66,20 @@ export class Host {
       });
     });
     this.child.stdin.on('error', () => {}); // Exit is reported by the child close event.
-    const init = port === undefined ? { type: 'initialize', version: 1 } : { type: 'initialize', version: 1, port };
+    const init = { type: 'initialize', version: 1, port, migrationToken: this.#migrationToken };
     this.child.stdin.write(JSON.stringify(init) + '\n');
+  }
+
+  async migration(endpoint = '', payload) {
+    const response = await fetch(this.url + '/api/desktop/legacy-migration' + endpoint, {
+      method: payload ? 'POST' : 'GET',
+      headers: { 'X-OpenDirector-Request': '1', 'X-OpenDirector-Migration': this.#migrationToken,
+        'Content-Type': 'application/json' },
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+      redirect: 'error', signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error('Desktop Host rejected a migration request');
+    return response.json();
   }
 
   registerSession(sessionId) {
