@@ -67,26 +67,22 @@ OpenDirector is a local-first AI video creation workspace for desktop and browse
 
 ## Motion Studio
 
-> **Turn a prompt into an editable 1080p motion video — then iterate in conversation or on the timeline.**
-
-Motion Studio brings declarative web animation directly into the OpenDirector canvas. Describe a promo or explainer in chat, tweak timing, sound cues, and visuals across multiple turns, inspect every frame on a sandboxed stage, and render H.264/AAC MP4s straight back into your project canvas.
-
 https://github.com/user-attachments/assets/ba7e2e00-6fd0-4af9-ba8a-e1fbc6dfa11d
 
-*Motion Studio promo film (50s · 1920 × 1080 · 30 fps) — created end-to-end with OpenDirector Motion Studio.*
+*Motion Studio demo · 50 seconds · 1920 × 1080 · 30 fps*
 
-| | |
-| --- | --- |
-| **Prompt to Film & Multi-Turn Iteration**<br>Ask the **AI Motion Director** to build a complete motion video, then refine specifics in follow-up turns (such as syncing clapperboard sound cues or updating branding) without losing previous versions. | **Declarative Document & Sandboxed Stage**<br>Author animations with HTML, CSS, SVG, Canvas, and Three.js inside a sandboxed 1080p/30fps stage with live preview and frame-by-frame inspection. |
-| **4-Track Timeline & Inspector**<br>Adjust clip ranges, entrance/exit motion, and orthogonal overrides directly in the visual timeline and parameter inspector. | **Headless Render, Canvas & CLI**<br>Render H.264 + AAC MP4s via headless Chromium + FFmpeg, publish results as canvas video nodes, or automate everything with `opendirector motion` CLI and agent skills. |
+- Create and revise motion graphics in chat.
+- Preview frame by frame and edit clips and audio on a timeline.
+- Render MP4 and publish to the canvas from Motion Studio or the `opendirector motion` CLI.
 
 ## What you can do
 
-| | |
-| --- | --- |
-| **Chat & Canvas Modes**<br>Create directly in Chat mode or switch to the node canvas for fine-grained orchestration. Organize work with colored groups, automatic layout, Markdown fullscreen editing, multi-window preview, and hosted example canvases. | **Multi-Agent Runtimes & Built-In Skills**<br>Work with the built-in assistant, DeepSeek Harness, Pi Coding Agent, or Antigravity CLI. Ship reusable skills including **Character Replacement** (mask, depth, composite & concurrent DAG execution), **Science Explainer**, image presets, and multimodal prompt optimization, with full trace inspection and ZIP export. |
-| **Canvas, References & Presets**<br>Upload assets, connect nodes, or type `@` to bind references. Generate multi-view sheets, storyboards, and multi-camera shots from image presets, and compare or adopt historical versions without losing earlier runs. | **Media Editing & Toolkit**<br>Crop, color-adjust, and edit layers and clips, or run model-backed extend, erase, and cutout tools. Import videos from web page links, compare video versions, compress videos locally, trim to MP4/WebM, convert MKV to MP4 in one click, and upload HEIC/HEIF images. |
-| **Timeline & Export**<br>Arrange video, image, and audio tracks with editable captions, text overlays, speed, and volume controls. Output timeline videos directly from the canvas or export MP4, JSON, FCPXML, and asset bundles. | **Local Projects & Broad Model Ecosystem**<br>Projects save automatically to disk. Connect self-hosted or hosted services across **FastH3-Omni** (continuation, masked editing, keyframes, LoRA gateway), **Kling 4.0 / Flash**, **MAGI-2**, **GPT Image**, **MiniMax-H3-Image**, **MOSS**, **GLM-TTS / MiniMax** voice libraries with search, and major chat presets. |
+- Create in Chat or Canvas with a built-in or external agent.
+- Generate text, images, audio, and video with configured models.
+- Use asset references, image presets, and generation history.
+- Edit images, video, and audio.
+- Arrange clips and captions on a timeline and export MP4.
+- Save projects locally and connect hosted or self-hosted model services.
 
 ## Example film: We Can Still Win
 
