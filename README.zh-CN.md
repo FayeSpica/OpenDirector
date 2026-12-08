@@ -19,9 +19,6 @@
   <a href="https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7">
     <img src="https://img.shields.io/badge/Release-v0.1.7-111111?style=flat-square" alt="最新版本 v0.1.7" />
   </a>
-  <a href="https://thinkflowlab.github.io/OpenDirector/zh-cn/#download">
-    <img src="https://img.shields.io/badge/下载桌面版-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="下载 macOS 或 Windows 版" />
-  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 许可" />
   </a>
@@ -31,6 +28,9 @@
 </p>
 
 <p align="center">
+  <a href="https://thinkflowlab.github.io/OpenDirector/zh-cn/#download">
+    <img src="https://img.shields.io/badge/下载桌面版-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="下载 macOS 或 Windows 版" />
+  </a>
   <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="opendirector 的 PyPI 正式发布占位" />
   <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="dsh-opendirector 的 npm 正式发布占位" />
 </p>

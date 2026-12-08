@@ -19,9 +19,6 @@
   <a href="https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7">
     <img src="https://img.shields.io/badge/Release-v0.1.7-111111?style=flat-square" alt="Latest release v0.1.7" />
   </a>
-  <a href="https://thinkflowlab.github.io/OpenDirector/en/#download">
-    <img src="https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="Download for macOS and Windows" />
-  </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 License" />
   </a>
@@ -31,6 +28,9 @@
 </p>
 
 <p align="center">
+  <a href="https://thinkflowlab.github.io/OpenDirector/en/#download">
+    <img src="https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB?style=flat-square" alt="Download for macOS and Windows" />
+  </a>
   <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="PyPI release placeholder for opendirector" />
   <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="npm release placeholder for dsh-opendirector" />
 </p>
