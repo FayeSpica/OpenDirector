@@ -122,6 +122,9 @@ These journeys expected the root URL after a project opened. Verify the
 canonical `/projects/<id>` path against the actual opened project. The
 onboarding and example journeys also verify that the source query
 parameter survives when setup is dismissed.
+In the assistant-session replay, history was closed after a click while
+the active draft was still loading. Wait for the draft to reappear after
+reload before opening history and checking the persisted inactive title.
 
 ## 历史注记
 

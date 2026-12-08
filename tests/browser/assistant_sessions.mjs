@@ -334,6 +334,11 @@ try {
   await page.reload();
   await page.getByText("已保存到本机", { exact: true }).waitFor();
   await show();
+  await until(
+    editorText,
+    (value) => value.includes("海边草稿"),
+    "The active conversation draft must load before opening history",
+  );
   await history.click();
   await renamedRow().getByRole("button", { name: /私藏森林分镜/ }).waitFor();
   await renamedRow().hover();
