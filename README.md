@@ -49,8 +49,6 @@ Welcome to follow our official Bilibili account, which includes tutorials and sh
 - **Timeline editing**: Arrange assets, adjust start and end points, speed, and volume, then preview and render an MP4. You can also export JSON, FCPXML, and asset bundles.
 - **Local projects, your choice of models**: The canvas saves automatically to your machine. Configure multiple models for a service and switch between them as needed.
 
-In the browser, each project has its own address at `/projects/<project-id>`. Bookmark it to reopen that project, or use **Open in new tab** in the project picker to work on different projects side by side.
-
 If image generation repeatedly times out or disconnects through a system proxy, open **Settings → Model connections → Edit service → Advanced connection** and set **Network connection mode** to **Direct (no proxy)**. This affects that service's model requests and result downloads without changing the system proxy. Check the provider's records before starting another attempt when request acceptance is unknown.
 
 ## Example film: We Can Still Win
