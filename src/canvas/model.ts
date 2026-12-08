@@ -66,13 +66,21 @@ export interface GenerationSettings {
   prompt: string;
   count?: number;
   audioEnabled?: boolean;
-  videoMode?: "reference" | "first-last" | "continuation" | "control";
+  videoMode?: "reference" | "first-last" | "continuation" | "control" | "edit" | "extend";
+  videoAutoDuration?: boolean;
+  videoOutputFormat?: "mp4" | "mov";
+  returnLastFrame?: boolean;
   firstFrameNodeId?: string;
   lastFrameNodeId?: string;
   frameSlotsInitialized?: boolean;
   pinnedFrames?: { nodeId: string; seconds: number }[];
   audioCreationType?: "audio" | "music";
   audioMode?: "unified" | "tts";
+  audioTask?: "text2audio" | "dubbing" | "separation" | "reference";
+  outputVideo?: boolean;
+  targetLanguage?: string;
+  sourceLanguage?: string;
+  subtitleAssetId?: string;
   voiceName?: string;
   voiceSelection?: VoiceSelection;
   /** Music models: words to sing; empty asks for an instrumental piece. */

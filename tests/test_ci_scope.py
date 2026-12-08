@@ -1,4 +1,5 @@
 """Exercise the actual Git range: skips must never hide code or unknown scope."""
+import ast
 import importlib.util
 import json
 import os
@@ -177,7 +178,7 @@ def test_real_selector_outputs_drive_real_aggregate(repository, tmp_path, event)
     decision = dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines())
     assert decision == json.loads(selected.stdout)
     results = {'static': {'result': 'success', 'outputs': decision},
-               **{lane: {'result': 'skipped'} for lane in ['python', 'frontend', 'browser', 'desktop']}}
+               **{lane: {'result': 'skipped'} for lane in ['python', 'python-native', 'frontend', 'browser', 'desktop']}}
     aggregated = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/summarize_checks.py')],
         env={**env, 'CHECK_RESULTS': json.dumps(results), 'STATIC_ENABLED': 'true'},
         capture_output=True, text=True, encoding='utf-8')
@@ -300,12 +301,15 @@ def test_workflow_wires_every_heavy_lane_to_successful_static_scope():
     assert jobs['static']['steps'][-1]['id'] == 'scope'
     assert jobs['static']['steps'][-1]['run'] == 'python scripts/ci/select_checks.py'
     assert set(jobs['static']['outputs']) == {'run-heavy', 'run-desktop', 'scope-reason', 'changed-files'}
-    for lane in ['python', 'frontend', 'browser']:
+    for lane in ['python', 'python-native', 'frontend', 'browser']:
         assert jobs[lane]['needs'] == 'static'
         assert "needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false'" in jobs[lane]['if']
         assert "!inputs.static-checks && needs.static.result == 'skipped'" in jobs[lane]['if']
+    shards = json.loads((ROOT / 'scripts/ci/python_shards.json').read_text(encoding='utf-8'))['shards']
+    assert jobs['python']['strategy']['fail-fast'] is False
+    assert jobs['python']['strategy']['matrix']['shard'] == list(shards)
     assert jobs['checks']['if'] == 'always()'
-    assert set(jobs['checks']['needs']) == {'static', 'python', 'frontend', 'browser', 'desktop'}
+    assert set(jobs['checks']['needs']) == {'static', 'python', 'python-native', 'frontend', 'browser', 'desktop'}
 
 
 def test_ci_and_release_share_read_only_installer_checks():
@@ -320,4 +324,39 @@ def test_ci_and_release_share_read_only_installer_checks():
     installers = workflow('desktop-installers')
     assert installers['permissions'] == {'contents': 'read'}
     assert set(installers['jobs']) == {'macos', 'windows'}
-    assert workflow('desktop-release')['jobs']['attach-installers']['needs'] == 'installers'
+
+
+def release_job_runs(job, results, cancelled):
+    condition = job['if'].removeprefix('${{').removesuffix('}}').strip()
+    for dependency in job['needs']:
+        condition = condition.replace(f'needs.{dependency}.result', repr(results[dependency]))
+    condition = condition.replace('!cancelled()', repr(not cancelled)).replace('&&', 'and').replace('||', 'or')
+
+    def value(node):
+        if isinstance(node, ast.BoolOp):
+            combine = all if isinstance(node.op, ast.And) else any
+            return combine(value(operand) for operand in node.values)
+        if isinstance(node, ast.Compare):
+            assert len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq)
+            return ast.literal_eval(node.left) == ast.literal_eval(node.comparators[0])
+        return ast.literal_eval(node)
+
+    return value(ast.parse(condition, mode='eval').body)
+
+
+@pytest.mark.parametrize('installers,wheels,attachment,cancelled,attach,publish', [
+    ('success', 'success', 'success', False, True, True),
+    ('success', 'skipped', 'success', False, True, False),
+    ('success', 'failure', 'skipped', False, False, False),
+    ('success', 'cancelled', 'skipped', False, False, False),
+    ('failure', 'success', 'skipped', False, False, False),
+    ('success', 'success', 'failure', False, True, False),
+    ('success', 'success', 'success', True, False, False),
+])
+def test_release_artifact_and_pypi_gates(installers, wheels, attachment, cancelled, attach, publish):
+    jobs = yaml.safe_load((ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8'))['jobs']
+    assert set(jobs['attach-installers']['needs']) == {'installers', 'wheels'}
+    assert set(jobs['publish-pypi']['needs']) == {'wheels', 'attach-installers'}
+    results = {'installers': installers, 'wheels': wheels, 'attach-installers': attachment}
+    assert release_job_runs(jobs['attach-installers'], results, cancelled) is attach
+    assert release_job_runs(jobs['publish-pypi'], results, cancelled) is publish

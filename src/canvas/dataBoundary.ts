@@ -1,4 +1,5 @@
 import { validTimelineText } from "./timelineText.ts";
+import { DUBBING_LANGUAGES } from "./audioTask.ts";
 
 import { RULE_FACTS } from "../contracts/ruleFacts.generated.ts";
 import { parseImageCrop } from "./imageCrop.ts";
@@ -45,12 +46,20 @@ const SETTINGS_KEYS = [
   "count",
   "audioEnabled",
   "videoMode",
+  "videoAutoDuration",
+  "videoOutputFormat",
+  "returnLastFrame",
   "firstFrameNodeId",
   "lastFrameNodeId",
   "frameSlotsInitialized",
   "pinnedFrames",
   "audioCreationType",
   "audioMode",
+  "audioTask",
+  "outputVideo",
+  "targetLanguage",
+  "sourceLanguage",
+  "subtitleAssetId",
   "voiceName",
   "voiceSelection",
   "lyrics",
@@ -113,7 +122,12 @@ export function isGenerationSettings(
       value.videoMode === "reference" ||
       value.videoMode === "first-last" ||
       value.videoMode === "continuation" ||
-      value.videoMode === "control") &&
+      value.videoMode === "control" ||
+      value.videoMode === "edit" ||
+      value.videoMode === "extend") &&
+    (value.videoAutoDuration === undefined || typeof value.videoAutoDuration === "boolean") &&
+    (value.videoOutputFormat === undefined || value.videoOutputFormat === "mp4" || value.videoOutputFormat === "mov") &&
+    (value.returnLastFrame === undefined || typeof value.returnLastFrame === "boolean") &&
     (value.firstFrameNodeId === undefined ||
       nonempty(value.firstFrameNodeId)) &&
     (value.lastFrameNodeId === undefined || nonempty(value.lastFrameNodeId)) &&
@@ -134,6 +148,24 @@ export function isGenerationSettings(
     (value.audioMode === undefined ||
       value.audioMode === "unified" ||
       value.audioMode === "tts") &&
+    (value.audioTask === undefined ||
+      value.audioTask === "text2audio" ||
+      value.audioTask === "dubbing" ||
+      value.audioTask === "separation" ||
+      value.audioTask === "reference") &&
+    (value.targetLanguage === undefined ||
+      (typeof value.targetLanguage === "string" &&
+        DUBBING_LANGUAGES.includes(
+          value.targetLanguage as (typeof DUBBING_LANGUAGES)[number],
+        ))) &&
+    (value.sourceLanguage === undefined ||
+      (typeof value.sourceLanguage === "string" &&
+        DUBBING_LANGUAGES.includes(
+          value.sourceLanguage as (typeof DUBBING_LANGUAGES)[number],
+        ))) &&
+    (value.outputVideo === undefined ||
+      typeof value.outputVideo === "boolean") &&
+    (value.subtitleAssetId === undefined || nonempty(value.subtitleAssetId)) &&
     optionalString(value.voiceName) &&
     (value.voiceSelection === undefined ||
       (record(value.voiceSelection) &&

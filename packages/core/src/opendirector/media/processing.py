@@ -383,6 +383,37 @@ def without_audio(source: Path, out: Path) -> bytes:
     return out.read_bytes()
 
 
+def replace_audio(video: bytes, audio: bytes, *, audio_suffix='mp3') -> bytes:
+    """Mux generated speech onto an existing picture without re-encoding it."""
+    with Workspace() as workspace:
+        picture = workspace.write('source.mp4', video)
+        track = workspace.write('track.' + audio_suffix, audio)
+        out = workspace.path / 'revoiced.mp4'
+        _run(['ffmpeg', '-v', 'error', '-y', '-i', str(picture), '-i', str(track),
+              '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+              '-af', 'apad', '-shortest', '-movflags', '+faststart', str(out)])
+        return out.read_bytes()
+
+
+def mix_audio(clips: list) -> bytes:
+    """Sum separated stems into one audition track; inputs are (bytes, suffix) pairs."""
+    if not clips:
+        raise ProjectError('没有可混合的音轨。', 422)
+    if len(clips) == 1:
+        return clips[0][0]
+    with Workspace() as workspace:
+        paths = [workspace.write(f'stem-{index}.{suffix}', data)
+                 for index, (data, suffix) in enumerate(clips)]
+        out = workspace.path / 'composite.mp3'
+        arguments = ['ffmpeg', '-v', 'error', '-y']
+        for path in paths:
+            arguments += ['-i', str(path)]
+        arguments += ['-filter_complex', f'amix=inputs={len(paths)}:duration=longest:normalize=1',
+                      '-c:a', 'libmp3lame', '-q:a', '2', str(out)]
+        _run(arguments)
+        return out.read_bytes()
+
+
 def is_stereo_with_side(source: Path) -> bool:
     """Whether L-R carries sound, i.e. a centre-cancelling background estimate means anything."""
     value = json.loads(_run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'json', str(source)], timeout=60))

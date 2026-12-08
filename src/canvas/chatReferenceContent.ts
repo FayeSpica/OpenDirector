@@ -57,7 +57,6 @@ export function fingerprintMatches(asset: ReferenceAsset, value: string) {
     asset.fingerprint === value || !!asset.fingerprintAliases?.includes(value)
   );
 }
-export const REFERENCE_LIMIT = RULE_FACTS.maxReferences; // Structural guard, separate from each provider's media budget.
 export const CONTENT_LIMIT = RULE_FACTS.promptMaxLength;
 export function assetKind(asset: ReferenceAsset) {
   return (
@@ -242,9 +241,8 @@ export function currentReferences(
 
 export function validContent(content: ReferenceContent) {
   return (
-    content.length <= 2000 &&
+    content.length <= RULE_FACTS.referenceContentParts &&
     content.filter(part => part.type === "skill").length <= 1 &&
-    contentText(content).length <= CONTENT_LIMIT &&
-    referenceIds(content).length <= REFERENCE_LIMIT
+    contentText(content).length <= CONTENT_LIMIT
   );
 }

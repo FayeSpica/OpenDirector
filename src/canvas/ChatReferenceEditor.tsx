@@ -147,7 +147,7 @@ type Snapshot = { content: ReferenceContent; caret: Caret };
 const CLIPBOARD = "application/x-opendirector-references";
 const defaultRules = {
   allowedKinds: ["image", "video", "audio", "text"],
-  maxImages: 64,
+  maxImages: Infinity,
   imageBytes: 32 * 1024 * 1024,
 };
 const CATEGORY_LABELS: Record<ReferenceCategory, MessageKey> = {

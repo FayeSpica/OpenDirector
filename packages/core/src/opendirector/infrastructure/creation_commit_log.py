@@ -382,17 +382,26 @@ class CommitLog:
         """
         return self._current_record(db, project_id, path, manifest)[0]
 
-    def snapshot(self, project_id):
+    def _read_snapshot(self, project_id, known_head=None):
         path, manifest = self._published_manifest(project_id)
         while True:
             try:
                 record, _ = self._current_record(None, project_id, path, manifest)
-                return record.snapshot.model_copy(deep=True)
+                head = record.command.commandId
+                if known_head is not None and head == known_head:
+                    return head, None
+                return head, record.snapshot.model_copy(deep=True)
             except (OSError, ProjectError):
                 current = self._published_manifest(project_id)
                 if current == (path, manifest):
                     raise
                 path, manifest = current
+
+    def snapshot(self, project_id):
+        return self._read_snapshot(project_id)[1]
+
+    def snapshot_if_changed(self, project_id, known_head):
+        return self._read_snapshot(project_id, known_head)
 
     def head(self, project_id):
         """The current head commit, cheap enough to gate content-addressed caches.

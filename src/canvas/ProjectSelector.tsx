@@ -9,6 +9,7 @@ import {
   listWorkspaceNavigation,
   peekWorkspaceProjects,
   projectDeleteMode,
+  workspaceProjectPath,
   type UnreadableWorkspaceProject,
   type WorkspaceProject,
 } from "../backend/workspace";
@@ -18,7 +19,7 @@ import { useT } from "../i18n/I18nProvider";
 const ACTION_MENU_HEIGHT = 92;
 
 function openProjectInNewTab(project: WorkspaceProject) {
-  window.open(`/ai-tool/ai-canvas/${encodeURIComponent(project.id)}`, "_blank", "noopener");
+  window.open(workspaceProjectPath(project.id), "_blank", "noopener");
 }
 
 export function ProjectSelector({

@@ -213,7 +213,33 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
               }
             />
           )}
-          {kind === "audio" && (
+          {kind === "audio" && data.mimeType?.startsWith("video/") && (
+            <CanvasVideoPreview
+              className="cw-video-preview"
+              src={media.src}
+              assetSource={data.src}
+              itemId={id}
+              locked={locked}
+              readOnly={actions?.readOnly}
+              playsInline
+              preload="metadata"
+              selected={selected}
+              onClick={selectMedia}
+              onDurationChange={(event) =>
+                actions?.metadata(id, {
+                  durationSeconds: event.currentTarget.duration,
+                })
+              }
+              onLoadedMetadata={(event) =>
+                actions?.metadata(id, {
+                  width: event.currentTarget.videoWidth,
+                  height: event.currentTarget.videoHeight,
+                  durationSeconds: event.currentTarget.duration,
+                })
+              }
+            />
+          )}
+          {kind === "audio" && !data.mimeType?.startsWith("video/") && (
             <div className="cw-audio-preview">
               <div className="cw-audio-wave" aria-hidden="true">
                 {Array.from({ length: 32 }, (_, index) => (

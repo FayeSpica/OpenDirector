@@ -17,13 +17,14 @@ import { subjectReferenceNodes } from "../canvas/subjectReferences.ts";
 export { subjectReferenceNodes } from "../canvas/subjectReferences.ts";
 import { frameImageLimitIssue } from "../canvas/frameReferences.ts";
 import { nodeDownstreamKinds } from "../canvas/connectionPolicy.ts";
+import { chosenAudioTask, declaredAudioTasks } from "../canvas/audioTask.ts";
 import { tNow } from "../i18n/messages.ts";
 import type { MessageKey } from "../i18n/types.ts";
 import type { ModelAvailability } from "../contracts/generated.ts";
 
 /** Model configurations and input rules published by the local API. */
 export type ModelKind = "agent" | "image" | "video" | "audio" | "vision";
-export type BackendVideoMode = "first_frame" | "reference" | "continuation" | "control";
+export type BackendVideoMode = "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
 export type VideoAdapter = "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
 export interface VideoCapabilities {
   outputs: {
@@ -60,6 +61,9 @@ export interface InputRules {
   aspectRatios?: string[] | null;
   frameRoles?: ("first_frame" | "last_frame")[] | null;
   audioReferenceStandalone?: boolean | null;
+  audioTasks?: CreationInputRules["audioTasks"];
+  outputFormats?: CreationInputRules["outputFormats"];
+  sampleRates?: CreationInputRules["sampleRates"];
   generateAudioOptions?: boolean[] | null;
   imageOutputs?: { aspectRatio: string; size: string }[];
   imageQualities?: CreationInputRules["imageQualities"];
@@ -82,6 +86,7 @@ export interface ModelConfig {
     | "volcengine"
     | "higgsfield_open"
     | "minimax_video_v2"
+    | "happywan_video"
     | "kling_video"
     | "bigmodel_video"
     | "vllm_omni"
@@ -157,11 +162,34 @@ export function serviceAudioSettings(
   // that capability exists. Keeping the selection would block generation with
   // "the voice belongs to another service" and leave no control to replace it,
   // so drop it here rather than waiting for a model switch to do the same.
-  const unusable = !config.inputRules.voiceLibrary && Boolean(settings.voiceSelection);
+  const unified = Boolean(config.inputRules.audioTasks?.length);
+  const seedAudio = config.inputRules.profile === "seed-audio";
+  const unusable =
+    (unified && !seedAudio) ||
+    (!config.inputRules.voiceLibrary && Boolean(settings.voiceSelection));
+  const tasks = declaredAudioTasks(config.inputRules.audioTasks);
+  const task = chosenAudioTask(settings, tasks);
+  const dubbing = task === "dubbing";
+  const voiceApplies = seedAudio && !dubbing && task !== "separation";
   return {
     ...settings,
     audioCreationType: music ? "music" : "audio",
-    audioMode: "tts",
+    audioMode: unified ? "unified" : "tts",
+    audioTask: tasks.length ? task : undefined,
+    ...(dubbing || task === "separation"
+      ? { outputVideo: undefined }
+      : {}),
+    ...(dubbing
+      ? {}
+      : {
+          targetLanguage: undefined,
+          sourceLanguage: undefined,
+          subtitleAssetId: undefined,
+        }),
+    ...(seedAudio &&
+    (!voiceApplies || !isServiceVoice(settings.voiceName))
+      ? { voiceName: undefined }
+      : {}),
     ...(unusable ? { voiceSelection: undefined, voiceName: undefined } : {}),
     ...(music && !(seconds >= MUSIC_SECONDS.min && seconds <= MUSIC_SECONDS.max)
       ? { durationSeconds: MUSIC_SECONDS.initial }
@@ -235,7 +263,7 @@ export function backendReferenceIssue(
   const kind = node.data.kind;
   const rules = config.inputRules;
   const unusedInReading =
-    settings.mode === "audio" && !isMusicModel(config)
+    settings.mode === "audio" && !isMusicModel(config) && !rules.referencesAllowed
       ? tNow("generation.issue.audioModeReference")
       : null;
   if (
@@ -244,6 +272,9 @@ export function backendReferenceIssue(
     ["video", "audio"].includes(kind)
   )
     return tNow("errors.rules.firstLastReference");
+  if (settings.mode === "video" && (settings.videoMode === "edit" || settings.videoMode === "extend") &&
+      kind !== "video" && kind !== "text")
+    return tNow("errors.rules.happywanSource");
   if (kind === "subject") {
     if (!nodeDownstreamKinds(node).includes(settings.mode))
       return tNow("errors.rules.videoSubject");
@@ -574,10 +605,17 @@ export function serviceVideoSettings(
   if (durations.length && !durationMatches(next.durationSeconds, durations, config.inputRules.fractionalDuration))
     next.durationSeconds = caps!.defaultDuration;
   if (
-    (next.videoMode === "continuation" || next.videoMode === "control") &&
+    (next.videoMode === "continuation" || next.videoMode === "control" || next.videoMode === "edit" || next.videoMode === "extend") &&
     !config.inputRules.videoModes.includes(next.videoMode)
   )
     next.videoMode = "reference";
+  if (config.protocol !== "happywan_video") {
+    next.videoAutoDuration = undefined;
+    next.returnLastFrame = undefined;
+    next.videoOutputFormat = undefined;
+  } else if (next.videoMode === "edit" || next.videoMode === "extend") {
+    next.aspectRatio = "auto";
+  }
   const resolutions = backendResolutions(next, config, incoming);
   if (modelChanged || !resolutions.includes(next.resolution)) {
     const preferred =
@@ -630,6 +668,13 @@ export function backendBlocker(
     return tNow("errors.rules.bodyModel");
   if (!isGenerationModel(config))
     return tNow("errors.rules.segmentationModel");
+  if (
+    settings.mode === "audio" &&
+    chosenAudioTask(settings, declaredAudioTasks(config.inputRules.audioTasks)) ===
+      "dubbing" &&
+    !settings.targetLanguage
+  )
+    return tNow("generation.issue.audioTaskTarget");
   const references = backendReferences(settings, [...incoming, ...pinned], config);
   const imageCount = references.filter((ref) => ref.node.data.kind === "image").length;
   const profile = settings.mode === "audio" ? (isMusicModel(config) ? "lyrics_to_music" : "text_to_speech")
@@ -644,6 +689,7 @@ export function backendBlocker(
     !hasImplicitTextPrompt(settings, [...incoming, ...pinned], config) &&
     !promptOptionalWithMedia({
       profile: config.inputRules.profile,
+      mode: settings.videoMode,
       hasMedia: references.some((ref) => ["image", "video", "audio"].includes(ref.node.data.kind)),
     })
   )
@@ -718,7 +764,9 @@ export function backendBlocker(
   } else if (
     settings.mode === "audio" &&
     ((settings.audioCreationType && settings.audioCreationType !== "audio") ||
-      (settings.audioMode && settings.audioMode !== "tts"))
+      (settings.audioMode &&
+        settings.audioMode !== "tts" &&
+        !config.inputRules.audioTasks?.length))
   )
     return tNow("errors.rules.speechOnly");
   if (
@@ -740,7 +788,7 @@ export function backendBlocker(
   if (settings.mode === "video") {
     const durations = backendDurations(config);
     if (
-      settings.videoMode !== "control" &&
+      settings.videoMode !== "control" && !settings.videoAutoDuration &&
       durations.length &&
       !durationMatches(settings.durationSeconds, durations, rules.fractionalDuration)
     )
@@ -775,6 +823,9 @@ export function backendBlocker(
       references.filter((item) => item.role === "continuation").length !== 1
     )
       return tNow("errors.rules.continuationSource");
+    if ((settings.videoMode === "edit" || settings.videoMode === "extend") &&
+        references.filter((item) => item.node.data.kind === "video").length !== 1)
+      return tNow("errors.rules.happywanSource");
     if (settings.videoMode === "control") {
       const control = references.filter((item) => item.role === "control");
       if (control.length !== 1) return tNow("errors.rules.controlSource");

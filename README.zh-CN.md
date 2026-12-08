@@ -3,16 +3,16 @@
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="src/assets/opendirector-header-dark.png" />
     <source media="(prefers-reduced-motion: reduce)" srcset="src/assets/opendirector-header-light.png" />
     <source media="(prefers-color-scheme: dark)" srcset="src/assets/opendirector-header-dark.gif" />
-    <img src="src/assets/opendirector-header-light.gif" alt="OpenDirector 动画 Logo" width="660" />
+    <img src="src/assets/opendirector-header-light.gif" alt="OpenDirector 动画 Logo" width="330" />
   </picture>
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong>
+  <strong>和 AI 智能体一起，把创意做成影片。</strong>
 </p>
 
 <p align="center">
-  <strong>从创作想法到可下载的成片：对话、画布、Motion Studio 动效、媒体编辑与时间线导出，一站式本地完成。</strong>
+  <img src="docs/guides/assets/opendirector-creative-agent-poster.jpg" alt="OpenDirector 创作智能体海报，展示 AI 助手、相连的画布节点和时间线" width="900" />
 </p>
 
 <p align="center">
@@ -25,20 +25,32 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 许可" />
   </a>
+</p>
+
+<p align="center">
+  <a href="https://test.pypi.org/project/opendirector/">
+    <img src="https://img.shields.io/badge/PyPI-%E6%B5%8B%E8%AF%95%E7%89%88-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="OpenDirector 在 TestPyPI 上的测试版" />
+  </a>
+  <a href="https://www.npmjs.com/package/dsh-opendirector">
+    <img src="https://img.shields.io/badge/npm-DSH%20%E6%8F%92%E4%BB%B6%E5%8D%A0%E4%BD%8D%E7%89%88-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="npm 上的 OpenDirector DSH 插件占位版" />
+  </a>
   <a href="https://space.bilibili.com/3747582748658251">
     <img src="https://img.shields.io/badge/Bilibili-OpenDirector-00A1D6?style=flat-square&amp;logo=bilibili&amp;logoColor=white" alt="OpenDirector 官方 B 站账号" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://thinkflowlab.github.io/OpenDirector/zh-cn/">官方网站</a> ·
-  <a href="#最新动态">最新动态</a> ·
+  <a href="#快速开始">快速开始</a> ·
   <a href="#motion-studio">Motion Studio</a> ·
   <a href="#核心能力">核心能力</a> ·
   <a href="#短片示例我们还能赢">短片示例</a> ·
-  <a href="#快速开始">快速开始</a> ·
   <a href="#文档">文档</a> ·
-  <a href="#社区交流">社区交流</a>
+  <a href="#社区交流">社区交流</a> ·
+  <a href="https://thinkflowlab.github.io/OpenDirector/zh-cn/">官方网站</a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>
 </p>
 
 ---

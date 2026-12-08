@@ -76,6 +76,9 @@ def preset_capabilities(profile, model=''):
         return magi2_capabilities()
     if profile == 'bigmodel-cogvideox-3':
         return cogvideo_capabilities(model)
+    if profile == 'happywan':
+        from opendirector.domain.happywan import capabilities
+        return capabilities()
     if profile == 'kling-official':
         return kling_capabilities(model)
     if profile in {'fasth3-omni', 'vllm-omni-h3'}:
@@ -153,6 +156,10 @@ def check_video_config(kind, protocol, adapter, capabilities):
             return capabilities
         if protocol == 'higgsfield_open':
             validate_magi2_outputs(capabilities)
+            return capabilities
+        if protocol == 'happywan_video':
+            from opendirector.domain.happywan import validate_outputs
+            validate_outputs(capabilities)
             return capabilities
         if protocol == 'kling_video':
             validate_kling_outputs(capabilities)

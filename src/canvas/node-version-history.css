@@ -119,6 +119,60 @@
   overscroll-behavior: contain;
   padding: 5px 6px;
 }
+.cw-version-artifacts {
+  flex: 0 1 auto;
+  max-height: 210px;
+  overflow-y: auto;
+  border-top: 1px solid var(--settings-border);
+  padding: 6px 8px;
+}
+.cw-version-artifact-entry {
+  border: 1px solid var(--settings-border);
+  border-radius: 7px;
+  margin-bottom: 5px;
+  overflow: hidden;
+}
+.cw-version-artifact-entry:last-child {
+  margin-bottom: 0;
+}
+.cw-version-artifact-entry > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  cursor: pointer;
+  list-style: none;
+}
+.cw-version-artifact-entry > summary::-webkit-details-marker {
+  display: none;
+}
+.cw-version-artifact-entry > summary::before {
+  content: "▸";
+  color: var(--settings-muted);
+}
+.cw-version-artifact-entry[open] > summary::before {
+  content: "▾";
+}
+.cw-version-artifact-entry > summary > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-version-artifact-entry > summary > small {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-version-artifact-entry > .cw-version-media {
+  margin: 0 7px 7px;
+}
+.cw-version-artifact-entry > .cw-version-media pre {
+  max-height: 140px;
+}
 .cw-version-entry {
   border: 1px solid var(--settings-border);
   border-radius: 7px;

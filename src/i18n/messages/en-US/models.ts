@@ -76,11 +76,24 @@ export const models = {
   "models.service.showKey": "Show key",
   "models.service.hide": "Hide",
   "models.service.show": "Show",
+  "models.service.storage": "Object storage",
+  "models.service.storageNote":
+    "Video references, dubbing and translation upload the source to object storage your account can read; fill all four or leave all four empty. Speech-only generation needs none.",
+  "models.service.storageOptionalHint": "Optional · video references and dubbing only",
+  "models.service.storageConfiguredStatus": "Configured",
+  "models.service.storageConfiguredNote":
+    "Object storage is saved. Leave Access Key / Secret Key blank to keep the stored values; Bucket and Region can be changed on their own.",
+  "models.service.storageAccessKey": "Access Key",
+  "models.service.storageSecretKey": "Secret Key",
+  "models.service.storageBucket": "Bucket",
+  "models.service.storageRegion": "Region",
+  "models.service.storageIncomplete":
+    "Fill in the access key, secret key, bucket and region together, or leave all four empty.",
   "models.service.urlNote":
     "Enter the API base URL provided by your service.",
   "models.service.beijingWorkspaceUrl":
     "Use a Beijing API key. To use your workspace endpoint, enter https://<workspace-id>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1 with your workspace ID.",
-  "models.service.inputCapabilities": "Input capabilities",
+  "models.service.capabilities": "Service capabilities",
   "models.service.referenceOutput": "References and output",
   "models.service.textInput": "Text",
   "models.service.imageInput": "Image understanding",
@@ -169,4 +182,17 @@ export const models = {
   "models.protocolOption.music":
     "vLLM-Omni music generation (MiniMax Music 3, YuE2)",
   "models.protocolOption.score": "vLLM-Omni transcription API (SheetSage2)",
+  "models.protocolOption.happywanVideo": "Alibaba Cloud Model Studio video API",
+  "models.service.bailianWorkspaceId": "Workspace ID",
+  "models.service.bailianWorkspaceNote": "Copy the workspace ID from the Model Studio console and use an API key from the same region.",
+  "models.service.bailianWorkspaceRequired": "Enter a workspace ID beginning with llm- or ws-.",
+  "models.service.bailianRegion": "Region",
+  "models.service.bailianRegion.cn-beijing": "Beijing",
+  "models.service.bailianRegion.ap-southeast-1": "Singapore",
+  "models.service.bailianRegion.ap-northeast-1": "Tokyo",
+  "models.service.bailianRegion.eu-central-1": "Frankfurt",
+  "models.service.bailianRegion.us-east-1": "Virginia",
+  "models.service.bailianRegion.cn-hongkong": "Hong Kong (China)",
+  "models.service.happywanSummary": "Text, key frames, multimodal references, video editing and extension.",
+  "models.service.happywanReferences": "Up to 50 images, 10 video clips and 10 audio clips. You can save the final frame.",
 } satisfies Record<string, string | { one: string; other: string }>;

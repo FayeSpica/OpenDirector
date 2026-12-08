@@ -13,7 +13,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.domain.generation import GenerationFailure, ResultCheck
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import (
-    CONTROL_VIDEO_SECONDS, FASTH3_MEDIA_REFERENCE_LIMIT, FRAME_IMAGE_LIMIT, KEYFRAME_FPS, keyframe_frame, LYRICS_MAX_LENGTH, MAX_REFERENCES,
+    CONTROL_VIDEO_SECONDS, FASTH3_MEDIA_REFERENCE_LIMIT, FRAME_IMAGE_LIMIT, KEYFRAME_FPS, keyframe_frame, LYRICS_MAX_LENGTH,
     MUSIC_SECONDS_INITIAL, MUSIC_SECONDS_MAX, MUSIC_SECONDS_MIN, PROMPT_MAX_LENGTH,
     REFERENCE_MEDIA_SECONDS, STORED_VOICE_PATTERN, TEXT_DEFAULT_MAX_TOKENS, TEXT_MAX_TOKENS,
     duration_matches, effective_video_mode, generate_audio_options, prompt_optional_with_media,
@@ -44,6 +44,9 @@ class ImageParameters(Contract):
 class VideoParameters(Contract):
     generateAudio: bool = Field(default=True, description='Include audio; value must be allowed by model inputRules.generateAudioOptions.')
     videoMode: VideoMode = Field(default='first_frame', description='Video generation input mode.')
+    autoDuration: bool = Field(default=False, exclude_if=lambda value: not value, description='Let the video model select the duration.')
+    outputFormat: Literal['mp4', 'mov'] | None = Field(default=None, exclude_if=lambda value: value is None, description='Requested video container.')
+    returnLastFrame: bool = Field(default=False, exclude_if=lambda value: not value, description='Save the returned final frame as a separate image.')
     durationSeconds: Annotated[float, Field(strict=True, ge=1, le=60)] | None = Field(default=None, description='Duration in seconds; fractional values require model inputRules.fractionalDuration. Generated frames may be aligned by the model.')
     aspectRatio: str | None = Field(default=None, pattern=r'^[1-9]\d?:[1-9]\d?$', description='Output width-to-height ratio.')
     resolution: str = Field(default='auto', pattern=r'^(?:auto|[A-Z0-9][A-Z0-9_.-]{0,23})$', description='Requested output resolution.')
@@ -95,6 +98,59 @@ class AudioParameters(Contract):
         default=None, exclude_if=lambda value: value is None,
         description='Music with one audio reference: cap the length at the reference length (unset follows it) '
                     'instead of durationSeconds')
+    taskType: Literal['text2audio', 'reference', 'separation', 'dubbing'] = Field(
+        default='text2audio', exclude_if=lambda value: value == 'text2audio',
+        description='Audio operation; the adapter derives outgoing reference roles from it.')
+    outputVideo: bool = Field(
+        default=False, exclude_if=lambda value: value is False,
+        description='Mux speech generated from a video reference back onto that video as a playable re-voiced file.')
+    speechRate: Annotated[int, Field(strict=True, ge=-50, le=100)] = Field(
+        default=0, exclude_if=lambda value: value == 0, description='Speaking-rate percentage offset.')
+    loudnessRate: Annotated[int, Field(strict=True, ge=-50, le=100)] = Field(
+        default=0, exclude_if=lambda value: value == 0, description='Loudness percentage offset.')
+    pitchRate: Annotated[int, Field(strict=True, ge=-12, le=12)] = Field(
+        default=0, exclude_if=lambda value: value == 0, description='Pitch offset in semitones.')
+    outputFormat: Literal['mp3', 'wav'] = Field(
+        default='mp3', exclude_if=lambda value: value == 'mp3', description='Requested audio container format.')
+    sampleRate: Literal[8000, 16000, 24000, 32000, 44100, 48000] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description='Requested audio samples per second.')
+    targetLanguage: Literal['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt', 'ru',
+                            'ar', 'th', 'vi', 'id', 'ms', 'tr', 'hi'] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description='Dubbing: language of the replacement speech track.')
+    sourceLanguage: Literal['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'it', 'pt', 'ru',
+                            'ar', 'th', 'vi', 'id', 'ms', 'tr', 'hi'] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description='Dubbing: language of the original speech track, detected when unset.')
+    subtitleAssetId: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description='Dubbing: SRT asset that fixes the spoken lines instead of listening to the video.')
+
+    @model_validator(mode='after')
+    def separation_shape(self):
+        if self.taskType != 'separation':
+            return self
+        if self.subtitleAssetId is not None:
+            raise ValueError('Separation takes no subtitle file')
+        if self.outputVideo:
+            raise ValueError('Separation returns audio tracks, not a video')
+        for name in ('speechRate', 'loudnessRate', 'pitchRate'):
+            if getattr(self, name):
+                raise ValueError('Separation takes no speech, loudness or pitch adjustment')
+        return self
+
+    @model_validator(mode='after')
+    def dubbing_language(self):
+        if self.taskType == 'dubbing':
+            if self.targetLanguage is None:
+                raise ValueError('Dubbing needs a target language')
+        elif self.targetLanguage is not None or self.sourceLanguage is not None:
+            raise ValueError('Language selection applies to dubbing only')
+        if self.subtitleAssetId is not None and self.taskType != 'dubbing':
+            raise ValueError('A subtitle asset applies to dubbing only')
+        if self.outputVideo and self.taskType == 'dubbing':
+            raise ValueError('Dubbing already returns a video')
+        return self
 
     @model_validator(mode='after')
     def voice_identity(self):
@@ -274,7 +330,25 @@ class AudioExecution(Contract):
     speaker: str | None = Field(default=None, description='Provider speaker identifier.')
     format: Literal['mp3', 'wav'] = Field(description='Audio container or codec format.')
     sampleRate: PositiveInt | None = Field(default=None, description='Audio samples per second.')
+    taskType: Literal['text2audio', 'reference', 'separation', 'dubbing'] | None = Field(
+        default=None, exclude_if=lambda value: value is None, description='Audio operation fixed when the job was accepted.')
+    speechRate: int | None = Field(default=None, strict=True, exclude_if=lambda value: value is None,
+        description='Speaking-rate offset fixed when the job was accepted.')
+    loudnessRate: int | None = Field(default=None, strict=True, exclude_if=lambda value: value is None,
+        description='Loudness offset fixed when the job was accepted.')
+    pitchRate: int | None = Field(default=None, strict=True, exclude_if=lambda value: value is None,
+        description='Pitch offset fixed when the job was accepted.')
+    targetLanguage: str | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Dubbing: language of the replacement track fixed when the job was accepted.')
+    sourceLanguage: str | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Dubbing: language of the original track fixed when the job was accepted.')
+    subtitleAssetId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Dubbing: subtitle asset that fixed the spoken lines when the job was accepted.')
     creationType: Literal['audio', 'music'] = Field(default='audio', exclude_if=lambda value: value == 'audio', description='Speech or music creation mode.')
+    outputKind: Literal['audio', 'video'] | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Media the provider delivers when it differs from the model kind, as a re-voiced video does.')
+    outputVideo: bool = Field(default=False, exclude_if=lambda value: value is False,
+        description='Whether the accepted intent muxed speech back onto its referenced video.')
     # Legacy, see AudioParameters.instrumental.
     instrumental: bool = Field(default=False, exclude_if=lambda value: value is False, description='Legacy explicit instrumental choice retained for stored records.')
     # A music model may end the piece earlier than this cap.
@@ -301,6 +375,8 @@ class Job(ProjectEntity):
     status: Literal['queued', 'running', 'succeeded', 'failed', 'cancelled', 'interrupted'] = Field(default='queued', description='Current operation lifecycle state.')
     phase: Literal['queued', 'prepare', 'submit', 'poll', 'download', 'check', 'save', 'adopt', 'complete'] = Field(default='queued', description='Current execution phase.')
     externalTaskId: str | None = Field(default=None, min_length=1, max_length=200, description='Provider task ID for polling or recovery.')
+    providerRequestId: str | None = Field(default=None, min_length=1, max_length=200, exclude_if=lambda value: value is None,
+        description='Provider request ID reported when the generation was accepted.')
     asset: AssetRef | None = Field(default=None, description='Immutable asset version.')
     errorDetails: GenerationFailure | None = Field(default=None, description='Structured execution failure, if any.')
     recovery: Literal['submit', 'remote', 'download', 'local', 'review', 'retry', 'done'] = Field(default='submit', description='Available recovery strategy for this execution.')
@@ -330,7 +406,8 @@ class Job(ProjectEntity):
             raise ValueError('Job and generation snapshot belong to different projects')
         if self.inputFingerprint != self.inputSnapshot.fingerprint():
             raise ValueError('Job input fingerprint differs from its snapshot')
-        if self.execution.kind != self.inputSnapshot.spec.kind or self.asset and self.asset.kind != self.execution.kind:
+        output = getattr(self.execution, 'outputKind', None) or self.execution.kind
+        if self.execution.kind != self.inputSnapshot.spec.kind or self.asset and self.asset.kind != output:
             raise ValueError('Job execution/output kind differs from its inputs')
         if self.status == 'succeeded' and self.asset is None:
             raise ValueError('Successful jobs require an actual output asset')
@@ -353,6 +430,12 @@ class ResultVersion(ProjectEntity):
     jobId: UUID = Field(description='Generation job ID.')
     asset: AssetRef = Field(description='Immutable asset version.')
     inputFingerprint: Digest = Field(description='Fingerprint of the fixed execution input.')
+    role: Literal['primary', 'dubbed_video', 'audio_track', 'subtitle', 'last_frame'] = Field(default='primary',
+        description='File this version is; only the primary one is the adopted job output.')
+    variant: str | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Same-role distinction, such as a target and a source subtitle.')
+    track: str | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Separated stem identity, such as speaker:0.')
 
 
 def execution_spec(spec, references, rules):
@@ -427,6 +510,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
                if spec.promptContent is not None else bool(spec.prompt.strip()))
     optional_prompt = prompt_optional_with_media({
         'profile': model.inputRules.profile,
+        'mode': spec.parameters.videoMode if spec.kind == 'video' else None,
         'hasMedia': any(ref.transmission != 'context_only' and ref.asset.kind in {'image', 'video', 'audio'} for ref in references),
     })
     has_preset = spec.kind == 'image' and spec.parameters.preset in PRESETS
@@ -447,8 +531,6 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         validate_zhipu_speech_input(text, spec.parameters.voice)
     elif spec.kind == 'audio' and rules.voiceRequired and not spec.parameters.voice:
         raise ValueError('请填写服务音色 ID。')
-    if len(references) > MAX_REFERENCES:
-        raise ValueError('参考素材数量超过上限。')
     unique([(ref.referenceId, ref.asset.assetId) for ref in references], 'resolved reference assets')
     if spec.promptContent and any(isinstance(part, PromptReference) and part.referenceId not in {ref.referenceId for ref in references} for part in spec.promptContent):
         raise ValueError('提示词引用了未解析的参考素材。')
@@ -491,6 +573,13 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
     if spec.kind == 'audio' and rules.profile == 'vllm-omni-music':
         if spec.parameters.creationType != 'music':
             raise ValueError('所选模型用于音乐生成，请切换为音乐生成。')
+    elif spec.kind == 'audio' and rules.profile == 'seed-audio':
+        if spec.parameters.creationType != 'audio':
+            raise ProjectError('Seed Audio 只做旁白和对白配音，纯音乐请使用音乐生成模型。', 422, code='audio_music_unsupported')
+        if spec.parameters.mode != 'unified':
+            raise ProjectError('Seed Audio 需要使用“全能配音”模式。', 422, code='audio_mode_required')
+        if spec.parameters.taskType not in tuple(rules.audioTasks or ()):
+            raise ProjectError('当前 Seed Audio 适配器尚未实现该音频任务。', 422, code='audio_task_unsupported')
     elif spec.kind == 'audio' and (spec.parameters.creationType != 'audio' or spec.parameters.mode != 'tts'):
         raise ValueError('当前语音服务仅支持文本朗读。')
     if spec.kind == 'audio' and spec.promptContent is not None and not any(part.type == 'text' and part.text.strip() for part in spec.promptContent):
@@ -502,6 +591,11 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
     if keyframes:
         validate_keyframes(spec, rules, keyframes, has_reference=any(ref.asset.kind in {'image', 'video'} for ref in transmitted))
     params = spec.parameters
+    if rules.profile == 'happywan':
+        from opendirector.domain.happywan import validate_intent
+        validate_intent(params.model_dump(), [ref.asset.kind for ref in transmitted], submitting=submitting)
+    elif params.autoDuration or params.outputFormat is not None or params.returnLastFrame:
+        raise ProjectError('当前模型不支持所选的智能时长或产物选项。', 422, code='happywan_options')
     if rules.profile == 'minimax-h3-official':
         if model.modelId not in MINIMAX_MODELS:
             raise ValueError('当前官方协议不支持所选型号。')
@@ -567,6 +661,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         maximum = rules.referenceMediaSeconds if rules.referenceMediaSeconds is not None else REFERENCE_MEDIA_SECONDS
         if any(value is None or value < minimum or value <= 0 for value in seconds) or sum(seconds) > maximum:
             label = '视频' if kind == 'video' else '音频'
+            if rules.profile == 'happywan':
+                raise ProjectError('HappyWan 参考视频和音频每段须为 2–45 秒，同类素材总时长最多 45 秒。', 422, code='happywan_duration')
             if rules.referenceMediaSeconds is not None:
                 raise ProjectError('参考视频和音频每段须为 2–30 秒，同类素材总时长不能超过 30 秒。', 422, code='higgsfield_duration')
             raise ValueError(f'{label}参考的时长必须已知，且总时长不能超过 {REFERENCE_MEDIA_SECONDS} 秒。')

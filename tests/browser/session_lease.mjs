@@ -19,7 +19,11 @@ try {
     const id = crypto.randomUUID();
     await call(`/api/creation/projects/${id}/commands`, { projectId: id, commandId: crypto.randomUUID(),
       type: "project.create", payload: { name: `Session lease ${locale} ${id.slice(0, 8)}` } });
-    const url = `${base}/ai-tool/ai-canvas/${id}`;
+    const otherId = crypto.randomUUID();
+    const otherName = `Other project ${locale} ${otherId.slice(0, 8)}`;
+    await call(`/api/creation/projects/${otherId}/commands`, { projectId: otherId, commandId: crypto.randomUUID(),
+      type: "project.create", payload: { name: otherName } });
+    const url = `${base}/projects/${id}`;
     const context = await browser.newContext({ locale, viewport: { width: 1280, height: 800 } });
     await context.addInitScript((value) => {
       localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
@@ -54,6 +58,26 @@ try {
     };
 
     assert.equal(await page.getByText(copy.removed, { exact: true }).count(), 0);
+    const picker = page.locator(".cw-project-chevron");
+    const editable = '[data-testid="canvas-workspace"][data-edit-mode="edit"]';
+    await picker.click();
+    const otherRow = page.locator(".cw-project-row").filter({ hasText: otherName });
+    await otherRow.hover();
+    const [otherProject] = await Promise.all([
+      context.waitForEvent("page"),
+      otherRow.getByTitle(copy.open, { exact: true }).click(),
+    ]);
+    otherProject.setDefaultTimeout(20000);
+    await otherProject.locator(editable).getByRole("button", { name: otherName, exact: true }).waitFor();
+    assert.equal(otherProject.url(), `${base}/projects/${otherId}`);
+    assert.equal(page.url(), url);
+    assert.notEqual(await otherProject.evaluate(() => sessionStorage.getItem("opendirector.session.v1")), session);
+    await page.reload();
+    await page.locator(editable).getByText(saved[locale], { exact: true }).waitFor({ state: "attached" });
+    assert.equal(page.url(), url);
+    await otherProject.locator(editable).getByRole("button", { name: otherName, exact: true }).waitFor();
+    await otherProject.close();
+
     await page.locator(".cw-project-chevron").click();
     const row = page.locator(".cw-project-row").filter({ has: page.locator('[aria-checked="true"]') });
     await row.hover();
@@ -64,6 +88,7 @@ try {
     other.setDefaultTimeout(20000);
     const preview = other.locator('[data-testid="canvas-workspace"][data-edit-mode="preview"]');
     await preview.getByText(copy.mode, { exact: true }).waitFor();
+    assert.equal(other.url(), url);
     assert.equal(await preview.getByText(copy.removed, { exact: true }).count(), 0);
 
     const oldSession = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));

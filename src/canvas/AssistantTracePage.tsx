@@ -1,6 +1,6 @@
 import { useT } from "../i18n/I18nProvider";
 import type { MessageKey } from "../i18n/types";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { traceCategory, isThinkingTokenEstimate, readableTraceValue } from "./traceCategory.ts";
 
@@ -9,6 +9,7 @@ import { initialTurn, runtimeName, traceRuntime, traceSources, type Conversation
 
 import { createTraceCursor, type TraceSnapshot } from "./traceCursor.ts";
 import { readTurnJobs, turnJobView, type TurnJob } from "./traceJobs.ts";
+import TraceTimingOverview from "./TraceTimingOverview.tsx";
 import { downloadFile } from "./assets.ts";
 import { conversationTraceArchive, TraceExportError } from "./traceExport.ts";
 
@@ -34,7 +35,8 @@ type TraceRecord = {
     role?: string;
     payload?: { text?: string };
     timestamp?: number;
-    part?: { text?: string; tool?: string; reason?: string; state?: { status?: string } };
+    durationMs?: number;
+    part?: { text?: string; tool?: string; reason?: string; error?: string; state?: { status?: string } };
     item?: { type?: string; text?: string; role?: string; command?: string; aggregated_output?: string; exit_code?: number | null; status?: string; message?: string };
     message?: { role?: string; content?: { type?: string; text?: string }[] };
   };
@@ -143,6 +145,14 @@ const TraceEntries = memo(function TraceEntries({ traces, rawModel }: {
     const type = record?.native?.event_type ?? record?.native?.type ?? record?.event ?? record?.type;
     const part = record?.native?.part;
     const codexItem = record?.native?.item;
+    if (type === "error" && part?.reason?.startsWith("antigravity_")) {
+      const summary = [
+        t(part.reason === "antigravity_agent_response" ? "trace.responseFailed" : "trace.upstreamError"),
+        record?.native?.durationMs === undefined ? undefined : t("trace.elapsedSeconds", { seconds: Math.round(record.native.durationMs / 100) / 10 }),
+        part.error?.trim(), part.text?.trim(),
+      ].filter(Boolean).join(" · ");
+      return <TraceRow key={key} kind="event" summary={summary} value={record} />;
+    }
     if (codexItem?.type === "command_execution") {
       const state = codexItem.status ?? "in_progress";
       const status = state === "in_progress" ? t("trace.running") : codexItem.exit_code === 0 ? t("trace.succeeded") : t("trace.failed");
@@ -313,6 +323,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
   const t = useT();
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<string | null>(null);
   const placed = useRef(false);
   const initial = initialTurn(turns, target);
   const [exporting, setExporting] = useState(false);
@@ -360,12 +371,16 @@ function ConversationTrace({ project, conversationId, target, turns }: {
       if (value) next.add(id); else next.delete(id);
       return next;
     });
+    // Opening selects the turn. Closing keeps the selection: it marks the last turn the user worked on, and the turnnav shows open state.
+    if (value) setSelected(id);
     if (value) setLoaded((previous) => previous.has(id) ? previous : new Set(previous).add(id));
   }
-  function reveal(id: string) {
+  // Only calls state setters, so it is stable and memoized overview rows are not re-rendered by it.
+  const reveal = useCallback((id: string) => {
+    setSelected(id);
     toggle(id, true);
     window.requestAnimationFrame(() => document.getElementById(`turn-${id}`)?.scrollIntoView({ block: "start" }));
-  }
+  }, []);
   useEffect(() => {
     if (placed.current || !initial) return;
     placed.current = true;
@@ -382,6 +397,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
         {running && !exporting && <span role="status">{t("trace.export.blockedRunning")}</span>}
         {exportError && <span role="alert">{exportError}</span>}
       </div>
+      <TraceTimingOverview turns={turns} selected={selected} onSelect={reveal} />
       <nav className="cw-trace-turnnav" aria-label={t("trace.turns.nav")}>
         {turns.map((item) => (
           <button key={item.id} type="button" aria-pressed={open.has(item.id)}

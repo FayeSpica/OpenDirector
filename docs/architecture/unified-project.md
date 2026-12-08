@@ -116,6 +116,17 @@ Hiding a source display or its group does not change active references, structur
 
 工程文件是权威数据。对象、文件、回执和变更记录通过明确的提交顺序与恢复机制协调；SQLite 可用于租约等运行协调。凭证不进入普通工程、公开回执或模型快照。
 
+#### 模型账号的对象存储
+
+部分生成服务不接收本机文件，只能从它自己能拉取的地址读取素材。这类媒体必须先放入用户自己的对象存储，再把带签名的临时地址交给服务。凭证属于模型账号，不属于任何工程：
+
+- 存放在模型配置的账号层，与 API Key 同层，由该账号下的模型共享；不进入工程文件、公开回执、任务快照或执行记录。
+- 读取时只返回 Bucket、Region 和“是否已配置”，Access Key 与 Secret Key 不回传；更新时留空的字段沿用已存值。
+- 四个字段必须同时可用或同时不存在；缺失时在提交任何请求之前拒绝，并返回可本地化的错误码。
+- 交给服务的地址带有限期，每个素材在一个任务内只发布一次。
+
+这样翻配、视频参考和按字幕配音共用一条“先发布再生成”的路径，而不是每个适配器各自处理上传。
+
 UI、Agent 和后台完成写入共享可恢复变更通道。通知提示对象发生变化，查询返回权威状态；处理断线、重复和乱序，不能通过整页重载掩盖同步问题。
 
 浏览器保存草稿、交互状态和可重建缓存。拖动中不逐指针写盘；按受影响对象更新，避免反复读取大媒体或全历史。冲突保留输入，视图保存失败与业务提交结果分别反馈。
@@ -149,6 +160,10 @@ UI、Agent 和后台完成写入共享可恢复变更通道。通知提示对象
 模型接入使用能力契约和协议适配器，参数依次贯穿表单、生成配置、实际执行和历史依据。无法支持的参数明确限制，不静默忽略或降级。
 
 生成结果保留服务端返回的原始文件，不自动裁剪、丢帧、重编码或替换音轨。请求时长与帧数属于执行输入，输出媒体事实依据实际文件记录；模型对齐产生的差异如实保留。片段范围通过时间线显式编辑，转码和音轨调整产生独立派生素材，保留原始结果及来源关系。首次下载、失败恢复及各操作入口遵循同一规则。
+
+一次生成可以交付多个文件，例如配音后的视频、分离音轨和字幕。采用只有一个指针：`Job.asset` 与 `result.select` 只接受 `role="primary"` 的结果；其余文件属于同一任务的交付物，身份由 `(role, variant, track)` 确定，不使用供应商返回顺序编号。主结果与附加文件在同一个提交中登记，失败不会留下“主结果已在、兄弟文件丢失”的状态；中断后按恢复缓存重放同一提交，不重复登记。任务查询（`job.status` 与画布任务卡）同时返回交付文件清单，用户与 Agent 据此继续导入时间线或审片。
+
+One generation can deliver several files, such as a dubbed video, separated audio tracks, and subtitles. Adoption stays a single pointer: `Job.asset` and `result.select` only accept the `role="primary"` result, which a provider always returns first. The other files are deliverables of the same job, identified by `(role, variant, track)` rather than by vendor response order. The adopted output and its siblings are registered in one commit, so a failure never leaves "adopted output present, sibling lost", and recovery replays the same commit instead of duplicating it. Job queries (`job.status` and canvas job cards) return the delivered artifact list, so a user or the Agent can continue into the timeline or review. A sibling whose media kind matches the node still appears in that node's version list for review and timeline use, though only the primary result can be adopted; one that does not match, such as a subtitle on an audio node, is not offered as a version.
 
 浏览器与后台的执行职责必须明确。Agent 可以修改时间线，不代表后台已经能够导出视频；只有存在可调用渲染服务并验证真实输出，才可声称支持关闭浏览器后的自主导出。浏览器合成也可以作为明确需要客户端参与的能力保留。
 

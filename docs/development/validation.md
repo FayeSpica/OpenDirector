@@ -230,6 +230,10 @@ Initial classification: deterministic CLI discovery is ready; native-runtime sub
 
 ## 输入数量与助手参数 / Input counts and assistant parameters
 
+火山 Seedance 的生成能力查询应使用配置前缀下的 `/contents/generations/tasks`，包含文生视频和图生视频；未检查网关时状态保持 unknown，不能显示为适配器未匹配，也不能宣称真实生成已通过。运行 `python -m pytest tests/test_ark_availability.py tests/test_creation_parameters.py -k 'ark or seedance' -q`，核对 JSON 参数名、首帧用途、路由前缀及实际任务提交。该生成路径不代表独立视频工具已具备 Ark 适配器。
+
+Ark Seedance generation discovery uses `/contents/generations/tasks` under the configured base prefix for text and image inputs. An unchecked gateway remains unknown rather than unmapped or proven available. Run `python -m pytest tests/test_ark_availability.py tests/test_creation_parameters.py -k 'ark or seedance' -q` to verify JSON parameter names, first-frame roles, route prefixes and task submission. This generation path does not imply an Ark adapter exists for standalone video tools.
+
 `tests/continuationAvailability.test.ts` 与 `tests/imageAvailability.test.ts` 检查页面使用实际发送的素材数量：续写来源不计作视频上传，多图请求读取多图能力与数量限制。`tests/test_assistant_capability_parameters.py` 通过助手 HTTP 接口和真实回环网关检查接受前的两次校验，覆盖固定回答上限、连接变化、声明刷新与过期。`tests/test_request_capability_acceptance.py` 检查图片要求在业务服务、HTTP 和 Agent 入口一致，核对上传文件与保存记录。
 
 The frontend tests distinguish cached continuation from video uploads and use the multi-image entry for transmitted multi-image inputs. The assistant test checks both admission points against the gateway's output ceiling, including changed connections, refreshed limits and expired declarations. Image acceptance tests compare the service, HTTP and Agent entry points with serialized uploads and saved execution inputs.
@@ -282,6 +286,10 @@ Replace `all` with comma-separated runtime IDs to select a subset. Bundled reads
 
 ## 隔离浏览器验证
 
+Release 浏览器门禁把原来串行的核心脚本分成 `isolated-a` 和 `isolated-b`，按历史耗时切分。两组各自启动后端和 Vite，并保持组内原有顺序；语音和助手组保持独立。任何一组失败都会使 Release 门禁失败。不指定 `--shard` 的 `npm run test:browser` 仍按原有顺序跑完核心脚本。
+
+The Release browser gate splits its formerly serial core scripts into `isolated-a` and `isolated-b` based on historical timings. Each starts its own backend and Vite server, and retains the original order within the shard. Voice and assistant keep their separate jobs. Any shard failure fails the Release gate. Without `--shard`, `npm run test:browser` still runs all core scripts in the original order.
+
 [`tests/browser/creation_server.py`](../../tests/browser/creation_server.py) 提供临时项目和模型替身，支持 [`scripts/verify_creation_browser.mjs`](../../scripts/verify_creation_browser.mjs) 等浏览器检查。测试必须使用隔离服务，不指向用户工程或真实付费模型。
 
 分别启动 API 和 Vite：
@@ -331,7 +339,7 @@ History preview regression ([#393](https://github.com/ThinkFlowLab/OpenDirector/
 
 A saved label can still describe the preceding edit. Wait for the current operation's persisted binding, version or field value before reading its result. `node tests/browser/canvas_selection_history.mjs` checks selection, copy, deletion and undo for all four media kinds, the actual `AB` text asset, autosave coalescing and reuse of the same command when retrying `storage_busy`.
 
-AI 多会话检查使用同一隔离 API，但启动 `creation_server.py` 时额外传入 `--assistant-fixture`，再运行 `node tests/browser/assistant_sessions.mjs`。该检查通过真实 UI、接口与项目文件验证新建、历史搜索、切换、草稿和附件恢复、刷新、失败重试及输入撤销隔离；仅模型回复使用可暂停的替身，不调用真实模型。同一环境下运行 `node tests/browser/assistant_run_navigation.mjs`，验证回复进行中切换项目只断开当前视图：Agent 继续运行，返回后重新接入并收到完整回复，全程不调用停止接口；切走再返回后显式停止仍然有效。
+AI 多会话检查使用同一隔离 API，但启动 `creation_server.py` 时额外传入 `--assistant-fixture`，再运行 `node tests/browser/assistant_sessions.mjs`。该检查通过真实 UI、接口与项目文件验证新建、历史搜索、切换、草稿和附件恢复、刷新、失败重试及输入撤销隔离；会话管理部分验证重命名（自定义标题持久保存、刷新后仍在、清空标题回落到派生标题、取消不发请求）、删除（当前会话删除后按服务端返回切换、promote 失败时保持 composer 禁用并可通过重试恢复、回复生成中直接从列表重命名并删除且该轮记为已停止）与重新打开后的会话状态；仅模型回复使用可暂停的替身，不调用真实模型。同一环境下运行 `node tests/browser/assistant_run_navigation.mjs`，验证回复进行中切换项目只断开当前视图：Agent 继续运行，返回后重新接入并收到完整回复，全程不调用停止接口；切走再返回后显式停止仍然有效。Release checks 的 `browser (assistant)` 阶段会以同一隔离服务运行 `assistant_sessions.mjs`，作为该会话管理流程的持续证据。
 
 聊天与辅助面板共存检查运行 `node tests/browser/assistant_auxiliary_panels.mjs`，同样需要 `--assistant-fixture`。它通过真实界面切换中英文，在宽窄窗口和助手调整宽度后检查资产列表、生成历史的可操作性与聊天展开状态，并验证草稿、对话和执行中的回复／生成任务保持。可设置 `CREATION_SCREENSHOTS` 保存代表性截图。此检查会控制隔离服务的模型替身 gate，应与其他使用同一 gate 的浏览器用例顺序运行。
 
@@ -725,3 +733,8 @@ Timing JSON includes per-case hardware and aggregate hardware counts.
 
 比较两份 profile 的原始 ID 和层级；当前全 CPU 套件应完全一致，收集结果
 不代表测试执行通过。耗时 JSON 同时记录逐用例机型和机型汇总数量。
+
+
+Ark duration normalization is shared by capability admission and the submitted JSON through `normalize_ark_parameters`. Verify actual serialized POST values against admission for integral floats, integers, fractional values, booleans, strings and omitted duration in `tests/test_ark_availability.py`; do not round fractional durations or mutate saved intent.
+
+Ark 能力检查和发送 JSON 共用 `normalize_ark_parameters` 归一化时长。在 `tests/test_ark_availability.py` 中比对实际 POST 序列化参数与检查参数，覆盖整数浮点数、整数、小数、布尔值、字符串及省略时长；不对小数时长取整，不修改原始生成意图。

@@ -3,16 +3,16 @@
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="src/assets/opendirector-header-dark.png" />
     <source media="(prefers-reduced-motion: reduce)" srcset="src/assets/opendirector-header-light.png" />
     <source media="(prefers-color-scheme: dark)" srcset="src/assets/opendirector-header-dark.gif" />
-    <img src="src/assets/opendirector-header-light.gif" alt="OpenDirector — animated logo" width="660" />
+    <img src="src/assets/opendirector-header-light.gif" alt="OpenDirector — animated logo" width="330" />
   </picture>
 </p>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+  <strong>Create videos with AI agents, from idea to final cut.</strong>
 </p>
 
 <p align="center">
-  <strong>From an idea to a finished film — chat, canvas, Motion Studio, media editing, and timeline export in one local workspace.</strong>
+  <img src="docs/guides/assets/opendirector-creative-agent-poster.jpg" alt="OpenDirector creative agent poster with the AI Assistant, connected canvas and timeline" width="900" />
 </p>
 
 <p align="center">
@@ -25,20 +25,32 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 License" />
   </a>
+</p>
+
+<p align="center">
+  <a href="https://test.pypi.org/project/opendirector/">
+    <img src="https://img.shields.io/badge/PyPI-TestPyPI-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="OpenDirector test release on TestPyPI" />
+  </a>
+  <a href="https://www.npmjs.com/package/dsh-opendirector">
+    <img src="https://img.shields.io/badge/npm-DSH%20plugin%20staging-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="OpenDirector DSH plugin staging package on npm" />
+  </a>
   <a href="https://space.bilibili.com/3747582748658251">
     <img src="https://img.shields.io/badge/Bilibili-OpenDirector-00A1D6?style=flat-square&amp;logo=bilibili&amp;logoColor=white" alt="OpenDirector official Bilibili account" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://thinkflowlab.github.io/OpenDirector/en/">Website</a> ·
-  <a href="#news">News</a> ·
-  <a href="#motion-studio">Motion Studio</a> ·
-  <a href="#what-you-can-do">What you can do</a> ·
-  <a href="#example-film-we-can-still-win">Example film</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#motion-studio">Motion Studio</a> ·
+  <a href="#what-you-can-do">Features</a> ·
+  <a href="#example-film-we-can-still-win">Example film</a> ·
   <a href="#documentation">Documentation</a> ·
-  <a href="#community">Community</a>
+  <a href="#community">Community</a> ·
+  <a href="https://thinkflowlab.github.io/OpenDirector/en/">Website</a>
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 ---

@@ -37,7 +37,7 @@ def available_model(projects, frozen):
     """A removed or repurposed model remains evidence, never an implicit fallback."""
     try:
         config = gateway().models(projects.local.repository).resolve(str(frozen.modelConfigId), frozen.kind)
-        public = ModelConfigPublic.model_validate({k: v for k, v in config.items() if k != 'apiKey'} | {'inputRules': input_rules(config)})
+        public = ModelConfigPublic.from_service(config, input_rules(config))
         fields = ('kind', 'url', 'modelId', 'protocol', 'connectionType', 'videoAdapter')
         if any(getattr(public, field) != getattr(frozen, field) for field in fields):
             return None
@@ -123,11 +123,12 @@ def node_versions(projects, project_id, item_id, *, assets):
     family = version_family(item, snapshot, indexed_bindings(facts))
     read_media = assets.snapshot_media_reader(snapshot, resolved_path=path) if item.kind != 'video' else None
     models = {}
-    rows = []
+    rows, artifacts = [], []
     for asset in reversed(snapshot.assets):
         evidence = family.get(asset.id)
         if evidence is None:
             continue
+        parent = evidence.get('result')
         asset_id = asset.id
         available = True
         try:
@@ -144,13 +145,22 @@ def node_versions(projects, project_id, item_id, *, assets):
             key = job.inputSnapshot.model.model_dump_json()
             if key not in models:
                 models[key] = available_model(projects, job.inputSnapshot.model) is not None
-        rows.append(dict(asset=asset, source='generated' if job else asset.provenance.source,
+        row = dict(asset=asset, source='generated' if job else asset.provenance.source,
+            role=getattr(parent, 'role', 'primary') if job else None,
+            variant=getattr(parent, 'variant', None) if job else None,
+            track=getattr(parent, 'track', None) if job else None,
             available=available, commandId=evidence['commandId'], resultId=evidence['result'].id if job else None,
             jobId=job.id if job else None, createdAt=job.createdAt if job else None, inputSnapshot=job.inputSnapshot if job else None,
+            targetLanguage=getattr(job.inputSnapshot.spec.parameters, 'targetLanguage', None) if job else None,
             modelAvailable=models[key] if job else None,
-            currentReferencesDiffer=bool(job and not evidence['retained'] and current_references_differ(snapshot, job.inputSnapshot))))
+            currentReferencesDiffer=bool(job and not evidence['retained'] and current_references_differ(snapshot, job.inputSnapshot)))
+        if parent is not None and parent.role != 'primary' and asset.kind != item.kind:
+            row['inputSnapshot'] = None
+            artifacts.append(row)
+        else:
+            rows.append(row)
     current = current_asset(snapshot, item)
-    return deepcopy(dict(item=item, versions=rows, currentAssetId=current.id if current else None,
+    return deepcopy(dict(item=item, versions=rows, artifacts=artifacts, currentAssetId=current.id if current else None,
         blockingJobIds=blocking_version_jobs(snapshot, item),
         eventCursor=snapshot.eventCursor,
         expectedVersions=[dict(objectType=kind, id=obj.id, revision=obj.revision)
@@ -165,7 +175,11 @@ def read_version_media(history, before, payload, bindings):
         raise ContractError('reference_invalid', '该素材不属于此节点的历史版本。', payload.asset.assetId)
     assets = history.assets
     asset = assets._reference(before, payload.asset)
-    if asset.kind != item.kind:
+    job = evidence.get('job')
+    result = evidence.get('result')
+    playable = (item.kind == 'audio' and asset.kind == 'video' and job is not None
+                and job.inputSnapshot.spec.kind == 'audio' and getattr(result, 'role', 'primary') == 'primary')
+    if asset.kind != item.kind and not playable:
         raise ContractError('invalid_input', '历史素材类型与节点不匹配。', item.id)
     read_media = assets.snapshot_media_reader(before)
     stream, _ = read_media(asset.id)
@@ -184,6 +198,9 @@ def apply_node_version(history, before, command, records):
     if blocking_version_jobs(before, item):
         raise ContractError('revision_conflict', '节点有未结束或待确认任务，请先处理任务。', item.id)
     job = evidence.get('job')
+    role = getattr(evidence.get('result'), 'role', 'primary')
+    if job is not None and role != 'primary':
+        raise ContractError('result_not_adoptable', '附加产物（音轨、字幕）不能替代主结果采用。', payload.asset.assetId)
     if job is None:
         if item.binding.role == 'generation':
             if item.kind != 'text' and not (item.kind == 'image' and asset.provenance.source == 'edited'):

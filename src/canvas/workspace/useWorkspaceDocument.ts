@@ -9,7 +9,7 @@ import { fingerprint } from "../../backend/generation.ts";
 
 import { getEditingState } from "../../backend/editSession.ts";
 import { openBackendProject } from "../../backend/projects.ts";
-import { createWorkspaceProject, initializeWorkspace, listWorkspaceProjects, openWorkspaceProject, renameWorkspaceProject, saveWorkspaceDocument, trashWorkspaceProject, workspaceProjection, type WorkspaceProject } from "../../backend/workspace";
+import { createWorkspaceProject, initializeWorkspace, listWorkspaceProjects, openWorkspaceProject, renameWorkspaceProject, saveWorkspaceDocument, trashWorkspaceProject, workspaceProjectPath, workspaceProjection, type WorkspaceProject } from "../../backend/workspace";
 
 import { fingerprintMatches } from "../chatReferenceContent.ts";
 import { referenceIssueText, referenceIssue } from "../connectionPolicy";
@@ -76,6 +76,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
     setTextEditingId,
     setTextWindowId,
     setZoomMenu,
+    projectInstallVersion,
     switchPending,
     switching,
     t,
@@ -278,6 +279,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
 
   const installDocument = useCallback(
     (next: CanvasDocument, fit = false) => {
+      projectInstallVersion.current++;
       importAbort.current?.abort();
       importAbort.current = null;
       resultBinding.current = null;
@@ -308,7 +310,11 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
       setRename(null);
       setZoomMenu(false);
       setHand(false);
-      window.history.replaceState({}, "", `/${window.location.search}`);
+      const { pathname, search, hash } = window.location;
+      const projectPath = workspaceProjectPath(next.id);
+      if (pathname !== projectPath) {
+        window.history.replaceState(window.history.state, "", `${projectPath}${search}${hash}`);
+      }
       const fitAll =
         fit ||
         (next.viewPersisted === false && next.nodes.length > 0);
@@ -323,7 +329,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         );
       }
     },
-    [flow, setSaveStatus],
+    [flow, projectInstallVersion, setSaveStatus],
   );
 
   const switchDocument = useCallback(

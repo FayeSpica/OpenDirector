@@ -22,6 +22,11 @@ import "./generation-composer.css";
 import "./node-editors.css";
 import "./node-version-history.css";
 import { useT } from "../i18n/I18nProvider.tsx";
+import {
+  adoptableVersion,
+  artifactNote,
+  artifactRoleKey,
+} from "./artifactLabel.ts";
 
 export interface NodeVersion {
   asset: Asset;
@@ -32,10 +37,15 @@ export interface NodeVersion {
   currentReferencesDiffer: boolean;
   jobId: string | null;
   createdAt?: string | null;
+  role?: string | null;
+  variant?: string | null;
+  track?: string | null;
+  targetLanguage?: string | null;
 }
 interface VersionListing {
   item: CanvasItem;
   versions: NodeVersion[];
+  artifacts: NodeVersion[];
   currentAssetId: string | null;
   blockingJobIds: string[];
   expectedVersions: ObjectVersion[];
@@ -52,7 +62,14 @@ async function readVersions(
     `${creationPath(projectId)}/items/${itemId}/versions`,
     { signal },
   );
-  if (!video) return { ...value, versions: [...value.versions].reverse() };
+  if (!video) {
+    const versions = [...value.versions].reverse();
+    const current = versions.findIndex(
+      (version) => version.asset.id === value.currentAssetId,
+    );
+    if (current > 0) versions.unshift(...versions.splice(current, 1));
+    return { ...value, versions };
+  }
   const recordedTime = (version: NodeVersion) => {
     const time = Date.parse(version.createdAt ?? "");
     return Number.isFinite(time) ? time : Number.MIN_SAFE_INTEGER;
@@ -218,6 +235,45 @@ function VersionDetails({
   );
 }
 
+function ArtifactDetails({
+  projectId,
+  version,
+}: {
+  projectId: string;
+  version: NodeVersion;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const role = artifactRoleKey(version);
+  const note = artifactNote(version, t);
+  return (
+    <details
+      className="cw-version-artifact-entry"
+      data-artifact-role={version.role ?? "primary"}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>
+        <span>
+          {[role ? t(role) : "", note].filter(Boolean).join(" · ") ||
+            version.asset.name}
+        </span>
+        <small>{version.asset.name}</small>
+      </summary>
+      {open &&
+        (version.available ? (
+          <VersionMedia
+            projectId={projectId}
+            assetId={version.asset.id}
+            kind={version.asset.kind}
+            name={version.asset.name}
+          />
+        ) : (
+          <p role="status">{t("canvasNodes.version.missingFile")}</p>
+        ))}
+    </details>
+  );
+}
+
 export function NodeVersionHistory({
   projectId,
   itemId,
@@ -258,6 +314,7 @@ export function NodeVersionHistory({
   const [selected, setSelected] = useState("");
   const [previewing, setPreviewing] = useState<string>();
   const [showDetails, setShowDetails] = useState(false);
+  const [showArtifacts, setShowArtifacts] = useState(false);
   const video = kind === "video";
   const [error, setError] = useState("");
   const [operation, setOperation] = useState<"apply" | "stop" | "export" | null>(null);
@@ -296,7 +353,7 @@ export function NodeVersionHistory({
         setSelected((id) =>
           value.versions.some((version) => version.asset.id === id)
             ? id
-            : ((video ? value.currentAssetId : null) ?? value.versions[0]?.asset.id ?? ""),
+            : (value.currentAssetId ?? value.versions[0]?.asset.id ?? ""),
         );
       })
       .catch((reason) => {
@@ -403,8 +460,12 @@ export function NodeVersionHistory({
   const close = () => {
     if (!pending.current) onClose();
   };
+  const artifacts = listing?.artifacts ?? [];
   const width = Math.min(video ? 960 : 560, viewport.width - 32);
-  const height = Math.min(video ? 690 : 210, viewport.height - 32);
+  const height = Math.min(
+    video ? 690 : showArtifacts && artifacts.length ? 480 : 210,
+    viewport.height - 32,
+  );
   const left = video
     ? (viewport.width - width) / 2
     : Math.max(16, Math.min(anchor.right + 12, viewport.width - width - 16));
@@ -483,10 +544,13 @@ export function NodeVersionHistory({
           const label = t("canvasNodes.version.item", { index: index + 1 });
           const select = () => { if (!busy) setSelected(version.asset.id); };
           const isCurrent = version.asset.id === listing.currentAssetId;
+          const artifactRole = artifactRoleKey(version);
+          const artifactLabel = artifactNote(version, t);
           return (
             <article
               key={version.asset.id}
               className={`cw-version-entry${chosen ? " is-selected" : ""}`}
+              data-artifact-role={version.role ?? "primary"}
               data-version-asset-id={version.asset.id}
               data-current-version={isCurrent}
               {...(!video && {
@@ -525,14 +589,40 @@ export function NodeVersionHistory({
               ) : (
                 <VersionDetails projectId={projectId} version={version} />
               )}
+              {(artifactRole || artifactLabel) && (
+                <p className="cw-version-artifact">
+                  {[artifactRole ? t(artifactRole) : "", artifactLabel]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
             </article>
           );
         })}
       </div>
+      {current && !adoptableVersion(current) && (
+        <p className="cw-version-error" role="status">
+          {t("canvasNodes.version.sideArtifact")}
+        </p>
+      )}
       {(error || blockingJobIds.length > 0) && (
         <p className="cw-version-error" role="alert">
           {error || t("canvasNodes.version.blockingJobs")}
         </p>
+      )}
+      {!video && showArtifacts && artifacts.length > 0 && (
+        <section
+          className="cw-version-artifacts"
+          aria-label={t("canvasNodes.version.artifacts")}
+        >
+          {artifacts.map((version) => (
+            <ArtifactDetails
+              key={version.asset.id}
+              projectId={projectId}
+              version={version}
+            />
+          ))}
+        </section>
       )}
       {video && showDetails && current && (
         <section className="cw-video-version-details" id="cw-video-version-details">
@@ -550,6 +640,20 @@ export function NodeVersionHistory({
           >
             <CanvasIcon name="sliders" size={14} />
             {t(showDetails ? "canvasNodes.version.hideDetails" : "canvasNodes.version.details")}
+          </button>
+        ) : artifacts.length > 0 ? (
+          <button
+            className="cw-version-artifacts-toggle"
+            aria-expanded={showArtifacts}
+            disabled={busy}
+            onClick={() => setShowArtifacts((open) => !open)}
+          >
+            <CanvasIcon name="sliders" size={14} />
+            {showArtifacts
+              ? t("canvasNodes.version.hideArtifacts")
+              : t("canvasNodes.version.artifactsCount", {
+                  count: artifacts.length,
+                })}
           </button>
         ) : (
           <small>{t("canvasNodes.version.hint")}</small>
@@ -570,7 +674,8 @@ export function NodeVersionHistory({
             title={video ? t("canvasNodes.version.hint") : undefined}
             disabled={
               readOnly || busy || stale || blockingJobIds.length > 0 ||
-              !current?.available || listing?.item.locked
+              !current?.available || listing?.item.locked ||
+              !adoptableVersion(current ?? {})
             }
             onClick={() => void apply()}
           >

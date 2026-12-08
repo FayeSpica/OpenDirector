@@ -61,6 +61,7 @@ try {
     await page.locator(".cw-project-name").getByText(project.name, { exact: true }).waitFor();
     await page.getByText("Saved on this device", { exact: true }).waitFor();
     await picker.click({ trial: true });
+    assert.equal(page.url(), `${web}/projects/${project.id}?creation=unified#canvas`);
   };
   // A slow default-open chat must not steal focus and dismiss the project picker.
   let releaseAssistant;
@@ -73,7 +74,7 @@ try {
   }, { times: 1 });
   const releaseDeadline = setTimeout(() => releaseAssistant(), 15000);
   try {
-    await page.goto(`${web}/ai-tool/ai-canvas/${projects[0].id}`);
+    await page.goto(`${web}/ai-tool/ai-canvas/${projects[0].id}?creation=unified#canvas`);
     await ready(projects[0]);
     await picker.click();
     const target = page.getByRole("menuitemradio", { name: projects[1].name, exact: true });

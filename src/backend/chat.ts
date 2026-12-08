@@ -48,10 +48,20 @@ export interface ChatTool {
   arguments?: Record<string, unknown>;
   result?: string;
   resultTruncated?: boolean;
+  waitOutcome?: {
+    kind: "job.status" | "canvas.status";
+    settled: boolean;
+    satisfied?: boolean;
+    until?: "all" | "any";
+    waitSeconds?: number;
+    statuses?: Record<string, number>;
+    status?: string;
+  };
 }
 export interface ConversationSummary {
   id: string;
   title: string | null;
+  titleCustom?: boolean;
   messageCount: number;
   hasDraft: boolean;
 }
@@ -64,7 +74,15 @@ export interface ChatSource {
   url: string;
   title: string;
 }
+export interface InheritedJob {
+  commandId: string;
+  callId: string;
+  name: string;
+  jobId: string | null;
+}
 export interface ChatMessage {
+  revisionOf?: string;
+  inheritedJobs?: InheritedJob[];
   publishedTimelines?: {
     projectId: string;
     eventCursor?: number;
@@ -84,7 +102,10 @@ export interface ChatMessage {
   text: string;
   content?: ReferenceContent | null;
   status: "complete" | "streaming" | "stopped" | "interrupted";
+  error?: string;
+  errorCode?: string;
   assets?: ChatAsset[];
+  skills?: string[];
   model?: string | null;
   modelIsCliDefault?: boolean;
   runtimeModel?: string | null;
@@ -129,6 +150,7 @@ export interface ChatDraft {
 }
 export interface Conversation extends ChatDraft {
   messages: ChatMessage[];
+  revision?: number;
 }
 
 export function draftContentIsEmpty(
@@ -171,6 +193,8 @@ export const streamedText = (
 export interface ChatRequest {
   conversationId?: string;
   id: string;
+  revisionOf?: string;
+  expectedRevision?: number;
   modelId?: string;
   text: string;
   content?: ReferenceContent | null;
@@ -213,6 +237,17 @@ export const activateConversation = (
       (create ? "/conversations" : `/conversations/${id}/activate`),
     create ? json("POST", { id }) : json("POST", {}),
   ).then(normalizeConversation);
+export const renameConversation = (projectId: string, id: string, title: string) =>
+  request<ConversationSummary>(
+    path(projectId) + `/conversations/${id}/title`,
+    json("PUT", { title }),
+  );
+export const deleteConversation = (projectId: string, id: string) =>
+  request<{
+    activeId: string;
+    items: ConversationSummary[];
+    cleanupPending: string[];
+  }>(path(projectId) + `/conversations/${id}`, { method: "DELETE" });
 const runtimeStatuses = new Map<AgentRuntime, { value: RuntimeInfo; expires: number }>();
 const discoveryTtlMs = 30_000;
 

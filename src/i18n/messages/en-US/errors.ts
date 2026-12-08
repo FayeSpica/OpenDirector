@@ -727,6 +727,30 @@ export const errors = {
   "errors.generationFailure.local": "Preparing the local generation failed.",
   "errors.generationFailure.protocol":
     "The generation service returned an unrecognized or incomplete result.",
+  "errors.generationFailure.audioSubtitleEncoding":
+    "The subtitle file must use UTF-8 encoding.",
+  "errors.generationFailure.audioSubtitleFormat":
+    "The subtitle must be valid SRT: each cue needs a start --> end timing line.",
+  "errors.generationFailure.audioSubtitleOrder":
+    "Subtitle cue start times must increase in file order.",
+  "errors.generationFailure.audioSubtitleRange":
+    "The subtitle timeline must fall within the referenced video duration.",
+  "errors.generationFailure.audioSubtitleScope":
+    "A subtitle file is used only when dubbing a referenced video.",
+  "errors.generationFailure.audioSubtitleTransport":
+    "A subtitle file needs a fetchable address. Configure object storage before dubbing with subtitles.",
+  "errors.generationFailure.audioStorageRequired":
+    "This task needs object storage first. Ark can only fetch media from an address it can reach. Fill in the access key, secret key, bucket and region in the service settings, then retry.",
+  "errors.generationFailure.audioStorageUpload":
+    "The media could not be uploaded to object storage. Check the bucket, region and access keys, then retry.",
+  "errors.generationFailure.audioDubbingSource":
+    "Dubbing needs a source video to re-voice.",
+  "errors.generationFailure.audioVoiceScope":
+    "Voice selection applies to speech or voice-reference generation only. Dubbing keeps the source voice and separation has no voice.",
+  "errors.generationFailure.audioOutputVideoScope":
+    "A playable re-voiced video needs a referenced video with speech or voice-reference generation.",
+  "errors.generationFailure.audioSeparationVideo":
+    "Track separation takes one audio input and no video.",
   "errors.generationFailure.download":
     "The generated result could not be downloaded.",
   "errors.generationFailure.downloadAddress":
@@ -1022,4 +1046,5 @@ export const errors = {
   "errors.capability.label.audioMask": "an audio editing mask",
   "errors.capability.label.videoTask": "Video task mode",
   "errors.capability.label.aspectRatio": "Aspect ratio",
+  "errors.rules.happywanSource": "Video editing and extension require one source video.",
 } as const;

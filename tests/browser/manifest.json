@@ -1,6 +1,12 @@
 {
   "scripts": [
     {
+      "file": "antigravity_trace.mjs",
+      "previewSafe": true,
+      "lanes": ["extended", "production"],
+      "note": "Bilingual Trace error visibility with synthetic Antigravity events, including empty and partial responses. No model calls."
+    },
+    {
       "file": "canvas_creation.mjs",
       "helper": true
     },
@@ -71,6 +77,13 @@
       "note": "Mounts /tests/browser/assistant_activity_fixture.tsx through Vite. vite preview cannot serve that module, so this script is not in the production lane."
     },
     {
+      "file": "assistant_wait_outcome.mjs",
+      "lanes": [
+        "gate"
+      ],
+      "note": "Mounts /tests/browser/assistant_activity_fixture.tsx through Vite to check unsettled job waits in en-US and zh-CN; not in the production lane for the same reason as assistant_activity.mjs."
+    },
+    {
       "file": "assistant_auxiliary_panels.mjs",
       "fixture": true,
       "previewSafe": true,
@@ -97,6 +110,24 @@
         "production"
       ],
       "note": "Needs --assistant-fixture services; holds the fixture gate."
+    },
+    {
+      "file": "assistant_revision.mjs",
+      "fixture": true,
+      "previewSafe": true,
+      "lanes": [
+        "extendedFixture",
+        "production"
+      ],
+      "note": "Needs --assistant-fixture services; stops a reply, edits and resends it, and checks the request identity and the active path."
+    },
+    {
+      "file": "trace_timing_overview.mjs",
+      "fixture": true,
+      "lanes": [
+        "extendedFixture"
+      ],
+      "note": "Needs --assistant-fixture services. Builds a 100-turn session, so it is not preview-safe."
     },
     {
       "file": "prompt_optimizer_workspace.mjs",
@@ -146,10 +177,11 @@
       "fixture": true,
       "previewSafe": true,
       "lanes": [
+        "gate",
         "extendedFixture",
         "production"
       ],
-      "note": "Needs --assistant-fixture services."
+      "note": "Needs --assistant-fixture services; the gate runs it in the browser (assistant) journey."
     },
     {
       "file": "workspace_mode_performance.mjs",
@@ -187,6 +219,15 @@
       "previewSafe": true,
       "lanes": ["gate"],
       "note": "The model service editor keeps the shared control metrics, font and checkbox rows in the first-run host as well as in the settings dialog."
+    },
+    {
+      "file": "canvas_clipboard_order.mjs",
+      "lanes": ["extended"]
+    },
+    {
+      "file": "canvas_system_clipboard.mjs",
+      "previewSafe": true,
+      "lanes": ["gate"]
     },
     {
       "file": "canvas_crop.mjs",
@@ -673,6 +714,14 @@
         "gate"
       ],
       "note": "Discovers a new text model from a loopback GET /models service, saves it, and selects it in the assistant."
+    },
+    {
+      "file": "model_select_all.mjs",
+      "previewSafe": true,
+      "lanes": [
+        "gate"
+      ],
+      "note": "Discovers a loopback GET /models catalog, keeps one checkbox per model with per-row capability details, keeps an edited selection across refresh, and saves one service with every model enabled."
     },
     {
       "file": "zhipu_catalog_fixture.mjs",

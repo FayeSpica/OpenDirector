@@ -27,6 +27,7 @@ const BY_CODE: Record<string, MessageKey> = {
   capability_paused: "errors.capability.paused",
   command_conflict: "assistant.reply.toolIdConflict",
   missing_receipt: "assistant.reply.missingReceipt",
+  antigravity_denied_action: "assistant.reply.toolDenied",
 };
 
 /** Keep English tool errors and codes; replace Chinese detail in English UI. */

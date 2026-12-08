@@ -36,8 +36,7 @@ async function seed(browser, zoom) {
     });
     const suffix = crypto.randomUUID().slice(0, 8);
     const first = createDocument(`Toolbar A ${suffix}`);
-    // The same top-left placement as canvas_progressive_load's Delayed node.
-    const top = image("Top", 40, 20);
+    const top = image("Top", 240, 20);
     const second = image("Second", 460, 120);
     first.nodes = [top, second];
     const other = createDocument(`Toolbar B ${suffix}`);
@@ -117,6 +116,9 @@ async function verify(browser, locale, zoom) {
   // 1. Drag an unselected node near the top; release; touch nothing else.
   const box = await node(fixture.top).boundingBox();
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const dragTarget = await page.evaluate(({ x, y }) =>
+    document.elementFromPoint(x, y)?.closest(".react-flow__node")?.getAttribute("data-id"), start);
+  assert.equal(dragTarget, fixture.top, "The drag starts on the intended node");
   const beforeDrag = await transform();
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -152,6 +154,42 @@ async function verify(browser, locale, zoom) {
   assert.notEqual(afterPan, beforeDrag, "The manual pan moved the canvas");
   assert.deepEqual(await steadyViewport(), [afterPan], "The pan is not undone by automatic fitting");
   await expectClear("after manual pan");
+
+  if (zoom === 1) {
+    const title = node(fixture.second).locator(".cw-node-title");
+    const titleBox = await title.boundingBox();
+    const workspace = await page.locator(".cw-workspace").boundingBox();
+    const offset = workspace.y + 90 - (titleBox.y + titleBox.height / 2);
+    await page.mouse.move(750, 700);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(750, 700 + offset, { steps: 6 });
+    await page.mouse.up({ button: "middle" });
+    assert.equal((await steadyViewport()).length, 1, "The rename position stays stable");
+    await expectClear("near the upper canvas edge");
+    const hit = await title.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const target = document.elementFromPoint(
+        bounds.x + bounds.width / 2, bounds.y + bounds.height / 2,
+      );
+      return {
+        title: element.contains(target),
+        target: target?.className,
+        titleBounds: bounds.toJSON(),
+        toolbarBounds: document.querySelector(".cw-node-toolbar-anchor").getBoundingClientRect().toJSON(),
+      };
+    });
+    if (locale === "en-US" && process.env.CANVAS_TOOLBAR_RENAME_SCREENSHOT)
+      await page.screenshot({ path: process.env.CANVAS_TOOLBAR_RENAME_SCREENSHOT });
+    assert.ok(hit.title, `The node title receives the pointer: ${JSON.stringify(hit)}`);
+    await title.dblclick({ timeout: 5000 });
+    const input = node(fixture.second).locator(".cw-node-title-input");
+    await input.waitFor();
+    await input.press("Escape");
+    await input.waitFor({ state: "detached" });
+    await presets.click({ timeout: 5000 });
+    assert.equal(await presets.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+  }
 
   // 4. Switching away and back restores the canvas.
   await picker.click({ timeout: 5000 });

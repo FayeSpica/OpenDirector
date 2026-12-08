@@ -30,6 +30,63 @@ def test_capability_messages_preserve_the_specific_input_failure():
         assert localized_error(request('zh-CN'), chinese=chinese, status=422, code=code) == chinese
 
 
+def test_model_list_failure_keeps_status_url_and_cause() -> None:
+    chinese = '读取模型列表失败（HTTP 401，GET https://api.minimax.cn/v1/models）：密钥无效、已过期或无权访问该地址；未修改配置。'
+    english = localized_error_for_language(
+        'en-US', chinese=chinese, status=400, code='model_list_http_error'
+    )
+    assert english == (
+        'Could not load the model list (HTTP 401, GET https://api.minimax.cn/v1/models): '
+        'the key is invalid, expired, or not allowed for this address. Nothing was changed.'
+    )
+    assert localized_error_for_language(
+        'zh-CN', chinese=chinese, status=400, code='model_list_http_error'
+    ) == chinese
+    missing_endpoint = localized_error_for_language(
+        'en-US',
+        chinese='读取模型列表失败（HTTP 404，GET https://api.example/v1/models）：该地址没有 /models 接口；未修改配置。',
+        status=400,
+        code='model_list_http_error',
+    )
+    assert 'no /models endpoint' in missing_endpoint
+
+
+def test_a_side_artifact_is_refused_in_the_interface_language():
+    for code, chinese, english in [
+        ('result_not_adoptable', '附加产物（音轨、字幕）不能替代主结果采用。',
+         'A side artifact such as an audio track or subtitle cannot replace the adopted result. '
+         'Generate again or adopt the primary output.'),
+    ]:
+        assert localized_error(request('en-US'), chinese=chinese, status=422, code=code) == english
+        assert localized_error(request('zh-CN'), chinese=chinese, status=422, code=code) == chinese
+
+
+def test_a_video_reference_is_refused_in_the_interface_language():
+    for code, chinese, english in [
+        ('audio_reference_video', '参考视频需为 MP4 或 MOV，时长 4 秒至 6 分钟。',
+         'A video reference must be MP4 or MOV, 4 seconds to 6 minutes.'),
+        ('audio_dubbing_video', '翻配视频需为 MP4，时长 4 秒至 6 分钟。',
+         'A dubbing source must be an MP4 clip of 4 seconds to 6 minutes.'),
+        ('audio_dubbing_source', '翻配需要引用一段视频。',
+         'Dubbing needs a source video to re-voice.'),
+        ('audio_separation_video', '分轨只接收一段音频，不支持视频。',
+         'Track separation takes one audio input and no video.'),
+    ]:
+        assert localized_error(request('en-US'), chinese=chinese, status=422, code=code) == english
+        assert localized_error(request('zh-CN'), chinese=chinese, status=422, code=code) == chinese
+
+
+def test_seed_audio_storage_errors_have_english_copy():
+    for code, expected in [
+        ('seed_audio_storage', 'Configure the model account object storage'),
+        ('seed_audio_storage_rejected', 'Object storage rejected the upload'),
+        ('seed_audio_storage_timeout', 'upload timed out'),
+        ('seed_audio_storage_unreachable', 'could not be reached'),
+    ]:
+        assert expected in localized_error(request('en-US'), chinese='更新后的中文', status=502, code=code)
+        assert localized_error(request('zh-CN'), chinese='更新后的中文', status=502, code=code) == '更新后的中文'
+
+
 def test_accept_language_uses_the_primary_language() -> None:
     assert wants_english(request("zh-CN,zh;q=0.9")) is False
     assert wants_english(request("zh-Hant")) is False
@@ -124,6 +181,21 @@ def test_command_conflict_and_missing_receipt_localize_in_both_languages() -> No
     en_missing = localized_error(request("en-US"), chinese="没有该命令的已提交回执。", status=404, code="missing_receipt")
     assert "No committed receipt" in en_missing
     assert localized_error(request("zh-CN"), chinese="没有该命令的已提交回执。", status=404, code="missing_receipt") == "没有该命令的已提交回执。"
+
+
+def test_a_delete_in_flight_is_reported_in_the_interface_language() -> None:
+    chinese = '这条对话正在删除，请稍后重试。'
+    assert localized_error(request('zh-CN'), chinese=chinese, status=409) == chinese
+    assert (
+        localized_error(request('en-US'), chinese=chinese, status=409)
+        == 'This conversation is being deleted. Try again in a moment.'
+    )
+    generating = '对话正在生成，请稍后重试。'
+    assert localized_error(request('zh-CN'), chinese=generating, status=409) == generating
+    assert (
+        localized_error(request('en-US'), chinese=generating, status=409)
+        == 'This conversation is still generating. Try again after it stops.'
+    )
 
 
 def test_streaming_and_background_jobs_use_the_same_language_rule() -> None:

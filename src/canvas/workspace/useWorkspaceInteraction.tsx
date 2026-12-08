@@ -45,14 +45,12 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     cancelResultImport,
     center,
     change,
-    clipboard,
     closeAction,
     command,
     composerElement,
     composerNode,
     connectionStarted,
-    copy,
-    cut,
+    duplicate,
     dismissedComposer,
     doc,
     dragging,
@@ -78,7 +76,6 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     openFilePicker,
     panel,
     panning,
-    paste,
     persist,
     pointerGesture,
     presentationFocus,
@@ -890,7 +887,6 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
       code: event.code,
       mod,
       shift: event.shiftKey,
-      hasClipboard: Boolean(clipboard.current),
       editText: Boolean(
         single?.type === "text" &&
           !lockedIds.has(single.id) &&
@@ -914,15 +910,13 @@ export function useWorkspaceInteraction(rt: WorkspaceRuntime, readOnly: boolean)
     } else if (action.type === "history") replayHistory(action.forward);
     else if (action.type === "select-all")
       setSelected(canvasSelectAllIds(doc.nodes));
-    else if (action.type === "copy") copy();
-    else if (action.type === "cut") cut();
     else if (action.type === "reorder")
       command({
         type: "reorder-nodes",
         ids: selectedRef.current,
         direction: action.direction,
       });
-    else if (action.type === "paste") paste(action.duplicate);
+    else if (action.type === "duplicate") duplicate();
     else if (action.type === "group") {
       if (action.ungroup) ungroup();
       else group();

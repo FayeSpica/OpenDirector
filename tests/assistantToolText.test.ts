@@ -62,3 +62,16 @@ test("image geometry rejections retain their concrete cause in both languages", 
     "图片尺寸不符合服务要求。",
   );
 });
+
+test("Antigravity denied actions localize by code", () => {
+  setActiveLocale("en-US");
+  assert.equal(
+    assistantToolText("已拒绝：超出 OpenDirector 的放行范围。", undefined, "antigravity_denied_action"),
+    "Denied: outside what OpenDirector allows.",
+  );
+  setActiveLocale("zh-CN");
+  assert.equal(
+    assistantToolText("已拒绝：超出 OpenDirector 的放行范围。", undefined, "antigravity_denied_action"),
+    "已拒绝：超出 OpenDirector 的放行范围。",
+  );
+});

@@ -115,6 +115,8 @@ function HistoricalOptions({
         first_frame: t("canvasNodes.versionComposer.mode.firstFrame"),
         continuation: t("canvasNodes.versionComposer.mode.continuation"),
         control: t("canvasNodes.versionComposer.mode.control"),
+        edit: t("generation.mode.edit"),
+        extend: t("generation.mode.extend"),
       }[spec.parameters.videoMode];
       break;
     case "audio":

@@ -579,6 +579,14 @@ def test_empty_text_and_generic_files_have_safe_content_access(api):
     assert response.headers['content-disposition'].startswith('attachment;')
 
 
+def test_an_srt_upload_becomes_a_subtitle_asset(api):
+    client, base, _, project_id = api
+    lines = '1\n00:00:00,000 --> 00:00:02,000\n你好\n\n'.encode()
+    info, _, asset_id = api_upload(client, base, data=lines, name='lines.srt')
+    assert info['kind'] == 'text' and info['metadata']['mimeType'] == 'application/x-subrip'
+    assert client.get(base + '/assets/' + asset_id + '/content').content == lines
+
+
 def test_clipboard_image_without_suffix_is_inspected_from_its_bytes(api):
     client, base, _, _ = api
     info, _, asset_id = api_upload(client, base, name='clipboard')

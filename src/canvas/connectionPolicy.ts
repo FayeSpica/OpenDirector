@@ -25,7 +25,7 @@ export const downstreamKinds: Partial<
 > = {
   text: ["text", "image", "video", "motion"],
   image: ["text", "image", "video", "audio", "timeline", "subject", "motion"],
-  video: ["text", "video", "timeline", "subject", "motion"],
+  video: ["text", "video", "audio", "timeline", "subject", "motion"],
   audio: ["text", "video", "audio", "timeline", "motion"],
   subject: ["image", "video", "audio"],
 };

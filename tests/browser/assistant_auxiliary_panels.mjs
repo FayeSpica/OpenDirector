@@ -291,6 +291,11 @@ try {
     "fixture generation must start",
   );
   const jobId = running.jobs[0].id;
+  await until(
+    () => api("/creation-test-health"),
+    (value) => value.calls.some((call) => call.id === jobId),
+    "fixture provider must reach the closed generation gate",
+  );
   if (!(await assistant.isVisible())) await chatButton.click();
   const conversation = () => api(`/creation/projects/${projectId}/assistant`);
   await until(

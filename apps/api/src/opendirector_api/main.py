@@ -40,7 +40,7 @@ from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
     ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
     ToolTaskCreate, ToolPlacement, ImageSelectionCreate, AvailabilityRefresh, AvailabilityCatalog,
-    ModelAvailability as ModelAvailabilityResponse)
+    ModelAvailability as ModelAvailabilityResponse, ModelStorage, ModelStoragePublic)
 
 
 async def _cli_prompt_rewrite(runtime, model, thinking, messages):
@@ -262,6 +262,14 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     def update_settings(value: GeneralSettingsPatch):
         return preferences.update(value.model_dump())
 
+    @app.get('/api/model-services/{config_id}/storage', response_model=ModelStoragePublic)
+    def read_model_storage(config_id: UUID):
+        return model_configs.storage(str(config_id))
+
+    @app.post('/api/model-services/{config_id}/storage', response_model=ModelStoragePublic)
+    def save_model_storage(config_id: UUID, value: ModelStorage):
+        return model_configs.save_storage(str(config_id), value.model_dump())
+
     @app.delete('/api/model-services/{config_id}', status_code=204)
     def delete_model_service(config_id: UUID):
         catalog.delete_service(str(config_id))
@@ -273,7 +281,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                                  protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode, video_adapter=value.videoAdapter,
                                  video_capabilities=video_capabilities(value), input_modalities=value.inputModalities,
                                  model_options=model_options(value),
-                                 capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck)
+                                 capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck,
+                                 storage=value.storage.model_dump() if value.storage is not None else None)
 
     @app.post('/api/model-configs/discover')
     async def discover_models(value: ModelDiscoveryRequest):
@@ -374,6 +383,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
             return FileResponse(dist / "index.html")
 
         # The canvas restores its project from these client-side addresses.
+        @app.get("/projects/{path}")
         @app.get("/ai-canvas/{path:path}")
         @app.get("/ai-tool/{path:path}")
         def canvas_route(path: str):

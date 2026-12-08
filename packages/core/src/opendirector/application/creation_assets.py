@@ -1,5 +1,6 @@
 """Shared C04 asset registration for uploads, text and trusted media outputs."""
 from collections import OrderedDict
+import contextlib
 from io import BytesIO
 import os
 import subprocess
@@ -136,7 +137,7 @@ class CreationAssets:
             raise ContractError('reference_invalid', 'Asset reference differs from its content', asset.id)
         return asset
 
-    def register(self, command, *, session=None, source='ui', provenance=None, apply=None, upload_handle=None, trusted_upload=False):
+    def register(self, command, *, session=None, source='ui', provenance=None, apply=None, upload_handle=None, trusted_upload=False, staged=()):
         """Trusted services may supply provenance and atomically update jobs/editors.
 
         HTTP never accepts these extra arguments. trusted_upload selects a server-owned
@@ -150,12 +151,27 @@ class CreationAssets:
         if command.type != 'asset.import' and not (command.type == 'artifact.publish' and upload_handle is not None):
             raise ProjectError('文件登记需要素材导入命令。')
         handle = payload.uploadHandle if command.type == 'asset.import' else upload_handle
-        with self.uploads.lock(command.projectId, handle):
+        with contextlib.ExitStack() as locks:
+            locks.enter_context(self.uploads.lock(command.projectId, handle))
+            for extra_handle, _, _ in staged:
+                locks.enter_context(self.uploads.lock(command.projectId, extra_handle))
             _, owner, record = self.uploads.ready(command.projectId, handle, None if trusted_upload else session)
             asset = Asset(id=gateway().upload_asset_id(command.projectId, handle), projectId=command.projectId,
                 kind=record.kind, name=gateway().asset_name(payload.name), fingerprint=record.fingerprint,
                 path=f'assets/{gateway().upload_asset_id(command.projectId, handle)}', metadata=record.metadata,
                 provenance=provenance or AssetProvenance(source='upload'))
+            extra_assets, writes = [], []
+            for extra_handle, extra_name, extra_kind in staged:
+                _, _, extra_record = self.uploads.ready(command.projectId, extra_handle, None if trusted_upload else session)
+                if extra_record.kind != extra_kind:
+                    raise ContractError('invalid_input', 'Produced media kind differs from the declared artifact')
+                extra_id = gateway().upload_asset_id(command.projectId, extra_handle)
+                extra_assets.append(Asset(id=extra_id, projectId=command.projectId, kind=extra_record.kind,
+                    name=gateway().asset_name(extra_name), fingerprint=extra_record.fingerprint,
+                    path=f'assets/{extra_id}', metadata=extra_record.metadata,
+                    provenance=provenance or AssetProvenance(source='upload')))
+                writes.append(AssetFileWrite(assetId=extra_id, uploadHandle=extra_handle,
+                    fingerprint=extra_record.fingerprint, size=extra_record.metadata.size))
             def register(before):
                 if payload.expectedKind is not None and payload.expectedKind != record.kind:
                     raise ContractError('invalid_input', 'Uploaded media kind differs from the command')
@@ -166,12 +182,14 @@ class CreationAssets:
                     return before
                 data = before.model_dump()
                 data['assets'] = [*before.assets, asset]
-                after = ProjectSnapshot.model_validate(data) if apply is None else apply(before, asset)
+                base = (before.model_copy(update={'assets': (*before.assets, *extra_assets)})
+                        if extra_assets else before)
+                after = ProjectSnapshot.model_validate(data) if apply is None else apply(base, asset)
                 if not any(item == asset for item in after.assets):
                     raise ContractError('invalid_input', 'Output registration must include its inspected asset', asset.id)
                 return after
             write = AssetFileWrite(assetId=asset.id, uploadHandle=handle, fingerprint=asset.fingerprint, size=asset.metadata.size)
-            return self.projects.commit(command, register, session=session, source=source, files=(write,))
+            return self.projects.commit(command, register, session=session, source=source, files=(write, *writes))
 
     def write_text(self, command, *, session=None, source='ui', provenance=None):
         replay = self.projects.replay(command)

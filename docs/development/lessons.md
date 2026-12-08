@@ -6,6 +6,12 @@ When implementing or reviewing a change, trace the affected behavior from its en
 
 When work exposes a consequential risk or a recurring problem, add a lesson or update an existing one with the trigger, failure, suggested check, and a verifiable issue, PR, or commit. Add evidence when a problem recurs. Move requirements proven durable in practice into the validation guide, and revise or remove outdated lessons. Do not count distinct defects as repetitions of the same problem, or add a lesson for every routine fix.
 
+## Incremental style edits must use the property owner
+
+- **Trigger:** A saved CSS change succeeds but repeated inspection or export does not show its intended effect.
+- **Evidence:** In [RFC #678](https://github.com/ThinkFlowLab/OpenDirector/issues/678) real-model validation, the Agent repeatedly reduced CSS opacity on a clip wrapper and exported again. The runtime sets that wrapper's opacity on every seek. The [Chrome regression](../../tests/test_motion_inspect_v2.py) verifies that wrapper CSS values 0.1 and 0.8 both render at opacity 1, while a shared clip patch produces 0.4 and an inner element retains its own CSS opacity.
+- **Check:** Document runtime-owned properties with their supported editing operation. Use scoped inspection to confirm the rendered change before export; a committed source edit alone does not prove a visual change. / 对运行时控制的属性说明正确编辑入口，通过局部检帧确认实际效果；源码保存成功不代表视觉修改已经生效。
+
 ## Parameter IDs can encode the environment rather than the scenario
 
 - **Trigger:** Comparing collected test IDs or per-test timing evidence across platforms or dependency versions.
@@ -52,6 +58,13 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Evidence:** [PR #380](https://github.com/ThinkFlowLab/OpenDirector/pull/380) reproduced delayed assistant reads closing the project picker and ending new-project renaming. Project creation and opening succeeded; the chat's readiness effect moved focus and triggered the other controls' dismissal handlers.
 - **Check:** Hold the assistant read until the project picker or name editor is active, then release it and verify that both the control and its focus remain. Preserve focus requested by explicitly opening chat or changing conversations, while respecting a later user focus change. Distinguish a controlled reproduction from proof of the original CI event order.
 - In a narrow chat, dismissing the pending canvas references on pointer-down moved a result button before pointer-up. The click landed on the card and never reached the button. Exercise a real pointer click after returning from a selected canvas node and verify that the node becomes visible again. / 窄屏聊天曾在按下鼠标时收起待引用面板，使结果按钮在松开鼠标前移位。回归应从已有选区的画布返回对话，实际点击结果按钮，并检查对应节点是否重新进入视口。
+- **Clipboard follow-up:** Chromium can target a prior DOM selection when the canvas already owns focus. A toast, project title, or file picker input can receive the clipboard event even though the canvas is the active element. Check both the active element and selection. Use real copy, cut, and paste keystrokes after moving focus between the canvas and a text field. [Browser regression](../../tests/browser/canvas_system_clipboard.mjs)
+
+## Clipboard HTML parsing stays outside the browser document
+
+- **Trigger:** Reading HTML from the system clipboard before deciding what to paste.
+- **Evidence:** [CodeQL on PR #698](https://github.com/ThinkFlowLab/OpenDirector/runs/145564305656) flagged assignment of clipboard HTML to a template element.
+- **Check:** Parse the clipboard string into a data tree without a browser document. Verify known markers, mixed text and images, and inline image paste with the [parser tests](../../tests/canvasSystemClipboard.test.ts) and the real browser clipboard.
 
 ## Pointer capture does not transfer keyboard focus
 
@@ -88,6 +101,12 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - Browser checks that inspect a canvas image or video after reopening a project or placing a result should bring the target node into view first.
 - The subject-library and video-review checks in Nightly run 45572808123 reached their persisted-state assertions before the lazy previews were ready. After fitting the canvas, wait for the target image to load or the video to load metadata, then verify the dimensions or duration. [Nightly run 45572808123](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/45572808123/job/139063347523)
 - [Nightly run 46322961844](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/46322961844/job/141535114491) reached a subject image fingerprint check after the element mounted but before its source was ready. Wait for a nonempty source and decode before reading bytes. The same run's history dialog test intercepted a save on a clean canvas. Make a real edit before testing the pending or failed save states, since the save queue skips unchanged content.
+
+## Keyboard picker tests need an established event subscription
+
+- **Trigger:** A test starts `waitForEvent("filechooser")` alongside an immediate keyboard activation.
+- **Evidence:** [Nightly run 47300922130](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47300922130/job/144931968554) timed out after the upload button's focus assertion passed. A local Chromium probe with Playwright 1.58.2 reproduced the missing event by delaying interception enablement by 150 ms; keeping the subscription active before navigation preserved the event and the bilingual upload's original bytes. The unmodified narrow interaction passed 25 local repetitions, so the probe demonstrates a possible failure mechanism, not the exact CI schedule.
+- **Check:** Keep chooser observation active for the page lifetime, retain the keyboard focus assertion and verify exactly one chooser plus persisted bytes. Preserve complete script logs and bounded input events, screenshots and traces on failure. A rerun or a longer timeout alone does not explain a missing chooser.
 
 ## Browser clock pauses must precede short-lived observations
 
@@ -195,3 +214,26 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Tightening a command model validator, such as requiring another `expectedVersions` entry at parse time.
 - **Lesson:** [#645](https://github.com/ThinkFlowLab/OpenDirector/issues/645) needed `generation.submit` to require the origin node version. Commit records also store rejected commands and are parsed with the same models on load, so a submission rejected for that missing version would make the project unreadable if the parser required it.
 - **Check:** Enforce new preconditions in `validate_command` against the project, and keep parse-time rules unchanged for recorded commands. Verify that a command rejected under the old rule still parses.
+
+## One provider key can reach several incompatible bases
+
+- **Trigger:** Wiring a second Ark speech model into an adapter whose preset already pointed at the Agent Plan base.
+- **Lesson:** Issue #650's probe measured the same key on both bases: `/api/plan/v3` answered `404 UnsupportedModel` for `doubao-seed-audio-1-5-261128` while `/api/v3` served it. Inline reference support also differed per media type: `data:audio/mp3;base64` was accepted, `data:video/mp4;base64` was rejected with "base64 data URLs are not supported for video_url", and `data:audio/mpeg` was rejected because only the `mp3` and `wav` subtypes are allowed. A profile that published both would have reached the user as a provider `400` after the input was already accepted.
+- **Check:** Probe the real service per model before publishing capabilities, and publish only the measured operations. Refuse the known-incompatible base in `validate()` with a stable error code instead of forwarding a confusing `404`, and keep one response parser per artifact shape. Verify the built request body, the rejected base and one durable job with real bytes; a payload unit test alone would not have found the base mismatch.
+## GUI-launched desktop apps do not inherit the user's shell PATH
+
+- **Trigger:** Launching the packaged desktop app from macOS Finder/Dock or a desktop launcher and probing an external CLI harness whose entry point uses `#!/usr/bin/env <interpreter>`.
+- **Lesson:** Finder launches OpenDirector with `launchd`'s minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`). Even when fallback discovery finds `~/.pi/agent/bin/pi`, the npm entry script invokes `/usr/bin/env node` while `node` lives in `/opt/homebrew/bin`, causing `pi --version` to exit 127. Terminal-launched smoke tests inherited the CI shell's full `PATH` and missed the failure, and discarding probe `stderr` hid the exit-127 root cause.
+- **Check:** Resolve the user's login shell `PATH` once when starting the desktop Host (keeping bundled `runtime/bin` first and falling back cleanly on timeout/failure), log non-zero probe `stderr`, and run POSIX packaged desktop smoke under a stripped `/usr/bin:/bin:/usr/sbin:/sbin` `PATH` with a split-directory `#!/usr/bin/env` harness fixture.
+
+## Shared skills can be eager prompts in another entry point
+
+- **Trigger:** Adding main-chat CLI recipes to the Motion Director root skill for issue #678.
+- **Evidence:** The built-in Director includes the root skill in every system prompt. The added recipes expanded that prompt to 9,943 characters and failed its existing 7,500-character budget tests.
+- **Check:** Keep transport-specific recipes in an explicitly requested reference file and point the corresponding harness to it. Verify both skill discovery and the built-in prompt budget; a successful CLI skill read alone does not validate the other consumer. [Regression](../../tests/test_motion_wave2_wave3.py)
+
+## Redirected launcher output can use a legacy encoding
+
+- **Trigger:** Starting the installed Windows console entry point with stdout redirected.
+- **Evidence:** The [Windows wheel rehearsal](https://github.com/FayeSpica/OpenDirector/actions/runs/47838923243/job/146697101502) reached a healthy API, then exited when the launcher's ready message failed to encode on the redirected stream.
+- **Check:** Keep the launch URL printable on legacy streams and verify that the installed launcher still serves requests after it reports readiness.

@@ -34,6 +34,7 @@ import {
 } from "../canvas/stageDocument.ts";
 import { mediaBlobDataUrl } from "../canvas/localMediaRuntime.ts";
 import { generationContentPatch } from "../canvas/generationReferenceContent.ts";
+import { audioTaskParameters } from "../canvas/audioTask.ts";
 import { assemblyResource, staleAssembly } from "../canvas/editorAssembly.ts";
 import { RULE_FACTS } from "../contracts/ruleFacts.generated.ts";
 import { canvasReferenceFrameTime, canvasReferenceRole, MUSIC_SECONDS } from "./rules.ts";
@@ -887,6 +888,9 @@ export class CreationProjection {
                       DEFAULT_SETTINGS.durationSeconds,
                     aspectRatio: spec.parameters.aspectRatio ?? "auto",
                     audioEnabled: spec.parameters.generateAudio,
+                    videoAutoDuration: spec.parameters.autoDuration,
+                    videoOutputFormat: spec.parameters.outputFormat ?? undefined,
+                    returnLastFrame: spec.parameters.returnLastFrame,
                     resolution:
                       spec.parameters.resolution === "auto"
                         ? "auto"
@@ -900,6 +904,12 @@ export class CreationProjection {
                     voiceSelection: spec.parameters.voiceSelection ?? undefined,
                     audioCreationType: spec.parameters.creationType,
                     audioMode: spec.parameters.mode,
+                    audioTask: spec.parameters.taskType,
+                    outputVideo: spec.parameters.outputVideo ?? undefined,
+                    targetLanguage: spec.parameters.targetLanguage ?? undefined,
+                    sourceLanguage: spec.parameters.sourceLanguage ?? undefined,
+                    subtitleAssetId:
+                      spec.parameters.subtitleAssetId ?? undefined,
                     ...(spec.parameters.creationType === "music"
                       ? {
                           lyrics: spec.parameters.lyrics,
@@ -1144,6 +1154,7 @@ export class CreationProjection {
               : {}),
             creationType: node.data.settings?.audioCreationType ?? "audio",
             mode: node.data.settings?.audioMode ?? "tts",
+            ...audioTaskParameters(node.data.settings ?? {}),
             ...(node.data.settings?.audioCreationType === "music"
               ? {
                   lyrics: node.data.settings.lyrics ?? "",
@@ -1166,7 +1177,12 @@ export class CreationProjection {
               settings?.videoMode === "first-last"
                 ? "first_frame"
                 : (settings?.videoMode ?? "reference"),
-            durationSeconds: settings?.durationSeconds ?? null,
+            durationSeconds: settings?.videoAutoDuration || settings?.videoMode === "edit"
+              ? null
+              : (settings?.durationSeconds ?? null),
+            ...(settings?.videoAutoDuration ? { autoDuration: true } : {}),
+            ...(settings?.videoOutputFormat ? { outputFormat: settings.videoOutputFormat } : {}),
+            ...(settings?.returnLastFrame ? { returnLastFrame: true } : {}),
             aspectRatio:
               settings?.aspectRatio === "auto"
                 ? null

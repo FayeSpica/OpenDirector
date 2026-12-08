@@ -14,7 +14,7 @@ from opendirector.ports.gateway import gateway
 
 EDITABLE = {'canvasItems', 'generationSpecs', 'references', 'editorDocuments'}
 ABSENT = object()
-UNDOABLE = {'canvas.createGeneration', 'creation.batch', 'canvas.show', 'canvas.hide', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.layoutPipelines', 'canvas.configure',
+UNDOABLE = {'canvas.createGeneration', 'timeline.create', 'creation.batch', 'canvas.show', 'canvas.hide', 'canvas.move', 'canvas.update', 'canvas.layoutRuns', 'canvas.layoutPipelines', 'canvas.configure',
     'canvas.materialize', 'canvas.applyEdit', 'timeline.publishRender', 'canvas.publishMedia', 'canvas.applyVersion', 'canvas.exportVersion', 'canvas.attachEditor', 'canvas.detachEditor', 'generationSpec.update', 'generationSpec.restore',
     'reference.add', 'reference.update', 'reference.restore', 'reference.remove', 'result.select', 'editor.save', 'generationSpec.setPrompt'}
 
@@ -291,12 +291,16 @@ class CreationHistory:
                 if spec_id is not None:
                     owners.setdefault(spec_id, set()).add(item_id)
         jobs = {j.id: j for j in snapshot.jobs}
+        assets = {a.id: a for a in snapshot.assets}
+        kinds = {i.id: i.kind for i in snapshot.canvasItems if i.id in families}
         for result in snapshot.results:
-            for item_id in owners.get(result.specId, set()) | {jobs[result.jobId].originItemId}:
-                if item_id in families:
+            parents = owners.get(result.specId, set()) | {jobs[result.jobId].originItemId}
+            asset = assets.get(result.asset.assetId)
+            for item_id in parents:
+                if item_id in families and asset is not None and (
+                        result.role == 'primary' or asset.kind == kinds[item_id]):
                     families[item_id].add(result.asset.assetId)
-        assets = {a.id for a in snapshot.assets}
-        return dict(eventCursor=snapshot.eventCursor, counts={str(key): len(value & assets) for key, value in families.items()})
+        return dict(eventCursor=snapshot.eventCursor, counts={str(key): len(value & assets.keys()) for key, value in families.items()})
 
     def node_versions(self, project_id, item_id):
         from opendirector.application.creation_node_versions import node_versions
