@@ -63,8 +63,6 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node --test website/installers.test.mjs
-      - name: Install FFmpeg for video poster extraction
-        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
       - name: Build the website with published downloads
         env:
           GITHUB_TOKEN: ${{ github.token }}
