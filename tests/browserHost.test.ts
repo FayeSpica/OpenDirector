@@ -51,7 +51,6 @@ async function assertExited(pid: number) {
       const state = execFileSync("ps", ["-o", "stat=", "-p", String(pid)], {
         encoding: "utf8",
       }).trim();
-      // The orphan can remain runnable briefly after stopOwned signals its group.
       if (state.startsWith("Z")) return;
       assert(performance.now() < deadline, `PID ${pid} is still in process state ${state}`);
     } catch (error) {
