@@ -299,7 +299,7 @@ try {
   await page.locator(".react-flow__node").first().waitFor();
   await welcome.waitFor({ state: "hidden" });
   assert.equal(await dismissed(), "dismissed");
-  assert.equal(page.url(), `${base}/?from=onboarding`);
+  await page.waitForURL(`${base}/projects/${projectId}?from=onboarding`);
   const canvas = await page.request.get(base + projectPath + "/canvas", { headers });
   assert.ok(canvas.ok());
   const { snapshot } = await canvas.json();

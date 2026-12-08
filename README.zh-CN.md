@@ -25,15 +25,17 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 许可" />
   </a>
+  <a href="https://github.com/vllm-project/vllm-omni">
+    <img src="https://img.shields.io/badge/Powered%20by-vLLM--Omni-4169E1?style=flat-square" alt="由 vLLM-Omni 提供推理支持" />
+  </a>
 </p>
 
 <p align="center">
-  <a href="https://test.pypi.org/project/opendirector/">
-    <img src="https://img.shields.io/badge/PyPI-%E6%B5%8B%E8%AF%95%E7%89%88-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="OpenDirector 在 TestPyPI 上的测试版" />
-  </a>
-  <a href="https://www.npmjs.com/package/dsh-opendirector">
-    <img src="https://img.shields.io/badge/npm-DSH%20%E6%8F%92%E4%BB%B6%E5%8D%A0%E4%BD%8D%E7%89%88-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="npm 上的 OpenDirector DSH 插件占位版" />
-  </a>
+  <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="opendirector 的 PyPI 正式发布占位" />
+  <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="dsh-opendirector 的 npm 正式发布占位" />
+</p>
+
+<p align="center">
   <a href="https://space.bilibili.com/3747582748658251">
     <img src="https://img.shields.io/badge/Bilibili-OpenDirector-00A1D6?style=flat-square&amp;logo=bilibili&amp;logoColor=white" alt="OpenDirector 官方 B 站账号" />
   </a>

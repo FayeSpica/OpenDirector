@@ -114,6 +114,18 @@ process to disappear or become a zombie and fail if it remains runnable.
 
 A Windows installer rerun and the independent Linux wheel check resolved FastAPI 0.165.1 with OpenTelemetry API 1.46.0. FastAPI passed positional arguments that the newer logging API accepts only as keywords, so HTTP requests returned 500. The wheel declares the compatible OpenTelemetry range until FastAPI supports the new API. Desktop packaging also constrains wheel dependencies to the repository lock. Verify fresh wheel installation and both desktop builds when changing these constraints. [Windows run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47382086691/job/145228863573) · [Linux run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47389658023/job/145239847848)
 
+## Browser assertions for canonical project URLs
+
+The [main run after #745 and #741](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47975147025)
+failed in bilingual defaults, first-run setup, and the example picker.
+These journeys expected the root URL after a project opened. Verify the
+canonical `/projects/<id>` path against the actual opened project. The
+onboarding and example journeys also verify that the source query
+parameter survives when setup is dismissed.
+In the assistant-session replay, history was closed after a click while
+the active draft was still loading. Wait for the draft to reappear after
+reload before opening history and checking the persisted inactive title.
+
 ## 历史注记
 
 - 2026-11-07 前，Release checks 为单 job 顺序执行：Python 套件失败会静默跳过后续的契约检查、生产构建、wheel 验证与浏览器阶段（#158 之前，run 42224427798 印证）。现各步骤独立运行，失败不再互相掩盖。

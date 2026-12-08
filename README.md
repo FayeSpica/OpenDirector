@@ -25,15 +25,17 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 License" />
   </a>
+  <a href="https://github.com/vllm-project/vllm-omni">
+    <img src="https://img.shields.io/badge/Powered%20by-vLLM--Omni-4169E1?style=flat-square" alt="Powered by vLLM-Omni" />
+  </a>
 </p>
 
 <p align="center">
-  <a href="https://test.pypi.org/project/opendirector/">
-    <img src="https://img.shields.io/badge/PyPI-TestPyPI-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="OpenDirector test release on TestPyPI" />
-  </a>
-  <a href="https://www.npmjs.com/package/dsh-opendirector">
-    <img src="https://img.shields.io/badge/npm-DSH%20plugin%20staging-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="OpenDirector DSH plugin staging package on npm" />
-  </a>
+  <img src="https://img.shields.io/badge/PyPI-opendirector-3775A9?style=flat-square&amp;logo=pypi&amp;logoColor=white" alt="PyPI release placeholder for opendirector" />
+  <img src="https://img.shields.io/badge/npm-dsh--opendirector-CB3837?style=flat-square&amp;logo=npm&amp;logoColor=white" alt="npm release placeholder for dsh-opendirector" />
+</p>
+
+<p align="center">
   <a href="https://space.bilibili.com/3747582748658251">
     <img src="https://img.shields.io/badge/Bilibili-OpenDirector-00A1D6?style=flat-square&amp;logo=bilibili&amp;logoColor=white" alt="OpenDirector official Bilibili account" />
   </a>
