@@ -63,6 +63,10 @@
 
 OpenDirector is a local-first AI video creation workspace for desktop and browser. Start in **Chat** or **Canvas** mode, collaborate with AI agents to generate media or declarative motion graphics, refine clips and subtitles on the timeline, and export an MP4. Projects stay on your machine; generation runs against the model APIs or self-hosted services you configure.
 
+https://github.com/user-attachments/assets/2a22030b-fb9b-4043-95cc-1ba88c377fb0
+
+*OpenDirector overview · 58 seconds · 1920 × 1080 · 30 fps · [Watch on the website](https://thinkflowlab.github.io/OpenDirector/en/#promo)*
+
 ## News
 
 - **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** — Introduced **Motion Studio** (declarative web motion graphics editor, headless MP4 renderer, and CLI), web-link video import, video version comparison and export, local video compression, and Chat / Canvas dual creation modes.

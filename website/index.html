@@ -90,6 +90,18 @@
     </div>
     <div class="reel" aria-hidden="true">{{reel}}</div>
 
+    <section class="shell section promo" id="promo" aria-labelledby="promo-heading">
+      <div class="section-head" data-reveal>
+        <p class="label">{{promoEyebrow}}</p>
+        <h2 id="promo-heading">{{promoTitle}}</h2>
+        <p>{{promoIntro}}</p>
+      </div>
+      <figure class="promo-video" data-reveal>
+        <video controls playsinline preload="none" width="1920" height="1080" poster="{{siteRoot}}promo/poster.jpg" src="{{siteRoot}}promo/promo.mp4" aria-labelledby="promo-heading"></video>
+        <figcaption>{{promoSpec}}</figcaption>
+      </figure>
+    </section>
+
     <section class="shell section" id="workflow" aria-labelledby="workflow-heading">
       <div class="section-head" data-reveal>
         <p class="label">{{workflowEyebrow}}</p>

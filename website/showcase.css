@@ -79,6 +79,11 @@
   text-wrap: pretty;
 }
 
+.promo-video {
+  max-width: 960px;
+  margin-inline: auto;
+}
+
 .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .step {
   position: relative;
@@ -152,7 +157,8 @@
   background: linear-gradient(135deg, var(--amber), var(--sun));
   transform: rotate(45deg);
 }
-.studio-video video {
+.studio-video video,
+.promo-video video {
   display: block;
   width: 100%;
   height: auto;
@@ -162,7 +168,8 @@
   background: black;
   box-shadow: 0 30px 90px #00000080;
 }
-.studio-video figcaption { margin-top: 12px; color: var(--dim); font: .8rem/1.4 var(--mono); letter-spacing: .04em; }
+.studio-video figcaption,
+.promo-video figcaption { margin-top: 12px; color: var(--dim); font: .8rem/1.4 var(--mono); letter-spacing: .04em; }
 
 .install-snippet {
   display: flex;

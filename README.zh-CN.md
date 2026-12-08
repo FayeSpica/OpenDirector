@@ -63,6 +63,10 @@
 
 OpenDirector 是一个本地优先的 AI 视频创作工作台，支持桌面端与浏览器使用。你可以从**对话模式**或**画布模式**开始，与 AI 协作生成素材或声明式动效动画，在时间线上编排片段与字幕，并导出 MP4。项目保存在本机，生成内容使用你配置的服务商 API 或自部署模型服务。
 
+https://github.com/user-attachments/assets/2a22030b-fb9b-4043-95cc-1ba88c377fb0
+
+*OpenDirector 产品宣传片 · 58 秒 · 1920 × 1080 · 30 fps · [在官网观看](https://thinkflowlab.github.io/OpenDirector/zh-cn/#promo)*
+
 ## 最新动态
 
 - **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** — 正式推出 **Motion Studio**（声明式 Web 动效工作台、无头渲染与 CLI），并新增网页链接导入视频、视频版本对比与导出、本地视频压缩，以及对话 / 画布双创作模式。
