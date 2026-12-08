@@ -17,7 +17,7 @@ env:
 
 jobs:
   package:
-    if: github.repository == 'ThinkFlowLab/OpenDirector' && github.ref_type == 'tag' && github.ref_protected && !github.event.deleted
+    if: github.repository == 'ThinkFlowLab/OpenDirector' && github.ref_type == 'tag' && !github.event.deleted
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     outputs:

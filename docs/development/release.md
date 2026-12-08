@@ -41,16 +41,16 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["Protected plugin tag on main"] --> B["Pack and test on DSH"]
+    A["Plugin release tag on main"] --> B["Pack and test on DSH"]
     B --> C["CI stages the tarball"]
     C --> D["Maintainer approves to next with 2FA"]
     D --> E["Verify the npm install"]
     E --> F["Run Actions on the same tag to set latest"]
 ```
 
-1. A repository admin enables a tag ruleset for `dsh-opendirector-v*` that limits creation to release maintainers and protects tags against updates and deletion. In [npm package settings](https://www.npmjs.com/package/dsh-opendirector/access), add a GitHub Actions Trusted Publisher for `ThinkFlowLab/OpenDirector` and workflow `dsh-npm-release.yml`. Leave **Environment name** empty. Enable **Allow npm dist-tag** and leave **Allow npm publish** off. Keep the package-scoped stage-only `NPM_TOKEN` for looking up and downloading pending submissions on retries.
+1. In [npm package settings](https://www.npmjs.com/package/dsh-opendirector/access), add a GitHub Actions Trusted Publisher for `ThinkFlowLab/OpenDirector` and workflow `dsh-npm-release.yml`. Leave **Environment name** empty. Enable **Allow npm dist-tag** and leave **Allow npm publish** off. Keep the package-scoped stage-only `NPM_TOKEN` for looking up and downloading pending submissions on retries.
 2. When the plugin tarball changes, bump the version in `plugins/deepseek-harness/package.json` and its lockfile. Tag the release commit on `main` with the matching plugin version, for example `dsh-opendirector-v0.1.0`. Pushing the tag starts [DSH npm release](../../.github/workflows/dsh-npm-release.yml). It tests the tarball on DSH `0.2.2-rc.1` and `0.2.2-rc.5`, retains it with its SHA-256 in the run, and stages it for `next`. A rerun skips identical pending or published versions and stops on conflicts.
-3. The npm maintainer reviews the stage ID from Actions and runs `npm stage approve <stage-id>` with 2FA. Verify the npm version from a clean DSH desktop installation and through the CLI. After the release acceptance in [RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) passes, dispatch DSH npm release on the same protected tag. Actions checks the tarball integrity and the `next` tag before moving `latest`.
+3. The npm maintainer reviews the stage ID from Actions and runs `npm stage approve <stage-id>` with 2FA. Verify the npm version from a clean DSH desktop installation and through the CLI. After the release acceptance in [RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) passes, dispatch DSH npm release on the same release tag. Actions checks the tarball integrity and the `next` tag before moving `latest`.
 
    ```sh
    gh workflow run dsh-npm-release.yml --repo ThinkFlowLab/OpenDirector --ref dsh-opendirector-vX.Y.Z
@@ -58,9 +58,9 @@ flowchart LR
 
 ### DSH 插件发布
 
-1. 仓库管理员为 `dsh-opendirector-v*` 启用标签保护规则，仅允许发布维护者创建标签，并保护标签免于修改或删除。在 [npm 包设置](https://www.npmjs.com/package/dsh-opendirector/access) 添加 GitHub Actions Trusted Publisher，填写 `ThinkFlowLab/OpenDirector` 和 `dsh-npm-release.yml`，**Environment name** 留空。勾选 **Allow npm dist-tag**，关闭 **Allow npm publish**。保留仅限该包的待审 `NPM_TOKEN`，供重跑时查询和下载待审包。
+1. 在 [npm 包设置](https://www.npmjs.com/package/dsh-opendirector/access) 添加 GitHub Actions Trusted Publisher，填写 `ThinkFlowLab/OpenDirector` 和 `dsh-npm-release.yml`，**Environment name** 留空。勾选 **Allow npm dist-tag**，关闭 **Allow npm publish**。保留仅限该包的待审 `NPM_TOKEN`，供重跑时查询和下载待审包。
 2. 插件产物有变化时，更新 `plugins/deepseek-harness/package.json` 和锁文件里的插件版本。在 `main` 上的发布提交打对应标签，例如 `dsh-opendirector-v0.1.0`。推送标签后，CI 打包，在 DSH `0.2.2-rc.1` 和 `0.2.2-rc.5` 试装，保留 tarball 和 SHA-256，再提交到 npm 的 `next` 待审。重跑时，内容一致就跳过，发现冲突就停止。
-3. npm 维护者根据 Actions 里的 stage ID 执行 `npm stage approve <stage-id>`，用 2FA 批准后版本进入 `next`。从 npm 用 DSH 桌面版和 CLI 验证安装。[RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) 的首发验收通过后，在同一个受保护的标签上触发 DSH npm release。Actions 校验 tarball 完整性和 `next` 标签，再更新 `latest`。
+3. npm 维护者根据 Actions 里的 stage ID 执行 `npm stage approve <stage-id>`，用 2FA 批准后版本进入 `next`。从 npm 用 DSH 桌面版和 CLI 验证安装。[RFC #728](https://github.com/ThinkFlowLab/OpenDirector/issues/728) 的首发验收通过后，在同一个发布标签上触发 DSH npm release。Actions 校验 tarball 完整性和 `next` 标签，再更新 `latest`。
 
    ```sh
    gh workflow run dsh-npm-release.yml --repo ThinkFlowLab/OpenDirector --ref dsh-opendirector-vX.Y.Z
