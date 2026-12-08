@@ -22,6 +22,7 @@ export const migrationMessages = {
     reasons: {
       disabled: 'Migration is available with the default data folder.',
       source_busy: 'The legacy workspace is in use. Close the older OpenDirector process and check again.',
+      source_session: 'A legacy edit session is still recorded. Reopen and close this project in the earlier app, then retry.',
       pending_commit: 'An unfinished legacy save needs recovery. Open the project in the earlier version, then close it.',
       duplicate_id: 'More than one folder uses this project ID. Check the originals before retrying.',
       same_id: 'The destination has this project ID. Its contents will be compared.',
@@ -57,6 +58,7 @@ export const migrationMessages = {
     reasons: {
       disabled: '使用默认数据目录时可以迁移旧版工程。',
       source_busy: '旧版工作区仍在使用。请退出旧版 OpenDirector 后重新检测。',
+      source_session: '旧版仍有编辑会话记录。请在旧版应用中重新打开并关闭此工程后重试。',
       pending_commit: '旧版工程有待恢复的保存。请在旧版中打开该工程，恢复后退出。',
       duplicate_id: '多个目录使用同一个工程 ID。请检查原始工程后重试。',
       same_id: '目标已有同 ID 工程，迁移时会比较内容。',

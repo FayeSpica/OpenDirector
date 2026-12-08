@@ -9,7 +9,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 from typing import Annotated, Literal
 from uuid import UUID
@@ -18,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 import uvicorn
 
 from opendirector.infrastructure.local_projects import LocalProjects
+from opendirector.infrastructure.server_discovery import remove_server_discovery, write_server_discovery
 from opendirector.installation import data_root, legacy_workspace
 from opendirector_api.legacy_migration import DesktopMigration
 from opendirector_api.main import create_app
@@ -90,47 +90,6 @@ def bind_local_listener(preferred_port: int | None = None, *, max_attempts: int 
             last_error = error
     assert last_error is not None
     raise last_error
-
-
-def write_server_discovery(state_dir: Path, *, url: str, port: int, workspace: Path) -> Path:
-    state_dir.mkdir(parents=True, exist_ok=True)
-    target = state_dir / 'server.json'
-    payload = json.dumps({
-        'version': 1,
-        'mode': 'desktop',
-        'url': url,
-        'port': port,
-        'pid': os.getpid(),
-        'workspace': str(workspace),
-    }, ensure_ascii=False, indent=2) + '\n'
-    fd, tmp_name = tempfile.mkstemp(prefix='.server-', suffix='.tmp', dir=state_dir)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(payload)
-        if os.name != 'nt':
-            os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, target)
-    except BaseException:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-    return target
-
-
-def remove_server_discovery(path: Path | None, *, pid: int) -> None:
-    if path is None:
-        return
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return
-    if isinstance(data, dict) and data.get('pid') == pid:
-        try:
-            path.unlink(missing_ok=True)
-        except OSError:
-            pass
 
 
 def runtime_check() -> dict[str, str]:

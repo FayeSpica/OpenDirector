@@ -26,6 +26,11 @@ from opendirector_api.main import create_app
 pytestmark = pytest.mark.cpu
 
 
+@pytest.fixture(autouse=True)
+def explicitly_configured_api(monkeypatch):
+    monkeypatch.setenv('OPENDIRECTOR_API_URL', 'http://127.0.0.1:18000')
+
+
 def test_cli_preserves_the_font_error_code_and_english_diagnostic(tmp_path, monkeypatch):
     api = TestClient(create_app(LocalProjects(tmp_path)))
     original_client = httpx.Client

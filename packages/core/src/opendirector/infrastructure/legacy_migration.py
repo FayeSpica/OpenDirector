@@ -213,10 +213,15 @@ class LegacyMigration:
 
     def _check_host(self):
         discovery = _optional_json(self._source_state() / 'server.json')
-        if isinstance(discovery, dict) and pid_alive(discovery.get('pid')):
+        if not isinstance(discovery, dict):
+            return False
+        pid = discovery.get('pid')
+        if pid_alive(pid):
             raise MigrationProblem('source_busy')
+        return (type(pid) is int and 0 < pid <= 2**31 - 1 and discovery.get('version') == 1
+                and discovery.get('mode') == 'desktop' and discovery.get('workspace') == str(self.source))
 
-    def _source_issues(self):
+    def _source_issues(self, *, stopped_desktop):
         state = self._source_state()
         intents = directory(state / 'creation-commits')
         pending = {file.stem: 'pending_commit' for file in intents.glob('*.json')}
@@ -229,10 +234,15 @@ class LegacyMigration:
             raise MigrationProblem('source_busy')
         connection = sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True)
         try:
-            sessions = connection.execute('SELECT project_id FROM sessions WHERE expires>?', (time.time(),)).fetchall()
+            sessions = connection.execute('SELECT project_id, expires FROM sessions WHERE expires>?', (time.time(),)).fetchall()
         finally:
             connection.close()
-        return {**dict.fromkeys((row[0] for row in sessions), 'source_busy'), **pending}
+        leases = {project: 'source_busy' for project, expiry in sessions if expiry != float('inf')}
+        if not stopped_desktop:
+            for project, expiry in sessions:
+                if expiry == float('inf'):
+                    leases.setdefault(project, 'source_session')
+        return {**leases, **pending}
 
     def _receipt(self, project_id, targets):
         receipt = _optional_json(self.state / f'{project_id}.json')
@@ -265,9 +275,8 @@ class LegacyMigration:
         global_issue = None
         source_issues = {}
         try:
-            self._check_host()
             with _source_lock(self._source_state() / 'catalog.lock'):
-                source_issues = self._source_issues()
+                source_issues = self._source_issues(stopped_desktop=self._check_host())
         except (*DATA_ERRORS, MigrationProblem) as error:
             global_issue = migration_reason(error) if isinstance(error, (MigrationProblem, PermissionError)) else 'source_busy'
         pending = []
@@ -366,7 +375,7 @@ class LegacyMigration:
                 except (*DATA_ERRORS, MigrationProblem) as error:
                     reason = migration_reason(error)
                     status = ('conflict' if reason in {'diverged', 'duplicate_id'} else
-                              'skipped' if reason in {'source_busy', 'pending_commit', 'disk_space'} else 'failed')
+                              'skipped' if reason in {'source_busy', 'source_session', 'pending_commit', 'disk_space'} else 'failed')
                     result = dict(status=status, reason=reason)
                 results.append(dict(id=entry.id, name=entry.name, folder=entry.path.name, **result))
         except Paused:
@@ -399,8 +408,7 @@ class LegacyMigration:
         key = entry.id
         with _source_lock(source_state / 'creation-publication-locks' / f'{key}.lock'), \
                 _source_lock(source_state / 'catalog.lock'):
-            self._check_host()
-            issue = self._source_issues().get(key)
+            issue = self._source_issues(stopped_desktop=self._check_host()).get(key)
             if issue:
                 raise MigrationProblem(issue)
             if ProjectCatalog._manifest(entry.path) != entry.manifest:
@@ -430,6 +438,7 @@ class LegacyMigration:
                 self._check_host()
                 _cancelled(stop)
                 with local.transaction():
+                    _cancelled(stop)
                     result = self._publish(entry, stage, head, projects)
             finally:
                 if stage.exists():

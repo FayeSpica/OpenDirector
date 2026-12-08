@@ -22,7 +22,7 @@ from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.legacy_migration import LegacyMigration, MigrationProblem
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
-from opendirector.infrastructure.desktop_discovery import desktop_server_url
+from opendirector.infrastructure.server_discovery import workspace_server_url
 from opendirector.installation import data_root, legacy_workspace
 from opendirector_api.legacy_migration import DesktopMigration
 from opendirector_api.main import create_app
@@ -217,7 +217,7 @@ def test_cli_uses_discovery_and_requires_explicit_confirmation(workspaces):
     discovery = target / '.opendirector' / 'server.json'
     discovery.write_text(json.dumps(dict(version=1, mode='desktop', url='http://127.0.0.1:18123',
                                          workspace=str(target), pid=os.getpid())), encoding='utf-8')
-    assert desktop_server_url() == 'http://127.0.0.1:18123'
+    assert workspace_server_url() == 'http://127.0.0.1:18123'
 
 
 def test_host_detection_requires_the_desktop_confirmation_channel(workspaces):
@@ -364,9 +364,60 @@ def test_disk_preflight_only_blocks_when_no_project_can_fit(workspaces, monkeypa
     assert migration.detect()['blocker'] == 'disk_space'
 
 
-def test_cli_custom_workspace_does_not_fall_back_to_another_host(workspaces, monkeypatch, tmp_path):
-    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'custom'))
+@pytest.mark.parametrize('custom', [False, True])
+def test_cli_workspace_does_not_fall_back_to_another_host(workspaces, monkeypatch, tmp_path, custom):
+    if custom:
+        monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'custom'))
     runner = CliRunner()
     result = runner.invoke(cli, ['project', 'list'])
     assert result.exit_code != 0
     assert getattr(result.exception, 'code', None) == 'workspace_server_unavailable'
+
+
+def test_dead_desktop_discovery_releases_only_orphaned_persistent_leases(workspaces, monkeypatch):
+    source, target = workspaces
+    old = CreationProjects(LocalProjects(source))
+    obsolete = new_project(old, 'Orphan desktop lease')
+    active = new_project(old, 'Finite edit lease')
+    old.open(obsolete, str(uuid4()), persistent=True)
+    old.open(active, str(uuid4()))
+    migration = LegacyMigration(target, source)
+    assert {item['reason'] for item in migration.detect()['issues']} == {'source_session', 'source_busy'}
+    discovery = old.state_dir / 'server.json'
+    discovery.write_text(json.dumps(dict(version=1, mode='desktop', workspace=str(source), pid=12345)),
+                         encoding='utf-8')
+    monkeypatch.setattr('opendirector.infrastructure.legacy_migration.pid_alive', lambda _: False)
+    result = migration.run(stop=Event(), report=lambda _: None)
+    by_id = {entry['id']: entry for entry in result['results']}
+    assert by_id[str(obsolete)]['status'] == 'copied'
+    assert by_id[str(active)]['reason'] == 'source_busy'
+    assert discovery.is_file()
+
+
+def test_cli_discovers_a_standalone_api_only_in_its_workspace(workspaces, monkeypatch, tmp_path):
+    default = workspaces[1]
+    custom = tmp_path / 'Standalone profile'
+    env = {**os.environ, 'OPENDIRECTOR_ROOT': str(custom)}
+    process = subprocess.Popen([sys.executable, '-m', 'opendirector_api.server', '--port', '0'],
+                               env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        path = custom / '.opendirector' / 'server.json'
+        deadline = time.monotonic() + 12
+        while not path.exists() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert path.is_file(), 'Standalone API did not publish a discovery record'
+        discovery = json.loads(path.read_text(encoding='utf-8'))
+        assert discovery['mode'] == 'api' and discovery['pid'] == process.pid
+        assert discovery['workspace'] == str(custom)
+        assert data_root() == default and workspace_server_url() is None
+        monkeypatch.setenv('OPENDIRECTOR_ROOT', str(custom))
+        assert workspace_server_url() == discovery['url']
+        result = CliRunner().invoke(cli, ['project', 'list'])
+        assert result.exit_code == 0, result.exception
+        assert json.loads(result.stdout)['projects'] == []
+    finally:
+        process.terminate()
+        _, stderr = process.communicate(timeout=10)
+    assert workspace_server_url() is None, stderr
+    if os.name == 'posix':
+        assert not path.exists(), stderr

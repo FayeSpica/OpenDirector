@@ -1188,8 +1188,8 @@ class Client:
         if self._http is None:
             if self._url is None:
                 chinese = os.environ.get('OPENDIRECTOR_LANGUAGE', '').lower().startswith('zh')
-                message = ('当前数据目录没有可发现的桌面服务。请启动该目录的桌面服务，或通过 --url 指定服务地址。'
-                           if chinese else 'No Desktop Host was found for this data directory. Start its host or specify --url.')
+                message = ('当前数据目录没有可发现的服务。请启动 OpenDirector，或通过 --url 指定服务地址。'
+                           if chinese else 'No server was found for this data directory. Start OpenDirector or specify --url.')
                 raise ProjectError(message, 409, code='workspace_server_unavailable')
             self._http = httpx.Client(base_url=self._url, trust_env=False, timeout=120,
                 headers={"X-OpenDirector-Request": "1", "X-OpenDirector-Session": self.session,
@@ -1349,14 +1349,8 @@ def options(ctx: typer.Context,
             operation_id: Annotated[UUID | None, typer.Option(help="Stable write identity for safe replay.")] = None,
             take_over: Annotated[bool, typer.Option("--take-over",
                 help="Take editing over from a window that holds the project instead of failing; that window switches to preview. Agents: ask the user first.")] = False):
-    from opendirector.infrastructure.desktop_discovery import desktop_server_url
-    from opendirector.installation import data_root, default_data_root
-    if url is None:
-        workspace = data_root()
-        url = desktop_server_url(workspace)
-        if url is None and workspace == default_data_root():
-            url = "http://127.0.0.1:18000"
-    client = Client(project, url, session, operation_id, take_over)
+    from opendirector.infrastructure.server_discovery import workspace_server_url
+    client = Client(project, url or workspace_server_url(), session, operation_id, take_over)
     ctx.obj = client
 
     def close():
