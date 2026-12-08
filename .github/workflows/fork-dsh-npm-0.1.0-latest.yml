@@ -1,0 +1,43 @@
+name: Promote approved DSH npm 0.1.0
+
+on:
+  push:
+    branches: [release/dsh-npm-0.1.0-latest]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dsh-npm-0.1.0-latest
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  promote:
+    if: github.repository == 'FayeSpica/OpenDirector' && !github.event.deleted
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.22.1'
+          registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
+      - name: Point latest at the approved and verified release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          package=dsh-opendirector
+          release="$package@0.1.0"
+          integrity='sha512-bUxxJG0AvmOWrrkggkEXYRt9cdIVeiXxMZuLLahNjxsdIebxWScALkF5a+48ENBf9YRmzez3ERufdZDb5KwU2g=='
+          [[ "$(npm view "$release" dist.integrity --prefer-online)" == "$integrity" ]]
+          tags=$(npm view "$package" dist-tags --json --prefer-online)
+          if jq -e '.latest == "0.1.0"' <<< "$tags" > /dev/null; then
+            echo "$release is already latest."
+            exit 0
+          fi
+          jq -e '.next == "0.1.0" and .latest == "0.0.0-stage"' <<< "$tags" > /dev/null
+          : "${NODE_AUTH_TOKEN:?Set the NPM_TOKEN Actions secret for dsh-opendirector}"
+          npm dist-tag add "$release" latest
