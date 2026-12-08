@@ -27,14 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify the release source and wheel run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           source=215b396c72458dbf3567b2b3b62cc56c23ac42c1
-          [[ "$(git rev-parse HEAD^)" == "$source" ]]
+          git merge-base --is-ancestor "$source" HEAD
           git diff --exit-code "$source" HEAD -- . ':!.github/workflows/fork-pypi-0.1.7.yml'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WHEEL_RUN_ID" |
             jq -e '.head_sha == "574b91ecf72e7d51ee73137a61cc758fa97d7bf9" and .conclusion == "success"'
@@ -111,9 +111,15 @@ jobs:
           fi
       - name: Install the verified TestPyPI wheel and run the isolated smoke test
         run: |
-          python -m venv wheel-venv
-          installed=wheel-venv/bin/python
-          if [[ "$RUNNER_OS" == Windows ]]; then installed=wheel-venv/Scripts/python.exe; fi
+          temp_dir=$RUNNER_TEMP
+          executable=bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            temp_dir=$(cygpath -u "$temp_dir")
+            executable=Scripts/python.exe
+          fi
+          wheel_venv=$(mktemp -d "$temp_dir/opendirector-wheel-venv.XXXXXX")
+          python -m venv "$wheel_venv"
+          installed="$wheel_venv/$executable"
           "$installed" -m pip --isolated download --no-cache-dir --no-deps --only-binary=:all: \
             --index-url https://test.pypi.org/simple/ --dest index-wheels "opendirector==$VERSION"
           (
