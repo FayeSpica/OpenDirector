@@ -47,7 +47,7 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
-  <a href="#motion-studio">Motion Studio</a> ·
+  <a href="#产品宣传片">产品宣传片</a> ·
   <a href="#核心能力">核心能力</a> ·
   <a href="#短片示例我们还能赢">短片示例</a> ·
   <a href="#文档">文档</a> ·
@@ -63,25 +63,21 @@
 
 OpenDirector 是一个本地优先的 AI 视频创作工作台，支持桌面端与浏览器使用。你可以从**对话模式**或**画布模式**开始，与 AI 协作生成素材或声明式动效动画，在时间线上编排片段与字幕，并导出 MP4。项目保存在本机，生成内容使用你配置的服务商 API 或自部署模型服务。
 
-https://github.com/user-attachments/assets/2a22030b-fb9b-4043-95cc-1ba88c377fb0
-
-*OpenDirector 产品宣传片 · 58 秒 · 1920 × 1080 · 30 fps · [在官网观看](https://thinkflowlab.github.io/OpenDirector/zh-cn/#promo)*
-
 ## 最新动态
 
 - **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** — 正式推出 **Motion Studio**（声明式 Web 动效工作台、无头渲染与 CLI），并新增网页链接导入视频、视频版本对比与导出、本地视频压缩，以及对话 / 画布双创作模式。
 - **[2026/11/21] [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5)** — 发布 macOS（Apple 芯片）与 Windows（x64）桌面端安装包，以及可一键导入的官方示例画布。
 - **[2026/11/06] [v0.1.0](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.0)** — 首个版本发布，将 AI 辅助生成、画布素材管理、媒体编辑与时间线导出整合在一个本地工作台中。
 
-## Motion Studio
+## 产品宣传片
 
-https://github.com/user-attachments/assets/ba7e2e00-6fd0-4af9-ba8a-e1fbc6dfa11d
+https://github.com/user-attachments/assets/2a22030b-fb9b-4043-95cc-1ba88c377fb0
 
-*Motion Studio 演示 · 50 秒 · 1920 × 1080 · 30 fps*
+*OpenDirector 产品宣传片 · 58 秒 · 1920 × 1080 · 30 fps · [在官网观看](https://thinkflowlab.github.io/OpenDirector/zh-cn/#promo)*
 
-- 通过对话创建和修改动效。
-- 逐帧预览，在时间线上编辑片段和音频。
-- 在 Motion Studio 或通过 `opendirector motion` 命令渲染 MP4 并发布到画布。
+- 对话与画布两种模式自由切换，共用同一个工程。
+- 按需接入云端 API 或自部署的文字、图片、语音与视频模型。
+- 在 Motion Studio 中创作声明式动效，在时间线上编排片段并本地导出 MP4。
 
 ## 核心能力
 

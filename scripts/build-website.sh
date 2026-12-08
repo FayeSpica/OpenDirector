@@ -21,7 +21,6 @@ cp "$root"/website/film/*.jpg "$output/film/"
 cp "$root/website/film/office-preview.mp4" "$output/film/"
 cp "$root/docs/guides/assets/dota2-short-film.mp4" "$output/film/we-can-still-win.mp4"
 cp "$root/website/motion/poster.jpg" "$output/motion/poster.jpg"
-cp "$root/website/promo/poster.jpg" "$output/promo/poster.jpg"
 download_dir=$(mktemp -d "$output/.download.XXXXXX")
 trap 'rm -rf "$download_dir"' EXIT
 curl --fail --location --silent --show-error --retry 3 --max-time 90 \
@@ -34,5 +33,6 @@ curl --fail --location --silent --show-error --retry 3 --max-time 90 \
   '48ed3653ac4929af55716787f106f6295f489b6c1ef533c46d610f68981fe8cc' 'motion-studio-demo.mp4' \
   'd1cf3f07514edc809ab7695597edea0878d6ab07481192c3559105f8384170c2' 'promo.mp4' \
   | shasum -a 256 --check)
+ffmpeg -y -ss 4 -i "$download_dir/promo.mp4" -frames:v 1 -q:v 2 "$output/promo/poster.jpg" -loglevel error
 mv "$download_dir/motion-studio-demo.mp4" "$output/motion/"
 mv "$download_dir/promo.mp4" "$output/promo/"

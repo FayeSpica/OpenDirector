@@ -47,7 +47,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#motion-studio">Motion Studio</a> ·
+  <a href="#overview">Overview</a> ·
   <a href="#what-you-can-do">Features</a> ·
   <a href="#example-film-we-can-still-win">Example film</a> ·
   <a href="#documentation">Documentation</a> ·
@@ -63,25 +63,21 @@
 
 OpenDirector is a local-first AI video creation workspace for desktop and browser. Start in **Chat** or **Canvas** mode, collaborate with AI agents to generate media or declarative motion graphics, refine clips and subtitles on the timeline, and export an MP4. Projects stay on your machine; generation runs against the model APIs or self-hosted services you configure.
 
-https://github.com/user-attachments/assets/2a22030b-fb9b-4043-95cc-1ba88c377fb0
-
-*OpenDirector overview · 58 seconds · 1920 × 1080 · 30 fps · [Watch on the website](https://thinkflowlab.github.io/OpenDirector/en/#promo)*
-
 ## News
 
 - **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** — Introduced **Motion Studio** (declarative web motion graphics editor, headless MP4 renderer, and CLI), web-link video import, video version comparison and export, local video compression, and Chat / Canvas dual creation modes.
 - **[2026/11/21] [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5)** — Shipped native installers for macOS (Apple Silicon) and Windows (x64) and downloadable example canvases.
 - **[2026/11/06] [v0.1.0](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.0)** — First OpenDirector release, uniting AI-assisted generation, canvas asset management, media editing, and timeline export in one local workspace.
 
-## Motion Studio
+## Overview
 
-https://github.com/user-attachments/assets/ba7e2e00-6fd0-4af9-ba8a-e1fbc6dfa11d
+https://github.com/user-attachments/assets/2a22030b-fb9b-4043-95cc-1ba88c377fb0
 
-*Motion Studio demo · 50 seconds · 1920 × 1080 · 30 fps*
+*OpenDirector overview · 58 seconds · 1920 × 1080 · 30 fps · [Watch on the website](https://thinkflowlab.github.io/OpenDirector/en/#promo)*
 
-- Create and revise motion graphics in chat.
-- Preview frame by frame and edit clips and audio on a timeline.
-- Render MP4 and publish to the canvas from Motion Studio or the `opendirector motion` CLI.
+- Switch between Chat and Canvas on the same project.
+- Connect hosted APIs or self-hosted services for text, image, audio, and video models.
+- Create declarative motion graphics in Motion Studio, refine clips on the timeline, and export MP4 locally.
 
 ## What you can do
 
