@@ -79,7 +79,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  stage:
+  publish:
     if: github.event_name == 'push'
     needs: package
     runs-on: ubuntu-22.04
@@ -88,7 +88,7 @@ jobs:
       id-token: write
     timeout-minutes: 10
     concurrency:
-      group: dsh-npm-stage-${{ needs.package.outputs.version }}
+      group: dsh-npm-dist-tags
       cancel-in-progress: false
     steps:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -101,11 +101,9 @@ jobs:
           path: ${{ runner.temp }}/dsh-npm-release
       - name: Install the npm release CLI
         run: npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund
-      - name: Check existing npm releases and submissions
-        id: reconcile
+      - name: Publish the verified tarball to next
         working-directory: ${{ runner.temp }}/dsh-npm-release
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           package=dsh-opendirector
@@ -123,33 +121,19 @@ jobs:
           fi
           jq -e '.error.code == "E404"' <<< "$published" > /dev/null
 
-          : "${NODE_AUTH_TOKEN:?Set the NPM_TOKEN Actions secret to read pending submissions}"
-          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/dsh-npm-stage.npmrc"
-          printf '%s\n' "//registry.npmjs.org/:_authToken=\${NODE_AUTH_TOKEN}" > "$NPM_CONFIG_USERCONFIG"
-          stages=$(npm stage list "$package" --json)
-          stage=$(jq -r --arg name "$package" --arg version "$VERSION" \
-            '.[] | select(.packageName == $name and .version == $version) | .id' <<< "$stages")
-          if [[ -n "$stage" ]]; then
-            if ! jq -e --arg id "$stage" '.[] | select(.id == $id and .tag == "next")' <<< "$stages" > /dev/null; then
-              echo "::error::$package@$VERSION already has a pending stage with a different tag."
+          tags=$(npm view "$package" dist-tags --json --prefer-online)
+          for tag in next latest; do
+            current=$(jq -r --arg tag "$tag" '.[$tag] // empty' <<< "$tags")
+            if [[ -z "$current" || "$current" == '0.0.0-stage' ]]; then
+              continue
+            fi
+            if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ||
+                  "$(printf '%s\n' "$current" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]]; then
+              echo "::error::Refusing to publish $VERSION to next while $tag points to $current."
               exit 1
             fi
-            pending=$(mktemp -d)
-            (cd "$pending" && npm stage download "$stage" --json)
-            if ! cmp -s "$tarball" "$pending/$package-$VERSION-$stage.tgz"; then
-              echo "::error::$package@$VERSION is already staged with different bytes. Review the pending stage."
-              exit 1
-            fi
-            echo "$package@$VERSION is already staged for next as $stage."
-            exit 0
-          fi
-          printf 'stage=true\n' >> "$GITHUB_OUTPUT"
-      - name: Submit the verified tarball for npm review
-        if: steps.reconcile.outputs.stage == 'true'
-        working-directory: ${{ runner.temp }}/dsh-npm-release
-        env:
-          VERSION: ${{ needs.package.outputs.version }}
-        run: npm stage publish "./dsh-opendirector-$VERSION.tgz" --tag next --ignore-scripts --json
+          done
+          npm publish "./$tarball" --tag next --ignore-scripts
 
   promote:
     if: github.event_name == 'workflow_dispatch'
@@ -160,7 +144,7 @@ jobs:
       contents: read
       id-token: write
     concurrency:
-      group: dsh-npm-promote-latest
+      group: dsh-npm-dist-tags
       cancel-in-progress: false
     steps:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -193,7 +177,7 @@ jobs:
             exit 0
           fi
           if [[ "$(jq -r '.next' <<< "$tags")" != "$VERSION" ]]; then
-            echo "::error::$package@$VERSION must be approved and tagged next before promotion."
+            echo "::error::$package@$VERSION must be published to next before promotion."
             exit 1
           fi
           if [[ -n "$latest" && "$latest" != '0.0.0-stage' ]]; then
