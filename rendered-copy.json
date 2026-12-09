@@ -1,0 +1,16 @@
+[
+  {
+    "lang": "en-US",
+    "title": "OpenDirector — Open-Source AI Video Harness & Editor",
+    "description": "OpenDirector is a local-first, open-source AI video harness and editor. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    "hero": "A local-first, open-source AI video harness for desktop and browser. Start in Chat or Canvas, generate media and motion graphics with AI agents, then refine the timeline and export an MP4.",
+    "workflow": "OpenDirector’s creative harness lets you and an AI agent work on the same editable project, from generating shots to refining the timeline. Any local agent with shell access can use the opendirector CLI to work on that project."
+  },
+  {
+    "lang": "zh-CN",
+    "title": "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
+    "description": "OpenDirector 是本地优先的开源 AI 视频创作工作台（Video Harness）。与 AI Agent 协作生成镜头，在共享画布上管理素材，在时间线上剪辑并导出 MP4。",
+    "hero": "本地优先的开源 AI 视频创作工作台（Video Harness），支持桌面端与浏览器。从对话或画布开始，与 AI 协作生成素材和动效，再编辑时间线并导出 MP4。",
+    "workflow": "这套创作框架（Creative Harness）让你和 AI Agent 在同一个可编辑的工程里协作，从生成镜头到调整时间线。任何能运行本机命令的 Agent 都可以通过 opendirector CLI 操作这个工程。"
+  }
+]
