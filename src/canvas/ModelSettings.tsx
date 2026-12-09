@@ -8,6 +8,7 @@ import { MODEL_KINDS, type BackendModels } from "../backend/models.ts";
 import type { ModelConfig } from "../backend/rules.ts";
 import { useT } from "../i18n/I18nProvider";
 import { ModelServiceForm, type SettingsModelKind } from "./ModelServiceForm";
+import { LocalModelSettings } from "./LocalModelSettings";
 import { CanvasIcon } from "./CanvasIcon";
 import "./model-settings.css";
 
@@ -22,6 +23,7 @@ export function ModelSettings({
 }) {
   const t = useT();
   const [category, setCategory] = useState<SettingsModelKind | null>(initialKind);
+  const [tab, setTab] = useState<"services" | "local">("services");
   const [editing, setEditing] = useState<{
     kind: SettingsModelKind;
     model?: ModelConfig;
@@ -58,9 +60,6 @@ export function ModelSettings({
   useEffect(() => {
     if (visibleIds && catalog.connected) void checkAvailability(visibleIds.split(","));
   }, [visibleIds, catalog.connected, checkAvailability]);
-  if (category === null) return <div className="cw-model-settings">
-    <ModelSetup catalog={catalog} onClose={onClose} onConfigure={setCategory} />
-  </div>;
   return (
     <div className="cw-model-settings">
       {!catalog.connected && (
@@ -85,6 +84,22 @@ export function ModelSettings({
           />
         ) : (
           <>
+            <div className="cw-model-tabs" role="tablist" aria-label={t("models.categories")}>
+              <button type="button" role="tab" aria-selected={tab === "services"}
+                      onClick={() => setTab("services")}>
+                {t("models.localH3.tabServices")}
+              </button>
+              <button type="button" role="tab" aria-selected={tab === "local"}
+                      onClick={() => { setTab("local"); setEditing(null); }}>
+                {t("models.localH3.tabLocal")}
+              </button>
+            </div>
+            {tab === "local" ? (
+              <LocalModelSettings catalog={catalog} />
+            ) : category === null ? (
+              <ModelSetup catalog={catalog} onClose={onClose} onConfigure={setCategory} />
+            ) : (
+            <>
             <nav
               className="cw-model-categories"
               aria-label={t("models.categories")}
@@ -235,6 +250,8 @@ export function ModelSettings({
                 );
               })}
             </div>
+            </>
+            )}
           </>
         ))}
     </div>

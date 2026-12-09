@@ -58,12 +58,12 @@
   flex-direction: column;
   gap: 4px;
 }
-:is(.cw-settings-dialog, .cw-model-editor) button {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) button {
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -77,25 +77,25 @@
   color: var(--settings-text);
   line-height: 20px;
 }
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button:hover:not(:disabled) {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button:hover:not(:disabled) {
   background: var(--settings-hover);
 }
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button-quiet,
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button-icon {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button-quiet,
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button-icon {
   border-color: transparent;
   background: transparent;
   color: var(--settings-muted);
 }
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button-icon {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button-icon {
   width: 36px;
   padding: 7px;
 }
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button-primary {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button-primary {
   border-color: var(--cw-control-accent);
   color: var(--cw-control-on-accent);
   background: var(--cw-control-accent);
 }
-:is(.cw-settings-dialog, .cw-model-editor) .cw-settings-button-primary:hover:not(:disabled) {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) .cw-settings-button-primary:hover:not(:disabled) {
   color: var(--cw-control-on-accent);
   background: var(--cw-control-accent-hover);
 }
@@ -201,7 +201,7 @@
   font-size: var(--settings-control-size);
   line-height: 20px;
 }
-:is(.cw-settings-dialog, .cw-model-editor) :is(.cw-settings-field, .cw-model-connection) select {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) :is(.cw-settings-field, .cw-model-connection) select {
   appearance: none;
   padding-right: 34px;
   overflow: hidden;
@@ -252,7 +252,7 @@
 .cw-settings-switch[aria-checked="true"] span {
   transform: translateX(14px);
 }
-:is(.cw-settings-dialog, .cw-model-editor) button:disabled {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -324,7 +324,7 @@
   color: var(--settings-text);
   background: var(--settings-input);
 }
-:is(.cw-settings-dialog, .cw-model-editor) input::placeholder {
+:is(.cw-settings-dialog, .cw-model-editor, .cw-local-dialog) input::placeholder {
   color: var(--settings-muted);
 }
 .cw-settings-dialog .cw-model-section button {

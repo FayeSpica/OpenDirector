@@ -7,3 +7,8 @@ export function canvasNodeButton(page, label) {
 export async function addCanvasNode(page, label) {
   await canvasNodeButton(page, label).click();
 }
+
+export async function collapseCanvasAssistant(page) {
+  await page.getByRole("button", { name: /^(收起 AI 对话|Collapse AI chat)$/ }).click();
+  await page.locator("#canvas-assistant").waitFor({ state: "hidden" });
+}

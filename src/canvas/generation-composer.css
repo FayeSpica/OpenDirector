@@ -235,3 +235,45 @@
   border-top: 1px solid var(--cw-lyrics-divider, #ffffff1a);
   font-family: inherit;
 }
+
+.cw-magi-links {
+  min-width: 0;
+  margin: 4px 0;
+  padding: 4px 0;
+  border: 0;
+  font-size: 12px;
+}
+
+.cw-magi-links :is(ol, p) {
+  margin: 4px 0;
+  padding: 0;
+}
+
+.cw-magi-links ol {
+  max-height: 104px;
+  overflow-y: auto;
+}
+
+.cw-magi-link-row,
+.cw-magi-links li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.cw-magi-links :is(button, input, select) {
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.cw-magi-link-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

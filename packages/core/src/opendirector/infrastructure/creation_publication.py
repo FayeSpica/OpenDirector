@@ -13,12 +13,16 @@ from pydantic import ValidationError
 
 from opendirector.domain.creation.base import Point, digest
 from opendirector.domain.creation.canvas import canvas_origin
-from opendirector.domain.creation.commands import CanvasPlacementReceipt, Command, CommandReceipt, ProjectEvent, command_fingerprint
+from opendirector.domain.creation.commands import (
+    CanvasPlacementReceipt, Command, CommandReceipt, ProjectEvent, command_fingerprint,
+    has_ambiguous_reference_orders, materialize_reference_orders,
+)
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.run_layout import reflow_runs
 from opendirector.domain.creation.validation import ContractError, validate_command, validate_published_plans
 from opendirector.domain.projects import ProjectError, identifier
 from opendirector.infrastructure.creation_files import cleanup_staging, delete_files, install_files
+from opendirector.infrastructure.creation_commit_log import HistoryFact
 from opendirector.infrastructure.creation_records import (
     CommitIntent, CommitRecord, Manifest, durable_json, object_changes,
 )
@@ -34,6 +38,8 @@ def _canvas_placements(command, snapshot):
         payload = operation.payload
         if operation.type in {'canvas.show', 'canvas.createGeneration'} and payload.positionSpace is not None:
             target_ids[payload.item.id] = None
+        elif operation.type == 'timeline.create':
+            target_ids[payload.itemId] = None
         elif operation.type == 'canvas.move':
             target_ids.update(dict.fromkeys(move.itemId for move in payload.items if move.positionSpace is not None))
         elif operation.type == 'canvas.update' and (payload.position is not None or payload.preserveCanvasPosition):
@@ -63,7 +69,7 @@ class CommitPublication:
         record = next((item for item in records if item.command.commandId == command.commandId), None)
         if record is None:
             return None
-        if record.receipt.inputFingerprint != command_fingerprint(command):
+        if not record.matches_command(command):
             raise ProjectError('该 commandId 已用于不同输入，请使用新的命令标识。', 409, code='command_conflict')
         return record.receipt.model_copy(deep=True)
 
@@ -80,7 +86,7 @@ class CommitPublication:
         return self._replay(self.records(command.projectId), command)
 
     def commit(self, command: Command,
-               apply: Callable[[ProjectSnapshot], ProjectSnapshot] | Callable[[ProjectSnapshot, tuple[CommitRecord, ...]], ProjectSnapshot], *,
+               apply: Callable[[ProjectSnapshot], ProjectSnapshot] | Callable[[ProjectSnapshot, tuple[CommitRecord | HistoryFact, ...]], ProjectSnapshot], *,
                session=None, source='ui', files=(), deletes=(), with_history=False):
         if source not in {'ui', 'agent', 'background', 'external'}:
             raise ProjectError('无效的命令来源。')
@@ -90,11 +96,10 @@ class CommitPublication:
             return self._commit(command, apply, session, source, files, deletes, with_history)
 
     def _commit(self, command, apply, session, source, files, deletes, with_history):
-        with self._write_basis(command.projectId) as (db, path, manifest, records):
-            replay = self._replay(records, command)
-            if replay:
-                return replay
-            before = records[0].snapshot
+        with self._write_basis(command.projectId, command.commandId, with_history=with_history) as (db, path, manifest, head, records, duplicate):
+            if duplicate is not None:
+                return self._replay((duplicate,), command)
+            before = head.snapshot
             if command.type == 'project.rename':
                 self._closed(db, command.projectId, before)
             elif command.type == 'project.trash':
@@ -144,6 +149,7 @@ class CommitPublication:
             record = self._make_record(command, manifest.head, snapshot, changed, source, issue, placements=placements)
             to_name = snapshot.project.name if command.type == 'project.rename' and changed else path.name
             intent = CommitIntent(
+                schemaVersion=2 if record.legacy_compatible_rejection else 1,
                 fromName=path.name, toName=to_name, beforeFingerprint=digest(before),
                 record=record, files=files if changed and issue is None else (),
                 deletes=deletes if changed and issue is None else ())
@@ -156,15 +162,20 @@ class CommitPublication:
 
     @staticmethod
     def _make_record(command, head, snapshot, changed, source, issue=None, *, placements=()):
+        legacy_compatible_rejection = issue is not None and has_ambiguous_reference_orders(command)
+        if legacy_compatible_rejection:
+            command = materialize_reference_orders(command)
         job_ids = tuple(item['version'].id for item in changed if item['version'].objectType == 'job' and item['change'] == 'created'
                         and next(job for job in snapshot.jobs if job.id == item['version'].id).status == 'queued')
         event = ProjectEvent(projectId=command.projectId, cursor=snapshot.eventCursor, commandId=command.commandId,
                              source=source, changed=changed, jobIds=job_ids) if changed else None
         receipt = CommandReceipt(commandId=command.commandId, projectId=command.projectId,
-            inputFingerprint=command_fingerprint(command), status='rejected' if issue else 'accepted' if job_ids else 'applied' if changed else 'noop',
+            inputFingerprint=command_fingerprint(command, order_rule='legacy' if legacy_compatible_rejection else None),
+            status='rejected' if issue else 'accepted' if job_ids else 'applied' if changed else 'noop',
             changed=[item['version'] for item in changed], jobIds=job_ids, issues=[issue] if issue else [], eventCursor=snapshot.eventCursor,
             canvasPlacements=placements)
-        return CommitRecord(command=command, previousHead=head, snapshot=snapshot, receipt=receipt, event=event)
+        version = {} if legacy_compatible_rejection else {'schemaVersion': 1}
+        return CommitRecord(command=command, previousHead=head, snapshot=snapshot, receipt=receipt, event=event, **version)
 
     def _journal(self, project_id):
         base = directory(self.intents).resolve()
@@ -272,7 +283,8 @@ class CommitPublication:
         sync_directory(path)
         file = child(commits, f'{record.command.commandId}.json')
         if file.exists():
-            if self._record(path, record.command.commandId) != record:
+            stored = self._record(path, record.command.commandId)
+            if stored != record or stored.legacy_compatible_rejection != record.legacy_compatible_rejection:
                 raise ProjectError('已存在不同内容的提交记录，未覆盖。', 409, code='storage_unavailable')
         else:
             durable_json(file, record.model_dump(mode='json'))

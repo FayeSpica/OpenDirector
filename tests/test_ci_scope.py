@@ -1,4 +1,5 @@
 """Exercise the actual Git range: skips must never hide code or unknown scope."""
+import ast
 import importlib.util
 import json
 import os
@@ -69,6 +70,24 @@ def test_only_allowlisted_nonempty_documentation_can_skip(repository, names, doc
     assert int(decision['changed-files']) == len(names)
 
 
+@pytest.mark.parametrize('name,run_desktop', [
+    ('src/canvas/WelcomeScreen.tsx', 'true'),
+    ('apps/desktop/scripts/smoke-window.mjs', 'true'),
+    ('packages/core/src/opendirector/installation.py', 'true'),
+    ('tests/fixtures/timeline-text/audio-b.wav', 'true'),
+    ('.github/workflows/desktop-installers.yml', 'true'),
+    ('docs/development/desktop.md', 'false'),
+    ('tests/browser/first_run.mjs', 'false'),
+])
+@pytest.mark.parametrize('event', ['pull_request', 'merge_group', 'push'])
+def test_desktop_check_follows_packaged_inputs(repository, name, run_desktop, event):
+    repo, base = repository
+    commit(repo, name)
+    commit(repo, 'docs/latest.md')
+    decision = scope.select(event, base, head=git(repo, 'rev-parse', 'HEAD'), repository=repo)
+    assert decision['run-desktop'] == run_desktop
+
+
 def test_whole_pr_not_only_last_commit(repository):
     repo, base = repository
     commit(repo, 'src/app.py')
@@ -119,12 +138,15 @@ def test_missing_or_invalid_comparison_falls_back_to_full(repository, base):
     commit(repo, 'docs/guide.md')
     decision = scope.select('pull_request', base, repository=repo)
     assert decision['run-heavy'] == 'true'
+    assert decision['run-desktop'] == 'true'
     assert decision['scope-reason'] == 'comparison_unavailable'
 
 
 def test_empty_diff_does_not_authorize_skip(repository):
     repo, base = repository
-    assert scope.select('pull_request', base, repository=repo)['scope-reason'] == 'empty_diff'
+    decision = scope.select('pull_request', base, repository=repo)
+    assert decision['scope-reason'] == 'empty_diff'
+    assert decision['run-desktop'] == 'true'
 
 
 @pytest.mark.parametrize('failure', [OSError('git unavailable'), subprocess.TimeoutExpired('git', 30)])
@@ -156,7 +178,7 @@ def test_real_selector_outputs_drive_real_aggregate(repository, tmp_path, event)
     decision = dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines())
     assert decision == json.loads(selected.stdout)
     results = {'static': {'result': 'success', 'outputs': decision},
-               **{lane: {'result': 'skipped'} for lane in ['python', 'frontend', 'browser']}}
+               **{lane: {'result': 'skipped'} for lane in ['python', 'python-native', 'frontend', 'browser', 'desktop']}}
     aggregated = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/summarize_checks.py')],
         env={**env, 'CHECK_RESULTS': json.dumps(results), 'STATIC_ENABLED': 'true'},
         capture_output=True, text=True, encoding='utf-8')
@@ -278,10 +300,70 @@ def test_workflow_wires_every_heavy_lane_to_successful_static_scope():
     jobs = yaml.safe_load((ROOT / '.github/workflows/release-checks.yml').read_text(encoding='utf-8'))['jobs']
     assert jobs['static']['steps'][-1]['id'] == 'scope'
     assert jobs['static']['steps'][-1]['run'] == 'python scripts/ci/select_checks.py'
-    assert set(jobs['static']['outputs']) == {'run-heavy', 'scope-reason', 'changed-files'}
-    for lane in ['python', 'frontend', 'browser']:
+    assert set(jobs['static']['outputs']) == {'run-heavy', 'run-desktop', 'scope-reason', 'changed-files'}
+    for lane in ['python', 'python-native', 'frontend', 'browser']:
         assert jobs[lane]['needs'] == 'static'
         assert "needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false'" in jobs[lane]['if']
         assert "!inputs.static-checks && needs.static.result == 'skipped'" in jobs[lane]['if']
+    shards = json.loads((ROOT / 'scripts/ci/python_shards.json').read_text(encoding='utf-8'))['shards']
+    assert jobs['python']['strategy']['fail-fast'] is False
+    assert jobs['python']['strategy']['matrix']['shard'] == list(shards)
     assert jobs['checks']['if'] == 'always()'
-    assert set(jobs['checks']['needs']) == {'static', 'python', 'frontend', 'browser'}
+    assert set(jobs['checks']['needs']) == {'static', 'python', 'python-native', 'frontend', 'browser', 'desktop'}
+    checkout, summarize = jobs['checks']['steps']
+    assert checkout['uses'].startswith('actions/checkout@')
+    assert summarize['run'] == 'python scripts/ci/summarize_checks.py'
+    assert summarize['env']['CHECK_RESULTS'] == '${{ toJSON(needs) }}'
+    audit = next(step for step in jobs['python']['steps'] if '--check-shards' in step.get('run', ''))
+    assert '--collect-only' in audit['run']
+    assert "matrix.shard == 'core'" in audit['if']
+
+
+def test_ci_and_release_share_read_only_installer_checks():
+    def workflow(name):
+        return yaml.safe_load((ROOT / f'.github/workflows/{name}.yml').read_text(encoding='utf-8'))
+
+    desktop = workflow('release-checks')['jobs']['desktop']
+    assert desktop['needs'] == 'static'
+    assert "needs.static.outputs.run-desktop != 'false'" in desktop['if']
+    assert '!inputs.static-checks' in desktop['if']
+    assert desktop['uses'] == workflow('desktop-release')['jobs']['installers']['uses']
+    installers = workflow('desktop-installers')
+    assert installers['permissions'] == {'contents': 'read'}
+    assert set(installers['jobs']) == {'macos', 'windows'}
+
+
+def release_job_runs(job, results, cancelled):
+    condition = job['if'].removeprefix('${{').removesuffix('}}').strip()
+    for dependency in job['needs']:
+        condition = condition.replace(f'needs.{dependency}.result', repr(results[dependency]))
+    condition = condition.replace('!cancelled()', repr(not cancelled)).replace('&&', 'and').replace('||', 'or')
+
+    def value(node):
+        if isinstance(node, ast.BoolOp):
+            combine = all if isinstance(node.op, ast.And) else any
+            return combine(value(operand) for operand in node.values)
+        if isinstance(node, ast.Compare):
+            assert len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq)
+            return ast.literal_eval(node.left) == ast.literal_eval(node.comparators[0])
+        return ast.literal_eval(node)
+
+    return value(ast.parse(condition, mode='eval').body)
+
+
+@pytest.mark.parametrize('installers,wheels,attachment,cancelled,attach,publish', [
+    ('success', 'success', 'success', False, True, True),
+    ('success', 'skipped', 'success', False, True, False),
+    ('success', 'failure', 'skipped', False, False, False),
+    ('success', 'cancelled', 'skipped', False, False, False),
+    ('failure', 'success', 'skipped', False, False, False),
+    ('success', 'success', 'failure', False, True, False),
+    ('success', 'success', 'success', True, False, False),
+])
+def test_release_artifact_and_pypi_gates(installers, wheels, attachment, cancelled, attach, publish):
+    jobs = yaml.safe_load((ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8'))['jobs']
+    assert set(jobs['attach-installers']['needs']) == {'installers', 'wheels'}
+    assert set(jobs['publish-pypi']['needs']) == {'wheels', 'attach-installers'}
+    results = {'installers': installers, 'wheels': wheels, 'attach-installers': attachment}
+    assert release_job_runs(jobs['attach-installers'], results, cancelled) is attach
+    assert release_job_runs(jobs['publish-pypi'], results, cancelled) is publish

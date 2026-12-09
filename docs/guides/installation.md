@@ -18,6 +18,16 @@ If Finder can't open the DMG, download it again and compare its SHA-256 with the
 
 If macOS says the **app** is damaged, reports malware, or says the app will damage your computer, stop and report the alert.
 
+## Upgrade from an earlier Desktop release
+
+Desktop, the terminal command installed from Desktop, and pip installations share `~/.opendirector/` by default. Projects are in `~/.opendirector/projects/`.
+
+If Desktop finds projects in its previous data folder, choose **Migrate now** to copy and verify them. **Later** leaves the projects in the legacy folder. Reopen the wizard from **Migrate legacy projects** in the app menu on macOS and Linux, or from the workbench's **More** menu on macOS and Windows. A paused or interrupted run can continue from the remaining projects. If only settings remain, choose **Migrate settings** after reopening the wizard. Completed projects keep their existing copies and edits. If two different versions of the same project ID are found, the destination version stays available and the original remains in the legacy folder.
+
+The wizard shows the source, destination, total file size, and free space. Migration retains the original folders. An existing unified model or preference takes precedence if both workspaces have it. The first confirmed run brings across missing model settings and credentials. Files used by Electron itself, including its logs and language preference, stay in the Electron user data folder.
+
+To run the same checks from a user terminal, use `opendirector migration detect`. Run `opendirector migration run --yes` when ready to copy. Quit the earlier application before copying. You can still open the legacy workspace with an earlier app or choose it explicitly with `OPENDIRECTOR_ROOT`.
+
 <a name="source-installation"></a>
 
 ## Install from source or a wheel
@@ -115,6 +125,6 @@ Open <http://127.0.0.1:8000>. Press `Ctrl+C` to stop; run `opendirector serve` a
 
 In a new terminal, enter the checkout and reactivate the virtual environment: run `source .venv/bin/activate` on macOS/Linux or `.\.venv\Scripts\Activate.ps1` in Windows PowerShell, then run `opendirector serve`. You do not need to recreate the environment each time.
 
-Editable installs store `projects/` and `.opendirector/` in the checkout by default. Wheel installs default to `.opendirector/` in your home directory. Set `OPENDIRECTOR_ROOT` to choose a data directory; application resources are read from the installation.
+Source and wheel installs use `~/.opendirector/` by default. Set `OPENDIRECTOR_ROOT` to choose a different data directory, such as a checkout that already contains source-install projects. Application resources are read from the installation.
 
 After updating source, run `python -m pip install -e .` again before starting. Python source edits take effect directly. For web edits, use `opendirector dev` or reinstall to rebuild the application served by `serve`. See the [validation guide](../development/validation.md) for development checks.

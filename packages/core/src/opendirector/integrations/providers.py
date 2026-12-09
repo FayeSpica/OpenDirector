@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import json
+from typing import NamedTuple
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -18,10 +19,13 @@ from opendirector.integrations.volcengine import VolcengineGeneration, bounded, 
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.minimax_video import MinimaxVideoGeneration
 from opendirector.integrations.kling_video import KlingVideoGeneration
+from opendirector.integrations.happywan_video import HappyWanVideoGeneration
 from opendirector.integrations.higgsfield_open import HiggsfieldOpenGeneration
+from opendirector.integrations.opendev_magi import OpenDevMagiGeneration
 from opendirector.integrations.bigmodel_video import BigModelVideoGeneration
 from opendirector.integrations.vllm_omni import VllmOmniGeneration, _continuation_failure, _missing_latents, _upload, continuation_rejection, timeline_guide_parts, reference_upload
 from opendirector.integrations.fasth3 import generation_fields as fasth3_generation_fields
+from opendirector.integrations.comfyui import ComfyLocalGeneration
 from opendirector.integrations.vllm_omni_image import VllmOmniImageGeneration
 from opendirector.integrations.model_adapters import (BigModelImages, MinimaxH3Images, MinimaxSpeech, MossImages, MossSpeech, OpenAISpeech,
                                                     VllmOmniMusic, VllmOmniScore, ZhipuSpeech, image_parts)
@@ -29,16 +33,37 @@ from opendirector.domain.capabilities import ImageRequest, MusicRequest, ScoreRe
 from opendirector.media.probe import require_ffprobe
 
 
+class GeneratedArtifact(NamedTuple):
+
+    suffix: str
+    data: bytes
+    role: str = 'primary'
+    variant: str | None = None
+    track: str | None = None
+
+
+ARTIFACT_KINDS = {'mp4': 'video', 'mov': 'video', 'webm': 'video',
+                  'mp3': 'audio', 'wav': 'audio', 'm4a': 'audio', 'ogg': 'audio', 'flac': 'audio',
+                  'srt': 'text', 'jsonl': 'text', 'jpg': 'image'}
+
+
+def artifact_kind(suffix):
+    return ARTIFACT_KINDS.get(suffix)
+
+
 class GenerationProviders(VolcengineGeneration):
     """Protocol adapters, plus dedicated adapters for vLLM-Omni MiniMax-H3 and Z-Image-Turbo profiles."""
 
     def __init__(self, store, transport=None, poll_interval=3, retry_delays=(0.5, 1.0)):
         super().__init__(store, transport, poll_interval, retry_delays)
-        self.minimax_video = MinimaxVideoGeneration(store, transport, poll_interval)
+        self.minimax_video = MinimaxVideoGeneration(store, transport, poll_interval, retry_delays)
         self.bigmodel_video = BigModelVideoGeneration(store, transport, poll_interval, retry_delays)
+        self.happywan_video = HappyWanVideoGeneration(store, transport, retry_delays=retry_delays)
         self.kling_video = KlingVideoGeneration(store, transport, poll_interval, retry_delays)
         self.higgsfield_open = HiggsfieldOpenGeneration(store, transport, poll_interval, retry_delays)
-        self.vllm_omni = VllmOmniGeneration(store, transport, poll_interval)
+        self.opendev_magi = OpenDevMagiGeneration(store, transport, 5, (5, 5))
+        self.vllm_omni = VllmOmniGeneration(store, transport, poll_interval, retry_delays)
+        self.comfyui = ComfyLocalGeneration(store, transport, poll_interval)
         self.vllm_omni_image = VllmOmniImageGeneration(store, transport, poll_interval)
         self.minimax_image = MinimaxH3Images(transport, poll_interval)
         self.moss_image = MossImages(transport, poll_interval)
@@ -48,6 +73,12 @@ class GenerationProviders(VolcengineGeneration):
         self.zhipu_speech = ZhipuSpeech(transport, poll_interval)
 
     def _profile_adapter(self, config):
+        if config and config.get('protocol') == 'opendev_magi':
+            return self.opendev_magi
+        if config and config.get('protocol') == 'comfyui':
+            return self.comfyui
+        if config and config.get('protocol') == 'happywan_video':
+            return self.happywan_video
         if config and config.get('protocol') == 'higgsfield_open':
             return self.higgsfield_open
         if config and config.get('protocol') == 'bigmodel_video':
@@ -71,6 +102,8 @@ class GenerationProviders(VolcengineGeneration):
             raise ProjectError('视觉分割模型仅用于选区、分割和抠像，请选择生成模型。')
         if input_rules(config)['profile'] == 'vllm-omni-depth':
             raise ProjectError('视频深度模型仅用于深度动作捕捉，请选择生成模型。')
+        if input_rules(config)['profile'] == 'vllm-omni-bodies':
+            raise ProjectError('三维人体模型仅用于视频脱模，请选择生成模型。')
         if input_rules(config)['profile'] == 'vllm-omni-score':
             raise ProjectError('扒谱模型仅用于参照音乐生成，请选择音乐生成模型。')
         adapter = self._profile_adapter(config)
@@ -132,9 +165,21 @@ class GenerationProviders(VolcengineGeneration):
         except (httpx.InvalidURL, ValueError, TypeError, KeyError, AttributeError):
             raise protocol_failure('download') from None
 
-    async def generate(self, config, task, submitted, *, result_ready=None, recovery_cache=None):
+    async def generate_all(self, config, task, submitted, *, result_ready=None, recovery_cache=None):
+        if not config or config.get('protocol') in {None, 'volcengine', 'happywan_video'}:
+            return await super().generate_all(config, task, submitted, result_ready=result_ready,
+                                              recovery_cache=recovery_cache)
+        suffix, data = await self.generate(config, task, submitted, result_ready=result_ready, recovery_cache=recovery_cache)
+        return (GeneratedArtifact(suffix, data),)
+
+    async def generate(self, config, task, submitted, *, result_ready=None, recovery_cache=None,
+                       extra_ready=None):
+        if config.get('protocol') == 'happywan_video':
+            return await self.happywan_video.generate(config, task, submitted, result_ready=result_ready, extra_ready=extra_ready)
         if config.get('protocol') == 'higgsfield_open':
             return await self.higgsfield_open.generate(config, task, submitted, result_ready=result_ready, recovery_cache=recovery_cache)
+        if config.get('protocol') == 'opendev_magi':
+            return await self.opendev_magi.generate(config, task, submitted, result_ready=result_ready, recovery_cache=recovery_cache)
         if input_rules(config)['profile'] == 'bigmodel-glm-image':
             prepared = await asyncio.to_thread(generation_references, self.store, task, config)
             width, height = map(int, task['parameters']['size'].split('x'))
@@ -173,7 +218,8 @@ class GenerationProviders(VolcengineGeneration):
                 watermark=task['parameters'].get('watermark_enabled', True))
             return result.suffix, result.data
         if config.get('protocol') in {None, 'volcengine'} or task['kind'] == 'text':
-            return await super().generate(config, task, submitted, result_ready=result_ready)
+            return await super().generate(config, task, submitted, result_ready=result_ready,
+                                          extra_ready=extra_ready)
         kind, stage = task['kind'], 'submit'
         secrets = (config.get('apiKey', ''),)
         try:
@@ -308,6 +354,8 @@ class GenerationProviders(VolcengineGeneration):
             data, meta['name'], melody_only=params['score_mode'] == 'melody'))
 
     async def cancel(self, config, external_id, *, recovery_cache=None):
+        if config.get('protocol') == 'opendev_magi':
+            return await self.opendev_magi.cancel(config, external_id)
         if config.get('protocol') == 'higgsfield_open':
             return await self.higgsfield_open.cancel(config, external_id, recovery_cache=recovery_cache)
         adapter = self._profile_adapter(config)

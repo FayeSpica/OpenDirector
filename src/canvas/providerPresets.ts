@@ -6,8 +6,11 @@ import { getActiveLocale } from "../i18n/messages.ts";
 const EN_NAMES: Record<string, string> = {
   "智谱 BigModel 视频": "Zhipu BigModel video",
   "OpenAI 兼容": "OpenAI compatible",
+  "MiniMax（中国站）": "MiniMax (China)",
+  "MiniMax（国际站）": "MiniMax (Global)",
   "MiniMax 官方视频": "MiniMax official video",
   "智谱 BigModel": "Zhipu BigModel",
+  "阿里云百炼": "Alibaba Cloud Model Studio",
   "阿里云百炼（北京）": "Alibaba Cloud Model Studio (Beijing)",
   "月之暗面 Kimi 开放平台": "Moonshot Kimi Open Platform",
   "月之暗面 Kimi Code 订阅": "Moonshot Kimi Code subscription",
@@ -16,6 +19,8 @@ const EN_NAMES: Record<string, string> = {
   "MiniMax 官方语音": "MiniMax Official Speech",
   "MOSS 开放平台": "MOSS Open Platform",
   "火山方舟 / Agent Plan": "Volcano Ark / Agent Plan",
+  "OpenDev 视频": "OpenDev video",
+  "火山方舟 / 内容生成": "Volcano Ark / Content Generation",
   "vLLM-Omni 图片接口": "vLLM-Omni image API",
   "vLLM-Omni 语音合成接口": "vLLM-Omni speech synthesis API",
   "vLLM-Omni 音乐生成接口": "vLLM-Omni music generation API",
@@ -23,6 +28,7 @@ const EN_NAMES: Record<string, string> = {
   "vLLM-Omni 视频接口": "vLLM-Omni video API",
   "vLLM-Omni 分割接口": "vLLM-Omni segmentation API",
   "vLLM-Omni 深度接口": "vLLM-Omni depth API",
+  "vLLM-Omni 三维人体接口": "vLLM-Omni 3D body API",
 };
 
 const EN_OPTION_LABELS: Record<string, string> = {
@@ -33,9 +39,11 @@ const EN_OPTION_LABELS: Record<string, string> = {
   视频接口: "Video API",
   分割接口: "Segmentation API",
   深度接口: "Depth API",
+  三维人体接口: "3D body API",
 };
 
 const EN_GROUPS: Record<string, string> = {
+  "OpenDev 视频": "OpenDev video",
   "vLLM-Omni 兼容": "vLLM-Omni compatible",
   "自定义 API": "Custom API",
 };
@@ -117,12 +125,24 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: "minimax-agent",
     logoOrganization: "MiniMaxAI",
-    name: "MiniMax (minimax.cn)",
+    name: "MiniMax（中国站）",
     kinds: ["agent"],
     url: "https://api.minimax.cn/v1",
     protocol: "openai",
     connectionType: "api",
     authMode: "bearer",
+    modelsByKind: { agent: ["MiniMax-M4", "MiniMax-M3.1-Flash"] },
+  },
+  {
+    id: "minimax-agent-global",
+    logoOrganization: "MiniMaxAI",
+    name: "MiniMax（国际站）",
+    kinds: ["agent"],
+    url: "https://api.minimax.io/v1",
+    protocol: "openai",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { agent: ["MiniMax-M4", "MiniMax-M3.1-Flash"] },
   },
   {
     id: "minimax-image",
@@ -158,6 +178,17 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     modelsByKind: {
       video: ["MiniMax-H3", "MiniMax-H3-Highspeed", "MiniMax-H3-Lite", "MiniMax-H3-Max"],
     },
+  },
+  {
+    id: "bailian-video",
+    name: "阿里云百炼",
+    logoOrganization: "Wan-AI",
+    kinds: ["video"],
+    url: "",
+    protocol: "happywan_video",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["happywan", "happywan-prime"] },
   },
   {
     id: "kling-video",
@@ -287,6 +318,41 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
       audio: ["seed-tts-2.0"],
     },
   },
+  {
+    id: "opendev-magi-2",
+    name: "OpenDev 视频",
+    group: "OpenDev 视频",
+    optionLabel: "MAGI-2",
+    kinds: ["video"],
+    url: "https://api.openai-next.com",
+    protocol: "opendev_magi",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["magi-2"] },
+  },
+  {
+    id: "opendev-seedance",
+    name: "OpenDev 视频",
+    group: "OpenDev 视频",
+    optionLabel: "Seedance",
+    kinds: ["video"],
+    url: "https://api.openai-next.com/seedance/api/v3",
+    protocol: "volcengine",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["doubao-seedance-2-0-260128"] },
+  },
+  {
+    id: "ark-content",
+    logoOrganization: "ByteDance-Seed",
+    name: "火山方舟 / 内容生成",
+    kinds: ["audio"],
+    url: "https://ark.cn-beijing.volces.com/api/v3",
+    protocol: "volcengine",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { audio: ["doubao-seed-audio-1-5-261128"] },
+  },
   ...(
     [
       ["vllm-omni-image", "vLLM-Omni 图片接口", "openai", ["image"]],
@@ -306,6 +372,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
         ["image", "video", "vision"],
       ],
       ["vllm-omni-depth", "vLLM-Omni 深度接口", "vllm_omni_depth", ["video"]],
+      ["vllm-omni-bodies", "vLLM-Omni 三维人体接口", "vllm_omni_bodies", ["video"]],
     ] as const
   ).map(([id, name, protocol, kinds]) => ({
     id,
@@ -321,14 +388,30 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   })),
 ];
 
+export function needsObjectStorage(
+  protocol: ModelConfig["protocol"],
+  modelIds: readonly string[],
+  kind?: ModelConfig["kind"],
+): boolean {
+  return (
+    protocol === "volcengine" &&
+    (modelIds.includes("doubao-seed-audio-1-5-261128") ||
+      (kind === "video" && modelIds.length > 0))
+  );
+}
+
 export function providerPresetFor(model: ModelConfig): string {
-  const explicit = PROVIDER_PRESETS.find(
+  const url = model.url.replace(/\/+$/, "");
+  const candidates = PROVIDER_PRESETS.filter(
     (preset) =>
       preset.connectionType === "api" &&
       preset.protocol !== "openai" &&
       preset.protocol === model.protocol &&
       preset.kinds.includes(model.kind),
   );
+  const explicit =
+    candidates.find((preset) => preset.url.replace(/\/+$/, "") === url) ??
+    candidates[0];
   if (explicit) return explicit.id;
   const deployed = PROVIDER_PRESETS.find(
     (preset) =>
@@ -338,7 +421,6 @@ export function providerPresetFor(model: ModelConfig): string {
   );
   if (deployed && model.connectionType === "self_hosted") return deployed.id;
   if (model.connectionType === "self_hosted") return "custom";
-  const url = model.url.replace(/\/+$/, "");
   return (
     PROVIDER_PRESETS.find(
       (preset) =>
@@ -365,13 +447,16 @@ export function providerOptions(
         ? optionLabel(preset.optionLabel)
         : preset.optionLabel,
       group: groupLabel(
-        preset.group === "vLLM-Omni" ? "vLLM-Omni 兼容" : "自定义 API",
+        preset.group === "vLLM-Omni" ? "vLLM-Omni 兼容" : (preset.group ?? "自定义 API"),
       ),
     }),
   );
 }
 
 export function providerLabel(model: ModelConfig) {
+  if (model.protocol === "comfyui") {
+    return getActiveLocale() === "en-US" ? "Local model" : "本地模型";
+  }
   return (
     providerOptions(model.kind).find(
       (item) => item.id === providerPresetFor(model),

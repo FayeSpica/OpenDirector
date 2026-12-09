@@ -5,6 +5,8 @@ import {
   pendingCanvasReferences,
   pendingReferenceInsertion,
   samePendingReferences,
+  sameStagedPendingReferences,
+  unreferencedPendingItems,
 } from "../src/canvas/pendingCanvasReferences.ts";
 
 test("staging keeps blank nodes and media information without treating generation prompts as saved text", () => {
@@ -53,15 +55,8 @@ test("batch insertion keeps existing text, respects the clicked caret and reject
     () => pendingReferenceInsertion("before after", 7, items, 15),
     /整批未插入/,
   );
-  assert.throws(
-    () =>
-      pendingReferenceInsertion(
-        "",
-        0,
-        Array.from({ length: 65 }, () => items[0]!),
-      ),
-    /最多添加 64/,
-  );
+  const many = Array.from({ length: 70 }, () => items[0]!);
+  assert.equal(pendingReferenceInsertion("", 0, many).value, "@A ".repeat(70));
 });
 
 test("same-named selected nodes retain separate identities; title and material changes invalidate preparation", () => {
@@ -116,4 +111,51 @@ test("subjects stage one node with its actual main image; description-only subje
   assert.equal(staged.error, null);
   assert.equal(staged.thumbnail, subject.data.subject!.main.src);
   assert.equal(pendingReferenceInsertion("", 0, [staged]).value, "@角色 ");
+});
+
+test("a node already referenced by the composer is not staged a second time", () => {
+  const text = createNode("text", undefined, { title: "文本 1", text: "正文" });
+  const image = createNode("image", undefined, {
+    title: "图 1",
+    src: "data:image/png,fixture",
+  });
+  const staged = pendingCanvasReferences([text, image]);
+  assert.deepEqual(
+    staged.map((item) => item.nodeId),
+    [text.id, image.id],
+  );
+  const referenced = new Set([text.id, image.id!]);
+  assert.deepEqual(unreferencedPendingItems(staged, referenced), []);
+  assert.deepEqual(
+    unreferencedPendingItems(staged, new Set([text.id])).map((item) => item.nodeId),
+    [image.id],
+  );
+  assert.equal(staged.length, 2);
+});
+
+test("a mixed selection stays fresh while its referenced item is already in the draft", () => {
+  const referencedNode = createNode("text", undefined, {
+    title: "已有参考",
+    text: "正文",
+  });
+  const freshNode = createNode("image", undefined, {
+    title: "新增参考",
+    src: "data:image/png,fixture",
+  });
+  const selected = [referencedNode, freshNode];
+  const referenced = new Set([referencedNode.id]);
+  const filtered = unreferencedPendingItems(
+    pendingCanvasReferences(selected),
+    referenced,
+  );
+  assert.deepEqual(filtered.map((item) => item.nodeId), [freshNode.id]);
+  assert.equal(sameStagedPendingReferences(selected, referenced, filtered), true);
+  assert.equal(
+    sameStagedPendingReferences(
+      selected,
+      referenced,
+      pendingCanvasReferences(selected),
+    ),
+    false,
+  );
 });

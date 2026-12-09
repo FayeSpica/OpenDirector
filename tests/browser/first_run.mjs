@@ -299,7 +299,7 @@ try {
   await page.locator(".react-flow__node").first().waitFor();
   await welcome.waitFor({ state: "hidden" });
   assert.equal(await dismissed(), "dismissed");
-  assert.equal(page.url(), `${base}/?from=onboarding`);
+  await page.waitForURL(`${base}/projects/${projectId}?from=onboarding`);
   const canvas = await page.request.get(base + projectPath + "/canvas", { headers });
   assert.ok(canvas.ok());
   const { snapshot } = await canvas.json();
@@ -405,7 +405,15 @@ try {
       await audio.click();
       assert.equal(await audio.getAttribute("aria-pressed"), "true");
       await categories.getByRole("button", { name: zh ? "概览" : "Overview", exact: true }).click();
-      const language = settings.locator("#model-setup-language");
+      assert.equal(
+        await settings.locator("#model-setup-language").count(),
+        0,
+        "the model setup panel keeps no second language switch",
+      );
+      await settings
+        .getByRole("button", { name: zh ? "通用" : "General", exact: true })
+        .click();
+      const language = settings.locator("#settings-language");
       assert.equal(await language.inputValue(), locale);
       if (width === 1440) await language.selectOption(zh ? "en-US" : "zh-CN");
       await page.keyboard.press("Escape");

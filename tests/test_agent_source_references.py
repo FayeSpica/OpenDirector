@@ -17,7 +17,7 @@ from process_helpers import python_cli
 
 
 ACP_PEER = r'''
-import json, os, subprocess, sys
+import json, os, shlex, subprocess, sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -68,7 +68,8 @@ for line in sys.stdin:
                 'payload': {'specId': spec_id, 'expectedSpecRevision': 1, 'originItemId': item_id},
                 'expectedVersions': versions})
             assert submit['status'] == 'accepted'
-            cli('job', 'wait', submit['jobIds'][0], '--timeout', '15')
+            wait, = submit['next']['commands']
+            cli(*shlex.split(wait)[1:])
             reply = 'Done.'
         elif 'Plan a video trim' in user:
             Path('trim-plan.json').write_text(json.dumps(refs[0]), encoding='utf-8')
@@ -114,6 +115,8 @@ def project(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[1]
     monkeypatch.setenv('PYTHONPATH', os.pathsep.join(str(root / path) for path in ('packages/core/src', 'apps/api/src')))
     local = LocalProjects(tmp_path / 'app')
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'app'))
+    monkeypatch.delenv('OPENDIRECTOR_API_URL', raising=False)
     model = ModelConfigs(local.repository).save('image', 'http://localhost:5567/v1',
         'gpt-image-1', '', connection_type='self_hosted', protocol='openai', auth_mode='none',
         capability_auto_check=False)

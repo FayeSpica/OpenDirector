@@ -446,3 +446,48 @@ async def test_hiding_mentioned_source_during_generation_preserves_spec_and_adop
     finally:
         provider.finish.set()
         await runner.close()
+
+
+@pytest.mark.anyio
+async def test_accepted_job_resumes_while_another_change_is_publishing(project, monkeypatch):
+    store, pid, session = project
+    provider = Provider()
+    runner, config = runtime(project, provider)
+    target, spec = configure(project, config)
+    command = parse_command(dict(commandId=uuid4(), projectId=pid, type='generation.submit',
+        expectedVersions=[ver('canvas_item', target), ver('generation_spec', spec)],
+        payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=target.id)))
+    with monkeypatch.context() as deferred:
+        deferred.setattr(runner, '_launch', lambda *args: None)
+        receipt = await runner.execute(command, session=session)
+    assert receipt.status == 'accepted'
+    target = store.snapshot(pid).canvasItems[0]
+    journaled, release = Event(), Event()
+
+    def pause(stage):
+        if stage == 'journaled':
+            journaled.set()
+            assert release.wait(10)
+
+    monkeypatch.setattr(store, '_checkpoint', pause)
+    publication = asyncio.create_task(asyncio.to_thread(send, store, pid, 'canvas.hide',
+        session=session, versions=[ver('canvas_item', target)], itemId=target.id))
+    try:
+        assert await asyncio.to_thread(journaled.wait, 5)
+        recovered = await runner.recover(str(pid), str(receipt.jobIds[0]))
+        assert recovered.id == receipt.jobIds[0]
+        assert str(recovered.id) in runner.jobs
+    finally:
+        release.set()
+        provider.finish.set()
+        published = await publication
+        try:
+            await asyncio.wait_for(asyncio.gather(*(worker.future for worker in list(runner.jobs.values()))), 10)
+        finally:
+            await runner.close()
+    assert published.status == 'applied'
+    snapshot = store.snapshot(pid)
+    assert not snapshot.canvasItems[0].visible
+    assert snapshot.jobs[0].status == 'succeeded'
+    assert snapshot.jobs[0].inputSnapshot.spec.id == spec.id
+    assert len(provider.calls) == len(snapshot.results) == 1

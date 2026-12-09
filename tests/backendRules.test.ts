@@ -491,3 +491,118 @@ test("structure control sends exactly one video as the control and keeps it out 
     ["reference"],
   );
 });
+
+test("OpenDev local images require upload credentials and share the linked-image budget", () => {
+  const model = { ...config("video", {
+    profile: "opendev-magi-2", allowedKinds: ["text", "image"], maxImages: 10,
+    maxVideos: 0, maxAudios: 0, videoModes: ["first_frame", "reference"], frameRoles: [],
+  }), protocol: "opendev_magi" as const };
+  const settings = { ...video({ videoMode: "reference" }), modelConfigId: model.id };
+  for (const locale of ["zh-CN", "en-US"] as const) {
+    setActiveLocale(locale);
+    const image = media("image");
+    assert.equal(backendBlocker(settings, [image], [model]), null);
+    assert.match(backendBlocker(settings, [media("video")], [model])!, /NextLabs/);
+    const disabled = { ...model, inputRules: { ...model.inputRules, maxImages: 0, allowedKinds: ["text"] as const } };
+    assert.match(backendBlocker(settings, [image], [disabled as unknown as ModelConfig])!, /NextLabs/);
+    const links = Array.from({ length: 10 }, () => ({ kind: "image" as const, url: "https://assets.example.org/image.png" }));
+    assert.match(backendBlocker({ ...settings, referenceMediaUrls: links }, [image], [model])!, /10/);
+  }
+  setActiveLocale("zh-CN");
+});
+
+test("a unified speech model defaults to the unified mode and keeps it", () => {
+  const unified = {
+    ...config("audio", {
+      profile: "seed-audio",
+      allowedKinds: [],
+      maxImages: 0,
+      maxVideos: 0,
+      maxAudios: 0,
+      videoModes: [],
+      audioTasks: ["text2audio"],
+      outputFormats: ["mp3", "wav"],
+    }),
+    protocol: "volcengine" as const,
+    modelId: "doubao-seed-audio-1-5-261128",
+  };
+  const settings = {
+    ...generationDefaults("audio"),
+    modelConfigId: unified.id,
+    prompt: "“你好，这里是 Seed Audio 的试音。”",
+    audioMode: "tts" as const,
+  };
+  const normalized = serviceGenerationSettings(settings, unified);
+  assert.equal(normalized.audioMode, "unified");
+  assert.equal(normalized.voiceName, undefined);
+  assert.equal(backendBlocker(normalized, [], [unified]), null);
+  const reading = {
+    ...unified,
+    inputRules: { ...unified.inputRules, profile: "tts", audioTasks: [] },
+  };
+  assert.match(
+    backendBlocker({ ...settings, audioMode: "unified" }, [], [reading])!,
+    /文本朗读/,
+  );
+});
+
+test("Seed Audio keeps a reusable voice and clears fields that do not apply", () => {
+  const model = {
+    ...config("audio", {
+      profile: "seed-audio",
+      allowedKinds: ["image", "audio", "video"],
+      maxImages: 1,
+      maxVideos: 1,
+      maxAudios: 6,
+      videoModes: [],
+      audioTasks: ["text2audio", "dubbing", "separation"],
+      outputFormats: ["mp3", "wav"],
+    }),
+    url: "https://ark.cn-beijing.volces.com/api/v3",
+    protocol: "volcengine" as const,
+    modelId: "doubao-seed-audio-1-5-261128",
+  };
+  const base = {
+    ...generationDefaults("audio"),
+    modelConfigId: model.id,
+    prompt: "“你好。”",
+    audioMode: "unified" as const,
+    voiceName: "zh_female_vv_uranus_bigtts",
+    outputVideo: true,
+  };
+  const speech = serviceGenerationSettings(
+    { ...base, audioTask: "text2audio" as const },
+    model,
+  );
+  assert.equal(speech.voiceName, "zh_female_vv_uranus_bigtts");
+  assert.equal(speech.outputVideo, true);
+  const dubbed = serviceGenerationSettings(
+    { ...base, audioTask: "dubbing" as const, targetLanguage: "en" },
+    model,
+  );
+  assert.equal(dubbed.voiceName, undefined);
+  assert.equal(dubbed.outputVideo, undefined);
+  assert.equal(dubbed.targetLanguage, "en");
+  const separated = serviceGenerationSettings(
+    { ...base, audioTask: "separation" as const },
+    model,
+  );
+  assert.equal(separated.voiceName, undefined);
+  assert.equal(separated.outputVideo, undefined);
+});
+
+
+test("first-frame local model maps a single image to first-last mode", () => {
+  const local = config("video", {
+    profile: "comfyui-h3", allowedKinds: ["text", "image"], maxImages: 2,
+    videoModes: ["first_frame"], frameRoles: ["first_frame", "last_frame"],
+  });
+  local.protocol = "comfyui";
+  local.modelId = "minimax-h3-lite";
+  local.localCapabilities = ["t2v", "i2v", "flf2v"];
+  const settings = serviceGenerationSettings({
+    ...generationDefaults("video"), modelConfigId: local.id, videoMode: "reference", prompt: "fox",
+  }, local);
+  assert.equal(settings.videoMode, "first-last");
+  assert.equal(backendBlocker(settings, [media("image")], [local]), null);
+});

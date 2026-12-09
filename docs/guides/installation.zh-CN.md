@@ -18,6 +18,16 @@
 
 如果 macOS 提示 **App** 已损坏、识别到恶意软件，或提示 App 会损坏电脑，请停止并反馈原始提示。
 
+## 从旧版桌面应用升级
+
+桌面版、从桌面版安装的终端命令和 pip 安装版默认共用 `~/.opendirector/`。工程保存在 `~/.opendirector/projects/`。
+
+桌面版发现旧工程后，选择「立即迁移」即可复制和校验。选择「稍后再说」会把工程留在旧目录。macOS 和 Linux 可从应用菜单选择「迁移旧版工程」，macOS 和 Windows 也可从工作台的「更多」菜单打开。暂停或意外退出后可从剩余工程继续。如果只剩旧版设置，重新打开向导后选择「迁移设置」。已迁移工程及其后续编辑会保留。同一工程 ID 存在不同版本时，目标版本仍可使用，原始工程留在旧目录。
+
+向导会显示源路径、目标路径、文件总大小和可用空间。迁移会保留原始目录。两处均有同一项模型配置或偏好时，以统一目录中的值为准。首次确认迁移时会补齐缺少的模型配置和凭据。桌面日志与语言偏好继续保存在 Electron 用户数据目录。
+
+也可以在用户终端运行 `opendirector migration detect` 查看盘点结果，再执行 `opendirector migration run --yes` 确认复制。复制前请先退出旧版。需要访问旧工作区时，可以重新打开旧版应用，或使用 `OPENDIRECTOR_ROOT` 显式选择旧目录。
+
 <a name="source-installation"></a>
 
 ## 通过源码或 wheel 安装
@@ -114,6 +124,6 @@ Windows 示例使用 Python 3.12；如果安装了其他受支持版本，请将
 
 新开终端后，先进入仓库目录并重新激活虚拟环境：macOS/Linux 执行 `source .venv/bin/activate`，Windows PowerShell 执行 `.\.venv\Scripts\Activate.ps1`，然后运行 `opendirector serve`。已有虚拟环境无需每次重新创建。
 
-源码安装默认将 `projects/` 和 `.opendirector/` 保存在源码目录；wheel 安装默认使用用户主目录下的 `.opendirector/`。可通过 `OPENDIRECTOR_ROOT` 指定数据目录；安装目录只用于读取应用资源。
+源码安装和 wheel 安装默认使用 `~/.opendirector/`。可通过 `OPENDIRECTOR_ROOT` 指定其他数据目录，例如已保存源码版工程的检出目录。应用资源仍从安装位置读取。
 
 更新源码后重新运行 `python -m pip install -e .`，再启动服务。修改 Python 源码即时生效；修改前端时使用 `opendirector dev`，或重新安装以构建供 `serve` 使用的产物。开发检查见[验证指南](../development/validation.md)。

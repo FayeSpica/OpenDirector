@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PROVIDER_PRESETS, matchingConnections, providerOptions, providerPresetFor } from "../src/canvas/providerPresets.ts";
+import { PROVIDER_PRESETS, matchingConnections, providerLabel, providerOptions, providerPresetFor } from "../src/canvas/providerPresets.ts";
+import { bailianWorkspace, bailianWorkspaceUrl } from "../src/canvas/bailianWorkspace.ts";
 import type { ModelConfig } from "../src/backend/rules.ts";
 import { modelDescription } from "../src/canvas/modelDescriptions.ts";
 import { getActiveLocale, setActiveLocale } from "../src/i18n/messages.ts";
@@ -30,6 +31,31 @@ test("BigModel video uses its native endpoint and preserves its identity in both
 
 test("OpenAI compatible remains first in the image provider dropdown", () => {
   assert.equal(providerOptions("image")[0]?.id, "custom");
+});
+
+test("OpenDev video presets preserve MAGI-2, Seedance, and native Ark connections", () => {
+  const original = getActiveLocale();
+  try {
+    for (const [locale, group] of [["zh-CN", "OpenDev 视频"], ["en-US", "OpenDev video"]] as const) {
+      setActiveLocale(locale);
+      const options = providerOptions("video");
+      assert.deepEqual(options.filter((item) => item.group === group).map((item) => item.optionLabel),
+        ["MAGI-2", "Seedance"]);
+    }
+  } finally {
+    setActiveLocale(original);
+  }
+  for (const [id, protocol, modelId, url] of [
+    ["opendev-magi-2", "opendev_magi", "magi-2", "https://api.openai-next.com"],
+    ["opendev-seedance", "volcengine", "doubao-seedance-2-0-260128", "https://api.openai-next.com/seedance/api/v3"],
+    ["ark", "volcengine", "doubao-seedance-2.0", "https://ark.cn-beijing.volces.com/api/plan/v3"],
+  ] as const) {
+    const model: ModelConfig = { id: "saved-model", kind: "video", modelId, url: url + "/", protocol,
+      connectionType: "api", authMode: "bearer",
+      inputRules: { profile: "", allowedKinds: [], maxImages: 0, maxVideos: 0, maxAudios: 0, videoModes: [] } };
+    assert.equal(providerPresetFor(model), id);
+    assert.equal(PROVIDER_PRESETS.find((item) => item.id === id)?.url, url);
+  }
 });
 
 test("BigModel offers GLM-Image with a localized label and a persistent provider identity", () => {
@@ -67,6 +93,31 @@ test("provider presets separate official protocol from self-hosted model names",
   assert.deepEqual(matchingConnections([{ ...model, providerId: "shared" }, { ...model, id: "two", providerId: "shared" }, { ...model, id: "three", providerId: "other" }], "video", { ...model, protocol: "minimax_video_v2", authMode: "bearer", apiKey: "" }).map((item) => item.id), ["one", "three"]);
 });
 
+test("MiniMax chat presets offer M4 and M3.1 Flash on both regional endpoints", () => {
+  const presets = [
+    { id: "minimax-agent", url: "https://api.minimax.cn/v1", zh: "MiniMax（中国站）", en: "MiniMax (China)" },
+    { id: "minimax-agent-global", url: "https://api.minimax.io/v1", zh: "MiniMax（国际站）", en: "MiniMax (Global)" },
+  ];
+  const previous = getActiveLocale();
+  try {
+    for (const { id, url, zh, en } of presets) {
+      const preset = PROVIDER_PRESETS.find((item) => item.id === id);
+      assert.ok(preset);
+      assert.equal(preset.url, url);
+      assert.deepEqual(preset.kinds, ["agent"]);
+      assert.deepEqual(preset.modelsByKind, { agent: ["MiniMax-M4", "MiniMax-M3.1-Flash"] });
+      assert.equal(preset.protocol, "openai");
+      assert.equal(preset.authMode, "bearer");
+      setActiveLocale("zh-CN");
+      assert.equal(providerOptions("agent").find((item) => item.id === id)?.name, zh);
+      setActiveLocale("en-US");
+      assert.equal(providerOptions("agent").find((item) => item.id === id)?.name, en);
+    }
+  } finally {
+    setActiveLocale(previous);
+  }
+});
+
 test("Beijing Model Studio offers Qwen chat in both languages", () => {
   const preset = PROVIDER_PRESETS.find((item) => item.id === "bailian-beijing");
   assert.ok(preset);
@@ -81,6 +132,47 @@ test("Beijing Model Studio offers Qwen chat in both languages", () => {
     for (const [locale, label] of [["zh-CN", "阿里云百炼（北京）"], ["en-US", "Alibaba Cloud Model Studio (Beijing)"]] as const) {
       setActiveLocale(locale);
       assert.equal(providerOptions("agent").find((item) => item.id === preset.id)?.name, label);
+    }
+  } finally {
+    setActiveLocale(previous);
+  }
+});
+
+test("Model Studio requires a workspace ID and restores the region from saved connections", () => {
+  const workspace = bailianWorkspace("https://ws-example.ap-southeast-1.maas.aliyuncs.com/api/v1");
+  assert.deepEqual(workspace, { id: "ws-example", region: "ap-southeast-1" });
+  assert.equal(bailianWorkspaceUrl(workspace), "https://ws-example.ap-southeast-1.maas.aliyuncs.com/api/v1");
+  const placeholder = bailianWorkspace("https://workspace-id.eu-central-1.maas.aliyuncs.com/api/v1");
+  assert.deepEqual(placeholder, { id: "", region: "eu-central-1" });
+  assert.equal(bailianWorkspaceUrl(placeholder), "");
+  assert.equal(bailianWorkspaceUrl({ id: "llm-example.com", region: "cn-beijing" }), "");
+  assert.equal(bailianWorkspaceUrl({ id: "llm-example", region: "cn-beijing" }),
+    "https://llm-example.cn-beijing.maas.aliyuncs.com/api/v1");
+});
+
+test("Alibaba Cloud Model Studio separates the provider from the HappyWan models", () => {
+  const preset = PROVIDER_PRESETS.find((item) => item.id === "bailian-video");
+  assert.ok(preset);
+  assert.deepEqual(preset.modelsByKind?.video, ["happywan", "happywan-prime"]);
+  assert.equal(preset.url, "");
+  const saved: ModelConfig = {
+    id: "saved-happywan", kind: "video", modelId: "happywan-prime",
+    connectionType: "api", protocol: "happywan_video", authMode: "bearer",
+    url: "https://ws-example.ap-southeast-1.maas.aliyuncs.com/api/v1",
+    inputRules: { profile: "happywan", allowedKinds: [], maxImages: 50, maxVideos: 10, maxAudios: 10, videoModes: [] },
+  };
+  assert.equal(providerPresetFor(saved), preset.id);
+  const previous = getActiveLocale();
+  try {
+    for (const [locale, label] of [
+      ["zh-CN", "阿里云百炼"],
+      ["en-US", "Alibaba Cloud Model Studio"],
+    ] as const) {
+      setActiveLocale(locale);
+      const options = providerOptions("video");
+      assert.equal(options.find((item) => item.id === preset.id)?.name, label);
+      assert.equal(providerLabel(saved), label);
+      assert.equal(options.some((option) => option.name === "HappyWan"), false);
     }
   } finally {
     setActiveLocale(previous);

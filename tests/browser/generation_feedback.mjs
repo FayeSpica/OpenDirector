@@ -90,7 +90,10 @@ async function setup(kind = "image") {
     const s = await state();
     return (
       s.generationSpecs[0]?.prompt === "Feedback probe" &&
-      s.generationSpecs[0]?.modelConfigId
+      s.generationSpecs[0]?.modelConfigId &&
+      (kind !== "video" ||
+        (s.generationSpecs[0].modelConfigId === config.id &&
+          s.generationSpecs[0].parameters.videoMode === "first_frame"))
     );
   });
   await page.getByText("已保存到本机", { exact: true }).waitFor();
@@ -108,6 +111,8 @@ try {
     // Pending submission is visible immediately and prevents repeated intent.
     {
       const { page, state, submit, cancel, overlay } = await setup("video");
+      const intentMode = (await state()).generationSpecs[0].parameters.videoMode;
+      assert.equal(intentMode, "first_frame");
       const hold = gate();
       let submissions = 0;
       await page.route("**/commands", async (route) => {
@@ -169,11 +174,11 @@ try {
       assert.equal(submissions, 1);
       assert.equal(
         snapshot.generationSpecs[0].parameters.videoMode,
-        "reference",
+        intentMode,
       );
       assert.equal(
         snapshot.jobs[0].inputSnapshot.spec.parameters.videoMode,
-        "first_frame",
+        intentMode,
       );
       await call("/api/creation-test-gate", { open: true });
       await until(async () => (await state()).jobs[0]?.status === "succeeded");

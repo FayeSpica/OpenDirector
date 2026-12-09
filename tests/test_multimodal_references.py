@@ -17,7 +17,7 @@ import pytest
 from opendirector.application.creation_generation import CreationGeneration
 from opendirector.application.creation_tool_assets import CreationToolAssets
 from generation_helpers import new_project
-from opendirector.domain.input_rules import MAX_REFERENCES, input_rules
+from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.references import project_content
 from opendirector.infrastructure.local_projects import LocalProjects

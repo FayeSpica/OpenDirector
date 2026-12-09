@@ -12,12 +12,12 @@ export const RULE_FACTS = {
   "timelineFontBytes": 33554432,
   "timelineFontTotalBytes": 67108864,
   "timelineDurationEpsilon": 0.0005,
-  "maxReferences": 64,
   "textReferenceBytes": 65536,
   "agentImageBytes": 33554432,
   "defaultVideoBytes": 52428800,
   "frameImageLimit": 2,
   "promptMaxLength": 20000,
+  "referenceContentParts": 2000,
   "textMaxTokens": 32768,
   "textDefaultMaxTokens": 8192,
   "lyricsMaxLength": 5000,
@@ -67,7 +67,7 @@ export function aspectRatioChoices(input: {
     ];
   }
   if (input.kind === "video" && input.publishedRatios != null) {
-    if (input.videoMode === "control" || input.videoMode === "first-last" && input.protocol !== "higgsfield_open") return ["auto"];
+    if (input.videoMode === "control" || input.videoMode === "edit" || input.videoMode === "extend" || (input.videoMode === "first-last" && input.protocol !== "higgsfield_open" && input.protocol !== "happywan_video" && input.protocol !== "comfyui")) return ["auto"];
     return ["auto", ...input.publishedRatios];
   }
   const framed = input.protocol === "volcengine" || input.dimensioned;
@@ -145,8 +145,8 @@ export function effectiveVideoMode(input: {
   readonly allowedModes: readonly string[];
   readonly hasNonTextMedia: boolean;
   readonly configured: boolean;
-}): "continuation" | "control" | "first_frame" | "reference" {
-  if (input.mode === "continuation" || input.mode === "control") return input.mode;
+}): "continuation" | "control" | "first_frame" | "reference" | "edit" | "extend" {
+  if (input.mode === "continuation" || input.mode === "control" || input.mode === "edit" || input.mode === "extend") return input.mode;
   if (input.mode === "first-last" || input.mode === "first_frame") {
     return "first_frame";
   }
@@ -183,9 +183,11 @@ export function referenceByteLimit(input: {
 
 export function promptOptionalWithMedia(input: {
   readonly profile?: string;
+  readonly mode?: string;
   readonly hasMedia: boolean;
 }): boolean {
-  return input.profile === "higgsfield-magi-2" && input.hasMedia;
+  return input.hasMedia && (input.profile === "higgsfield-magi-2" ||
+    (input.profile === "happywan" && input.mode !== "edit" && input.mode !== "extend"));
 }
 
 export const RULE_DERIVATION_VECTORS = [
@@ -246,6 +248,26 @@ export const RULE_DERIVATION_VECTORS = [
     "expected": false
   },
   {
+    "name": "happywan-frame-prompt-optional",
+    "fn": "promptOptionalWithMedia",
+    "input": {
+      "profile": "happywan",
+      "mode": "first_frame",
+      "hasMedia": true
+    },
+    "expected": true
+  },
+  {
+    "name": "happywan-edit-prompt-required",
+    "fn": "promptOptionalWithMedia",
+    "input": {
+      "profile": "happywan",
+      "mode": "edit",
+      "hasMedia": true
+    },
+    "expected": false
+  },
+  {
     "name": "image-ratios-drop-auto-and-duplicates",
     "fn": "aspectRatioChoices",
     "input": {
@@ -283,6 +305,26 @@ export const RULE_DERIVATION_VECTORS = [
     },
     "expected": [
       "auto"
+    ]
+  },
+  {
+    "name": "video-first-last-comfyui-keeps-ratios",
+    "fn": "aspectRatioChoices",
+    "input": {
+      "kind": "video",
+      "videoMode": "first-last",
+      "publishedRatios": [
+        "16:9",
+        "9:16"
+      ],
+      "protocol": "comfyui",
+      "dimensioned": true,
+      "imageOutputRatios": []
+    },
+    "expected": [
+      "auto",
+      "16:9",
+      "9:16"
     ]
   },
   {

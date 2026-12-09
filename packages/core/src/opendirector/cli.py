@@ -11,12 +11,12 @@ STARTED = time.monotonic()
 
 from contextlib import redirect_stdout
 from enum import Enum
+import errno
 from hashlib import sha256
 import inspect
 import json
 import os
 from pathlib import Path
-import re
 import socket
 import shlex
 import subprocess
@@ -30,13 +30,14 @@ import httpx
 from pydantic import ValidationError
 import typer
 from typer._click.exceptions import UsageError
+from typer.core import TyperCommand
 
-from opendirector.agent.tools import COMMANDS, command_help
-from opendirector.application.creation_canvas import DELIVERY_GUIDANCE
+from opendirector.agent.command_help import COMMANDS, command_help
 from opendirector.domain.creation.assets import (
     ASSET_DOWNLOAD_ENGLISH, ASSET_REVISION_HEADER, AssetDownloadFile, AssetDownloadReceipt,
 )
 from opendirector.domain.creation.commands import COMMAND_MODELS, command_fingerprint, parse_command
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message, kebab
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.domain.url_import import url_import_error, url_import_message
@@ -58,6 +59,7 @@ GROUP_HELP = {
     "canvas": "Display, arrange, hide and configure canvas items.",
     "video": "Create video generation nodes or trim a source video.",
     "job": "Inspect, wait for, cancel or recover generation jobs.",
+    "receipt": "Inspect persisted receipts for earlier commands or operation IDs.",
     "artifact": "Register files from the active agent execution directory.",
     "generation-spec": "Create, edit and restore generation settings and prompts.",
     "reference": "Add, update, restore or remove generation input references.",
@@ -65,16 +67,13 @@ GROUP_HELP = {
     "result": "Select a generated result for adoption.",
     "editor": "Create and save editable media documents.",
     "timeline": "Discover resources for editable timelines.",
+    "motion": "Inspect skills, inspect or edit scenes, preview frames and render Web Motion documents.",
     "pipeline": "Plan, run, pause, resume, cancel and retry canvas Pipelines.",
     "group": "Save and publish segment run plans.",
     "history": "Undo or redo reversible project operations.",
     "creation": "Apply multiple project operations atomically.",
 }
 groups: dict[str, typer.Typer] = {}
-
-
-def kebab(name: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", "-", name).replace("_", "-").lower()
 
 
 def group(name: str) -> typer.Typer:
@@ -86,7 +85,7 @@ def group(name: str) -> typer.Typer:
 
 # Discovery must not fall behind the parser: commands that are not built from a
 # command model are described from the registered click command itself.
-HIDDEN_COMMANDS = frozenset({"capabilities", "serve", "dev", "desktop"})
+HIDDEN_COMMANDS = frozenset({"capabilities", "serve", "dev", "desktop", "migration"})
 
 
 def registered_commands():
@@ -154,6 +153,894 @@ def timeline_export(ctx: typer.Context, editor_id: Annotated[UUID, typer.Option(
     emit(dict(path=str(output), editorId=str(editor_id), revision=revision))
 
 
+def _cli_motion_msg(zh: str, en: str) -> str:
+    return zh if os.environ.get("OPENDIRECTOR_LANGUAGE", "en-US").lower().startswith("zh") else en
+
+
+def _motion_api_request(client, method: str, path: str, **kwargs):
+    try:
+        return client.request(method, path, **kwargs)
+    except httpx.RequestError as error:
+        message = _cli_motion_msg(
+            "motion 子命令需要正在运行的 API，请启动 API 并检查 OPENDIRECTOR_API_URL。",
+            "motion commands require a running API. Start the API and check OPENDIRECTOR_API_URL.",
+        )
+        raise ProjectError(f"{message} {error.request.url}", status=503, code="motion_api_unavailable") from error
+
+
+def _motion_editor_payload(client, editor_id: UUID, *, snap: dict | None = None) -> dict:
+    snap = snap if snap is not None else client.snapshot()
+    project_id = str((snap.get("project") or {}).get("id") or (client.project if client.project is not None else "")).strip()
+    if not project_id:
+        raise ProjectError(
+            _cli_motion_msg("缺少目标项目 ID，请通过 --project 指定。", "Target project ID is required; pass --project UUID."),
+            status=400,
+            code="invalid_project",
+        )
+    doc = next(
+        (d for d in snap.get("editorDocuments", []) if str(d.get("id")) == str(editor_id) and d.get("kind") == "motion"),
+        None,
+    )
+    if doc is None:
+        raise ProjectError(
+            _cli_motion_msg("未找到对应的动效编辑文档。", "Motion editor document not found."),
+            status=404,
+            code="missing_object",
+        )
+    data = doc.get("data") or {}
+    web = data.get("web")
+    if not isinstance(web, dict) or not str(web.get("html") or "").strip():
+        raise ProjectError(
+            _cli_motion_msg("动效编辑文档尚未包含可渲染的 Web 画面内容。", "Motion editor document does not contain renderable Web content."),
+            status=422,
+            code="invalid_input",
+        )
+    bindings = []
+    for item in data.get("inputs") or []:
+        asset = item.get("asset") or {}
+        kind = asset.get("kind")
+        if kind not in {"image", "video", "audio"}:
+            continue
+        bindings.append(
+            {
+                "id": str(item.get("id") or ""),
+                "assetId": str(asset.get("assetId") or ""),
+                "kind": kind,
+                "title": str(item.get("title") or ""),
+                "src": "",
+            }
+        )
+    return {
+        "projectId": project_id,
+        "web": web,
+        "width": int(data.get("width") or 1920),
+        "height": int(data.get("height") or 1080),
+        "fps": int(data.get("fps") or 30),
+        "duration": float(data.get("duration") or 8.0),
+        "mediaBindings": bindings,
+        "audioVolume": float(data.get("audioVolume") if data.get("audioVolume") is not None else 1.0),
+        "videoAudioVolume": float(data.get("videoAudioVolume") if data.get("videoAudioVolume") is not None else 1.0),
+    }
+
+
+@group("motion").command("skills", help="List built-in Web Motion Director skills and how to read them.")
+def motion_skills(ctx: typer.Context):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        emit(client.call("motion_skills", {}))
+        return
+    try:
+        emit(_motion_api_request(client, "GET", "/api/creation/motion/skills"))
+    except ProjectError as exc:
+        if exc.code != "motion_api_unavailable":
+            raise
+        from opendirector.application.motion_skills import motion_skills_catalog
+
+        emit(motion_skills_catalog())
+
+
+@group("motion").command("skill-read", help="Read a Web Motion Director skill (SKILL.md by default) or one of its reference files.")
+def motion_skill_read(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="Motion Director skill name, e.g. motion-director.")],
+    file: Annotated[
+        str | None,
+        typer.Option("--file", help="Optional relative file path inside the skill, e.g. references/web-motion-cookbook.md."),
+    ] = None,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        args: dict[str, object] = {"name": name}
+        if file is not None:
+            args["file"] = file
+        emit(client.call("motion_skill_read", args))
+        return
+    try:
+        params = {"file": file} if file is not None else None
+        emit(_motion_api_request(client, "GET", f"/api/creation/motion/skills/{quote(name, safe='')}", params=params))
+    except ProjectError as exc:
+        if exc.code != "motion_api_unavailable":
+            raise
+        from opendirector.application.motion_skills import get_motion_skill_or_raise
+
+        emit(get_motion_skill_or_raise(name, file))
+
+
+def _read_cli_text_source(path: Path, *, max_bytes: int = 524288) -> str:
+    if str(path) == "-":
+        raw = sys.stdin.buffer.read(max_bytes + 1)
+    else:
+        with path.open("rb") as stream:
+            raw = stream.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError(f"File {path} exceeds {max_bytes} bytes.")
+    return raw.decode("utf-8-sig")
+
+
+def _live_exec_path_arg(path: Path) -> str:
+    if path.is_absolute():
+        return str(path)
+    cwd_cand = Path.cwd() / path
+    if os.path.lexists(cwd_cand):
+        return os.path.abspath(cwd_cand)
+    return str(path)
+
+
+def _resolve_motion_project_id(client) -> UUID:
+    if client.project is not None:
+        return UUID(str(client.project))
+    snap = client.snapshot()
+    raw = str((snap.get("project") or {}).get("id") or "").strip()
+    if not raw:
+        raise ProjectError(
+            _cli_motion_msg("缺少目标项目 ID，请通过 --project 指定。", "Target project ID is required; pass --project UUID."),
+            status=400,
+            code="invalid_project",
+        )
+    return UUID(raw)
+
+
+def _execute_cli_motion_edit(client, action: str, arguments: dict[str, object]) -> None:
+    operation = client.operation_id or uuid4()
+    if client.live:
+        live_args = {k: v for k, v in arguments.items() if v is not None}
+        live_args["action"] = action
+        if client.operation_id is not None:
+            live_args["operationId"] = str(client.operation_id)
+        value = client.call("motion_edit", live_args, identity=operation)
+        emit(_enrich_motion_publish_receipt(client, value))
+        return
+
+    params = dict(arguments)
+    if params.get("htmlPath") is not None:
+        params["html"] = _read_cli_text_source(Path(str(params["htmlPath"])))
+    if params.get("cssPath") is not None:
+        params["css"] = _read_cli_text_source(Path(str(params["cssPath"])))
+    if params.get("scriptPath") is not None:
+        params["script"] = _read_cli_text_source(Path(str(params["scriptPath"])))
+    if params.get("patchesPath") is not None:
+        raw_patches = json.loads(_read_cli_text_source(Path(str(params["patchesPath"]))))
+        if not isinstance(raw_patches, list):
+            raise ValueError("--file must contain a JSON array of clip patch objects.")
+        params["patches"] = raw_patches
+
+    project_id = _resolve_motion_project_id(client)
+    for key in ("htmlPath", "cssPath", "scriptPath", "patchesPath"):
+        params.pop(key, None)
+    client.open()
+    value = _motion_api_request(client, "POST", "/api/creation/motion/edit", json={
+        "projectId": str(project_id), "commandId": str(operation),
+        "edit": {"action": action, **{k: v for k, v in params.items() if v is not None}},
+    })
+    emit(_enrich_motion_publish_receipt(client, value))
+
+
+@group("motion").command("scene", help="Inspect a Motion document clip summary, theme, input slots, and optional scoped source without an edit lease.")
+def motion_scene(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    revision: Annotated[int | None, typer.Option(min=1, help="Optional historical document revision.")] = None,
+    include_source: Annotated[bool, typer.Option("--include-source", help="Include HTML/CSS/script source sections (enabled automatically with --clip-id or --section/--sections).")] = False,
+    clip_id: Annotated[str | None, typer.Option("--clip-id", help="Scope HTML/CSS source to a single data-clip-id.")] = None,
+    section: Annotated[
+        list[str] | None,
+        typer.Option("--section", "--sections", help="Limit source sections to html, css, or script (repeatable)."),
+    ] = None,
+    script_offset: Annotated[int, typer.Option(min=0, help="Character offset when reading script source.")] = 0,
+    script_limit: Annotated[int, typer.Option(min=1000, max=65536, help="Maximum script characters to return.")] = 65536,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    clean_sections: list[str] | None = None
+    if section:
+        invalid_sec = [s for s in section if s not in {"html", "css", "script"}]
+        if invalid_sec:
+            raise typer.BadParameter(f"--section accepts only html, css, or script (got {', '.join(invalid_sec)}).")
+        clean_sections = list(section)
+    effective_include_source = include_source or bool(clip_id) or bool(clean_sections)
+    if client.live:
+        args: dict[str, object] = {
+            "editorId": str(editor_id),
+            "includeSource": effective_include_source,
+            "scriptOffset": script_offset,
+            "scriptLimit": script_limit,
+        }
+        if revision is not None:
+            args["revision"] = revision
+        if clip_id is not None:
+            args["clipId"] = clip_id
+        if clean_sections:
+            args["sections"] = clean_sections
+        emit(client.call("motion_scene", args))
+        return
+    from opendirector.application.motion_composition import inspect_motion_document_scene
+
+    doc = client.query("object.get", objectId=str(editor_id), **({"revision": revision} if revision is not None else {}))
+    emit(
+        inspect_motion_document_scene(
+            doc,
+            include_source=effective_include_source,
+            clip_id=clip_id,
+            sections=clean_sections,
+            script_offset=script_offset,
+            script_limit=script_limit,
+        )
+    )
+
+
+@group("motion").command("save-files", help="Create a Motion document (and optional canvas node) or replace its composition from local HTML/CSS/JS files.")
+def motion_save_files(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID | None, typer.Option(help="Existing Motion editor UUID (or new deterministic UUID with --create).")] = None,
+    create: Annotated[bool, typer.Option("--create", help="Create a new Motion document instead of updating an existing one.")] = False,
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected revision when updating an existing Motion document.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision> when updating.")] = None,
+    html_file: Annotated[Path | None, typer.Option(help="HTML/SVG stage markup file path (- reads stdin).")] = None,
+    html: Annotated[str | None, typer.Option(help="Inline HTML/SVG stage markup.")] = None,
+    css_file: Annotated[Path | None, typer.Option(help="Scoped CSS3 stylesheet file path.")] = None,
+    css: Annotated[str | None, typer.Option(help="Inline CSS3 stylesheet.")] = None,
+    script_file: Annotated[Path | None, typer.Option(help="Deterministic per-frame JS body file path.")] = None,
+    script: Annotated[str | None, typer.Option(help="Inline per-frame JS body.")] = None,
+    theme: Annotated[str | None, typer.Option(help="Optional theme JSON object (e.g. '{\"background\":\"#0B1120\",\"accentColor\":\"#D6A85A\",\"textColor\":\"#F2F5FA\"}').")] = None,
+    width: Annotated[int | None, typer.Option(min=320, max=3840, help="Stage width in even pixels.")] = None,
+    height: Annotated[int | None, typer.Option(min=240, max=2160, help="Stage height in even pixels.")] = None,
+    fps: Annotated[int | None, typer.Option(min=1, max=60, help="Frames per second.")] = None,
+    duration: Annotated[float | None, typer.Option(min=0.5, max=300.0, help="Duration in seconds.")] = None,
+    x: Annotated[float | None, typer.Option(help="Canvas X coordinate when creating a visible Motion node.")] = None,
+    y: Annotated[float | None, typer.Option(help="Canvas Y coordinate when creating a visible Motion node.")] = None,
+    canvas_width: Annotated[float | None, typer.Option(help="Canvas card width when creating a Motion node.")] = None,
+    canvas_height: Annotated[float | None, typer.Option(help="Canvas card height when creating a Motion node.")] = None,
+    title: Annotated[str | None, typer.Option(help="Canvas node title when creating a Motion node.")] = None,
+    item_id: Annotated[UUID | None, typer.Option(help="Optional deterministic canvas item UUID when creating a Motion node.")] = None,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if html_file is not None and html is not None:
+        raise typer.BadParameter("Pass either --html-file or --html, not both.")
+    if css_file is not None and css is not None:
+        raise typer.BadParameter("Pass either --css-file or --css, not both.")
+    if script_file is not None and script is not None:
+        raise typer.BadParameter("Pass either --script-file or --script, not both.")
+    if html_file is None and html is None:
+        raise typer.BadParameter("Pass --html-file or --html.")
+    if (x is None) != (y is None):
+        raise typer.BadParameter("Pass both --x and --y when placing a Motion canvas node.")
+
+    parsed_theme = None
+    if theme is not None:
+        parsed_theme = json.loads(theme)
+        if not isinstance(parsed_theme, dict):
+            raise typer.BadParameter("--theme must be a JSON object.")
+
+    args: dict[str, object] = {
+        "create": create or (editor_id is None),
+        "editorId": str(editor_id) if editor_id is not None else None,
+        "itemId": str(item_id) if item_id is not None else None,
+        "expectedRevision": expected_revision,
+        "expectedVersion": expected_version,
+        "theme": parsed_theme,
+        "width": width,
+        "height": height,
+        "fps": fps,
+        "duration": duration,
+        "x": x,
+        "y": y,
+        "canvasWidth": canvas_width,
+        "canvasHeight": canvas_height,
+        "title": title,
+        "html": html,
+        "css": css,
+        "script": script,
+    }
+    for key_file, key_inline, key_path in (
+        (html_file, "html", "htmlPath"),
+        (css_file, "css", "cssPath"),
+        (script_file, "script", "scriptPath"),
+    ):
+        if key_file is not None:
+            if str(key_file) == "-":
+                args[key_inline] = _read_cli_text_source(key_file)
+            elif client.live:
+                args[key_path] = _live_exec_path_arg(key_file)
+            else:
+                args[key_path] = str(key_file)
+    _execute_cli_motion_edit(client, "save_files", args)
+
+
+@group("motion").command("set-theme", help="Update Motion stage theme colors and/or duration without rewriting HTML or CSS.")
+def motion_set_theme(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    background: Annotated[str | None, typer.Option(help="Primary background color (#RRGGBB).")] = None,
+    background_gradient_to: Annotated[str | None, typer.Option(help="Secondary gradient color (#RRGGBB or 'none' to clear).")] = None,
+    accent_color: Annotated[str | None, typer.Option(help="Primary accent color (#RRGGBB).")] = None,
+    text_color: Annotated[str | None, typer.Option(help="Primary ink color (#RRGGBB).")] = None,
+    surface_color: Annotated[str | None, typer.Option(help="Surface tint color (#RRGGBB or 'none' to clear).")] = None,
+    border_color: Annotated[str | None, typer.Option(help="Hairline border color (#RRGGBB or 'none' to clear).")] = None,
+    duration: Annotated[float | None, typer.Option(min=0.5, max=300.0, help="Updated duration in seconds.")] = None,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    _execute_cli_motion_edit(
+        client,
+        "set_theme",
+        {
+            "editorId": str(editor_id),
+            "expectedRevision": expected_revision,
+            "expectedVersion": expected_version,
+            "background": background,
+            "backgroundGradientTo": background_gradient_to,
+            "accentColor": accent_color,
+            "textColor": text_color,
+            "surfaceColor": surface_color,
+            "borderColor": border_color,
+            "duration": duration,
+        },
+    )
+
+
+@group("motion").command("upsert-clip", help="Insert or replace a single [data-clip-id] HTML block and optional scoped CSS.")
+def motion_upsert_clip(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    clip_id: Annotated[str, typer.Option("--clip-id", help="Target data-clip-id identifier.")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    html_file: Annotated[Path | None, typer.Option(help="Clip HTML snippet file (- reads stdin).")] = None,
+    html: Annotated[str | None, typer.Option(help="Inline clip HTML snippet.")] = None,
+    css_file: Annotated[Path | None, typer.Option(help="Optional scoped CSS snippet file.")] = None,
+    css: Annotated[str | None, typer.Option(help="Optional inline scoped CSS snippet.")] = None,
+    remove_id: Annotated[list[str] | None, typer.Option("--remove-id", help="Additional clip IDs to remove atomically (repeatable).")] = None,
+    clear_overrides: Annotated[bool, typer.Option("--clear-overrides", help="Clear existing non-lane overrides for this clip.")] = False,
+    unlock: Annotated[bool, typer.Option("--unlock", help="Allow modifying or removing locked clip(s) when authorized.")] = False,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if (html_file is None) == (html is None):
+        raise typer.BadParameter("Pass exactly one of --html-file or --html.")
+    if css_file is not None and css is not None:
+        raise typer.BadParameter("Pass either --css-file or --css, not both.")
+    args: dict[str, object] = {
+        "editorId": str(editor_id),
+        "clipId": clip_id,
+        "expectedRevision": expected_revision,
+        "expectedVersion": expected_version,
+        "html": html,
+        "css": css,
+        "removeIds": list(remove_id) if remove_id else None,
+        "clearOverrides": clear_overrides,
+        "unlock": unlock,
+    }
+    if html_file is not None:
+        if str(html_file) == "-":
+            args["html"] = _read_cli_text_source(html_file)
+        elif client.live:
+            args["htmlPath"] = _live_exec_path_arg(html_file)
+        else:
+            args["htmlPath"] = str(html_file)
+    if css_file is not None:
+        if str(css_file) == "-":
+            args["css"] = _read_cli_text_source(css_file)
+        elif client.live:
+            args["cssPath"] = _live_exec_path_arg(css_file)
+        else:
+            args["cssPath"] = str(css_file)
+    _execute_cli_motion_edit(client, "upsert_clip", args)
+
+
+@group("motion").command("patch-clips", help="Apply non-destructive timing, copy, typography, or layout overrides to one or more clips.")
+def motion_patch_clips(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    patches: Annotated[str | None, typer.Option(help="JSON array of clip patch objects, e.g. '[{\"id\":\"hero\",\"dy\":-24}]'.")] = None,
+    file: Annotated[Path | None, typer.Option(help="JSON file containing an array of clip patch objects (- reads stdin).")] = None,
+    unlock: Annotated[bool, typer.Option("--unlock", help="Allow modifying locked clip(s) when authorized.")] = False,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if (patches is None) == (file is None):
+        raise typer.BadParameter("Pass exactly one of --patches or --file.")
+    args: dict[str, object] = {
+        "editorId": str(editor_id),
+        "expectedRevision": expected_revision,
+        "expectedVersion": expected_version,
+        "unlock": unlock,
+    }
+    if patches is not None:
+        parsed = json.loads(patches)
+        if not isinstance(parsed, list):
+            raise typer.BadParameter("--patches must be a JSON array.")
+        args["patches"] = parsed
+    elif file is not None:
+        if str(file) == "-":
+            parsed = json.loads(_read_cli_text_source(file))
+            if not isinstance(parsed, list):
+                raise typer.BadParameter("--file stdin must contain a JSON array.")
+            args["patches"] = parsed
+        elif client.live:
+            args["patchesPath"] = _live_exec_path_arg(file)
+        else:
+            args["patchesPath"] = str(file)
+    _execute_cli_motion_edit(client, "patch_clips", args)
+
+
+@group("motion").command("patch-css", help="Patch a targeted snippet in web.css or replace web.css from a file.")
+def motion_patch_css(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    find: Annotated[str | None, typer.Option(help="Exact CSS snippet to find in web.css.")] = None,
+    replace: Annotated[str | None, typer.Option(help="Replacement CSS snippet.")] = None,
+    replace_all: Annotated[bool, typer.Option("--replace-all", help="Replace all occurrences of --find.")] = False,
+    css_file: Annotated[Path | None, typer.Option(help="Replace entire web.css from file (- reads stdin).")] = None,
+    css: Annotated[str | None, typer.Option(help="Replace entire web.css from inline string.")] = None,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    has_find = find is not None
+    has_full = css_file is not None or css is not None
+    if has_find == has_full:
+        raise typer.BadParameter("Pass either --find/--replace or --css-file/--css.")
+    if css_file is not None and css is not None:
+        raise typer.BadParameter("Pass either --css-file or --css, not both.")
+    args: dict[str, object] = {
+        "editorId": str(editor_id),
+        "expectedRevision": expected_revision,
+        "expectedVersion": expected_version,
+        "find": find,
+        "replace": replace if replace is not None else ("" if has_find else None),
+        "replaceAll": replace_all,
+        "css": css,
+    }
+    if css_file is not None:
+        if str(css_file) == "-":
+            args["css"] = _read_cli_text_source(css_file)
+        elif client.live:
+            args["cssPath"] = _live_exec_path_arg(css_file)
+        else:
+            args["cssPath"] = str(css_file)
+    _execute_cli_motion_edit(client, "patch_css", args)
+
+
+@group("motion").command("patch-script", help="Patch a targeted snippet in web.script or replace web.script from a file.")
+def motion_patch_script(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    find: Annotated[str | None, typer.Option(help="Exact JS snippet to find in web.script.")] = None,
+    replace: Annotated[str | None, typer.Option(help="Replacement JS snippet.")] = None,
+    replace_all: Annotated[bool, typer.Option("--replace-all", help="Replace all occurrences of --find.")] = False,
+    script_file: Annotated[Path | None, typer.Option(help="Replace entire web.script from file (- reads stdin).")] = None,
+    script: Annotated[str | None, typer.Option(help="Replace entire web.script from inline string.")] = None,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    has_find = find is not None
+    has_full = script_file is not None or script is not None
+    if has_find == has_full:
+        raise typer.BadParameter("Pass either --find/--replace or --script-file/--script.")
+    if script_file is not None and script is not None:
+        raise typer.BadParameter("Pass either --script-file or --script, not both.")
+    args: dict[str, object] = {
+        "editorId": str(editor_id),
+        "expectedRevision": expected_revision,
+        "expectedVersion": expected_version,
+        "find": find,
+        "replace": replace if replace is not None else ("" if has_find else None),
+        "replaceAll": replace_all,
+        "script": script,
+    }
+    if script_file is not None:
+        if str(script_file) == "-":
+            args["script"] = _read_cli_text_source(script_file)
+        elif client.live:
+            args["scriptPath"] = _live_exec_path_arg(script_file)
+        else:
+            args["scriptPath"] = str(script_file)
+    _execute_cli_motion_edit(client, "patch_script", args)
+
+
+@group("motion").command("remove-clips", help="Remove one or more [data-clip-id] elements and their scoped CSS/overrides.")
+def motion_remove_clips(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    clip_id: Annotated[list[str], typer.Option("--clip-id", help="Clip ID to remove (repeatable).")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    unlock: Annotated[bool, typer.Option("--unlock", help="Allow removing locked clip(s) when authorized.")] = False,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    _execute_cli_motion_edit(
+        client,
+        "remove_clips",
+        {
+            "editorId": str(editor_id),
+            "expectedRevision": expected_revision,
+            "expectedVersion": expected_version,
+            "ids": list(clip_id),
+            "unlock": unlock,
+        },
+    )
+
+
+@group("motion").command("reorder-clip", help="Move a [data-clip-id] layer to front, back, forward, or backward.")
+def motion_reorder_clip(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    clip_id: Annotated[str, typer.Option("--clip-id", help="Clip ID to reorder.")],
+    position: Annotated[Literal["front", "back", "forward", "backward"], typer.Option("--position", help="Target stacking order: front, back, forward, or backward.")],
+    expected_revision: Annotated[int | None, typer.Option(min=1, help="Expected current editor_document revision.")] = None,
+    expected_version: Annotated[str | None, typer.Option(help="Expected version editor_document:<UUID>:<revision>.")] = None,
+    unlock: Annotated[bool, typer.Option("--unlock", help="Allow reordering a locked clip when authorized.")] = False,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    _execute_cli_motion_edit(
+        client,
+        "reorder_clip",
+        {
+            "editorId": str(editor_id),
+            "expectedRevision": expected_revision,
+            "expectedVersion": expected_version,
+            "clipId": clip_id,
+            "position": position,
+            "unlock": unlock,
+        },
+    )
+
+
+def _parse_csv_floats(raw: str | None, flag: str) -> list[float] | None:
+    if raw is None or not raw.strip():
+        return None
+    try:
+        vals = [float(part.strip()) for part in raw.split(",") if part.strip()]
+    except ValueError:
+        raise typer.BadParameter(f"{flag} expects comma-separated numbers (e.g. 0.5,2.4,5.0).") from None
+    if not vals:
+        raise typer.BadParameter(f"{flag} expects at least one number.")
+    return vals
+
+
+def _parse_csv_ints(raw: str | None, flag: str) -> list[int] | None:
+    if raw is None or not raw.strip():
+        return None
+    try:
+        vals = [int(part.strip()) for part in raw.split(",") if part.strip()]
+    except ValueError:
+        raise typer.BadParameter(f"{flag} expects comma-separated integers (e.g. 0,30,60).") from None
+    if not vals:
+        raise typer.BadParameter(f"{flag} expects at least one integer.")
+    return vals
+
+
+@group("motion").command("inspect", help="Inspect rendered frames and layout diagnostics for a saved Motion document.")
+def motion_inspect(
+    ctx: typer.Context,
+    editor_id: Annotated[UUID, typer.Option(help="Motion editor document UUID.")],
+    mode: Annotated[Literal["overview", "range", "seam", "mobile"] | None, typer.Option(help="Sampling mode; inferred from --seam-at/--range/--mobile-preview when omitted.")] = None,
+    clip_id: Annotated[str | None, typer.Option("--clip-id", help="Focus sampling around a specific data-clip-id.")] = None,
+    target: Annotated[list[str] | None, typer.Option("--target", "--targets", help="Additional CSS selector to measure in frame diagnostics (repeatable).")] = None,
+    times: Annotated[str | None, typer.Option("--times", help="Comma-separated sample timestamps in seconds, e.g. 0.5,2.4,5.8.")] = None,
+    frame_indices: Annotated[str | None, typer.Option("--frame-indices", help="Comma-separated exact 0-based frame indices, e.g. 0,30,60.")] = None,
+    time_range: Annotated[str | None, typer.Option("--range", help="Start and end seconds as START,END, e.g. 1.0,3.5.")] = None,
+    count: Annotated[int | None, typer.Option(min=2, max=8, help="Number of sampled frames in overview/range mode (2..8).")] = None,
+    seam_at: Annotated[float | None, typer.Option("--seam-at", min=0.0, help="Transition timestamp in seconds for seam inspection.")] = None,
+    mobile_preview: Annotated[bool, typer.Option("--mobile-preview", help="Include a 360px phone-legibility contact sheet.")] = False,
+    include_image: Annotated[bool, typer.Option("--include-image", help="Include Base64 filmstripDataUrl in JSON stdout.")] = False,
+    output_dir: Annotated[Path | None, typer.Option("--output-dir", help="Write labeled JPEG contact sheets into this directory instead of inline Base64.")] = None,
+):
+    client = ctx.obj
+    client.command = ctx.command_path
+    parsed_times = _parse_csv_floats(times, "--times")
+    parsed_indices = _parse_csv_ints(frame_indices, "--frame-indices")
+    parsed_range = _parse_csv_floats(time_range, "--range")
+    if parsed_range is not None and len(parsed_range) != 2:
+        raise typer.BadParameter("--range expects exactly two comma-separated numbers: START,END.")
+
+    if client.live:
+        args: dict[str, object] = {
+            "editorId": str(editor_id),
+            "includeImage": include_image,
+            "mobilePreview": mobile_preview,
+        }
+        if mode is not None:
+            args["mode"] = mode
+        if clip_id is not None:
+            args["clipId"] = clip_id
+        if target:
+            args["targets"] = list(target)
+        if parsed_times is not None:
+            args["times"] = parsed_times
+        if parsed_indices is not None:
+            args["frameIndices"] = parsed_indices
+        if parsed_range is not None:
+            args["range"] = parsed_range
+        if count is not None:
+            args["count"] = count
+        if seam_at is not None:
+            args["seamAt"] = seam_at
+        if output_dir is not None:
+            args["outputDir"] = _live_exec_path_arg(output_dir)
+        emit(client.call("motion_inspect", args), compact=True)
+        return
+
+    snap = client.snapshot()
+    doc_entry = next(
+        (d for d in snap.get("editorDocuments", []) if str(d.get("id")) == str(editor_id) and d.get("kind") == "motion"),
+        None,
+    )
+    revision = int((doc_entry or {}).get("revision") or 1)
+    body = _motion_editor_payload(client, editor_id, snap=snap)
+    body.pop("audioVolume", None)
+    body.pop("videoAudioVolume", None)
+    if mode is not None:
+        body["mode"] = mode
+    if clip_id is not None:
+        body["clipId"] = clip_id
+    if target:
+        body["targets"] = list(target)
+    if parsed_times is not None:
+        body["times"] = parsed_times
+    if parsed_indices is not None:
+        body["frameIndices"] = parsed_indices
+    if parsed_range is not None:
+        body["range"] = parsed_range
+    if count is not None:
+        body["count"] = count
+    if seam_at is not None:
+        body["seamAt"] = seam_at
+    if mobile_preview:
+        body["mobilePreview"] = True
+    body["includeImage"] = include_image or (output_dir is not None)
+    res = _motion_api_request(client, "POST", "/api/creation/motion/inspect-frames", json=body)
+    if output_dir is not None and isinstance(res, dict) and res.get("ok"):
+        from opendirector.application.motion_composition import write_motion_inspect_sheets
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        def _write_local_sheet(chosen: Path, img_bytes: bytes) -> None:
+            with chosen.open("xb") as dst:
+                dst.write(img_bytes)
+
+        res = write_motion_inspect_sheets(
+            res,
+            output_dir,
+            revision=revision,
+            include_image=include_image,
+            writer=_write_local_sheet,
+        )
+    emit(res, compact=True)
+    if isinstance(res, dict) and res.get("ok") is False:
+        raise typer.Exit(1)
+
+
+def _enrich_motion_publish_receipt(client, value: dict) -> dict:
+    if value.get("status") == "rejected":
+        emit(value)
+        raise typer.Exit(1)
+    canvas_versions = {
+        item["id"]: item["revision"]
+        for item in value.get("changed", [])
+        if item.get("objectType") == "canvas_item"
+    }
+    if not canvas_versions:
+        return value
+    enriched = {**value, "canvasItems": []}
+    try:
+        for item_id, revision in canvas_versions.items():
+            item = client.query("object.get", objectId=item_id, revision=revision)
+            enriched["canvasItems"].append(
+                {
+                    **{
+                        field: item[field]
+                        for field in ("id", "kind", "revision", "parentId", "position", "width", "height", "visible")
+                    },
+                    **({"autoLayout": item["autoLayout"]} if item.get("autoLayout") else {}),
+                    "coordinateSpace": "canvas" if item["parentId"] is None else "parent",
+                }
+            )
+    except (ProjectError, OSError, httpx.HTTPError) as error:
+        enriched["geometryReadError"] = str(error)
+    return enriched
+
+
+def _stream_motion_download(client, url_path: str, output: Path) -> None:
+    try:
+        with client.http.stream("GET", url_path) as response:
+            if not response.is_success:
+                response.read()
+                raise client.response_error(response)
+            try:
+                with output.open("xb") as stream:
+                    for chunk in response.iter_bytes():
+                        stream.write(chunk)
+            except BaseException:
+                if not isinstance(sys.exc_info()[1], FileExistsError):
+                    output.unlink(missing_ok=True)
+                raise
+    except httpx.RequestError as error:
+        message = _cli_motion_msg(
+            "下载动效导出视频需要正在运行的 API，请检查 OPENDIRECTOR_API_URL。",
+            "Downloading the rendered Motion MP4 requires a running API. Check OPENDIRECTOR_API_URL.",
+        )
+        raise ProjectError(f"{message} {error.request.url}", status=503, code="motion_api_unavailable") from error
+
+
+@group("motion").command(
+    "render",
+    help="Export a final Motion document to MP4, publish a linked video result, or both. Use motion inspect for iterative review before export.",
+)
+def motion_render(
+    ctx: typer.Context,
+    editor_id: Annotated[
+        UUID | None,
+        typer.Option(help="Motion editor document UUID; inferred from --publish-item-id when omitted."),
+    ] = None,
+    output: Annotated[Path | None, typer.Option(help="New local MP4 output path.")] = None,
+    publish_item_id: Annotated[
+        UUID | None,
+        typer.Option(help="Source Motion canvas item UUID; publishes the rendered MP4 as a linked video node."),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option(help="Published video node and asset title; defaults to <Motion title>.mp4."),
+    ] = None,
+    timeout: Annotated[float, typer.Option(min=5.0, max=600.0, help="Maximum wait in seconds (not milliseconds).")] = 300.0,
+):
+    if output is None and publish_item_id is None:
+        raise typer.BadParameter("Pass --output, --publish-item-id, or both.")
+    if editor_id is None and publish_item_id is None:
+        raise typer.BadParameter("Pass --editor-id or --publish-item-id.")
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        arguments: dict[str, object] = {"timeout": timeout}
+        if editor_id is not None:
+            arguments["editorId"] = str(editor_id)
+        if output is not None:
+            arguments["path"] = str(output)
+        if publish_item_id is not None:
+            arguments["publishItemId"] = str(publish_item_id)
+        if title is not None:
+            arguments["title"] = title
+        if client.operation_id is not None:
+            arguments["operationId"] = str(client.operation_id)
+        value = client.call("motion_render", arguments, identity=client.operation_id)
+        if publish_item_id is not None:
+            value = _enrich_motion_publish_receipt(client, value)
+        emit(value)
+        return
+    operation = client.operation_id or uuid4()
+    resolved_editor_id = editor_id
+    if publish_item_id is not None:
+        if client.project is None:
+            raise ProjectError("Select a project with --project UUID.")
+        client.open()
+        prep = _motion_api_request(
+            client,
+            "POST",
+            "/api/creation/motion/publish-prepare",
+            json={
+                "projectId": str(client.project),
+                "itemId": str(publish_item_id),
+                "editorId": str(editor_id) if editor_id is not None else None,
+                "commandId": str(operation),
+                "title": title,
+            },
+        )
+        if prep.get("replayed"):
+            if output is not None:
+                if prep.get("status") == "applied" and prep.get("assetId"):
+                    if os.path.lexists(output):
+                        asset = client.request("GET", client.path(f"/assets/{prep['assetId']}"))
+                        digest = sha256()
+                        with output.open("rb") as stream:
+                            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                                digest.update(chunk)
+                        if asset["fingerprint"] != "sha256:" + digest.hexdigest():
+                            raise ProjectError(
+                                "Operation ID was already used with different file content.",
+                                409,
+                                code="command_conflict",
+                            )
+                    else:
+                        _stream_motion_download(client, client.path(f"/assets/{prep['assetId']}/content"), output)
+                prep = {**prep, "path": str(output)}
+            emit(_enrich_motion_publish_receipt(client, prep))
+            return
+        resolved_editor_id = UUID(str(prep["editorId"]))
+    assert resolved_editor_id is not None
+    if output is not None and os.path.lexists(output):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(output))
+    body = _motion_editor_payload(client, resolved_editor_id)
+    started = _motion_api_request(client, "POST", "/api/creation/motion/render-jobs", json=body)
+    job_id = str(started["jobId"])
+    deadline = time.monotonic() + timeout
+    status = started
+    while status.get("status") not in {"done", "failed", "cancelled"}:
+        if time.monotonic() >= deadline:
+            try:
+                client.http.delete(f"/api/creation/motion/render-jobs/{job_id}")
+            except Exception:
+                pass
+            raise ProjectError(
+                _cli_motion_msg("动效导出等待超时。", "Timed out waiting for Web Motion MP4 render."),
+                status=504,
+                code="motion_render_failed",
+            )
+        time.sleep(0.5)
+        status = _motion_api_request(client, "GET", f"/api/creation/motion/render-jobs/{job_id}")
+    if status.get("status") != "done":
+        err_code = str(
+            status.get("errorCode")
+            or ("motion_render_cancelled" if status.get("status") == "cancelled" else "motion_render_failed")
+        )
+        raise ProjectError(
+            str(status.get("error") or _cli_motion_msg("Web 动效导出失败。", "Web Motion MP4 render failed.")),
+            status=500,
+            code=err_code,
+        )
+    if output is not None:
+        _stream_motion_download(client, f"/api/creation/motion/render-jobs/{job_id}/video", output)
+    if publish_item_id is not None:
+        published = _motion_api_request(
+            client,
+            "POST",
+            f"/api/creation/motion/render-jobs/{job_id}/publish",
+            json={
+                "projectId": str(client.project),
+                "itemId": str(publish_item_id),
+                "editorId": str(resolved_editor_id),
+                "commandId": str(operation),
+                "title": title,
+            },
+        )
+        if output is not None:
+            published = {**published, "path": str(output)}
+        emit(_enrich_motion_publish_receipt(client, published))
+        return
+    emit(
+        dict(
+            jobId=job_id,
+            editorId=str(resolved_editor_id),
+            path=str(output),
+            width=body["width"],
+            height=body["height"],
+            fps=body["fps"],
+            duration=body["duration"],
+        )
+    )
+
+
 @group("timeline").command("import", help="Import an editable bundle; default creates a new timeline.")
 def timeline_import(ctx: typer.Context, file: Path, operation_id: Annotated[UUID, typer.Option()],
                     replace_editor: Annotated[UUID | None, typer.Option()] = None,
@@ -186,11 +1073,100 @@ def timeline_import(ctx: typer.Context, file: Path, operation_id: Annotated[UUID
     if value['status'] != 'applied': raise typer.Exit(1)
 
 
+@group("video").command("compress", help="Compress one asset in the background; keeps the original. Query the returned task ID.")
+def video_compress(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
+                   operation_id: Annotated[UUID, typer.Option()],
+                   preset: Annotated[Literal['quality', 'balanced', 'small', 'preview'], typer.Option()] = 'balanced'):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call('video_compress', dict(taskId=str(operation_id), sourceAssetId=str(asset_id), preset=preset), identity=operation_id)
+    else:
+        client.open()
+        value = client.request('POST', client.path('/tool-tasks'), json=dict(id=str(operation_id),
+            tool='video-compress', sourceAssetIds=[str(asset_id)], parameters={'preset': preset}))
+    emit(value)
+
+
+def tool_task_command(ctx: typer.Context, name: str, tool: str, refusal: str, task_id: UUID, action: str):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call(name, dict(taskId=str(task_id), action=action))
+    else:
+        value = client.request('GET', client.path(f'/tool-tasks/{task_id}'))
+        if value['tool'] != tool:
+            raise ProjectError(refusal, 422)
+        if action != 'get':
+            client.open()
+            suffix = 'cancel' if action == 'cancel' else 'placement'
+            value = client.request('POST', client.path(f'/tool-tasks/{task_id}/{suffix}'),
+                json={'state': 'placed', 'policy': 'explicit'} if action == 'publish' else {})
+    emit(value)
+
+
+@group("video").command("compression-task", help="Query a compression task, request cancellation or publish its successful output.")
+def compression_task(ctx: typer.Context, task_id: Annotated[UUID, typer.Argument()],
+                     action: Annotated[Literal['get', 'cancel', 'publish'], typer.Option()] = 'get'):
+    tool_task_command(ctx, 'compression_task', 'video-compress', 'Select a video compression task.', task_id, action)
+
+
+@group("video").command("structure-reference", help="Render one video as a structure reference in the background; keeps the original. Query the returned task ID.")
+def video_structure_reference(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
+                              operation_id: Annotated[UUID, typer.Option()],
+                              resolution: Annotated[Literal['480P', '720P'], typer.Option()] = '480P',
+                              subjects: Annotated[str, typer.Option(help='Comma-separated subjects to color; people when omitted.')] = ''):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call('video_structure_reference', dict(taskId=str(operation_id), sourceAssetId=str(asset_id),
+                                                              resolution=resolution, subjects=subjects), identity=operation_id)
+    else:
+        client.open()
+        value = client.request('POST', client.path('/tool-tasks'), json=dict(id=str(operation_id),
+            tool='video-structure-reference', sourceAssetIds=[str(asset_id)], parameters={'resolution': resolution, 'prompt': subjects}))
+    emit(value)
+
+
+@group("video").command("structure-reference-task", help="Query a structure reference task, request cancellation or publish its successful output.")
+def structure_reference_task(ctx: typer.Context, task_id: Annotated[UUID, typer.Argument()],
+                             action: Annotated[Literal['get', 'cancel', 'publish'], typer.Option()] = 'get'):
+    tool_task_command(ctx, 'structure_reference_task', 'video-structure-reference', 'Select a structure reference task.', task_id, action)
+
+
+@group("video").command("blockout", help="Rebuild one video as a 3D blockout in the background; keeps the original. Query the returned task ID.")
+def video_blockout(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
+                   operation_id: Annotated[UUID, typer.Option()]):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call('video_blockout', dict(taskId=str(operation_id), sourceAssetId=str(asset_id)), identity=operation_id)
+    else:
+        client.open()
+        value = client.request('POST', client.path('/tool-tasks'), json=dict(id=str(operation_id),
+            tool='video-blockout', sourceAssetIds=[str(asset_id)], parameters={}))
+    emit(value)
+
+
+@group("video").command("blockout-task", help="Query a video blockout task, request cancellation or publish its successful outputs.")
+def blockout_task(ctx: typer.Context, task_id: Annotated[UUID, typer.Argument()],
+                  action: Annotated[Literal['get', 'cancel', 'publish'], typer.Option()] = 'get'):
+    tool_task_command(ctx, 'blockout_task', 'video-blockout', 'Select a video blockout task.', task_id, action)
+
+
 TAKE_OVER_HINT = {
     "en": ("Or, with the user's agreement, run the command again with --take-over before the subcommand; that window "
            "then switches to preview and can take editing back with \u201cEdit in this window\u201d."),
     "zh": "或经用户同意后，在子命令前加 --take-over 重新执行；该窗口会转为预览，可用\u201c在此编辑\u201d收回编辑权。",
 }
+
+
+class _CliCallError(ProjectError):
+    def __init__(self, message: str, status: int = 400, *, code: str | None = None,
+                 guidance: str | None = None, receipt_command: str | None = None):
+        super().__init__(message, status, code=code)
+        self.guidance = guidance
+        self.receipt_command = receipt_command
 
 
 class Client:
@@ -204,9 +1180,25 @@ class Client:
         self.live = bool(self.gateway.get("OPENDIRECTOR_AGENT_SOCKET") or self.gateway.get("OPENDIRECTOR_AGENT_HOST"))
         self.opened = False
         self.owns_session = session is None
-        self.http = httpx.Client(base_url=url, trust_env=False, timeout=120,
-            headers={"X-OpenDirector-Request": "1", "X-OpenDirector-Session": self.session,
-                     "Accept-Language": os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')})
+        self._url = url
+        self._http = None
+
+    @property
+    def http(self):
+        if self._http is None:
+            if self._url is None:
+                chinese = os.environ.get('OPENDIRECTOR_LANGUAGE', '').lower().startswith('zh')
+                message = ('当前数据目录没有可发现的服务。请启动 OpenDirector，或通过 --url 指定服务地址。'
+                           if chinese else 'No server was found for this data directory. Start OpenDirector or specify --url.')
+                raise ProjectError(message, 409, code='workspace_server_unavailable')
+            self._http = httpx.Client(base_url=self._url, trust_env=False, timeout=120,
+                headers={"X-OpenDirector-Request": "1", "X-OpenDirector-Session": self.session,
+                         "Accept-Language": os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')})
+        return self._http
+
+    @http.setter
+    def http(self, value):
+        self._http = value
 
     @staticmethod
     def response_error(response):
@@ -254,6 +1246,12 @@ class Client:
             with connection.makefile("rb") as reader:
                 response = json.loads(reader.readline(64 * 1024 * 1024))
         if response.get("error"):
+            detail = response.get("value") if isinstance(response.get("value"), dict) else {}
+            guidance = detail.get("guidance") if isinstance(detail.get("guidance"), str) else None
+            receipt_command = detail.get("receiptCommand") if isinstance(detail.get("receiptCommand"), str) else None
+            if guidance or receipt_command:
+                raise _CliCallError(response["error"], code=response.get('code'),
+                                    guidance=guidance, receipt_command=receipt_command)
             raise ProjectError(response["error"], code=response.get('code'))
         return response["value"]
 
@@ -302,10 +1300,13 @@ class Client:
             emit(value)
             raise typer.Exit(1)
         if value.get("status") == "accepted" and value.get("jobIds"):
+            wait_command = ["opendirector"]
+            if not self.live:
+                wait_command.extend(["--url", str(httpx.URL(self._url)).rstrip("/")])
+            wait_command.extend(["--project", value["projectId"], "job", "wait", *value["jobIds"], "--timeout", "60"])
             value = {**value, "next": {
                 "description": "Wait for every accepted job in one call. On timeout, run the same wait command again.",
-                "commands": [shlex.join(["opendirector", "--url", str(self.http.base_url).rstrip("/"),
-                    "--project", value["projectId"], "job", "wait", *value["jobIds"], "--timeout", "60"])],
+                "commands": [shlex.join(wait_command)],
             }}
         canvas_versions = {item["id"]: item["revision"] for item in value.get("changed", [])
                            if item["objectType"] == "canvas_item"}
@@ -336,31 +1337,23 @@ class Client:
             self.request("POST", self.path("/queries"),
                 json={"type": kind, "queryId": str(uuid4()), "projectId": str(self.project), **arguments}))
         if kind == "job.get" and result.get("status") == "succeeded" and result.get("asset"):
-            snapshot = self.snapshot()
-            asset_id = result["asset"]["assetId"]
-            results = [value for value in snapshot["results"] if value["asset"]["assetId"] == asset_id]
-            adopted_specs = {spec["id"] for spec in snapshot["generationSpecs"]
-                if any(value["id"] == spec.get("currentResultId") for value in results)}
-            items = [item for item in snapshot["canvasItems"] if
-                (item["binding"]["role"] == "generation" and item["binding"]["objectRef"]["id"] in adopted_specs
-                 and not item["binding"].get("materialOverride")) or
-                (item["binding"]["role"] == "material" and item["binding"]["objectRef"]["assetId"] == asset_id)]
-            result = {**result, "delivery": {"registered": True, "asset": result["asset"],
-                "adopted": bool(adopted_specs), "canvasItems": [{key: item[key] for key in
-                    ("id", "revision", "visible", "position", "width", "height")} for item in items],
-                "guidance": DELIVERY_GUIDANCE}}
+            views = self.query("job.status", objectIds=[result["id"]], waitSeconds=0)["jobs"]
+            delivery = views[0].get("delivery") if views else None
+            if delivery is not None:
+                result = {**result, "delivery": delivery}
         return result
 
 
 @app.callback()
 def options(ctx: typer.Context,
             project: Annotated[UUID | None, typer.Option(envvar="OPENDIRECTOR_PROJECT_ID", help="Target project UUID.")] = None,
-            url: Annotated[str, typer.Option(envvar="OPENDIRECTOR_API_URL", help="Running OpenDirector server.")] = "http://127.0.0.1:18000",
+            url: Annotated[str | None, typer.Option(envvar="OPENDIRECTOR_API_URL", help="Running OpenDirector server.")] = None,
             session: Annotated[UUID | None, typer.Option(envvar="OPENDIRECTOR_SESSION", help="Existing authorized edit session.")] = None,
             operation_id: Annotated[UUID | None, typer.Option(help="Stable write identity for safe replay.")] = None,
             take_over: Annotated[bool, typer.Option("--take-over",
                 help="Take editing over from a window that holds the project instead of failing; that window switches to preview. Agents: ask the user first.")] = False):
-    client = Client(project, url, session, operation_id, take_over)
+    from opendirector.infrastructure.server_discovery import workspace_server_url
+    client = Client(project, url or workspace_server_url(), session, operation_id, take_over)
     ctx.obj = client
 
     def close():
@@ -368,7 +1361,8 @@ def options(ctx: typer.Context,
             if client.opened and client.owns_session:
                 client.request("DELETE", f"/api/creation/sessions/{client.session}")
         finally:
-            client.http.close()
+            if client._http is not None:
+                client._http.close()
     ctx.call_on_close(close)
 
 
@@ -397,6 +1391,42 @@ def desktop():
     subprocess.Popen([executable], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+migration_cli = typer.Typer(no_args_is_help=True,
+                            help="Check or copy legacy Desktop projects. / 检测或复制旧版桌面工程。")
+app.add_typer(migration_cli, name='migration')
+
+
+def _local_migration():
+    from opendirector.infrastructure.legacy_migration import LegacyMigration
+    from opendirector.installation import data_root, legacy_workspace
+    if os.environ.get('OPENDIRECTOR_AGENT_SOCKET') or os.environ.get('OPENDIRECTOR_AGENT_HOST'):
+        raise typer.BadParameter('Run migration from a user terminal. / 请在用户终端运行迁移。')
+    return LegacyMigration(data_root(), legacy_workspace())
+
+
+@migration_cli.command('detect', help='Inspect the legacy workspace without writing. / 只读检测旧版工作区。')
+def migration_detect():
+    emit(_local_migration().detect())
+
+
+@migration_cli.command('run', help='Copy and verify legacy projects. / 复制并校验旧版工程。')
+def migration_run(yes: Annotated[bool, typer.Option('--yes', help='Confirm copying. / 确认复制。')] = False,
+                  preferred: Annotated[UUID | None, typer.Option(help='Copy this project first. / 优先复制此工程。')] = None):
+    from threading import Event
+    from opendirector.infrastructure.legacy_migration import MigrationProblem, migration_reason
+    if not yes:
+        raise typer.BadParameter('Run migration detect, then confirm with --yes. / 请先检测，再使用 --yes 确认。')
+    try:
+        result = _local_migration().run(stop=Event(), preferred=str(preferred) if preferred else None,
+                                        report=lambda value: typer.echo(json.dumps(value, ensure_ascii=False), err=True))
+    except MigrationProblem as error:
+        emit({'code': migration_reason(error)})
+        raise typer.Exit(1) from None
+    emit(result)
+    if result.get('settingsReason') or any(item['status'] in {'failed', 'skipped', 'conflict'} for item in result['results']):
+        raise typer.Exit(1)
+
+
 @app.command("serve", help="Start the API and serve the built application.")
 def serve(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogLevel = LogLevel.info,
           video_gateway: VideoGatewayOption = None):
@@ -411,7 +1441,7 @@ def dev(port: PortOption = 8000, web_port: WebPortOption = 5173, log_level: LogL
     raise typer.Exit(start("dev", port, web_port, log_level.value, video_gateway))
 
 
-def emit(value):
+def emit(value, *, compact=False):
     if isinstance(value, dict) and "changed" in value:
         value = dict(value)
         for object_type, field in (("asset", "assetIds"), ("canvas_item", "itemIds"), ("generation_spec", "specIds")):
@@ -420,7 +1450,8 @@ def emit(value):
                 value[field] = identities
                 if len(identities) == 1:
                     value[field[:-1]] = identities[0]
-    typer.echo(json.dumps(value, ensure_ascii=False, indent=2))
+    typer.echo(json.dumps(value, ensure_ascii=False, indent=None if compact else 2,
+                         separators=(",", ":") if compact else None))
 
 
 def summarize(snapshot):
@@ -461,19 +1492,48 @@ def summarize(snapshot):
     }
 
 
-@group("project").command("show", help="Read the current authoritative project snapshot, or only identities and status with --summary.")
+@group("project").command("show", help="Read the current authoritative project snapshot, a compact summary, or specific canvas items.")
 def project_show(ctx: typer.Context,
-                 summary: Annotated[bool, typer.Option("--summary", help="Print identities, revisions and status without full records.")] = False):
+                 summary: Annotated[bool, typer.Option("--summary", help="Print identities, revisions and status without full records.")] = False,
+                 view: Annotated[Literal["full", "summary"], typer.Option("--view", help="Server-side full snapshot or compact object summary.")] = "full",
+                 item_id: Annotated[list[UUID] | None, typer.Option("--item-id", help="Scope output to specific canvas item UUIDs. Repeat for multiple items.")] = None):
     client = ctx.obj
     client.command = ctx.command_path
+    if summary and (view != "full" or item_id):
+        raise typer.BadParameter("Do not combine --summary with --view summary or --item-id.")
+    if summary:
+        if client.live:
+            context = client.call("read_project", {})
+            value = summarize(context["project"])
+            emit({**value, "turnReferences": context.get("turnReferences", [])})
+        else:
+            emit(summarize(client.snapshot()))
+        return
+    if view == "full" and not item_id:
+        if client.live:
+            context = client.call("read_project", {})
+            emit({**context["project"], "turnReferences": context.get("turnReferences", [])})
+        else:
+            emit(client.snapshot())
+        return
     if client.live:
-        context = client.call("read_project", {})
-        snapshot = context["project"]
-        value = summarize(snapshot) if summary else snapshot
-        emit({**value, "turnReferences": context.get("turnReferences", [])})
+        args: dict[str, object] = {"view": view}
+        if item_id:
+            args["itemIds"] = [str(item) for item in item_id]
+        context = client.call("read_project", args)
+        emit({**context["project"], "turnReferences": context.get("turnReferences", [])})
     else:
-        snapshot = client.snapshot()
-        emit(summarize(snapshot) if summary else snapshot)
+        emit(client.query("project.get", view=view, itemIds=[str(item) for item in (item_id or ())]))
+
+
+@group("generation").command("precheck", help="Validate and estimate generation configurations without creating jobs.")
+def generation_precheck(ctx: typer.Context,
+                        spec_id: Annotated[list[UUID], typer.Option(help="Target generation spec UUID. Repeat for batch precheck.")]):
+    ctx.obj.command = ctx.command_path
+    result = ctx.obj.query("generation.precheck", specIds=[str(item) for item in spec_id])
+    emit(result)
+    if not result.get("allReady", False):
+        raise typer.Exit(1)
 
 
 @group("project").command("list", help="List available projects.")
@@ -897,13 +1957,23 @@ def video_create(ctx: typer.Context,
                  x: Annotated[float, typer.Option(help="Canvas X coordinate. Choose using the current item positions and sizes.")],
                  y: Annotated[float, typer.Option(help="Canvas Y coordinate. Choose using the current item positions and sizes.")],
                  first_frame: Annotated[UUID | None, typer.Option(help="Source image canvas item for first-frame mode.")] = None,
+                 last_frame: Annotated[UUID | None, typer.Option(help="Source image canvas item for the final frame.")] = None,
+                 video_operation: Annotated[Literal['edit', 'extend'] | None, typer.Option(help="HappyWan video operation. Supply one source video using --reference-item.")] = None,
+                 auto_duration: Annotated[bool, typer.Option(help="Let HappyWan select the output duration.")] = False,
+                 output_format: Annotated[Literal['mp4', 'mov'] | None, typer.Option(help="HappyWan output container.")] = None,
+                 return_last_frame: Annotated[bool, typer.Option(help="Save the final frame as a separate image.")] = False,
                  reference_item: Annotated[list[UUID] | None, typer.Option(help="Source canvas items for reference mode. Repeat for multiple inputs.")] = None,
                  keyframe: Annotated[list[str] | None, typer.Option(help="Pin an image canvas item at a moment of the output, as ITEM_UUID@SECONDS (e.g. 3f2a...@1.25). Repeat for several keyframes. Needs reference mode, at least one --reference-item, and a model whose inputRules.maxKeyframes is set.")] = None):
     client = ctx.obj
     client.command = ctx.command_path
     config = select_model([value for value in client.models() if value["kind"] == "video"], model)
-    if first_frame and (reference_item or keyframe):
-        raise ProjectError("Choose --first-frame, or --reference-item with optional --keyframe, for the selected video mode.")
+    frames = [(item, role) for item, role in ((first_frame, "first_frame"), (last_frame, "last_frame")) if item]
+    if frames and (reference_item or keyframe or video_operation):
+        raise ProjectError("Choose frame slots or reference items for the selected video mode.")
+    if any(role == "last_frame" for _, role in frames) and "last_frame" not in (config["inputRules"].get("frameRoles") or ()):
+        raise ProjectError("The selected model does not support a final-frame input.")
+    if video_operation and (len(reference_item or []) != 1 or keyframe):
+        raise ProjectError("Video editing and extension require one source video.")
     pinned = []
     for value in keyframe or []:
         item, _, seconds = value.partition("@")
@@ -916,7 +1986,9 @@ def video_create(ctx: typer.Context,
     if pinned and not config["inputRules"].get("maxKeyframes"):
         raise ProjectError("Selected model does not support keyframes (inputRules.maxKeyframes is not set).")
     allowed = config["inputRules"]["videoModes"]
-    if first_frame:
+    if video_operation:
+        mode = video_operation
+    elif frames:
         mode = "first_frame"
     elif reference_item or pinned:
         mode = "reference"
@@ -929,12 +2001,12 @@ def video_create(ctx: typer.Context,
     spec_id, item_id = str(uuid5(operation, "spec")), str(uuid5(operation, "item"))
     project_id = snapshot["project"]["id"]
     references = []
-    for index, source_id in enumerate(([first_frame] if first_frame else reference_item) or []):
+    for index, (source_id, role) in enumerate(frames or [(item, "reference") for item in reference_item or []]):
         source = next((item for item in snapshot["canvasItems"] if item["id"] == str(source_id)), None)
         if source is None:
             raise ProjectError(f"Source canvas item {source_id} is not in this project.")
         references.append({"id": str(uuid5(operation, f"reference-{index}")), "projectId": project_id,
-            "targetSpecId": spec_id, "role": "first_frame" if first_frame else "reference",
+            "targetSpecId": spec_id, "role": role,
             "order": index, "binding": "follow_current", "source": {"id": str(source_id)}})
     for source_id, milliseconds in pinned:
         if not any(item["id"] == str(source_id) and item["kind"] == "image" for item in snapshot["canvasItems"]):
@@ -943,10 +2015,17 @@ def video_create(ctx: typer.Context,
         references.append({"id": str(uuid5(operation, f"reference-{index}")), "projectId": project_id,
             "targetSpecId": spec_id, "role": "keyframe", "frameTimeMs": milliseconds,
             "order": index, "binding": "follow_current", "source": {"id": str(source_id)}})
+    parameters = {"videoMode": mode, "durationSeconds": None if auto_duration or mode == "edit" else duration}
+    if auto_duration:
+        parameters["autoDuration"] = True
+    if output_format:
+        parameters["outputFormat"] = output_format
+    if return_last_frame:
+        parameters["returnLastFrame"] = True
     receipt = client.execute("canvas.createGeneration", {
         "spec": {"id": spec_id, "projectId": project_id, "kind": "video", "purpose": "generation",
                  "modelConfigId": config["id"], "prompt": prompt,
-                 "parameters": {"videoMode": mode, "durationSeconds": duration}},
+                 "parameters": parameters},
         "item": {"id": item_id, "projectId": project_id, "kind": "video",
                  "position": {"x": x, "y": y},
                  "binding": {"role": "generation", "objectRef": {"id": spec_id}}},
@@ -1016,6 +2095,15 @@ def job_wait(ctx: typer.Context, job_ids: Annotated[list[UUID] | None, typer.Arg
             raise typer.Exit(2)
 
 
+@group("receipt").command("show", help="Read the persisted receipt for a command ID or this turn's --operation-id.")
+def receipt_show(ctx: typer.Context,
+                 operation_id: Annotated[UUID, typer.Argument(help="Command ID or operation ID from an earlier attempt.")]):
+    client = ctx.obj
+    client.command = ctx.command_path
+    emit(client.query("receipt.get", objectId=str(operation_id)) if client.live
+         else client.request("GET", client.path(f"/receipts/{operation_id}")))
+
+
 @app.command("capabilities", help="List every business command with its required fields; one call replaces per-command --help discovery.")
 def capabilities(compact: Annotated[bool, typer.Option("--compact", help="Only names, summaries and required fields.")] = False):
     from typing import get_args
@@ -1033,6 +2121,10 @@ def capabilities(compact: Annotated[bool, typer.Option("--compact", help="Only n
                                      for field in branch.get("required", ())})}
         if branches:
             entry["branches"] = [branch.get("description", branch.get("title", "variant")) for branch in branches]
+        versions = [version["objectType"] for version in
+                    command_help(model.model_json_schema(), "", UUID(int=0))["example"].get("expectedVersions", [])]
+        if versions:
+            entry["expectedVersions"] = versions
         if not compact:
             entry["fields"] = list(schema.get("properties", {}))
         commands.append(entry)
@@ -1077,18 +2169,29 @@ def read_file(path):
     return value
 
 
+class LazyEpilogCommand(TyperCommand):
+    @property
+    def epilog(self):
+        if callable(self._epilog):
+            self._epilog = self._epilog()
+        return self._epilog
+
+    @epilog.setter
+    def epilog(self, value):
+        self._epilog = value
+
+
 def register_command(kind, model):
     namespace, action = kind.split(".", 1)
-    payload_schema = model.model_json_schema()
     payload = model.model_fields["payload"].annotation
-    properties = payload.model_json_schema().get("properties", {})
     parameters = [
         inspect.Parameter("ctx", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=typer.Context),
         inspect.Parameter("file", inspect.Parameter.KEYWORD_ONLY, default=None,
             annotation=Annotated[Path | None, typer.Option(help="Command JSON file with payload and expectedVersions; - reads stdin.")]),
     ]
-    for name, definition in properties.items():
-        description = definition.get("description", name)
+    for field_name, field in payload.model_fields.items():
+        name = field.alias or field_name
+        description = field.description if field.description is not None else name
         flags = ["--" + kebab(name)]
         if kind == "video.trim" and name in {"startSeconds", "endSeconds"}:
             flags.append("--" + name.removesuffix("Seconds"))
@@ -1112,27 +2215,29 @@ def register_command(kind, model):
     def execute(ctx, file=None, expected_version=None, help_field=None, turn_reference=None, **values):
         ctx.obj.command = ctx.command_path
         if help_field is not None:
-            emit(command_help(payload_schema, help_field, ctx.obj.project or UUID(int=0)))
+            emit(command_help(model.model_json_schema(), help_field, ctx.obj.project or UUID(int=0)))
             return
         body = read_file(file) if file else {"payload": {}}
         if body.get("type", kind) != kind:
             raise ValueError("Command file type does not match this subcommand.")
         arguments = dict(body.get("payload", {}))
-        for name, value in values.items():
-            if value is not None:
-                definition = properties[name]
-                alternatives = definition.get("anyOf", definition.get("oneOf", [definition]))
-                accepts_string = any(option.get("type") == "string" for option in alternatives)
-                if accepts_string and (value != "null" or len(alternatives) == 1):
-                    arguments[name] = value
-                else:
-                    try:
-                        arguments[name] = json.loads(value)
-                    except json.JSONDecodeError as error:
-                        hint = (" --spec needs a complete JSON object, not a configuration ID. Put the ID in payload.spec.id; "
-                                "if --file already contains it, omit --spec.") if name == "spec" else ""
-                        raise ValueError(f"--{kebab(name)}: invalid JSON at column {error.colno}.{hint} "
-                                         f"Inspect --help-field payload.{name}.") from None
+        if any(value is not None for value in values.values()):
+            properties = payload.model_json_schema().get("properties", {})
+            for name, value in values.items():
+                if value is not None:
+                    definition = properties[name]
+                    alternatives = definition.get("anyOf", definition.get("oneOf", [definition]))
+                    accepts_string = any(option.get("type") == "string" for option in alternatives)
+                    if accepts_string and (value != "null" or len(alternatives) == 1):
+                        arguments[name] = value
+                    else:
+                        try:
+                            arguments[name] = json.loads(value)
+                        except json.JSONDecodeError as error:
+                            hint = (" --spec needs a complete JSON object, not a configuration ID. Put the ID in payload.spec.id; "
+                                    "if --file already contains it, omit --spec.") if name == "spec" else ""
+                            raise ValueError(f"--{kebab(name)}: invalid JSON at column {error.colno}.{hint} "
+                                             f"Inspect --help-field payload.{name}.") from None
         if kind == "generationSpec.update" and isinstance(arguments.get("spec"), dict):
             required = ("purpose", "modelConfigId", "prompt", "promptContent", "parameters", "currentResultId")
             missing = [f"payload.spec.{field}" for field in required if field not in arguments["spec"]]
@@ -1145,6 +2250,11 @@ def register_command(kind, model):
         for value in expected_version or []:
             object_type, identity, revision = value.split(":")
             versions.append({"objectType": object_type, "id": str(UUID(identity)), "revision": int(revision)})
+        if kind == "generation.submit" and arguments.get("specId") and arguments.get("expectedSpecRevision") is not None:
+            spec = {"objectType": "generation_spec", "id": str(UUID(str(arguments["specId"]))),
+                    "revision": int(arguments["expectedSpecRevision"])}
+            if not any(version["objectType"] == spec["objectType"] and str(version["id"]) == spec["id"] for version in versions):
+                versions.append(spec)
         operation = ctx.obj.operation_id or uuid4()
         if kind == "canvas.createGeneration" and turn_reference:
             spec = arguments.get("spec")
@@ -1167,13 +2277,17 @@ def register_command(kind, model):
             arguments.update(sourceItemId=reference["sourceItemId"], source=reference["asset"])
         emit(ctx.obj.execute(kind, arguments, versions, body.get("expectedPreview"), identity=operation))
     execute.__signature__ = inspect.Signature(parameters)
-    help = command_help(payload_schema, "", UUID(int=0)) if kind in COMMANDS else None
+
+    def epilog():
+        help = command_help(model.model_json_schema(), "", UUID(int=0))
+        return ("Example command document for --file:\n" + json.dumps(help["example"], ensure_ascii=False, indent=2) +
+                "\nUse --help-field payload to inspect structured fields and branches.")
+
     description = model.__doc__
     if kind == "generation.submit":
         description += " Accepted receipts return job wait commands; use them to wait for completion."
-    group(kebab(namespace)).command(kebab(action), help=description,
-        epilog=("Example command document for --file:\n" + json.dumps(help["example"], ensure_ascii=False, indent=2) +
-                "\nUse --help-field payload to inspect structured fields and branches.") if help else None)(execute)
+    group(kebab(namespace)).command(kebab(action), cls=LazyEpilogCommand, help=description,
+        epilog=epilog if kind in COMMANDS else None)(execute)
 
 
 for command_type, command_model in COMMAND_MODELS.items():
@@ -1192,18 +2306,39 @@ def main():
                 typer.echo(error.ctx.get_help(), err=True)
         raise SystemExit(error.exit_code)
     except ValidationError as error:
-        emit({"error": [{"field": ".".join(str(part) for part in item["loc"]), "reason": item["msg"]}
-                       for item in error.errors(include_input=False, include_url=False, include_context=False)]})
+        language = os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')
+        emit({"error": [{"field": ".".join(str(part) for part in item["loc"]),
+                         "reason": contract_message(item["type"], language, item["msg"],
+                                                    item.get("ctx", {}).get("fields")) or item["msg"],
+                         **({"code": item["type"]} if item["type"] in CONTRACT_MESSAGES else {})}
+                        for item in error.errors(include_input=False, include_url=False)]})
         raise SystemExit(1)
     except (ProjectError, OSError, ValueError, httpx.HTTPError) as error:
         value = {"error": str(error)}
         if isinstance(error, ProjectError):
             value['code'] = error.code
+            guidance = error.guidance if isinstance(error, _CliCallError) else None
+            receipt_command = error.receipt_command if isinstance(error, _CliCallError) else None
             language = os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')
             translated = timeline_error_message(error.code, language)
             if not language.lower().startswith('zh'):
                 translated = translated or ASSET_DOWNLOAD_ENGLISH.get(error.code)
-            value['error'] = translated or url_import_message(error.code, language, str(error)) or str(error)
+                if translated is None and error.code == 'missing_receipt':
+                    translated = 'No committed receipt was found for this command or operation ID.'
+                elif (translated is None and error.code == 'command_conflict'
+                      and (isinstance(error, _CliCallError) or any('\u3400' <= ch <= '\u9fff' for ch in str(error)))):
+                    command_hint = receipt_command or 'opendirector receipt show <operation-id>'
+                    translated = (
+                        'This project ID is already in use.' if str(error) == '该工程标识已经使用。' else
+                        f'This operation ID was already used with different input. Omit --operation-id or pass a new UUID '
+                        f'for changed input, or run `{command_hint}` to inspect the original receipt.'
+                    )
+            value['error'] = (translated or url_import_message(error.code, language, str(error))
+                              or contract_message(error.code, language, str(error)) or str(error))
+            if guidance:
+                value['guidance'] = guidance
+            if receipt_command:
+                value['receiptCommand'] = receipt_command
         emit(value)
         raise SystemExit(1)
 

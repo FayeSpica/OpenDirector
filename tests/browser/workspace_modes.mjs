@@ -4,7 +4,7 @@
 import { addCanvasNode } from "./canvas_creation.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launchBrowser } from "./engine.mjs";
 import { chooseGenerationModel } from "./model_picker.mjs";
@@ -48,12 +48,43 @@ const conversation = () => api(root + "/assistant");
 const browser = await launchBrowser();
 let page;
 const errors = [];
+const evidenceDir = process.env.CREATION_BROWSER_EVIDENCE;
+let tracing = false;
+let fileChoosers = 0;
 try {
   page = await browser.newPage({
     locale: "zh-CN",
     viewport: { width: 1720, height: 1120 },
   });
   page.setDefaultTimeout(15000);
+  page.on("filechooser", () => { fileChoosers += 1; });
+  if (evidenceDir) {
+    await mkdir(evidenceDir, { recursive: true });
+    await page.addInitScript(() => {
+      const events = [];
+      window.__workspaceInputEvents = events;
+      const describe = element => element instanceof Element ? {
+        tag: element.tagName,
+        label: element.getAttribute("aria-label"),
+        className: element.getAttribute("class"),
+        disabled: element.matches(":disabled"),
+        inert: Boolean(element.closest("[inert]")),
+        connected: element.isConnected,
+      } : null;
+      for (const type of ["keydown", "keyup", "click", "focusin", "focusout"]) {
+        document.addEventListener(type, event => {
+          const entry = { type, key: event.key, time: performance.now(),
+            target: describe(event.target), active: describe(document.activeElement) };
+          events.push(entry);
+          if (events.length > 100) events.shift();
+          setTimeout(() => {
+            entry.prevented = event.defaultPrevented;
+            entry.activeAfter = describe(document.activeElement);
+          }, 0);
+        }, true);
+      }
+    });
+  }
   const commands = [], stops = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => {
@@ -644,6 +675,7 @@ try {
   await page.getByRole("button", { name: "提交生成", exact: true }).click();
   const running = await until(state, (value) => value.jobs.some((job) => job.status === "running" && job.inputSnapshot.spec.id === specId), "image job must be running");
   const jobId = running.jobs.find((job) => job.inputSnapshot.spec.id === specId).id;
+  await until(() => api("/creation-test-health"), value => value.calls.some(call => call.id === jobId), "original provider is waiting at the generation gate");
   // Send the same persisted draft and reference that crossed both layouts during upload.
   await assistant.getByRole("button", { name: "发送消息", exact: true }).click();
   const turn = await until(conversation, (value) => !!value.activeTurnId && value.messages.at(-1)?.status === "streaming", "assistant turn must be running");
@@ -755,6 +787,10 @@ try {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   assert.equal(await pending.innerText(), pendingText, "pointer interactions in the modal preserve the pending reference");
+  if (evidenceDir) {
+    await page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+    tracing = true;
+  }
   for (const [width, locale] of [[390, "zh-CN"], [1720, "en-US"]]) {
     const zh = locale === "zh-CN";
     await page.setViewportSize({ width, height: 900 });
@@ -786,7 +822,9 @@ try {
     await rail.getByRole("button", { name: labels[0], exact: true }).press("End");
     const uploadButton = rail.getByRole("button", { name: zh ? "上传本地素材" : "Upload local asset", exact: true });
     assert.ok(await uploadButton.evaluate(button => button === document.activeElement));
+    const choosersBefore = fileChoosers;
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+    assert.equal(fileChoosers, choosersBefore + 1, "one keyboard activation opens exactly one chooser");
     const name = `workspace-rail-${locale}.png`;
     const bytes = await rail.screenshot();
     await chooser.setFiles({ name, mimeType: "image/png", buffer: bytes });
@@ -796,29 +834,51 @@ try {
     const downloaded = await page.request.get(`${base}/api${root}/assets/${assets[0].id}/content`, { headers });
     assert.ok(downloaded.ok());
     assert.deepEqual(await downloaded.body(), bytes);
+    assert.equal(fileChoosers, choosersBefore + 1, "no second chooser opens before the upload completes");
   }
   // Exercise the desktop project's sidebar alongside the same chat components.
   await page.setViewportSize({ width: 1720, height: 900 });
   await page.addInitScript(() => {
     window.opendirectorDesktop = { registerSession() {}, setLocale() {}, setExporting() {} };
-    localStorage.setItem("opendirector.desktop.sidebar.v1", "open");
-    const markDesktop = () => { document.documentElement.dataset.desktopChrome = ""; };
+    const markDesktop = () => {
+      document.documentElement.dataset.desktopChrome = "";
+      document.documentElement.dataset.desktopPlatform = "darwin";
+    };
     if (document.documentElement) markDesktop();
     else window.addEventListener("DOMContentLoaded", markDesktop, { once: true });
   });
   await page.reload();
-  await page.locator('.cw-workspace[data-desktop-sidebar="open"][aria-busy="false"]').waitFor();
+  await page.locator('.cw-workspace[data-desktop-sidebar="closed"][aria-busy="false"]').waitFor();
+  const sidebarPanel = page.locator(".od-project-sidebar");
+  const captionActions = page.locator(".od-caption-actions");
+  const sidebarToggle = captionActions.getByRole("button", { name: "Toggle project sidebar", exact: true });
+  const projectTitle = page.locator(".cw-topbar .cw-project-title");
+  await sidebarToggle.click();
+  const sidebar = await until(() => sidebarPanel.boundingBox(),
+    box => box && Math.abs(box.x) <= 1, "opening the desktop sidebar places it against the window edge");
+  const canvasTitle = await projectTitle.boundingBox();
   await selectMode("agent");
-  assert.equal(await page.locator(".od-desktop-navigation").count(), 0);
-  const fullChat = await assistant.boundingBox();
-  assert.ok(Math.abs(fullChat.x) <= 1 && Math.abs(fullChat.width - page.viewportSize().width) <= 1);
+  assert.equal(await sidebarToggle.getAttribute("aria-expanded"), "true");
+  assert.ok(Math.abs((await projectTitle.boundingBox()).x - canvasTitle.x) <= 1);
+  const chatWithSidebar = await assistant.boundingBox();
+  assert.ok(Math.abs(chatWithSidebar.x - (sidebar.x + sidebar.width)) <= 1);
   await assertLayout("agent");
   await page.reload();
   await page.locator('.cw-workspace[data-workspace-mode="agent"][aria-busy="false"]').waitFor();
-  assert.equal(await page.locator(".od-project-sidebar").count(), 0);
+  assert.equal(await sidebarToggle.getAttribute("aria-expanded"), "true");
+  await sidebarToggle.click();
+  await until(async () => {
+    const actions = await captionActions.boundingBox();
+    const title = await projectTitle.boundingBox();
+    return title.x - (actions.x + actions.width);
+  }, gap => gap >= 8, "the closed desktop sidebar leaves room for the caption actions");
+  await captionActions.getByRole("button", { name: "New project", exact: true }).waitFor();
+  await until(() => assistant.boundingBox(),
+    chat => Math.abs(chat.x) <= 1 && Math.abs(chat.width - page.viewportSize().width) <= 1,
+    "closing the desktop sidebar expands the conversation");
+  await sidebarToggle.click();
   await selectMode("canvas");
   await page.locator('.cw-workspace[data-desktop-sidebar="open"]').waitFor();
-  const sidebar = await page.locator(".od-project-sidebar").boundingBox();
   const dockRightButton = assistant.getByRole("button", { name: "Dock chat to the right", exact: true });
   assert.equal(await dockRightButton.innerText(), "");
   await dockRightButton.hover();
@@ -829,17 +889,50 @@ try {
   const desktopChat = await assistant.boundingBox();
   assert.ok(Math.abs(desktopCanvas.x - (sidebar.x + sidebar.width)) <= 1);
   assert.ok(desktopCanvas.x + desktopCanvas.width <= desktopChat.x + 1);
+  assert.ok(await workspace.evaluate(element => {
+    const { backgroundColor, backgroundImage } = getComputedStyle(element);
+    return backgroundColor !== "rgba(0, 0, 0, 0)" || backgroundImage !== "none";
+  }), "the dock gutter does not expose the macOS window backdrop");
+  const desktopChatButton = page.locator(".cw-chat-button");
+  assert.equal(await desktopChatButton.isVisible(), false, "only the panel shows a collapse control");
+  await assistant.locator(".cw-assistant-collapse").click();
+  await desktopChatButton.waitFor();
+  assert.equal(await desktopChatButton.getAttribute("aria-expanded"), "false");
+  await desktopChatButton.click();
+  await assistant.waitFor();
+  assert.equal(await desktopChatButton.isVisible(), false);
   assert.deepEqual(errors, []);
   console.log("PASS workspace modes: bilingual right default and saved docks, edge previews and release, keyboard, direct nodes and upload, shared draft and uninterrupted running tasks");
 } catch (error) {
   console.error(error);
-  if (page) console.error({ errors, page: (await page.locator("body").innerText()).slice(-6000) });
+  if (page) {
+    try {
+      console.error({ errors, page: (await page.locator("body").innerText()).slice(-6000) });
+    } catch (evidenceError) {
+      console.error("Unable to read workspace failure text", evidenceError);
+    }
+  }
+  if (page && evidenceDir) {
+    try {
+      const events = await page.evaluate(() => window.__workspaceInputEvents ?? []);
+      await writeFile(join(evidenceDir, "workspace-input-events.json"), JSON.stringify({ errors, fileChoosers, events }, null, 2));
+      await page.screenshot({ path: join(evidenceDir, "workspace-failure.png"), timeout: 5000 });
+    } catch (evidenceError) {
+      console.error("Unable to capture workspace failure evidence", evidenceError);
+    }
+  }
   throw error;
 } finally {
   try {
     await api("/creation-test-assistant-gate", { open: true });
     await api("/creation-test-gate", { open: true });
   } finally {
-    await browser.close();
+    try {
+      if (tracing) await page.context().tracing.stop({ path: join(evidenceDir, "workspace-trace.zip") });
+    } catch (evidenceError) {
+      console.error("Unable to save workspace trace", evidenceError);
+    } finally {
+      await browser.close();
+    }
   }
 }

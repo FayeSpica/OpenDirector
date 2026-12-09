@@ -5,10 +5,12 @@ import { ProjectDeleteDialog } from "./ProjectDeleteDialog";
 import { ProjectNameDialog } from "./ProjectNameDialog";
 import {
   cleanupUnreadableWorkspaceProjects,
+  invalidateWorkspaceProjects,
   listWorkspaceProjects,
   listWorkspaceNavigation,
   peekWorkspaceProjects,
   projectDeleteMode,
+  workspaceProjectPath,
   type UnreadableWorkspaceProject,
   type WorkspaceProject,
 } from "../backend/workspace";
@@ -18,7 +20,7 @@ import { useT } from "../i18n/I18nProvider";
 const ACTION_MENU_HEIGHT = 92;
 
 function openProjectInNewTab(project: WorkspaceProject) {
-  window.open(`/ai-tool/ai-canvas/${encodeURIComponent(project.id)}`, "_blank", "noopener");
+  window.open(workspaceProjectPath(project.id), "_blank", "noopener");
 }
 
 export function ProjectSelector({
@@ -134,6 +136,13 @@ export function ProjectSelector({
     setUnreadable(result.unreadable);
     setError(result.warnings.join("\n"));
   }, []);
+  useEffect(() => window.opendirectorDesktop?.onMigrationDone?.(() => {
+    invalidateWorkspaceProjects();
+    if (!disabled && !editingRef.current) {
+      setOpen(true);
+      void loadProjects().catch(error => setError(errorMessage(error)));
+    }
+  }), [disabled, loadProjects]);
   const openActions = (
     project: WorkspaceProject,
     button: HTMLButtonElement,
@@ -496,7 +505,7 @@ export function ProjectSelector({
                       title={t("canvas.project.openInNewTab")}
                       onClick={() => openProjectInNewTab(project)}
                     >
-                      <CanvasIcon name="arrowUpRight" size={18} />
+                      <CanvasIcon name="openInNewTab" size={18} />
                     </button>
                   )}
                 </div>

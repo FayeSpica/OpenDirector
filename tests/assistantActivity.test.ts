@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ChatMessage, ChatTool } from "../src/backend/chat.ts";
-import { activityProgress, replyParts, replySections } from "../src/canvas/assistantActivity.ts";
+import {
+  activityProgress, activitySegments, narrationTitle, replyParts, replySections, segmentProgress, toolCounts,
+  toolDisplayStatus, toolKind,
+} from "../src/canvas/assistantActivity.ts";
 
 const tool = (id: string, offset: number, status: ChatTool["status"] = "complete"): ChatTool => ({
   id, textOffset: offset, name: "web_fetch", status,
@@ -63,4 +66,201 @@ test("folds intermediate narration and calls while keeping final reply outside",
   assert.deepEqual(done.reply, [{ type: "text", id: "tail", text: "完成" }]);
   assert.equal(done.activity.length, 4);
   assert.equal(replySections({ ...message([], "直接回复"), status: "complete" }).activity.length, 0);
+});
+
+test("completed waits count by tool completion and separate expired windows from satisfied or zero-duration queries", () => {
+  const allExpired: ChatTool = {
+    ...tool("all-expired", 0, "complete"),
+    name: "query",
+    arguments: { type: "job.status", waitSeconds: 60, until: "all" },
+    waitOutcome: {
+      kind: "job.status",
+      settled: false,
+      satisfied: false,
+      until: "all",
+      waitSeconds: 60,
+      statuses: { running: 2 },
+    },
+  };
+  const anySatisfied: ChatTool = {
+    ...tool("any-satisfied", 0, "complete"),
+    name: "query",
+    arguments: { type: "job.status", waitSeconds: 60, until: "any" },
+    waitOutcome: {
+      kind: "job.status",
+      settled: false,
+      satisfied: true,
+      until: "any",
+      waitSeconds: 60,
+      statuses: { succeeded: 1, running: 1 },
+    },
+  };
+  const zeroDuration: ChatTool = {
+    ...tool("zero-duration", 0, "complete"),
+    name: "query",
+    arguments: { type: "job.status", waitSeconds: 0 },
+    waitOutcome: {
+      kind: "job.status",
+      settled: false,
+      satisfied: true,
+      until: "all",
+      waitSeconds: 0,
+      statuses: { running: 1 },
+    },
+  };
+  const settled: ChatTool = {
+    ...tool("settled", 0, "complete"),
+    name: "query",
+    arguments: { type: "job.status", waitSeconds: 60, until: "all" },
+    waitOutcome: {
+      kind: "job.status",
+      settled: true,
+      satisfied: true,
+      until: "all",
+      waitSeconds: 60,
+      statuses: { succeeded: 2 },
+    },
+  };
+  const legacyZero: ChatTool = {
+    ...tool("legacy-zero", 0, "complete"),
+    name: "query",
+    arguments: { type: "job.status", waitSeconds: 0 },
+    waitOutcome: { kind: "job.status", settled: false, statuses: { running: 1 } },
+  };
+  const legacyAny: ChatTool = {
+    ...tool("legacy-any", 0, "complete"),
+    name: "query",
+    arguments: { type: "job.status", waitSeconds: 60, until: "any" },
+    waitOutcome: { kind: "job.status", settled: false, statuses: { succeeded: 1, running: 1 } },
+  };
+  const failedWait: ChatTool = { ...allExpired, id: "failed-wait", status: "failed" };
+
+  assert.equal(toolDisplayStatus(allExpired), "unsettled");
+  assert.equal(toolDisplayStatus(anySatisfied), "jobsRunning");
+  assert.equal(toolDisplayStatus(zeroDuration), "jobsRunning");
+  assert.equal(toolDisplayStatus(settled), "complete");
+  assert.equal(toolDisplayStatus(tool("old", 0)), "complete");
+  assert.equal(toolDisplayStatus(legacyZero), "jobsRunning");
+  assert.equal(toolDisplayStatus(legacyAny), "jobsRunning");
+  assert.equal(toolDisplayStatus(failedWait), "failed");
+  assert.deepEqual(
+    toolCounts([allExpired, anySatisfied, zeroDuration, settled, tool("a", 0), tool("b", 0, "interrupted")]),
+    { running: 0, complete: 5, unsettled: 1, jobsRunning: 2, failed: 0, interrupted: 1 },
+  );
+});
+
+const call = (
+  id: string, offset: number, name: string, status: ChatTool["status"] = "complete",
+  args?: Record<string, unknown>,
+): ChatTool => ({ id, textOffset: offset, name, status, ...(args ? { arguments: args } : {}) });
+const reply = (text: string, tools: ChatTool[], status: ChatMessage["status"] = "complete"): ChatMessage => ({
+  id: "reply", role: "assistant", status, text, tools,
+});
+const len = (text: string) => Array.from(text).length;
+
+test("narrated runs (Claude Code, OpenCode, Codex): each narration opens a segment over its calls", () => {
+  const a = "先看看工程。", b = "现在创建四个文本节点。", done = "已完成。";
+  const message = reply(a + b + done, [
+    call("cli:1", len(a), "opendirector project show"),
+    call("cli:2", len(a + b), "opendirector canvas text create"),
+    call("cli:3", len(a + b), "opendirector canvas text create", "failed"),
+  ]);
+  const { segments, liveTail } = activitySegments(message);
+  assert.equal(liveTail, null);
+  assert.deepEqual(segments.map((s) => [s.id, s.title, s.tools.map((t) => t.id), s.state]), [
+    ["text-cli:1", "先看看工程。", ["cli:1"], "complete"],
+    ["text-cli:2", "现在创建四个文本节点。", ["cli:2", "cli:3"], "failed"],
+  ]);
+  const [tail] = replySections(message).reply;
+  assert.equal(tail.type, "text");
+  if (tail.type === "text") assert.equal(segments.map((s) => s.title).join("") + tail.text, a + b + done);
+});
+
+test("silent runs (agy, Pi): calls before any narration form the start segment", () => {
+  const message = reply("", [
+    call("antigravity:s:1", 0, "run_command", "complete", { CommandLine: "ls" }),
+    call("cli:1", 0, "opendirector project show"),
+    call("antigravity:s:2", 0, "read_file", "running", { Path: "/a" }),
+  ], "streaming");
+  const { segments, liveTail } = activitySegments(message);
+  assert.equal(liveTail, null);
+  assert.equal(segments.length, 1);
+  assert.equal(segments[0].id, "start");
+  assert.equal(segments[0].title, "");
+  assert.equal(segments[0].state, "running");
+});
+
+test("a short line after the last call is the running segment, and keeps its place when a call follows", () => {
+  const a = "查一下素材。";
+  const first = activitySegments(reply(a, [], "streaming"));
+  assert.deepEqual(first, { segments: [], liveTail: null });
+  const before = [call("cli:1", 0, "opendirector query")];
+  const streaming = activitySegments(reply(a, before, "streaming"));
+  assert.equal(streaming.liveTail, null);
+  assert.deepEqual(streaming.segments.map((s) => [s.id, s.title, s.state]), [
+    ["start", "", "complete"], ["tail", a, "running"],
+  ]);
+  const after = activitySegments(reply(a, [...before, call("cli:2", len(a), "opendirector canvas show", "running")], "streaming"));
+  assert.equal(after.liveTail, null);
+  assert.deepEqual(after.segments.map((s) => [s.id, s.title, s.state]), [
+    ["start", "", "complete"], ["text-cli:2", a, "running"],
+  ]);
+});
+
+test("a tail that grows past one line streams as the reply, and blank tails open no segment", () => {
+  const before = [call("cli:1", 0, "opendirector query")];
+  const reply2 = "大纲如下：\n\n1. 开场";
+  const long = activitySegments(reply(reply2, before, "streaming"));
+  assert.equal(long.liveTail, reply2);
+  assert.deepEqual(long.segments.map((s) => [s.id, s.state]), [["start", "complete"]]);
+  const wide = "长".repeat(161);
+  assert.equal(activitySegments(reply(wide, before, "streaming")).liveTail, wide);
+  const blank = activitySegments(reply("  ", before, "streaming"));
+  assert.equal(blank.liveTail, null);
+  assert.deepEqual(blank.segments.map((s) => [s.id, s.state]), [["start", "running"]]);
+});
+
+test("the last segment stays live while the model thinks after its calls", () => {
+  const { segments } = activitySegments(reply("", [call("cli:1", 0, "opendirector query")], "streaming"));
+  assert.equal(segments[0].state, "running");
+});
+
+test("segment identity is stable while a long run appends calls", () => {
+  const a = "批量更新。";
+  const tools = Array.from({ length: 1000 }, (_, index) => call(`cli:${index}`, len(a), "opendirector canvas text update"));
+  const early = activitySegments(reply(a, tools.slice(0, 1), "streaming")).segments;
+  const late = activitySegments(reply(a, tools, "streaming")).segments;
+  assert.equal(early[0].id, late[0].id);
+  assert.equal(late[0].tools.length, 1000);
+});
+
+test("blank narration joins the previous segment, and calls cut off by a stop read as interrupted", () => {
+  const message = reply("  \n", [call("a", 0, "bash"), call("b", 3, "bash", "running")], "stopped");
+  const { segments } = activitySegments(message);
+  assert.equal(segments.length, 1);
+  assert.deepEqual(segments[0].tools.map((t) => t.id), ["a", "b"]);
+  assert.equal(segments[0].state, "interrupted");
+});
+
+test("narration titles drop citation markers and collapse whitespace", () => {
+  assert.equal(narrationTitle("查到了citeturn0search0 两个\n  结果"), "查到了 两个 结果");
+});
+
+test("segment progress counts completed and failed calls", () => {
+  assert.deepEqual(segmentProgress([call("a", 0, "x"), call("b", 0, "x", "failed"), call("c", 0, "x", "running")]),
+    { done: 1, total: 3, failed: 1 });
+});
+
+test("call icons are chosen by name and arguments, the same for every harness", () => {
+  assert.equal(toolKind(call("cli:1", 0, "opendirector canvas text create")), "opendirector");
+  assert.equal(toolKind(call("q", 0, "execute_command")), "opendirector");
+  assert.equal(toolKind(call("v", 0, "voice_list")), "opendirector");
+  assert.equal(toolKind(call("n", 0, "run_command", "failed", { CommandLine: "opendirector canvas show" })), "terminal");
+  assert.equal(toolKind(call("s", 0, "bash", "complete", { command: "opendirector project show" })), "terminal");
+  assert.equal(toolKind(call("r", 0, "run_command", "complete", { CommandLine: "ffprobe a.mp4" })), "terminal");
+  assert.equal(toolKind(call("b", 0, "bash", "complete", { command: "ls" })), "terminal");
+  assert.equal(toolKind(call("d", 0, "List files in src", "complete", { command: ["ls", "src"] })), "terminal");
+  assert.equal(toolKind(call("f", 0, "read_file", "complete", { Path: "/a" })), "tool");
+  assert.equal(toolKind(call("w", 0, "web_search")), "tool");
+  assert.equal(toolKind(call("p", 0, "constructor")), "tool");
 });

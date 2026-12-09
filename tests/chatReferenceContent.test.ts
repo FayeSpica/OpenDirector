@@ -4,10 +4,12 @@ import {
   blankContent,
   contentText,
   referenceContent,
+  referencedCanvasNodeIds,
   referenceIds,
   type ReferenceAsset,
   type ReferenceContent,
 } from "../src/canvas/chatReferenceContent.ts";
+
 import { editContent, editingText } from "../src/canvas/chatReferenceDOM.ts";
 import { referenceInsertion } from "../src/canvas/chatReferenceInsertion.ts";
 
@@ -129,6 +131,30 @@ test("over-limit and mismatched-version insertions reject the entire batch", () 
     /整批未插入/,
   );
   assert.deepEqual(referenceIds(body), ["a"]);
+});
+
+test("draft references resolve to their canvas source through the catalog", () => {
+  const canvasPart: ReferenceContent = [
+    { type: "reference", assetId: "c", nodeId: "node-canvas", name: "C.png" },
+    { type: "reference", assetId: "d", binding: "asset", name: "D.png" },
+    { type: "reference", assetId: "missing", name: "Gone.png" },
+    { type: "text", text: "caption" },
+  ];
+  const assets: ReferenceAsset[] = [
+    { ...a, id: "c", nodeId: "node-canvas", logicalNodeId: "node-catalog" },
+    {
+      ...a,
+      id: "d",
+      nodeId: "node-pinned-current",
+      logicalNodeId: "node-pinned-logical",
+    },
+  ];
+  assert.deepEqual(
+    [...referencedCanvasNodeIds(canvasPart, assets)].sort(),
+    ["node-canvas", "node-pinned-logical"],
+  );
+  assert.equal(referencedCanvasNodeIds(undefined, assets).size, 0);
+  assert.equal(referencedCanvasNodeIds([], assets).size, 0);
 });
 
 test("line breaks and spaces left by deletion keep the editor empty", () => {

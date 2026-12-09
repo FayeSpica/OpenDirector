@@ -10,6 +10,7 @@ from opendirector.domain.minimax_models import MINIMAX_MODELS, minimax_capabilit
 from opendirector.domain.kling_models import kling_capabilities
 from opendirector.domain.bigmodel_video import cogvideo_capabilities, validate_cogvideo_outputs
 from opendirector.domain.higgsfield import magi2_capabilities, validate_outputs as validate_magi2_outputs
+from opendirector.domain import opendev_magi
 
 VideoAdapter = Literal['auto', 'fasth3', 'fasth3_dual', 'minimax_h3', 'standard']
 Second = Annotated[StrictInt, Field(ge=1, le=60)]
@@ -69,19 +70,25 @@ def seedance_20_variant(model):
 
 
 def seedance_25_variant(model):
-    """Ark's Seedance 2.5 ids: the full model and flash, with an optional date suffix."""
-    match = SEEDANCE_25.fullmatch(model.rsplit('/', 1)[-1].lower())
+    """Ark IDs and the observed full-model gateway alias; preserve wire model IDs."""
+    name = model.rsplit('/', 1)[-1].lower()
+    if name == 'bytedance-seedance-2.5':
+        return 'full'
+    match = SEEDANCE_25.fullmatch(name)
     return None if match is None else (match.group(1) or 'full')
 
 
 def preset_capabilities(profile, model=''):
-    if profile == 'higgsfield-magi-2':
+    if profile in {'higgsfield-magi-2', opendev_magi.PROFILE}:
         return magi2_capabilities()
     if profile == 'bigmodel-cogvideox-3':
         return cogvideo_capabilities(model)
+    if profile == 'happywan':
+        from opendirector.domain.happywan import capabilities
+        return capabilities()
     if profile == 'kling-official':
         return kling_capabilities(model)
-    if profile in {'fasth3-omni', 'vllm-omni-h3'}:
+    if profile in {'fasth3-omni', 'vllm-omni-h3', 'comfyui-h3'}:
         return {'outputs': [{'resolution': label, 'durations': list(range(4, 16)), 'width': width, 'height': height}
                             for label, width, height in [('480P', 832, 480), ('768P', 1344, 768)]],
                 'defaultResolution': 'auto', 'defaultDuration': 5, 'dimensionStep': 32}
@@ -134,9 +141,9 @@ def capability_fields(config, rules):
         validate_cogvideo_outputs(capabilities)
     if rules['profile'] == 'kling-official':
         validate_kling_outputs(capabilities, config['modelId'])
-    if rules['profile'] == 'higgsfield-magi-2':
+    if rules['profile'] in {'higgsfield-magi-2', opendev_magi.PROFILE}:
         validate_magi2_outputs(capabilities)
-    if rules['profile'] in {'vllm-omni-h3', 'fasth3-omni'}:
+    if rules['profile'] in {'vllm-omni-h3', 'fasth3-omni', 'comfyui-h3'}:
         rules['fractionalDuration'] = True
     rules['videoCapabilities'] = capabilities
     rules['outputResolutions'] = [item['resolution'] for item in capabilities['outputs']] if capabilities else []
@@ -160,6 +167,8 @@ def check_video_config(kind, protocol, adapter, capabilities):
         raise ProjectError('视觉分割接口不支持视频生成输出规格。')
     if protocol == 'vllm_omni_depth' and (adapter != 'auto' or capabilities is not None):
         raise ProjectError('视频深度接口不支持视频生成输出规格。')
+    if protocol == 'vllm_omni_bodies' and (adapter != 'auto' or capabilities is not None):
+        raise ProjectError('三维人体接口不支持视频生成输出规格。')
     if adapter != 'auto' and protocol != 'vllm_omni':
         raise ProjectError('所选视频适配方式需要 /videos 接口协议。')
     if capabilities is not None:
@@ -172,8 +181,12 @@ def check_video_config(kind, protocol, adapter, capabilities):
         if protocol == 'bigmodel_video':
             validate_cogvideo_outputs(capabilities)
             return capabilities
-        if protocol == 'higgsfield_open':
+        if protocol in {'higgsfield_open', opendev_magi.PROTOCOL}:
             validate_magi2_outputs(capabilities)
+            return capabilities
+        if protocol == 'happywan_video':
+            from opendirector.domain.happywan import validate_outputs
+            validate_outputs(capabilities)
             return capabilities
         if protocol == 'kling_video':
             validate_kling_outputs(capabilities)

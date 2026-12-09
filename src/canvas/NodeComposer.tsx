@@ -1,11 +1,14 @@
 import { availabilitySummary } from "./availabilityPresentation.ts";
 import { VoiceLibrary } from "./VoiceLibrary";
+import { MagiReferenceLinks } from "./MagiReferenceLinks";
 import { modelDescription } from "./modelDescriptions";
 import { SearchableSelect } from "./SearchableSelect";
 import { providerLabel } from "./providerPresets";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { assetSource } from "../backend/assetSource.ts";
 import {
+  assetKind,
   normalizeContent,
   presetOnlyContent,
   type ReferenceContent,
@@ -58,6 +61,15 @@ import {
   type ModelConfig,
 } from "../backend/rules.ts";
 import { resolveGenerationModel } from "./modelResolution.ts";
+import {
+  AUDIO_TASKS,
+  DUBBING_LANGUAGES,
+  SEED_AUDIO_VOICE_PRESETS,
+  chosenAudioTask,
+  declaredAudioTasks,
+  needsTargetLanguage,
+  subtitleChoices,
+} from "./audioTask.ts";
 import { GenerationComposerShell } from "./GenerationComposerShell";
 import { useI18n } from "../i18n/I18nProvider";
 import {
@@ -103,6 +115,12 @@ export interface NodeComposerProps {
 
   /** Models configured in the local API, usable alongside the catalog. */
   backendModels?: readonly ModelConfig[];
+  projectAssets?: readonly {
+    id: string;
+    name?: string;
+    kind?: string;
+    mimeType?: string;
+  }[];
   onCheckModels?: (ids: readonly string[]) => Promise<void>;
   removeWatermark?: boolean;
   referenceControls?: GenerationReferenceControls;
@@ -148,6 +166,7 @@ export function NodeComposer({
   running = false,
   imagePresets = [],
   backendModels = [],
+  projectAssets = [],
   onCheckModels,
   removeWatermark = false,
   referenceControls,
@@ -377,11 +396,15 @@ export function NodeComposer({
     ...settings,
     prompt: promptWithPreset(settings.prompt, presetPromptText),
   };
+  const localStopped =
+    config?.protocol === "comfyui" && config.localRuntimeRunning === false;
   const blocker = unconfigured
     ? t("generation.model.unconfigured")
-    : backend
-      ? backendBlocker(checkedSettings, incomingNodes, backendModels, pinnedPrecheck)
-      : generationBlocker(checkedSettings, incomingNodes, t);
+    : localStopped
+      ? t("generation.model.localStopped")
+      : backend
+        ? backendBlocker(checkedSettings, incomingNodes, backendModels, pinnedPrecheck)
+        : generationBlocker(checkedSettings, incomingNodes, t);
   const canRun = !blocker;
   // A blank prompt falls back to connected text references.
   const implicitTextPrompt = Boolean(
@@ -397,6 +420,7 @@ export function NodeComposer({
     ? backendResolutions(settings, config, incomingNodes)
     : (model?.resolutions ?? []);
   const firstLast = mode === "video" && settings.videoMode === "first-last";
+  const opendevMagi = mode === "video" && config?.protocol === "opendev_magi";
   // Service speech models only read text aloud.
   const music =
     mode === "audio" &&
@@ -404,7 +428,21 @@ export function NodeComposer({
       ? Boolean(config && isMusicModel(config))
       : settings.audioCreationType === "music");
   const reading =
-    mode === "audio" && !music && (backend || settings.audioMode === "tts");
+    mode === "audio" &&
+    !music &&
+    !config?.inputRules.audioTasks?.length &&
+    (backend || settings.audioMode === "tts");
+  const audioTasks = mode === "audio" ? declaredAudioTasks(config?.inputRules.audioTasks) : [];
+  const audioTask = chosenAudioTask(settings, audioTasks);
+  const dubbing = audioTasks.length > 0 && audioTask === "dubbing";
+  const subtitles = dubbing ? subtitleChoices(projectAssets) : [];
+  const seedAudio = config?.inputRules.profile === "seed-audio";
+  const voiceApplies =
+    seedAudio && audioTask !== "dubbing" && audioTask !== "separation";
+  const outputVideoAvailable =
+    seedAudio &&
+    audioTask === "text2audio" &&
+    incomingNodes.some((node) => node.data.kind === "video");
   // YuE2-style music models can follow one connected recording.
   const musicReferences =
     music && Boolean(config?.inputRules.allowedKinds.includes("audio"));
@@ -416,6 +454,16 @@ export function NodeComposer({
     incomingCount: incomingNodes.length,
     mode,
   });
+  const fixedReferences = mode === "video" ? referenceControls?.pinned : undefined;
+  const promptContent = selectedNode.data.promptContent;
+  const fixedReferenceIds = fixedReferences?.length && promptContent
+    ? new Set(promptContent.flatMap((part) =>
+        part.type === "reference" && part.binding === "asset" ? [part.referenceId] : [],
+      ))
+    : undefined;
+  const visibleFixedReferences = fixedReferences?.filter((asset) =>
+    !fixedReferenceIds || fixedReferenceIds.has(asset.referenceId),
+  ) ?? [];
   const followsReference = Boolean(
     config && hasMusicReference(settings, incomingNodes, config),
   );
@@ -448,11 +496,15 @@ export function NodeComposer({
         ? { min: MUSIC_SECONDS.min, max: MUSIC_SECONDS.max, step: 1 }
         : model?.duration;
   const serviceModes = config?.inputRules.videoModes ?? [];
+  const happywan = mode === "video" && config?.protocol === "happywan_video";
+  const videoEdit = settings.videoMode === "edit";
+  const adaptiveVideo = videoEdit || settings.videoMode === "extend";
+  const autoVideoDuration = happywan && (videoEdit || settings.videoAutoDuration);
   const supportsControl = mode === "video" && serviceModes.includes("control");
   // The adapter derives duration from the control clip and aligns to model frames.
   const followsControl =
     backend && mode === "video" && settings.videoMode === "control";
-  const durationValues = followsControl
+  const durationValues = followsControl || autoVideoDuration
     ? []
     : backend && mode === "video"
       ? serviceSeconds
@@ -465,10 +517,12 @@ export function NodeComposer({
             (_, index) => duration.min + index * duration.step,
           )
         : [];
-  const hasDurationPicker = supportsControl || durationValues.length > 0;
+  const hasDurationPicker = supportsControl || happywan || durationValues.length > 0;
   const videoModes = [
     ["reference", t("generation.mode.reference")],
     ["first-last", t("generation.mode.firstLast")],
+    ...(serviceModes.includes("edit") ? [["edit", t("generation.mode.edit")] as const] : []),
+    ...(serviceModes.includes("extend") ? [["extend", t("generation.mode.extend")] as const] : []),
     ...(serviceModes.includes("continuation")
       ? [["continuation", t("generation.mode.continuation")] as const]
       : []),
@@ -485,7 +539,7 @@ export function NodeComposer({
         ),
       )) ||
     (backend
-      ? !(value === "continuation" || value === "control"
+      ? !(value === "continuation" || value === "control" || value === "edit" || value === "extend"
           ? serviceModes.includes(value)
           : value === "first-last"
             ? serviceModes.includes("first_frame")
@@ -499,7 +553,7 @@ export function NodeComposer({
         model: value,
         modelConfigId: undefined,
         ...(settings.videoMode === "continuation" ||
-        settings.videoMode === "control"
+        settings.videoMode === "control" || adaptiveVideo
           ? { videoMode: "reference" as const }
           : {}),
       });
@@ -523,6 +577,13 @@ export function NodeComposer({
         : next,
     });
   };
+  useEffect(() => {
+    if (mode !== "video" || !config) return;
+    const modes = config.inputRules.videoModes;
+    const current = settings.videoMode ?? "reference";
+    if (current === "reference" && !modes.includes("reference") && modes.includes("first_frame"))
+      updateSettings({ videoMode: "first-last" });
+  }, [config?.id, settings.videoMode, mode]);
   const presetHelp = activePreset ? PRESET_HELP[activePreset.value] : undefined;
   const availableRatios = config ? backendAspectRatios(settings, config) : undefined;
   const recommendedRatio = availableRatios
@@ -753,19 +814,21 @@ export function NodeComposer({
             )}
           </div>
         )}
-        {referenceVisibility.showStrip && (
+        {(referenceVisibility.showStrip || visibleFixedReferences.length > 0) && (
           <div className="cw-reference-strip">
-            <TooltipButton
-              type="button"
-              className="cw-add-reference"
-              disabled={running || optimizing}
-              onClick={() => mentions.current?.openUpload()}
-              aria-label={t("generation.reference.add")}
-              label={t("generation.reference.add")}
-            >
-              <CanvasIcon name="plus" size={20} />
-            </TooltipButton>
-            {incomingNodes.map((node) => (
+            {referenceVisibility.showStrip && (
+              <TooltipButton
+                type="button"
+                className="cw-add-reference"
+                disabled={running || optimizing}
+                onClick={() => mentions.current?.openUpload()}
+                aria-label={t("generation.reference.add")}
+                label={t("generation.reference.add")}
+              >
+                <CanvasIcon name="plus" size={20} />
+              </TooltipButton>
+            )}
+            {referenceVisibility.showStrip && incomingNodes.map((node) => (
               <ReferenceThumbnail
                 key={node.id}
                 node={node}
@@ -779,6 +842,21 @@ export function NodeComposer({
                   role: generationReferenceRole(node, t),
                   title: node.data.title,
                 })}${referenceIssue(node) ? ` · ${referenceIssue(node)}` : ""}`}
+              />
+            ))}
+            {referenceControls && visibleFixedReferences.map((asset) => (
+              <ReferenceThumbnail
+                key={asset.referenceId}
+                media={{
+                  name: asset.name,
+                  kind: assetKind(asset),
+                  imageSrc: assetSource(referenceControls.projectId, asset.id),
+                }}
+                title={`${asset.name} ${t("assistant.reference.pinned")}`}
+                disabled={running || optimizing}
+                removalDisabled={running || optimizing}
+                onInsert={() => mentions.current?.insertPinned(asset)}
+                onRemove={() => mentions.current?.removePinned(asset.referenceId)}
               />
             ))}
           </div>
@@ -946,6 +1024,13 @@ export function NodeComposer({
             </span>
           </p>
         )}
+        {opendevMagi && (
+          <MagiReferenceLinks
+            links={settings.referenceMediaUrls ?? []}
+            disabled={running || optimizing}
+            onChange={(referenceMediaUrls) => updateSettings({ referenceMediaUrls })}
+          />
+        )}
         {backend && music && (
           <textarea
             className="cw-prompt-input cw-lyrics-input"
@@ -1026,9 +1111,13 @@ export function NodeComposer({
                   id: `config:${item.id}`,
                   name: modelLabel(item),
                   modelId: item.modelId,
+                  disabled: item.protocol === "comfyui" && item.localRuntimeRunning === false,
                   description:
                     [
                       modelDescription(item),
+                      item.protocol === "comfyui" && item.localRuntimeRunning === false
+                        ? t("generation.model.localStopped")
+                        : undefined,
                       availabilitySummary(item.availability),
                     ]
                       .filter(Boolean)
@@ -1107,7 +1196,7 @@ export function NodeComposer({
               </select>
               </span>
             )}
-            {mode === "video" && (
+            {mode === "video" && !opendevMagi && (
               <select
                 aria-label={t("generation.videoMode")}
                 value={settings.videoMode ?? "reference"}
@@ -1200,12 +1289,122 @@ export function NodeComposer({
                     <option value="unified">
                       {t("generation.audioMode.unified")}
                     </option>
-                    <option value="tts">{t("generation.audioMode.tts")}</option>
+                    {!config?.inputRules.audioTasks?.length && (
+                      <option value="tts">
+                        {t("generation.audioMode.tts")}
+                      </option>
+                    )}
                   </select>
                 )}
               </>
             )}
-            {mode === "audio" && backend && !music && !voiceLibrary && (
+            {mode === "audio" && audioTasks.length > 1 && (
+              <select
+                aria-label={t("generation.audioTask")}
+                value={audioTask}
+                disabled={running || optimizing}
+                onChange={(event) =>
+                  updateSettings({
+                    audioTask: event.target
+                      .value as ComposerSettings["audioTask"],
+                    ...(event.target.value === "dubbing"
+                      ? {}
+                      : { subtitleAssetId: undefined }),
+                  })
+                }
+              >
+                {audioTasks.map((task) => (
+                  <option key={task} value={task}>
+                    {t(`generation.audioTask.${task}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+            )}
+            {dubbing && (
+              <>
+                <select
+                  aria-label={t("generation.dubbing.targetLanguage")}
+                  aria-required
+                  required
+                  value={settings.targetLanguage ?? ""}
+                  disabled={running || optimizing}
+                  onChange={(event) =>
+                    updateSettings({
+                      targetLanguage: event.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">
+                    {t("generation.dubbing.targetLanguagePlaceholder")}
+                  </option>
+                  {DUBBING_LANGUAGES.map((language) => (
+                    <option key={language} value={language}>
+                      {t(`generation.language.${language}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t("generation.dubbing.sourceLanguage")}
+                  value={settings.sourceLanguage ?? ""}
+                  disabled={running || optimizing}
+                  onChange={(event) =>
+                    updateSettings({
+                      sourceLanguage: event.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">
+                    {t("generation.dubbing.sourceLanguagePlaceholder")}
+                  </option>
+                  {DUBBING_LANGUAGES.map((language) => (
+                    <option key={language} value={language}>
+                      {t(`generation.language.${language}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>
+                {subtitles.length > 0 && (
+                  <select
+                    aria-label={t("generation.dubbing.subtitle")}
+                    value={settings.subtitleAssetId ?? ""}
+                    disabled={running || optimizing}
+                    onChange={(event) =>
+                      updateSettings({
+                        subtitleAssetId: event.target.value || undefined,
+                      })
+                    }
+                  >
+                    <option value="">
+                      {t("generation.dubbing.subtitlePlaceholder")}
+                    </option>
+                    {subtitles.map((subtitle) => (
+                      <option key={subtitle.id} value={subtitle.id}>
+                        {subtitle.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </>
+            )}
+            {outputVideoAvailable && (
+              <label className="cw-audio-toggle cw-duration-follow-control">
+                <span>{t("generation.outputVideo")}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.outputVideo)}
+                  disabled={running || optimizing}
+                  onChange={(event) =>
+                    updateSettings({
+                      outputVideo: event.target.checked || undefined,
+                    })
+                  }
+                />
+              </label>
+            )}
+            {mode === "audio" &&
+              backend &&
+              !music &&
+              !voiceLibrary &&
+              (seedAudio ? voiceApplies : !audioTasks.length) && (
               <input
                 aria-label={t(
                   voiceRequired
@@ -1215,19 +1414,34 @@ export function NodeComposer({
                 aria-required={voiceRequired || undefined}
                 required={voiceRequired}
                 value={settings.voiceName ?? ""}
+                list={seedAudio ? "cw-seed-audio-voices" : undefined}
                 placeholder={t(
-                  voiceRequired
-                    ? "generation.field.voiceIdPlaceholder"
-                    : "generation.field.defaultVoice",
+                  seedAudio
+                    ? "generation.field.seedVoicePlaceholder"
+                    : voiceRequired
+                      ? "generation.field.voiceIdPlaceholder"
+                      : "generation.field.defaultVoice",
                 )}
                 disabled={running || optimizing}
                 spellCheck={false}
                 onChange={(event) =>
                   updateSettings({
-                    voiceName: event.target.value.trim() || undefined,
+                    voiceName:
+                      event.target.value
+                        .trim()
+                        .replace(/^(?:speaker|file):\/\//, "") || undefined,
                   })
                 }
               />
+            )}
+            {seedAudio && voiceApplies && (
+              <datalist id="cw-seed-audio-voices">
+                {SEED_AUDIO_VOICE_PRESETS.map((voice) => (
+                  <option key={voice} value={voice}>
+                    {t(`generation.voice.seed.${voice}` as MessageKey)}
+                  </option>
+                ))}
+              </datalist>
             )}
             {reading && (!backend || voiceLibrary) && (
               <button
@@ -1288,11 +1502,11 @@ export function NodeComposer({
               <span>
                 {followsControl
                   ? t("generation.duration.followsControl")
-                  : durationValues.length
-                    ? t("generation.duration.seconds", {
-                        count: settings.durationSeconds,
-                      })
-                    : t("generation.duration.default")}
+                  : autoVideoDuration
+                    ? t("generation.duration.autoVideo")
+                    : durationValues.length
+                      ? t("generation.duration.seconds", { count: settings.durationSeconds })
+                      : t("generation.duration.default")}
               </span>
               <CanvasIcon name="chevronDown" size={12} />
             </button>
@@ -1393,6 +1607,13 @@ export function NodeComposer({
               />
             </label>
           )}
+          {happywan && (
+            <label className="cw-audio-toggle">
+              <span>{t("generation.duration.autoVideo")}</span>
+              <input type="checkbox" checked={Boolean(autoVideoDuration)} disabled={videoEdit || running || optimizing}
+                onChange={(event) => updateSettings({ videoAutoDuration: event.target.checked })} />
+            </label>
+          )}
           {durationValues.length > 0 && (
             <DurationControl
               fractional={!!config?.inputRules.fractionalDuration}
@@ -1404,7 +1625,7 @@ export function NodeComposer({
               values={durationValues}
               value={settings.durationSeconds}
               disabled={running || optimizing}
-              scale={{ min: 0, max: 30, step: 5 }}
+              scale={{ min: 0, max: happywan ? 45 : 30, step: 5 }}
               onChange={(durationSeconds) =>
                 updateSettings({ durationSeconds })
               }
@@ -1446,6 +1667,7 @@ export function NodeComposer({
                           !backendAspectRatios(settings, config).includes(
                             ratio,
                           )) ||
+                        (adaptiveVideo && ratio !== "auto") ||
                         (settings.imagePreset === "product-views" &&
                           ratio !== "16:9")
                       }
@@ -1502,6 +1724,26 @@ export function NodeComposer({
                   </span>
                 )}
               </div>
+            </div>
+          )}
+          {happywan && (
+            <div className="cw-parameter-section">
+              <label className="cw-field-label">
+                {t("generation.videoOutputFormat")}
+                <select value={settings.videoOutputFormat ?? "mp4"}
+                  onChange={(event) => updateSettings({ videoOutputFormat: event.target.value === "mov" ? "mov" : "mp4" })}>
+                  <option value="mp4">MP4</option>
+                  <option value="mov">MOV</option>
+                </select>
+              </label>
+              <label className="cw-audio-toggle">
+                <span>{t("generation.returnLastFrame")}</span>
+                <input type="checkbox" checked={settings.returnLastFrame ?? false}
+                  onChange={(event) => updateSettings({ returnLastFrame: event.target.checked })} />
+              </label>
+              {settings.videoMode === "extend" && (
+                <p className="cw-model-note">{t("generation.extendOutput")}</p>
+              )}
             </div>
           )}
           {Boolean(imageQualities?.length) && (
@@ -1606,7 +1848,8 @@ export function NodeComposer({
           {mode === "video" &&
             (!backend ||
               config?.protocol === "volcengine" ||
-              config?.protocol === "higgsfield_open") && (
+              config?.protocol === "higgsfield_open" ||
+              config?.protocol === "opendev_magi") && (
               <label className="cw-audio-toggle">
                 <span>
                   <CanvasIcon name="volume" size={16} />

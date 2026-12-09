@@ -25,46 +25,150 @@ try {
   });
   const render = (value, thinking = false) => page.evaluate(({ value, thinking }) =>
     window.replyFixture.render(value, thinking), { value, thinking });
-  const group = page.locator(".cw-chat-tool-group > details");
+  const history = page.locator(".cw-chat-execution-history");
+  const historySummary = history.locator(":scope > summary");
+  const peek = page.locator(".cw-chat-activity-peek > .cw-chat-segment");
+  const listed = page.locator(".cw-chat-segments > .cw-chat-segment");
+  const records = page.locator(".cw-chat-segment-calls > details");
   const calls = tools(1000);
   await render(message(calls));
-  await page.locator('.cw-chat-execution-history > summary').click();
-  await group.getByText("Activity · 1000 calls", { exact: true }).waitFor();
-  await page.locator(".cw-chat-tool-group-items").waitFor({ state: "detached" });
-  assert.equal(await group.getAttribute("open"), null);
+  await historySummary.getByText("Activity · 1000 calls", { exact: true }).waitFor();
+  assert.equal(await history.getAttribute("open"), null);
+  assert.equal(await page.locator(".cw-chat-execution-history .cw-chat-execution-history").count(), 0);
+  await peek.waitFor();
+  assert.equal(await peek.count(), 1);
+  assert.equal(await peek.evaluate((element) => element.classList.contains("is-running")), true);
+  assert.equal(await peek.locator(".cw-chat-segment-title").innerText(), prefix);
+  assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
   assert.equal(await page.locator('[role="status"]').innerText(), "Running: Read a web page");
-  assert.equal(await page.locator(".cw-chat-markdown").innerText(), prefix);
+  assert.equal((await page.locator("#activity-test").innerText()).split("Read a web page").length - 1, 1);
+  assert.equal(await records.count(), 0);
 
-  await group.locator(":scope > summary").click();
-  await page.waitForFunction(() => document.querySelectorAll(".cw-chat-tool-group-items > details").length === 50);
-  const first = group.locator(".cw-chat-tool-group-items > details").first();
+  await historySummary.click();
+  await page.locator(".cw-chat-activity-peek").waitFor({ state: "detached" });
+  assert.equal(await listed.count(), 1);
+  await listed.locator(":scope > summary").click();
+  await page.waitForFunction(() => document.querySelectorAll(".cw-chat-segment-calls > details").length === 50);
+  const first = records.first();
   await first.locator(":scope > summary").click();
   calls.push({ ...calls.at(-1), id: "call-1000" });
   await render(message(calls));
-  await page.waitForFunction(() => document.querySelectorAll(".cw-chat-tool-group-items > details").length === 51);
+  await page.waitForFunction(() => document.querySelectorAll(".cw-chat-segment-calls > details").length === 51);
   assert.notEqual(await first.getAttribute("open"), null);
-  assert.notEqual(await group.getAttribute("open"), null);
-  await group.getByRole("button", { name: "Show 50 earlier calls", exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".cw-chat-tool-group-items > details").length === 101);
+  assert.notEqual(await listed.getAttribute("open"), null);
+  assert.notEqual(await history.getAttribute("open"), null);
+  await listed.getByRole("button", { name: "Show 50 earlier calls", exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".cw-chat-segment-calls > details").length === 101);
 
-  await group.locator(":scope > summary").click();
-  await page.waitForFunction(() => !document.querySelector(".cw-chat-tool-group-items"));
   calls.forEach((call, index) => {
     if (call.status === "running") calls[index] = { ...call, status: "complete" };
   });
   calls[calls.length - 1] = { ...calls.at(-1), status: "failed", error: "Page unavailable" };
   await render({ ...message(calls, prefix + "Done."), status: "complete" });
-  await group.getByText("1000/1001 complete · 1 failed", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Page unavailable", { exact: true }).count(), 0);
-  assert.equal(await group.evaluate((element) => element.classList.contains('is-failed')), false);
-  await group.locator(":scope > summary").click();
-  const failure = page.locator('.cw-chat-tool-group-items > details.is-failed');
-  await failure.locator(':scope > summary').click();
-  await page.getByText("Page unavailable", { exact: true }).waitFor();
-  await group.locator(":scope > summary").click();
-  await page.locator(".cw-chat-tool-group-items").waitFor({ state: "detached" });
+  await page.waitForFunction(() => !document.querySelector(".cw-chat-execution-history")?.open);
+  await historySummary.locator(".cw-chat-long").getByText("1000/1001 complete · 1 failed", { exact: true }).waitFor();
+  assert.equal(await page.locator(".cw-chat-activity-peek").count(), 0);
   assert.equal(await page.locator(".cw-chat-markdown").last().innerText(), "Done.");
   assert.equal(await page.locator('[role="status"]').count(), 0);
+  assert.equal(await page.locator('[role="timer"]').count(), 0);
+  await historySummary.click();
+  assert.equal(await listed.evaluate((element) => element.classList.contains("is-failed")), true);
+  const failure = page.locator(".cw-chat-segment-calls > details.is-failed");
+  await failure.waitFor();
+  assert.equal(await page.getByText("Page unavailable", { exact: true }).isVisible(), false);
+  await failure.locator(":scope > summary").click();
+  await page.getByText("Page unavailable", { exact: true }).waitFor({ state: "visible" });
+  await historySummary.click();
+  await page.locator(".cw-chat-segments").waitFor({ state: "detached" });
+
+  const silent = [{ id: "a:1", name: "run_command", textOffset: 0, status: "complete", arguments: { CommandLine: "ls" } }];
+  await render(message(silent, "Writing the summary"));
+  await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
+  assert.equal(await page.locator(".cw-chat-replying").count(), 0);
+  assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
+  await historySummary.click();
+  await listed.nth(1).waitFor();
+  assert.deepEqual(await listed.locator(".cw-chat-segment-title").allInnerTexts(), ["Start", "Writing the summary"]);
+  await historySummary.click();
+  const followed = [...silent, { id: "a:2", name: "opendirector canvas show", textOffset: Array.from("Writing the summary").length, status: "running" }];
+  await render(message(followed, "Writing the summary"));
+  await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
+  assert.equal(await page.locator(".cw-chat-replying").count(), 0);
+  assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
+  assert.equal((await page.locator("#activity-test").innerText()).split("Writing the summary").length - 1, 1);
+
+  const outline = "Here is the outline:\n\n1. Opening";
+  await render(message(silent, outline));
+  await page.locator(".cw-chat-replying").getByText("Replying", { exact: true }).waitFor();
+  assert.equal(await page.locator('[role="status"]').count(), 1);
+  assert.match(await page.locator(".cw-chat-markdown").innerText(), /^Here is the outline:/);
+  assert.equal(await history.innerText().then((text) => text.includes("Here is the outline")), false);
+  await render(message(followed, "Writing the summary"));
+  await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
+
+  await historySummary.click();
+  await listed.last().locator(":scope > summary").click();
+  await page.locator(".cw-chat-segment-calls img").first().waitFor();
+  assert.match(await page.locator(".cw-chat-segment-calls img").first().getAttribute("src"), /open_director_logo_anim/);
+  await listed.first().locator(":scope > summary").click();
+  assert.ok((await page.locator('.cw-chat-segment-calls svg.cw-chat-tool-icon path').first().getAttribute("d")).includes("12 15h5"));
+  await historySummary.click();
+  assert.match(await page.locator(".cw-chat-progress img").getAttribute("src"), /open_director_logo_anim/);
+
+  const started = new Date(Date.now() - 65_000).toISOString();
+  await render({ ...message(followed, "Writing the summary"), startedAt: started });
+  const timer = page.locator('[role="timer"]');
+  await timer.waitFor();
+  assert.match(await timer.innerText(), /^1m 0[5-7]s$/);
+  assert.equal(await timer.getAttribute("aria-live"), "off");
+  const tick = await timer.innerText();
+  await page.waitForFunction((before) => document.querySelector('[role="timer"]')?.textContent !== before, tick);
+  await render({ ...message(followed, "Writing the summary"), startedAt: new Date(Date.now() + 60_000).toISOString() });
+  await page.waitForFunction(() => document.querySelector('[role="timer"]')?.textContent === "0s");
+
+  await page.evaluate(() => {
+    const host = document.getElementById("activity-test");
+    const panel = document.createElement("div");
+    panel.className = "cw-assistant-panel";
+    panel.style.width = "320px";
+    host.after(panel);
+    panel.append(host);
+  });
+  await render({ ...message(calls.slice(0, 40).map((call, index) => index === 39 ? { ...call, status: "running" } : call), prefix), startedAt: started });
+  const narrow = await historySummary.evaluate((summary) => {
+    const line = parseFloat(getComputedStyle(summary).lineHeight) || 18;
+    return {
+      height: summary.getBoundingClientRect().height, line,
+      overflow: summary.scrollWidth - summary.clientWidth,
+      long: getComputedStyle(summary.querySelector(".cw-chat-long")).display,
+      short: getComputedStyle(summary.querySelector(".cw-chat-short")).display,
+    };
+  });
+  assert.ok(narrow.height < narrow.line * 2 + 16, JSON.stringify(narrow));
+  assert.ok(narrow.overflow <= 1, JSON.stringify(narrow));
+  assert.equal(narrow.long, "none");
+  assert.equal(narrow.short, "inline");
+  assert.match(await historySummary.ariaSnapshot(), /39\/40/);
+  const peekHeight = await peek.locator(":scope > summary small").evaluate((small) => small.getBoundingClientRect().height);
+  assert.ok(peekHeight < 24, `segment status wraps: ${peekHeight}`);
+  await historySummary.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".cw-chat-execution-history")?.open === true);
+  assert.notEqual(await historySummary.evaluate((summary) => getComputedStyle(summary).outlineStyle), "none");
+  await listed.locator(":scope > summary").waitFor();
+  await page.keyboard.press("Tab");
+  assert.equal(await listed.locator(":scope > summary").evaluate((summary) => summary === document.activeElement), true);
+  const wasOpen = await listed.evaluate((element) => element.open);
+  await page.keyboard.press(" ");
+  await page.waitForFunction((before) => document.querySelector(".cw-chat-segments > .cw-chat-segment")?.open === !before, wasOpen);
+  await historySummary.focus();
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => {
+    const host = document.getElementById("activity-test");
+    const panel = host.parentElement;
+    panel.after(host);
+    panel.remove();
+  });
 
   await render({ ...message([]), plan: [{ content: "Check assets", status: "in_progress" }] });
   await page.getByText("Running plan: Check assets", { exact: true }).waitFor();
@@ -72,15 +176,18 @@ try {
   await page.getByText("Check assets", { exact: true }).waitFor();
   await render(message([]), true);
   await page.getByText("Thinking…", { exact: true }).waitFor();
+  assert.equal(await page.locator(".cw-chat-execution-history").count(), 0);
+  await render(message([], "Hello there"));
+  await page.locator(".cw-chat-markdown").getByText("Hello there").waitFor();
+  assert.equal(await page.locator(".cw-chat-execution-history").count(), 0);
 
   const suggestionList = "\n\n- Expand the opening\n- Change the ending\n- Save the storyboard\n\n";
   const replyText = prefix + "Done." + suggestionList;
   const suggestionCalls = [{ ...tools(1)[0], status: "complete" }];
   await render(message(suggestionCalls, replyText + "[opendirector-rep"));
-  const execution = page.locator(".cw-chat-execution-history");
-  await execution.locator(":scope > summary").click();
-  await execution.getByText("Expand the opening", { exact: true }).waitFor();
-  assert.ok(!(await execution.innerText()).includes("opendirector-rep"));
+  await page.locator(".cw-chat-markdown").getByText("Expand the opening", { exact: true }).waitFor();
+  assert.equal((await history.innerText()).includes("Expand the opening"), false);
+  assert.ok(!(await page.locator("#activity-test").innerText()).includes("opendirector-rep"));
   const suggestedMessage = {
     ...message(suggestionCalls, replyText + "[opendirector-replies]: #"),
     status: "complete",
@@ -230,6 +337,83 @@ try {
     await modal.getByRole('button', { name: locale === 'zh-CN' ? '关闭' : 'Close', exact: true }).click();
   }
 
+  const failed = {
+    id: "reply", role: "assistant", status: "interrupted", text: "",
+    error: "ignored when the code is known", errorCode: "agent_cli_login",
+  };
+  for (const [locale, expected] of [
+    ["zh-CN", "Agent 命令行未登录或凭据被拒绝"],
+    ["en-US", "The Agent CLI is not signed in"],
+  ]) {
+    await page.evaluate(({ value, locale }) => window.replyFixture.render(value, false, locale), { value: failed, locale });
+    const line = page.locator(".cw-chat-progress.is-failed");
+    await line.waitFor();
+    const shown = await line.innerText();
+    assert.ok(shown.includes(expected), shown);
+    assert.equal(shown.includes(locale === "zh-CN" ? "本次回复未生成内容" : "produced no content"), false);
+  }
+  await render({ ...failed, status: "complete", errorCode: "agent_cli_login" });
+  assert.ok((await page.locator(".cw-chat-progress.is-failed").innerText()).includes("The Agent CLI is not signed in"));
+  await render({ ...failed, status: "interrupted", error: "Agent 执行失败，请检查后端日志。", errorCode: undefined });
+  assert.equal(await page.locator(".cw-chat-progress.is-failed").innerText(), "Agent 执行失败，请检查后端日志。");
+  await render({ id: "reply", role: "assistant", status: "interrupted", text: "" });
+  assert.equal(await page.locator(".cw-chat-progress").innerText(), "This reply produced no content.");
+  const deniedStep = { id: "antigravity:c:2", name: "run_command", status: "failed", textOffset: 0,
+    arguments: { CommandLine: "curl -sI https://example.com" },
+    error: "已拒绝：超出 OpenDirector 的放行范围。", code: "antigravity_denied_action" };
+  await render({ ...failed, status: "interrupted", error: "Agent 执行失败，请检查后端日志。", errorCode: undefined, tools: [deniedStep] });
+  assert.equal(await page.locator(".cw-chat-progress.is-failed").innerText(), "Agent 执行失败，请检查后端日志。");
+  await render({ id: "reply", role: "assistant", status: "complete", text: "", tools: [{ ...deniedStep, status: "complete", error: undefined, code: undefined }] });
+  assert.equal(await page.locator(".cw-chat-progress").count(), 0);
+
+  const failureContrast = async (theme) => {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+      const host = document.getElementById('activity-test');
+      if (!host.parentElement.classList.contains('cw-assistant-panel')) {
+        const panel = document.createElement('div');
+        panel.className = 'cw-assistant-panel';
+        host.after(panel);
+        panel.append(host);
+      }
+    }, theme);
+    await page.locator('.cw-chat-progress.is-failed').waitFor();
+    return page.evaluate(() => {
+      const channels = (value) => {
+        if (value.startsWith('#')) {
+          const hex = value.slice(1);
+          const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+          return [0, 2, 4].map((index) => parseInt(full.slice(index, index + 2), 16));
+        }
+        return value.match(/\d+/g).slice(0, 3).map(Number);
+      };
+      const luminance = (value) => {
+        const [r, g, b] = channels(value).map((channel) => {
+          const scaled = channel / 255;
+          return scaled <= 0.04045 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const line = document.querySelector('.cw-chat-progress.is-failed');
+      const panel = line.closest('.cw-assistant-panel');
+      const sheet = getComputedStyle(panel).getPropertyValue('--chat-background').trim();
+      const [front, back] = [luminance(getComputedStyle(line).color), luminance(sheet)];
+      return (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05);
+    });
+  };
+  await render(failed);
+  const measured = {};
+  for (const theme of ['dark', 'light']) measured[theme] = await failureContrast(theme);
+  assert.ok(measured.dark >= 4.5, `dark failure contrast ${measured.dark}`);
+  assert.ok(measured.light >= 4.5, `light failure contrast ${measured.light}`);
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.theme;
+    const host = document.getElementById('activity-test');
+    document.body.append(host);
+    host.parentElement.querySelectorAll('.cw-assistant-panel').forEach((panel) => panel.remove());
+  });
+  await render(complete);
+
   // Long URLs, geometry and keyboard behavior in both theme presentations.
   const longSource = { ...sourceA, url: 'https://example.test/' + 'long-path-'.repeat(70) + '?q=full-address' };
   await page.setViewportSize({ width: 390, height: 800 });
@@ -284,7 +468,7 @@ try {
   await page.locator('.cw-chat-message-actions').click();
   await modal.waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ passed: true, checks: ["1000 collapsed calls", "lazy pagination", "stable disclosure state", "muted failure with expandable details", "public messages", "plan and thinking", "four citation groups", "copy and reopen", "partial streaming citation", "bilingual missing sources", "card border and top-right close", "dark and light long URLs", "keyboard and focus restoration", "copy errors and opening links"] }));
+  console.log(JSON.stringify({ passed: true, checks: ["single history fold", "running segment peek", "1000 collapsed calls", "lazy pagination", "stable disclosure state", "auto-collapse on finish", "muted failure with expandable details", "start segment, live narration segment and reply tail once", "call icons (shell running opendirector stays terminal, animated logo in progress line)", "live timer", "320px one-line rows, readable short count and keyboard focus", "public messages", "plan, thinking and no history without calls", "four citation groups", "copy and reopen", "partial streaming citation", "bilingual missing sources", "card border and top-right close", "dark and light long URLs", "keyboard and focus restoration", "copy errors and opening links", "stored failure reason", "failure contrast on both sheets"] }));
 } finally {
   await page.evaluate(() => window.replyFixture?.unmount()).catch(() => {});
   await browser.close();

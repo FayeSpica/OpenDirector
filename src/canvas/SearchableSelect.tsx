@@ -20,6 +20,7 @@ export interface PickerOption {
   modelId?: string;
   group?: string;
   optionLabel?: string;
+  disabled?: boolean;
 }
 
 export function SearchableSelect({
@@ -57,6 +58,8 @@ export function SearchableSelect({
       data-option-id={item.id}
       aria-label={item.name}
       aria-selected={item.id === value}
+      className={item.disabled ? "is-disabled" : undefined}
+      disabled={item.disabled}
       onClick={() => {
         onChange(item.id);
         setOpen(false);

@@ -1,14 +1,19 @@
 """Real committed commands: no alternate graph and no visible execution nodes."""
 from io import BytesIO
+import json
 from uuid import uuid4
 
 from PIL import Image
 import pytest
+from pydantic import ValidationError
 
 from opendirector.application.creation_assets import CreationAssets
 from opendirector.application.creation_canvas import CreationCanvas, asset_ref, resolved_inputs
+from opendirector.domain.creation.base import digest
 from opendirector.domain.creation.commands import parse_command
+from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects
+from opendirector.infrastructure.creation_records import CommitRecord
 from opendirector.infrastructure.local_projects import LocalProjects
 
 
@@ -55,6 +60,24 @@ def text_material(project, title='Source', text='v1'):
     asset = store.snapshot(project_id).assets[-1]
     receipt = send(store, project_id, 'canvas.materialize', session=session, versions=[ver('canvas_item', item)], itemId=item.id, asset=asset_ref(asset))
     assert receipt.status == 'applied', receipt
+    return store.snapshot(project_id).canvasItems[-1], asset
+
+
+def image_material(project, title):
+    store, project_id, session = project
+    image = BytesIO()
+    Image.new('RGB', (16, 16), 'blue').save(image, 'PNG')
+    handle = uuid4()
+    name = f'{title}.png'
+    writer = CreationAssets(store).uploads.begin(project_id, handle, session, name, expected_kind='image')
+    writer.write(image.getvalue())
+    writer.finish()
+    assert send(store, project_id, 'asset.import', session=session, uploadHandle=handle,
+        name=name, expectedKind='image').status == 'applied'
+    asset = store.snapshot(project_id).assets[-1]
+    assert send(store, project_id, 'canvas.show', session=session, item=dict(id=uuid4(),
+        projectId=project_id, kind='image', title=title,
+        binding=dict(role='material', objectRef=asset_ref(asset)))).status == 'applied'
     return store.snapshot(project_id).canvasItems[-1], asset
 
 
@@ -392,6 +415,213 @@ def test_create_generation_connects_existing_reference(project):
     assert not snapshot.jobs
 
 
+@pytest.mark.parametrize('batched', [False, True], ids=['direct', 'batch'])
+@pytest.mark.parametrize(('orders', 'saved_orders', 'problem'), [
+    pytest.param((0, 1), (0, 1), None, id='explicit'),
+    pytest.param((None, None), (0, 1), None, id='omitted'),
+    pytest.param((0, None), (0, 1), None, id='mixed-zero'),
+    pytest.param((None, 7), (0, 7), None, id='mixed-custom'),
+    pytest.param((None, 0), None, 'order_conflict', id='order-conflict'),
+    pytest.param((None, None), None, 'missing', id='missing'),
+    pytest.param((None, None), None, 'locked', id='locked'),
+    pytest.param((None, None), None, 'blank', id='blank'),
+    pytest.param((None, None), None, 'incompatible', id='incompatible'),
+])
+def test_create_generation_with_two_prompt_references(project, batched, orders, saved_orders, problem):
+    store, pid, session = project
+    first, first_asset = image_material(project, title='First')
+    second, second_asset = text_material(project, title='Second', text='   ' if problem == 'blank' else 'v2')
+    second_id = uuid4() if problem == 'missing' else second.id
+    if problem == 'locked':
+        locked = send(store, pid, 'canvas.update', session=session, versions=[ver('canvas_item', second)],
+            itemId=second.id, locked=True)
+        assert locked.status == 'applied', locked.issues
+
+    spec_id, item_id = uuid4(), uuid4()
+    reference_ids = [uuid4(), uuid4()]
+    kind = 'audio' if problem == 'incompatible' else 'image'
+    references = [
+        dict(id=ref_id, projectId=pid, targetSpecId=spec_id, binding='follow_current', source=dict(id=source_id))
+        for ref_id, source_id in zip(reference_ids, [first.id, second_id])
+    ]
+    for reference, order in zip(references, orders):
+        if order is not None:
+            reference['order'] = order
+    payload = dict(
+        spec=dict(id=spec_id, projectId=pid, kind=kind, purpose='generation', promptContent=[
+            dict(type='reference', referenceId=reference_ids[0]),
+            dict(type='text', text=' and '),
+            dict(type='reference', referenceId=reference_ids[1]),
+        ]),
+        item=dict(id=item_id, projectId=pid, kind=kind,
+            binding=dict(role='generation', objectRef=dict(id=spec_id))),
+        references=references,
+    )
+    command_args = dict(type='canvas.createGeneration', payload=payload)
+    if batched:
+        command_args = dict(type='creation.batch', payload=dict(operations=[
+            dict(type='canvas.show', payload=dict(item=dict(id=uuid4(), projectId=pid, kind='group'))),
+            command_args,
+        ]))
+    command = parse_command(dict(commandId=uuid4(), projectId=pid, **command_args))
+    received = parse_command(command.model_dump(mode='json'))
+    before = store.snapshot(pid)
+    receipt = store.execute(received, session=session)
+
+    reloaded = CreationProjects(LocalProjects(store.local.repository))
+    snapshot = reloaded.snapshot(pid)
+    assert not snapshot.jobs and not receipt.jobIds
+    if problem is not None:
+        expected_issue = {
+            'order_conflict': ('invalid_input', None),
+            'missing': ('missing_object', second_id),
+            'locked': ('role_restricted', second_id),
+            'blank': ('reference_invalid', second_asset.id),
+            'incompatible': ('reference_invalid', reference_ids[1]),
+        }[problem]
+        assert receipt.status == 'rejected'
+        assert [(issue.code, issue.objectId) for issue in receipt.issues] == [expected_issue]
+        if problem == 'order_conflict':
+            assert 'Reference order is duplicated for its target' in receipt.issues[0].message
+        assert snapshot == before
+        return
+
+    assert receipt.status == 'applied', receipt.issues
+    item = next(item for item in snapshot.canvasItems if item.id == item_id)
+    assert item.visible and item.binding.objectRef.id == spec_id
+    spec = next(spec for spec in snapshot.generationSpecs if spec.id == spec_id)
+    assert spec.prompt == '@First and @Second'
+    assert [part.referenceId for part in spec.promptContent if part.type == 'reference'] == reference_ids
+    assert {ref.id: ref.order for ref in snapshot.references if ref.targetSpecId == spec_id} == dict(zip(reference_ids, saved_orders))
+    assert [(ref.referenceId, ref.asset.assetId) for ref in resolved_inputs(snapshot, spec_id)] == [
+        (reference_ids[0], first_asset.id), (reference_ids[1], second_asset.id),
+    ]
+    if orders in ((0, 1), (None, 7)):
+        assert receipt.inputFingerprint == digest(received, context={'reference_order': 'legacy'})
+    assert reloaded.execute(command, session=session) == receipt
+    if orders[1] is None:
+        references[1]['order'] = saved_orders[1]
+        explicit_retry = parse_command(dict(commandId=command.commandId, projectId=pid, **command_args))
+        assert reloaded.execute(explicit_retry, session=session) == receipt
+
+
+@pytest.mark.parametrize('batched', [False, True], ids=['direct', 'batch'])
+@pytest.mark.parametrize('legacy', [False, True], ids=['current', 'legacy'])
+def test_create_generation_replay_uses_the_recorded_order_rule(project, batched, legacy):
+    store, pid, session = project
+    source, _ = image_material(project, 'Image')
+    text, _ = text_material(project)
+    spec_id = uuid4()
+    references = [
+        dict(id=uuid4(), projectId=pid, targetSpecId=spec_id, order=order,
+            binding='follow_current', source=dict(id=item.id))
+        for order, item in [(7, source), (0, text)]
+    ]
+    operation = dict(type='canvas.createGeneration', payload=dict(
+        spec=dict(id=spec_id, projectId=pid, kind='image', purpose='generation', prompt='Use these sources'),
+        item=dict(id=uuid4(), projectId=pid, kind='image',
+            binding=dict(role='generation', objectRef=dict(id=spec_id))),
+        references=references,
+    ))
+    arguments = dict(commandId=uuid4(), projectId=pid, **(
+        dict(type='creation.batch', payload=dict(operations=[operation])) if batched else operation
+    ))
+    command = parse_command(arguments)
+    receipt = store.execute(command, session=session)
+    assert receipt.status == 'applied', receipt.issues
+    before = store.snapshot(pid)
+    assert [ref.order for ref in before.references] == [7, 0]
+    if legacy:
+        path = store.root / 'Unified' / 'commits' / f'{command.commandId}.json'
+        record = json.loads(path.read_text(encoding='utf-8'))
+        record['receipt']['inputFingerprint'] = digest(command)
+        path.write_text(json.dumps(record), encoding='utf-8')
+        receipt = receipt.model_copy(update={'inputFingerprint': digest(command)})
+
+    store = CreationProjects(LocalProjects(store.local.repository))
+    del references[1]['order']
+    omitted = parse_command(arguments)
+    retry = parse_command(omitted.model_dump(mode='json'))
+    if legacy:
+        assert store.execute(retry) == receipt
+        references[1]['order'] = 1
+        retry = parse_command(arguments)
+    with pytest.raises(ProjectError) as conflict:
+        store.execute(retry)
+    assert conflict.value.code == 'command_conflict'
+    assert store.snapshot(pid) == before
+
+
+@pytest.mark.parametrize('interrupted_at', [None, 'journaled', 'bundle_written'], ids=['saved', 'journal', 'bundle'])
+@pytest.mark.parametrize('explicit_zero', [False, True], ids=['omitted', 'explicit-zero'])
+@pytest.mark.parametrize('batched', [False, True], ids=['direct', 'batch'])
+def test_rejected_generation_preserves_old_reader_and_strict_replay(project, monkeypatch, batched,
+                                                                  explicit_zero, interrupted_at):
+    store, pid, session = project
+    first, _ = text_material(project)
+    spec_id, command_id = uuid4(), uuid4()
+    references = [
+        dict(id=uuid4(), projectId=pid, targetSpecId=spec_id, order=7,
+            binding='follow_current', source=dict(id=first.id)),
+        dict(id=uuid4(), projectId=pid, targetSpecId=spec_id,
+            binding='follow_current', source=dict(id=uuid4())),
+    ]
+    if explicit_zero:
+        references[1]['order'] = 0
+    operation = dict(type='canvas.createGeneration', payload=dict(
+        spec=dict(id=spec_id, projectId=pid, kind='image', purpose='generation', prompt='Use both sources'),
+        item=dict(id=uuid4(), projectId=pid, kind='image',
+            binding=dict(role='generation', objectRef=dict(id=spec_id))),
+        references=references,
+    ))
+    arguments = dict(commandId=command_id, projectId=pid, **(
+        dict(type='creation.batch', payload=dict(operations=[operation])) if batched else operation
+    ))
+    command = parse_command(arguments)
+    before = store.snapshot(pid)
+    if interrupted_at is None:
+        receipt = store.execute(command, session=session)
+    else:
+        def interrupt(stage):
+            if stage == interrupted_at:
+                raise OSError('interrupted publication')
+        monkeypatch.setattr(store, '_checkpoint', interrupt)
+        with pytest.raises(OSError, match='interrupted publication'):
+            store.execute(command, session=session)
+        journal = json.loads((store.intents / f'{pid}.json').read_text(encoding='utf-8'))
+        assert journal['schemaVersion'] == 2
+        assert 'schemaVersion' not in journal['record']
+        store = CreationProjects(LocalProjects(store.local.repository))
+        receipt = store.receipt(pid, command_id)
+    assert receipt.status == 'rejected' and receipt.issues[0].code == 'missing_object'
+    assert receipt.eventCursor == before.eventCursor and not receipt.jobIds
+    assert store.snapshot(pid) == before
+
+    file = store.root / 'Unified' / 'commits' / f'{command_id}.json'
+    record = json.loads(file.read_text(encoding='utf-8'))
+    assert 'schemaVersion' not in record
+    assert receipt.inputFingerprint == digest(parse_command(record['command']), context={'reference_order': 'legacy'})
+    stored = record['command']['payload']
+    if batched:
+        stored = stored['operations'][0]['payload']
+    assert [ref['order'] for ref in stored['references']] == [7, 0 if explicit_zero else 1]
+
+    reloaded = CreationProjects(LocalProjects(store.local.repository))
+    assert reloaded.execute(command) == receipt
+    if explicit_zero:
+        del references[1]['order']
+    else:
+        references[1]['order'] = 0
+    with pytest.raises(ProjectError) as conflict:
+        reloaded.execute(parse_command(arguments))
+    assert conflict.value.code == 'command_conflict'
+    assert reloaded.snapshot(pid) == before
+
+    del stored['references'][1]['order']
+    with pytest.raises(ValidationError, match='Commit identity is inconsistent'):
+        CommitRecord.model_validate(record)
+
+
 def test_canvas_item_status_is_scoped_and_read_only(project):
     store, pid, session = project
     item, _ = text_material(project)
@@ -407,35 +637,31 @@ def test_canvas_item_status_is_scoped_and_read_only(project):
         canvas.item_status(pid, uuid4())
 
 
+def every_tick_commits(store, monkeypatch):
+    """Model a project that receives a new commit before every poll tick."""
+    snapshot = store.snapshot
+    monkeypatch.setattr(store, 'snapshot_if_changed', lambda project_id, head: (uuid4(), snapshot(project_id)))
+
+
 def test_canvas_item_wait_returns_on_change_and_timeout(project, monkeypatch):
     import asyncio
     store, pid, session = project
     item, _ = media(project)
     canvas = CreationCanvas(store)
+    every_tick_commits(store, monkeypatch)
     states = [{'status': 'running', 'revision': 1}, {'status': 'succeeded', 'revision': 2}]
-    monkeypatch.setattr(canvas, 'item_status', lambda *args: states.pop(0) if len(states) > 1 else states[0])
+    monkeypatch.setattr(canvas, '_item_view', lambda *args: states.pop(0) if len(states) > 1 else states[0])
     result = asyncio.run(canvas.wait_item_status(pid, item.id, 2))
     assert result['status'] == 'succeeded'
-    monkeypatch.setattr(canvas, 'item_status', lambda *args: {'status': 'running'})
+    monkeypatch.setattr(canvas, '_item_view', lambda *args: {'status': 'running'})
     assert asyncio.run(canvas.wait_item_status(pid, item.id, .01)) == {'status': 'running'}
 
 
 @pytest.mark.parametrize('binding', ['follow_current', 'pinned'])
 def test_canvas_reference_sources_create_a_connected_video_node(project, binding):
     store, pid, session = project
-    assets = CreationAssets(store)
-    image = BytesIO()
-    Image.new('RGB', (16, 16), 'blue').save(image, 'PNG')
-    handle = uuid4()
-    writer = assets.uploads.begin(pid, handle, session, 'reference.png', expected_kind='image')
-    writer.write(image.getvalue())
-    writer.finish()
-    assert send(store, pid, 'asset.import', session=session, uploadHandle=handle,
-        name='reference.png', expectedKind='image').status == 'applied'
-    asset = store.snapshot(pid).assets[-1]
-    source_id = uuid4()
-    assert send(store, pid, 'canvas.show', session=session, item=dict(id=source_id,
-        projectId=pid, kind='image', binding=dict(role='material', objectRef=asset_ref(asset)))).status == 'applied'
+    source_item, asset = image_material(project, title='reference')
+    source_id = source_item.id
     canvas = CreationCanvas(store)
     before = store.snapshot(pid)
     sources = canvas.item_status(pid, source_id)['referenceSources']
@@ -587,17 +813,18 @@ def test_wait_jobs_returns_on_any_or_all_and_stops_at_the_timeout(project, monke
     store, pid, _ = project
     jobs = seed_jobs(project, 2)
     canvas = CreationCanvas(store)
+    every_tick_commits(store, monkeypatch)
     windows = [{'jobs': [{'status': 'running'}, {'status': 'queued'}], 'terminal': False},
                {'jobs': [{'status': 'succeeded'}, {'status': 'queued'}], 'terminal': False},
                {'jobs': [{'status': 'succeeded'}, {'status': 'running'}], 'terminal': False}]
-    monkeypatch.setattr(canvas, 'job_states', lambda *args: windows[0])
+    monkeypatch.setattr(canvas, '_job_views', lambda *args: windows[0])
     assert asyncio.run(canvas.wait_jobs(pid, (), 0.01, 'all'))['terminal'] is False
     calls = []
 
     def sequence(*args):
         calls.append(1)
         return windows[min(len(calls) - 1, len(windows) - 1)]
-    monkeypatch.setattr(canvas, 'job_states', sequence)
+    monkeypatch.setattr(canvas, '_job_views', sequence)
     any_result = asyncio.run(canvas.wait_jobs(pid, (), 5, 'any'))
     assert any_result['jobs'][0]['status'] == 'succeeded'
     assert len(calls) == 2
@@ -609,16 +836,17 @@ def test_wait_jobs_holds_the_group_it_started_with(project, monkeypatch):
     store, pid, _ = project
     jobs = seed_jobs(project, 2)
     canvas = CreationCanvas(store)
+    every_tick_commits(store, monkeypatch)
     seen = []
 
-    def states(project_id, object_ids=()):
+    def states(snapshot, object_ids=()):
         seen.append(tuple(object_ids))
         settled = len(seen) > 1
         return {'jobs': [{'id': str(job.id), 'status': 'failed' if settled and index else 'queued',
                           'errorDetails': {'category': 'provider'} if settled and index else None}
                          for index, job in enumerate(jobs)], 'terminal': settled}
 
-    monkeypatch.setattr(canvas, 'job_states', states)
+    monkeypatch.setattr(canvas, '_job_views', states)
     result = asyncio.run(canvas.wait_jobs(pid, (), 5, 'all'))
     assert seen[0] == tuple(job.id for job in jobs)
     assert seen[1] == seen[0]
@@ -741,3 +969,182 @@ def test_canvas_placement_rejects_entire_batch(project, fault):
     }[fault]
     assert not receipt.canvasPlacements
     assert store.snapshot(pid) == before
+
+
+def settle(store, project_id, job_id, status):
+    """Commit a terminal state the way a generation checkpoint does."""
+    from opendirector.domain.creation.generation import Job
+    from opendirector.domain.generation import GenerationFailure
+    job = next(item for item in store.snapshot(project_id).jobs if item.id == job_id)
+    changes = {'status': status, 'recovery': 'review' if status == 'interrupted' else 'retry'}
+    if status == 'failed':
+        changes['errorDetails'] = GenerationFailure(category='provider', stage='poll', message='provider error',
+                                                    suggestion='check the provider').model_dump(mode='json')
+    updated = Job.model_validate({**job.model_dump(), **changes, 'revision': job.revision + 1})
+    command = parse_command(dict(commandId=uuid4(), projectId=project_id, type='job.checkpoint',
+        expectedVersions=[dict(objectType='job', id=job.id, revision=job.revision)], payload=dict(job=updated)))
+    receipt = store.commit(command, lambda current: current.model_copy(update={
+        'jobs': tuple(updated if item.id == job.id else item for item in current.jobs)}), source='background')
+    assert receipt.status == 'applied'
+
+
+def gated_reads(store, monkeypatch):
+    """Count gated reads, the snapshot copies among them and the catalog-lock
+    acquisitions each of them makes (writers and checks are not counted).
+    locksOfSnapshot is what one snapshot() read takes in the same state."""
+    import threading
+    reads = {'calls': 0, 'copies': 0, 'locksPerRead': []}
+    gated, transaction = store.snapshot_if_changed, store.local.transaction
+    inside = threading.local()
+
+    def counted(project_id, head):
+        reads['calls'] += 1
+        inside.locks = 0
+        try:
+            value = gated(project_id, head)
+        finally:
+            reads['locksPerRead'].append(inside.locks)
+            inside.locks = None
+        reads['copies'] += value[1] is not None
+        return value
+
+    def locked():
+        if getattr(inside, 'locks', None) is not None:
+            inside.locks += 1
+        return transaction()
+    monkeypatch.setattr(store, 'snapshot_if_changed', counted)
+    monkeypatch.setattr(store.local, 'transaction', locked)
+    inside.locks = 0
+    store.snapshot(store.list_projects()['projects'][0]['id'])
+    reads['locksOfSnapshot'] = inside.locks
+    inside.locks = None
+    return reads
+
+
+def later(seconds, action):
+    import threading
+    thread = threading.Timer(seconds, action)
+    thread.start()
+    return thread
+
+
+def test_wait_copies_the_snapshot_once_while_nothing_is_committed(project, monkeypatch):
+    import asyncio
+    store, pid, _ = project
+    jobs = seed_jobs(project, 2)
+    canvas = CreationCanvas(store)
+    reads = gated_reads(store, monkeypatch)
+    result = asyncio.run(canvas.wait_jobs(pid, tuple(job.id for job in jobs), 1.2, 'all'))
+    assert reads['calls'] >= 3 and reads['copies'] == 1
+    assert set(reads['locksPerRead']) == {reads['locksOfSnapshot']}
+    assert result['terminal'] is False
+    assert result == canvas.job_states(pid, tuple(job.id for job in jobs))
+
+
+@pytest.mark.parametrize('status', ['failed', 'cancelled', 'interrupted'])
+def test_wait_reports_a_terminal_state_committed_during_the_wait(project, monkeypatch, status):
+    import asyncio
+    import time
+    store, pid, _ = project
+    jobs = seed_jobs(project, 2)
+    canvas = CreationCanvas(store)
+    reads = gated_reads(store, monkeypatch)
+    timer = later(0.3, lambda: settle(store, pid, jobs[1].id, status))
+    started = time.monotonic()
+    result = asyncio.run(canvas.wait_jobs(pid, (jobs[1].id,), 5, 'all'))
+    timer.join()
+    assert time.monotonic() - started < 2
+    assert result == canvas.job_states(pid, (jobs[1].id,))
+    assert result['terminal'] is True and result['jobs'][0]['status'] == status
+    if status == 'failed':
+        assert result['jobs'][0]['errorDetails']['message'] == 'provider error'
+    assert reads['copies'] == 2 and set(reads['locksPerRead']) == {reads['locksOfSnapshot']}
+
+
+def test_wait_rereads_after_an_unrelated_commit_and_keeps_waiting(project, monkeypatch):
+    import asyncio
+    store, pid, session = project
+    jobs = seed_jobs(project, 1)
+    canvas = CreationCanvas(store)
+    reads = gated_reads(store, monkeypatch)
+    timer = later(0.3, lambda: send(store, pid, 'asset.writeText', session=session, name='note.md', text='x'))
+    result = asyncio.run(canvas.wait_jobs(pid, (jobs[0].id,), 1.5, 'all'))
+    timer.join()
+    assert result['terminal'] is False and result['jobs'][0]['status'] == 'queued'
+    assert reads['copies'] == 2 and set(reads['locksPerRead']) == {reads['locksOfSnapshot']}
+
+
+def test_wait_sees_a_commit_from_another_store_on_the_same_workspace(project):
+    """Another process commits through its own catalog view; the manifest is reread every tick."""
+    import asyncio
+    store, pid, _ = project
+    jobs = seed_jobs(project, 1)
+    canvas = CreationCanvas(store)
+    other = CreationProjects(LocalProjects(store.local.repository))
+    timer = later(0.3, lambda: settle(other, pid, jobs[0].id, 'failed'))
+    result = asyncio.run(canvas.wait_jobs(pid, (jobs[0].id,), 5, 'all'))
+    timer.join()
+    assert result['terminal'] is True and result['jobs'][0]['status'] == 'failed'
+
+
+def test_wait_answers_after_the_catalog_lock_is_released(project):
+    import asyncio
+    import threading
+    import time
+    store, pid, _ = project
+    jobs = seed_jobs(project, 1)
+    canvas = CreationCanvas(store)
+    held, release = threading.Event(), threading.Event()
+
+    def hold():
+        with store.local.transaction():
+            held.set()
+            release.wait(5)
+    holder = threading.Thread(target=hold)
+    holder.start()
+    held.wait(5)
+    timer = later(1.0, release.set)
+    started = time.monotonic()
+    result = asyncio.run(canvas.wait_jobs(pid, (jobs[0].id,), 0, 'all'))
+    holder.join()
+    timer.join()
+    assert time.monotonic() - started >= 0.9
+    assert result == canvas.job_states(pid, (jobs[0].id,))
+
+
+def test_wait_rebuilds_delivery_from_the_snapshot_that_moved_the_head():
+    import asyncio
+    from types import SimpleNamespace
+    from test_creation_contracts import project_example
+    succeeded = project_example()
+    job = succeeded.jobs[0]
+    running = succeeded.model_copy(update={'jobs': (job.model_copy(update={'status': 'running'}), *succeeded.jobs[1:])})
+    answers = iter([('a', running), ('a', None), ('b', succeeded)])
+    heads = []
+
+    def snapshot_if_changed(project_id, head):
+        heads.append(head)
+        return next(answers)
+    canvas = CreationCanvas(SimpleNamespace(snapshot_if_changed=snapshot_if_changed))
+    result = asyncio.run(canvas.wait_jobs(succeeded.project.id, (job.id,), 5, 'all'))
+    assert heads == [None, 'a', 'a']
+    assert result == canvas._job_views(succeeded, (job.id,))
+    assert result['jobs'][0]['delivery']['adopted'] is True
+
+
+def test_canvas_status_wait_copies_once_and_returns_on_a_commit(project, monkeypatch):
+    import asyncio
+    store, pid, session = project
+    jobs = seed_jobs(project, 1)
+    item_id = uuid4()
+    assert send(store, pid, 'canvas.show', session=session, item=dict(id=item_id, projectId=pid, kind='image',
+        binding=dict(role='generation', objectRef=dict(id=jobs[0].inputSnapshot.spec.id)))).status == 'applied'
+    canvas = CreationCanvas(store)
+    reads = gated_reads(store, monkeypatch)
+    idle = asyncio.run(canvas.wait_item_status(pid, item_id, 1.2))
+    assert idle == canvas.item_status(pid, item_id) and idle['status'] == 'queued'
+    assert reads['copies'] == 1 and reads['calls'] >= 3 and set(reads['locksPerRead']) == {reads['locksOfSnapshot']}
+    timer = later(0.3, lambda: settle(store, pid, jobs[0].id, 'failed'))
+    changed = asyncio.run(canvas.wait_item_status(pid, item_id, 5))
+    timer.join()
+    assert changed['status'] == 'failed' and changed == canvas.item_status(pid, item_id)
