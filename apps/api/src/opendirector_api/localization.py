@@ -29,7 +29,8 @@ ENGLISH_BY_CODE = {
     "pipeline_assembly_invalid": "The group, timeline, or upstream job required for assembly is unavailable.",
     "h3_timeline_guides_unsupported": "This deployment or video mode does not support H3 segment timeline guides.",
     "h3_timeline_guides_deployment": "Native timeline guide settings require a compatible self-hosted FastH3 endpoint.",
-    "h3_timeline_guides_source_limit": "Use only one source video for an H3 segment.",
+    "h3_timeline_guides_source_limit": "Use exactly one source video for an H3 segment.",
+
     'local_h3_not_installed': 'The local H3 runtime is not installed. Open Settings, Local model, and install it first.',
     'local_h3_not_running': 'The local H3 runtime is not running. Start it before generating.',
     'local_h3_installing': 'The local H3 runtime is already being installed.',

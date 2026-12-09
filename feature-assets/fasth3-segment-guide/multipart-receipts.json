@@ -107,5 +107,28 @@
       ],
       "outputSha256": "3fde75553c8542436e472dd11bb4abd234cf36559e2c97d846b6b74b60d47dc5"
     }
+  },
+  "rejectedGuideOnly": {
+    "sourceVideoAssetIds": [],
+    "guideAssetId": "d86018f0-9295-5424-ba13-6b6d19c84aae",
+    "complete": true,
+    "receipt": {
+      "commandId": "e2768c80-fad0-4ad0-ad41-ac1c09b97f78",
+      "projectId": "3c982d02-6faf-4687-8104-1bf91b389d72",
+      "inputFingerprint": "7de5c98deafd043ad02d02ddda503db60d9e6c23e279b19af1446c50813d5212",
+      "status": "rejected",
+      "changed": [],
+      "jobIds": [],
+      "issues": [
+        {
+          "code": "h3_timeline_guides_source_limit",
+          "message": "H3 分段生成必须且只能引用一段源视频。",
+          "objectId": "ee2cb032-b90e-4cff-b159-8f513d5bf166",
+          "field": null
+        }
+      ],
+      "eventCursor": 6
+    },
+    "acceptedJobCount": 0
   }
 }

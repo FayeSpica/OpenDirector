@@ -418,8 +418,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     result['guides'].sort(key=lambda guide: guide['frame'])
     if len(result['guides']) > rules.get('maxKeyframes', 0):
         raise ProjectError(f'最多指定 {rules.get("maxKeyframes", 0)} 个关键帧。', 422, code='keyframe_count')
-    if segment and len(result['videos']) > segment_video_limit:
-        raise ProjectError('H3 分段生成只能引用一段源视频。', 422, code='h3_timeline_guides_source_limit')
+    if segment and (len(result['videos']) > segment_video_limit or complete and not result['videos']):
+        raise ProjectError('H3 分段生成必须且只能引用一段源视频。', 422, code='h3_timeline_guides_source_limit')
     if len(result['videos']) > segment_video_limit or total_video_ms > REFERENCE_MEDIA_SECONDS * 1000:
         raise ProjectError(f'视频参考最多 3 段，总时长不超过 {REFERENCE_MEDIA_SECONDS} 秒。')
     if rules['profile'] == 'fasth3-omni' and len(result['images']) + len(result['videos']) + len(result['audios']) > FASTH3_MEDIA_REFERENCE_LIMIT:
