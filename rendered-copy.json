@@ -1,0 +1,36 @@
+[
+  {
+    "lang": "zh-CN",
+    "posterSize": [
+      2720,
+      1530
+    ],
+    "heroMeta": [
+      "本地部署优先",
+      "完全开源",
+      "云端商业 API 或自部署 vLLM-Omni"
+    ],
+    "workflow": "和 Agent 共用一个工程。让 Agent 生成素材后，你可以在画布和时间线上继续编辑。",
+    "canvasCard": "无限画布",
+    "filmTitle": "《我们还能赢》",
+    "install": "pip install opendirector",
+    "start": "opendirector serve"
+  },
+  {
+    "lang": "en-US",
+    "posterSize": [
+      2720,
+      1530
+    ],
+    "heroMeta": [
+      "Local-first deployment",
+      "Fully open source",
+      "Commercial cloud APIs or self-hosted vLLM-Omni"
+    ],
+    "workflow": "Share a project with your agent. Ask the agent to generate assets. You can then edit them on the canvas or timeline.",
+    "canvasCard": "Infinite canvas",
+    "filmTitle": "We Can Still Win",
+    "install": "pip install opendirector",
+    "start": "opendirector serve"
+  }
+]
