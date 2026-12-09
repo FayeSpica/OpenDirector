@@ -72,12 +72,11 @@ export function referenceInsertion(
     : added;
   const parts = chosen.map(referencePart);
   const next = parts.length ? editContent(content, caret, parts) : content;
-  const images = referenceIds(next).filter((id) =>
-    [...catalog, ...added].some(
-      (asset) => asset.id === id && assetKind(asset) === "image",
-    ),
-  );
-  if (!validContent(next) || images.length > rules.maxImages)
+  if (!validContent(next)) throw new Error(t("assistant.error.tooManyReferences"));
+  const imageIds = new Set([...catalog, ...added]
+    .filter((asset) => assetKind(asset) === "image").map((asset) => asset.id));
+  const images = referenceIds(next).filter((id) => imageIds.has(id));
+  if (images.length > rules.maxImages)
     throw new Error(
       t("assistant.error.limitExceeded", { max: rules.maxImages }),
     );

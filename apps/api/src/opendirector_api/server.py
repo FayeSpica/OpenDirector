@@ -1,7 +1,11 @@
 """Local API process entrypoint and shared console logging configuration."""
 import argparse
+import os
 
 import uvicorn
+
+from opendirector.infrastructure.server_discovery import remove_server_discovery, write_server_discovery
+from opendirector.installation import data_root
 
 
 def logging_config(level: str = 'info') -> dict[str, object]:
@@ -31,8 +35,30 @@ def main() -> None:
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--log-level', choices=('debug', 'info', 'warning', 'error', 'critical'), default='info')
     args = parser.parse_args()
-    uvicorn.run('opendirector_api.main:create_app', factory=True, host='127.0.0.1', port=args.port,
-                log_config=logging_config(args.log_level))
+    workspace = data_root()
+    discovery = None
+
+    class LocalServer(uvicorn.Server):
+        async def startup(self, sockets=None):
+            nonlocal discovery
+            await super().startup(sockets)
+            if self.started:
+                port = self.servers[0].sockets[0].getsockname()[1]
+                discovery = write_server_discovery(
+                    workspace / '.opendirector', url=f'http://127.0.0.1:{port}', port=port, workspace=workspace, mode='api')
+
+        async def shutdown(self, sockets=None):
+            try:
+                await super().shutdown(sockets)
+            finally:
+                remove_server_discovery(discovery, pid=os.getpid())
+
+    config = uvicorn.Config('opendirector_api.main:create_app', factory=True, host='127.0.0.1', port=args.port,
+                            log_config=logging_config(args.log_level))
+    try:
+        LocalServer(config).run()
+    finally:
+        remove_server_discovery(discovery, pid=os.getpid())
 
 
 if __name__ == '__main__':

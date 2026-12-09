@@ -235,6 +235,7 @@ def test_package_replacement_rejects_stale_revision_without_overwriting(project,
 
 
 def test_api_cli_package_roundtrip(project, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     from fastapi.testclient import TestClient
     import httpx
     from typer.testing import CliRunner

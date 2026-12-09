@@ -158,6 +158,7 @@ def test_the_cli_refuses_a_time_that_is_not_a_finite_number():
 
 
 def test_the_cli_creates_a_video_with_a_keyframe_at_its_time(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     from fastapi.testclient import TestClient
     from PIL import Image
     from typer.testing import CliRunner

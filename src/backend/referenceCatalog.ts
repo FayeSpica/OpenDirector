@@ -16,9 +16,7 @@ export const NODE_REFERENCE_BATCH = 64;
  * recorded fingerprints. Much cheaper than the whole catalog, and read in the
  * foreground because the user is waiting on the reference they just chose.
  *
- * A large canvas selection is read in batches. Several nodes can share one
- * asset, so the node count alone does not decide whether the selection fits
- * the chat's reference limit; the caller checks the distinct assets. */
+ * A large canvas selection is read in batches, preserving the input order. */
 export async function loadNodeReferences(
   projectId: string,
   nodeIds: readonly string[],

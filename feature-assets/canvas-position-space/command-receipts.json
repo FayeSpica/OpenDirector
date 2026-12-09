@@ -1,21 +1,312 @@
-{
-  "ambiguous": "canvas_position_space_required",
-  "items": [
-    {
-      "title": "Parent position (50,50)",
-      "position": {
-        "x": 50,
-        "y": 50
+[
+  {
+    "locale": "zh-CN",
+    "projectId": "94b8c3dc-cb5f-4965-aa0b-45f98cf265f3",
+    "creationReceipts": [
+      {
+        "commandId": "b5a8640d-0b1a-4419-afdf-4a9723b8acba",
+        "status": "rejected",
+        "issues": [
+          {
+            "code": "canvas_position_space_required",
+            "message": "Specify canvas or parent positionSpace when creating an item inside a group."
+          }
+        ],
+        "canvasPlacements": []
+      },
+      {
+        "commandId": "c20eb2f8-b5ce-4eb9-9883-ef6bbfffc64f",
+        "status": "applied",
+        "issues": [],
+        "canvasPlacements": [
+          {
+            "itemId": "9c471ac2-804a-430f-b752-10d2bf02e062",
+            "parentId": "c0a63e51-71fd-415a-933a-411a0133b0cb",
+            "position": {
+              "x": 50,
+              "y": 50
+            },
+            "canvasPosition": {
+              "x": 450,
+              "y": 350
+            }
+          }
+        ]
+      },
+      {
+        "commandId": "ea873e8b-0384-46f1-9812-eaf7313fa736",
+        "status": "applied",
+        "issues": [],
+        "canvasPlacements": [
+          {
+            "itemId": "26b57769-a81d-45f7-8733-88dfbd00b67f",
+            "parentId": "c0a63e51-71fd-415a-933a-411a0133b0cb",
+            "position": {
+              "x": 430,
+              "y": 50
+            },
+            "canvasPosition": {
+              "x": 830,
+              "y": 350
+            }
+          }
+        ]
       }
-    },
-    {
-      "title": "Canvas position (830,350)",
-      "position": {
-        "x": 430,
-        "y": 50
+    ],
+    "uiCreationOperations": [
+      {
+        "commandId": "cdbe1062-bfc8-436c-9392-a5a7bfd68fb4",
+        "type": "canvas.show",
+        "positionSpace": null,
+        "item": {
+          "id": "a59ea62d-c27b-4186-adda-df5ef09ac2d9",
+          "kind": "group",
+          "parentId": null,
+          "position": {
+            "x": 440,
+            "y": 340
+          }
+        }
+      },
+      {
+        "commandId": "cdbe1062-bfc8-436c-9392-a5a7bfd68fb4",
+        "type": "canvas.show",
+        "positionSpace": "parent",
+        "item": {
+          "id": "73597744-5fa0-4b5f-bd1b-bcfea070ebef",
+          "kind": "image",
+          "parentId": "a59ea62d-c27b-4186-adda-df5ef09ac2d9",
+          "position": {
+            "x": 50,
+            "y": 50
+          }
+        }
+      },
+      {
+        "commandId": "cdbe1062-bfc8-436c-9392-a5a7bfd68fb4",
+        "type": "canvas.show",
+        "positionSpace": "parent",
+        "item": {
+          "id": "ba50481c-f353-4709-8997-9aaf934c85ae",
+          "kind": "video",
+          "parentId": "a59ea62d-c27b-4186-adda-df5ef09ac2d9",
+          "position": {
+            "x": 430,
+            "y": 50
+          }
+        }
       }
-    }
-  ],
-  "relative": "applied",
-  "absolute": "applied"
-}
+    ],
+    "reopenedItems": [
+      {
+        "id": "c0a63e51-71fd-415a-933a-411a0133b0cb",
+        "kind": "group",
+        "parentId": null,
+        "position": {
+          "x": 400,
+          "y": 300
+        }
+      },
+      {
+        "id": "9c471ac2-804a-430f-b752-10d2bf02e062",
+        "kind": "image",
+        "parentId": "c0a63e51-71fd-415a-933a-411a0133b0cb",
+        "position": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "26b57769-a81d-45f7-8733-88dfbd00b67f",
+        "kind": "video",
+        "parentId": "c0a63e51-71fd-415a-933a-411a0133b0cb",
+        "position": {
+          "x": 430,
+          "y": 50
+        }
+      },
+      {
+        "id": "a59ea62d-c27b-4186-adda-df5ef09ac2d9",
+        "kind": "group",
+        "parentId": null,
+        "position": {
+          "x": 440,
+          "y": 340
+        }
+      },
+      {
+        "id": "73597744-5fa0-4b5f-bd1b-bcfea070ebef",
+        "kind": "image",
+        "parentId": "a59ea62d-c27b-4186-adda-df5ef09ac2d9",
+        "position": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "ba50481c-f353-4709-8997-9aaf934c85ae",
+        "kind": "video",
+        "parentId": "a59ea62d-c27b-4186-adda-df5ef09ac2d9",
+        "position": {
+          "x": 430,
+          "y": 50
+        }
+      }
+    ]
+  },
+  {
+    "locale": "en-US",
+    "projectId": "7f251d55-6c85-4bf9-8a2e-0e3afef51449",
+    "creationReceipts": [
+      {
+        "commandId": "ffe936a1-5e66-48dd-b466-2a0b3f214ac3",
+        "status": "rejected",
+        "issues": [
+          {
+            "code": "canvas_position_space_required",
+            "message": "Specify canvas or parent positionSpace when creating an item inside a group."
+          }
+        ],
+        "canvasPlacements": []
+      },
+      {
+        "commandId": "bf5e17a8-947d-4202-be50-28a2af24daaa",
+        "status": "applied",
+        "issues": [],
+        "canvasPlacements": [
+          {
+            "itemId": "29e9105d-b3ce-4db5-a69c-024c8ec01fb2",
+            "parentId": "11134acf-8b98-441d-814c-638440e8f446",
+            "position": {
+              "x": 50,
+              "y": 50
+            },
+            "canvasPosition": {
+              "x": 450,
+              "y": 350
+            }
+          }
+        ]
+      },
+      {
+        "commandId": "e4dc0d7f-4ed6-48da-b3b3-89775e68e24b",
+        "status": "applied",
+        "issues": [],
+        "canvasPlacements": [
+          {
+            "itemId": "9e9028f0-65dd-490d-a1b2-a87181c76d05",
+            "parentId": "11134acf-8b98-441d-814c-638440e8f446",
+            "position": {
+              "x": 430,
+              "y": 50
+            },
+            "canvasPosition": {
+              "x": 830,
+              "y": 350
+            }
+          }
+        ]
+      }
+    ],
+    "uiCreationOperations": [
+      {
+        "commandId": "c31e8ff8-aaca-401e-9b45-7fdf909c7b30",
+        "type": "canvas.show",
+        "positionSpace": null,
+        "item": {
+          "id": "0927c5e7-6cee-441e-9873-0a695b40a1c8",
+          "kind": "group",
+          "parentId": null,
+          "position": {
+            "x": 440,
+            "y": 340
+          }
+        }
+      },
+      {
+        "commandId": "c31e8ff8-aaca-401e-9b45-7fdf909c7b30",
+        "type": "canvas.show",
+        "positionSpace": "parent",
+        "item": {
+          "id": "4ef443d6-3c8c-4cd5-8041-08dd2866d857",
+          "kind": "image",
+          "parentId": "0927c5e7-6cee-441e-9873-0a695b40a1c8",
+          "position": {
+            "x": 50,
+            "y": 50
+          }
+        }
+      },
+      {
+        "commandId": "c31e8ff8-aaca-401e-9b45-7fdf909c7b30",
+        "type": "canvas.show",
+        "positionSpace": "parent",
+        "item": {
+          "id": "64d211a3-44f4-4a00-aed3-207655c78fee",
+          "kind": "video",
+          "parentId": "0927c5e7-6cee-441e-9873-0a695b40a1c8",
+          "position": {
+            "x": 430,
+            "y": 50
+          }
+        }
+      }
+    ],
+    "reopenedItems": [
+      {
+        "id": "11134acf-8b98-441d-814c-638440e8f446",
+        "kind": "group",
+        "parentId": null,
+        "position": {
+          "x": 400,
+          "y": 300
+        }
+      },
+      {
+        "id": "29e9105d-b3ce-4db5-a69c-024c8ec01fb2",
+        "kind": "image",
+        "parentId": "11134acf-8b98-441d-814c-638440e8f446",
+        "position": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "9e9028f0-65dd-490d-a1b2-a87181c76d05",
+        "kind": "video",
+        "parentId": "11134acf-8b98-441d-814c-638440e8f446",
+        "position": {
+          "x": 430,
+          "y": 50
+        }
+      },
+      {
+        "id": "0927c5e7-6cee-441e-9873-0a695b40a1c8",
+        "kind": "group",
+        "parentId": null,
+        "position": {
+          "x": 440,
+          "y": 340
+        }
+      },
+      {
+        "id": "4ef443d6-3c8c-4cd5-8041-08dd2866d857",
+        "kind": "image",
+        "parentId": "0927c5e7-6cee-441e-9873-0a695b40a1c8",
+        "position": {
+          "x": 50,
+          "y": 50
+        }
+      },
+      {
+        "id": "64d211a3-44f4-4a00-aed3-207655c78fee",
+        "kind": "video",
+        "parentId": "0927c5e7-6cee-441e-9873-0a695b40a1c8",
+        "position": {
+          "x": 430,
+          "y": 50
+        }
+      }
+    ]
+  }
+]

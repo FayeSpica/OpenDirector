@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import type { LinkSafetyModalProps } from "streamdown";
 import type { ChatMessage, ChatTool } from "../backend/chat";
@@ -6,30 +6,43 @@ import type { Translate } from "../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../i18n/types.ts";
 import { CanvasIcon } from "./CanvasIcon";
 import { AssistantLinkInfo } from "./AssistantLinkInfo";
-import { activityProgress, replySections, toolLabel } from "./assistantActivity.ts";
+import { activityProgress, activitySegments, replySections, toolDisplayStatus, toolLabel } from "./assistantActivity.ts";
+import { ExecutionHistory, ToolIcon, useDisclosure } from "./AssistantExecutionHistory.tsx";
+import type { ToolDisplayStatus } from "./assistantActivity.ts";
 import { assistantToolText } from "./assistantToolText.ts";
 import { assistantCitationFormatter } from "./assistantCitations.ts";
+import { assistantFailureText } from "./assistantFailure";
 import { defaultTranslate } from "./assistantTranslate.ts";
 import { chatTurnTiming } from "./turnTiming.ts";
 import { hidePartialSuggestionMarker, parseSuggestedReplies } from "./suggestedReplies.ts";
 
-const STATUS: Record<ChatTool["status"], MessageKey> = {
+const STATUS: Record<ToolDisplayStatus, MessageKey> = {
   running: "assistant.reply.status.running",
   complete: "assistant.reply.status.complete",
+  unsettled: "assistant.reply.status.unsettled",
+  jobsRunning: "assistant.reply.status.jobsRunning",
   failed: "assistant.reply.status.failed",
   interrupted: "assistant.reply.status.interrupted",
 };
 
-function ToolActivity({ tool, t }: { tool: ChatTool; t: Translate }) {
+function ToolActivity({ tool, t, open, onOpenChange }: {
+  tool: ChatTool;
+  t: Translate;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const status = toolDisplayStatus(tool);
+  const statusClass = status === "jobsRunning" ? "jobs-running" : status;
   return (
-    <details className={`cw-chat-activity is-${tool.status}`}>
+    <details
+      className={`cw-chat-activity is-${statusClass}`}
+      open={open}
+      onToggle={(event) => { if (event.currentTarget.open !== open) onOpenChange(event.currentTarget.open); }}
+    >
       <summary>
-        <CanvasIcon
-          name="sparkle"
-          size={15}
-        />
+        <ToolIcon tool={tool} />
         <span>{toolLabel(tool, t)}</span>
-        <small>{t(STATUS[tool.status])}</small>
+        <small>{t(STATUS[status])}</small>
         <CanvasIcon name="chevronRight" size={14} />
       </summary>
       <div className="cw-chat-activity-detail">
@@ -52,44 +65,6 @@ function ToolActivity({ tool, t }: { tool: ChatTool; t: Translate }) {
         )}
       </div>
     </details>
-  );
-}
-
-function ToolGroup({ tools, t }: { tools: ChatTool[]; t: Translate }) {
-  const [open, setOpen] = useState(false);
-  const [hiddenCount, setHiddenCount] = useState<number | null>(null);
-  const hidden = hiddenCount ?? Math.max(0, tools.length - 50);
-  const completed = tools.filter((tool) => tool.status === "complete").length;
-  const failed = tools.filter((tool) => tool.status === "failed");
-  const interrupted = tools.filter((tool) => tool.status === "interrupted");
-  const running = tools.filter((tool) => tool.status === "running");
-  return (
-    <div className="cw-chat-tool-group">
-      <details
-        className={`cw-chat-activity${running.length ? " is-running" : ""}`}
-        open={open}
-        onToggle={(event) => {
-          const next = event.currentTarget.open;
-          if (next) setHiddenCount((count) => count ?? Math.max(0, tools.length - 50));
-          setOpen(next);
-        }}
-      >
-        <summary>
-          <CanvasIcon name="sparkle" size={15} />
-          <span>{t("assistant.reply.tools", { count: tools.length })}</span>
-          <small>{t("assistant.reply.progress", { done: completed, total: tools.length })}{failed.length > 0 && ` · ${t("assistant.reply.failedCount", { count: failed.length })}`}{interrupted.length > 0 && ` · ${t("assistant.reply.interruptedCount", { count: interrupted.length })}`}</small>
-          <CanvasIcon name="chevronRight" size={14} />
-        </summary>
-        {open && <div className="cw-chat-tool-group-items">
-          {hidden > 0 && <button
-            type="button"
-            className="cw-chat-show-earlier"
-            onClick={() => setHiddenCount(Math.max(0, hidden - 50))}
-          >{t("assistant.reply.showEarlier", { count: Math.min(50, hidden) })}</button>}
-          {tools.slice(hidden).map((tool) => <ToolActivity key={tool.id} tool={tool} t={t} />)}
-        </div>}
-      </details>
-    </div>
   );
 }
 
@@ -134,6 +109,14 @@ export const AssistantReply = memo(function AssistantReply({
     );
   const timing = chatTurnTiming(message, t);
   const sections = useMemo(() => replySections(message), [message]);
+  const { segments, liveTail } = useMemo(() => activitySegments(message), [message]);
+  const streaming = message.status === "streaming";
+  const disclosure = useDisclosure();
+  const previousStatus = useRef(message.status);
+  useEffect(() => {
+    if (previousStatus.current === "streaming" && message.status !== "streaming") disclosure.set("history", false);
+    previousStatus.current = message.status;
+  }, [message.status, disclosure]);
   const lastPart = sections.reply.at(-1) ?? sections.activity.at(-1);
   const tail = lastPart?.type === "text" && lastPart.id === "tail" ? lastPart.text : "";
   const suggestionBlock = useMemo(() => parseSuggestedReplies(tail), [tail]);
@@ -144,7 +127,19 @@ export const AssistantReply = memo(function AssistantReply({
   const tailText = suggestions && suggest ? suggestions.prefix : parsed === null ? tail : copyTail;
   const renderPart = (part: ReturnType<typeof replySections>["reply"][number]) => part.type === "text"
     ? markdown(part.id === "tail" ? tailText : part.text, part.id)
-    : <ToolGroup key={part.id} tools={part.tools} t={t} />;
+    : null;
+  const renderTool = (tool: ChatTool) => (
+    <ToolActivity
+      key={tool.id}
+      tool={tool}
+      t={t}
+      open={disclosure.isOpen(`tool:${tool.id}`)}
+      onOpenChange={(open) => disclosure.set(`tool:${tool.id}`, open)}
+    />
+  );
+  const body = liveTail === null ? sections.reply : [{ type: "text" as const, id: "tail", text: liveTail }];
+  const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
+  const runningCall = runningTool !== undefined;
   return (
     <>
       {!!message.plan?.length && <details className="cw-chat-plan cw-chat-activity">
@@ -158,16 +153,16 @@ export const AssistantReply = memo(function AssistantReply({
           {step.content}
         </li>)}</ol>
       </details>}
-      {sections.activity.length > 0 && <details className="cw-chat-activity cw-chat-execution-history">
-        <summary>
-          <CanvasIcon name="sparkle" size={15} />
-          <span>{t("assistant.reply.tools", { count: message.tools?.length ?? 0 })}</span>
-          <small>{t("assistant.reply.progress", { done: message.tools?.filter((tool) => tool.status === "complete").length ?? 0, total: message.tools?.length ?? 0 })}{message.tools?.some((tool) => tool.status === "failed") && ` · ${t("assistant.reply.failedCount", { count: message.tools.filter((tool) => tool.status === "failed").length })}`}</small>
-          <CanvasIcon name="chevronRight" size={14} />
-        </summary>
-        <div className="cw-chat-activity-detail">{sections.activity.map(renderPart)}</div>
-      </details>}
-      {sections.reply.map(renderPart)}
+      {(message.tools?.length ?? 0) > 0 && (
+        <ExecutionHistory message={message} segments={segments} disclosure={disclosure} renderTool={renderTool} t={t} />
+      )}
+      {liveTail !== null && (
+        <div className="cw-chat-progress cw-chat-replying" role="status">
+          <span className="cw-chat-waiting" aria-hidden="true"><i /><i /><i /></span>
+          {t("assistant.reply.replyingNow")}
+        </div>
+      )}
+      {body.map(renderPart)}
       {suggestions && suggest && (
         <div className="cw-chat-suggestions" role="group" aria-label={t("assistant.reply.suggestions")}>
           {suggestions.options.map((text) => (
@@ -175,17 +170,20 @@ export const AssistantReply = memo(function AssistantReply({
           ))}
         </div>
       )}
-      {message.status === "streaming" && (
+      {streaming && (liveTail === null || runningCall) && (
         <div className="cw-chat-progress" role="status" aria-live="polite">
           <span className="cw-chat-waiting" aria-hidden="true"><i /><i /><i /></span>
+          {runningTool && <ToolIcon tool={runningTool} />}
           {activityProgress(message, thinking, t)}
         </div>
       )}
       {timing && <small className="cw-assistant-message-status cw-assistant-turn-timing">{timing}</small>}
       {!message.text &&
-        !message.tools?.length &&
+        (!message.tools?.length || !!message.error) &&
         message.status !== "streaming" && (
-          <p className="cw-chat-progress">{t("assistant.reply.empty")}</p>
+          <p className={message.error ? "cw-chat-progress is-failed" : "cw-chat-progress"}>
+            {assistantFailureText(message, t) || t("assistant.reply.empty")}
+          </p>
         )}
       {!!message.text && message.status !== "streaming" && (
         <div className="cw-chat-message-actions">

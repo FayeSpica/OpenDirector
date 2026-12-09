@@ -148,6 +148,7 @@ Acceptance focuses on output that actually meets creative requirements, recovera
 - Validation covers actual inputs, persisted objects, execution snapshots, and outputs; checking only that a node, reference label, or connection appears is insufficient.
 - Capability acceptance covers both user and agent entry points, including editing, adoption, timeline, and export. Efficiency acceptance uses real end-to-end tasks; do not claim the goal is met from tool counts or a partial demo alone.
 - Select tests according to change risk: shared rules and type boundaries, command idempotency and conflicts, failure recovery, equivalent UI and agent operations, and representative real media editing and export scenarios.
+- For changes to Release checks, test shards, skip rules, or failed-job reruns, follow the [Release checks contract](docs/development/validation.md#release-checks-contract).
 - When designing or changing interface interactions, follow [UI performance design](docs/development/ui-performance.md) and verify affected flows in the browser.
 - Distinguish mocked models, real file validation, and real service calls. Performance conclusions require comparable measurements; completion reports accurately state validation scope and limitations.
 - Production studios, complete scriptwriting and full-series delivery systems, additional model capabilities, and background rendering engines require explicit requirements; do not expand scope automatically because of the unified project model.

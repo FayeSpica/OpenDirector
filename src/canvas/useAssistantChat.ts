@@ -10,6 +10,8 @@ import {
   conversation,
   conversations,
   activateConversation,
+  deleteConversation,
+  renameConversation,
   type ConversationSummary,
   chatRuntimeInventory,
   chatRuntimeStatus,
@@ -19,6 +21,7 @@ import {
   stopChat,
   type ChatAsset,
   type Conversation,
+  type ChatMessage,
   type ModelSelections,
   conversationIsEmpty,
 } from "../backend/chat";
@@ -38,6 +41,7 @@ import {
 import type { CanvasNode } from "./model";
 import { pendingCanvasReferences } from "./pendingCanvasReferences.ts";
 import type { Translate } from "../i18n/I18nProvider.tsx";
+import { turnRequest, type ChatEditing } from "./chatTurnRequest.ts";
 
 export interface ProjectChatAsset extends ReferenceAsset {
   kind: string;
@@ -49,6 +53,27 @@ export const attachment = ({
   size,
   fingerprint,
 }: ChatAsset): ChatAsset => ({ id, name, type, size, fingerprint });
+const pendingKey = (conversationId: string) =>
+  `opendirector.chat.revision.${conversationId}`;
+const pendingTurnId = (conversationId: string) => {
+  try {
+    const store = globalThis.sessionStorage;
+    if (!store) return undefined;
+    return store.getItem(pendingKey(conversationId)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+const rememberPendingTurnId = (conversationId: string, id?: string) => {
+  try {
+    const store = globalThis.sessionStorage;
+    if (!store) return;
+    if (id) store.setItem(pendingKey(conversationId), id);
+    else store.removeItem(pendingKey(conversationId));
+  } catch {
+  }
+};
+
 const empty = (): Conversation => ({
   messages: [],
   draft: "",
@@ -94,6 +119,9 @@ export function useAssistantChat(
   const [threadsLoading, setThreadsLoading] = useState(false);
   const [threadsError, setThreadsError] = useState("");
   const [changing, setChanging] = useState(false);
+  const [threadBusy, setThreadBusy] = useState<string | null>(null);
+  const [cleanupPending, setCleanupPending] = useState(0);
+  const [editing, setEditing] = useState<ChatEditing | null>(null);
   const switching = useRef(false);
   const [error, setError] = useState("");
   const displayError = (text: string) =>
@@ -386,11 +414,6 @@ export function useAssistantChat(
       const assets = await read(abort.signal);
       abort.signal.throwIfAborted();
       if (!alive.current || !canWrite.current) return false;
-      if (
-        new Set([...current.current.assets, ...assets].map((asset) => asset.id))
-          .size > 64
-      )
-        throw new Error(t("assistant.error.tooManyReferences"));
       if (commit) {
         setAdding(false);
         return await commit(assets);
@@ -467,25 +490,132 @@ export function useAssistantChat(
     )
       return;
     const input = current.current;
-    await follow(crypto.randomUUID(), async (id, signal, onEvent) => {
+    const revising = editing;
+    const pending =
+      revising && input.conversationId
+        ? pendingTurnId(input.conversationId)
+        : undefined;
+    const id = pending || crypto.randomUUID();
+    if (revising && input.conversationId)
+      rememberPendingTurnId(input.conversationId, id);
+    // The previous POST can have been committed while its start frame never
+    // reached this client. Before sending it again, look for that turn in the
+    // saved conversation and attach to it instead of duplicating the request.
+    if (revising && input.conversationId && pending === id) {
+      let saved: { conversation: Conversation; activeTurnId: string | null };
+      try {
+        saved = await conversation(projectId);
+      } catch (reason) {
+        if (alive.current) setError(displayError(errorMessage(reason)));
+        return;
+      }
+      const committed = saved.conversation.messages.some((message) => message.id === id);
+      if (saved.activeTurnId === id || committed) {
+        if (alive.current) setError("");
+        let recovered = false;
+        if (saved.activeTurnId === id) {
+          const accepted = await follow(id, async (turn, signal, onEvent) => {
+            try {
+              await attachChat(projectId, turn, signal, onEvent, t);
+            } catch (reason) {
+              if (!(reason instanceof ChatTurnEnded)) throw reason;
+              if (!alive.current || signal.aborted) return;
+              try {
+                // The preflight saw this turn active, but it finished before
+                // attach. Re-read the conversation instead of restoring the
+                // preflight snapshot, which may miss the final reply.
+                const { conversation: latest } = await conversation(projectId);
+                if (alive.current)
+                  setValue(restoreConversation(projectId, latest));
+                recovered = true;
+              } catch (readReason) {
+                // The turn may still be committed, so keep the pending id and
+                // edit state: a retry must be able to attach again instead of
+                // posting a second turn.
+                if (alive.current)
+                  setError(displayError(errorMessage(readReason)));
+              }
+            }
+          });
+          // Only a stream that confirmed the turn, or a successful read-back,
+          // may clear the retry state. An attach that failed before its start
+          // frame leaves the committed turn reachable from the next send.
+          recovered = recovered || accepted;
+        } else if (alive.current) {
+          setValue(restoreConversation(projectId, saved.conversation));
+          recovered = true;
+        }
+        if (!recovered) return;
+        rememberPendingTurnId(input.conversationId);
+        setEditing(null);
+        return;
+      }
+    }
+    const accepted = await follow(id, async (turn, signal, onEvent) => {
       await flushChatDraft(projectId);
       await streamChat(
         projectId,
-        {
-          id,
-          conversationId: input.conversationId,
-          ...assistantModelSelection(input, agent?.id),
-          text: input.draft,
-          content: input.draftContent,
-          assets: input.assets.map((asset) => asset.id),
-          modelSelections: input.modelSelections,
-          skills: input.skills ?? [],
-        },
+        turnRequest(input, {
+          id: turn,
+          modelId: agent?.id,
+          editing: revising,
+          revision: input.revision,
+        }),
         signal,
         onEvent,
         t,
       );
     });
+    if (revising && accepted) {
+      if (input.conversationId) rememberPendingTurnId(input.conversationId);
+      setEditing(null);
+    }
+  };
+  const beginEdit = (turn: ChatMessage) => {
+    if (submitting.current || !loaded) return;
+    const input = current.current;
+    setEditing({
+      turnId: turn.id,
+      conversationId: input.conversationId ?? "",
+      saved: {
+        draft: input.draft,
+        draftContent: input.draftContent,
+        assets: input.assets,
+        skills: input.skills,
+      },
+    });
+    const assets = (turn.assets ?? []).flatMap((asset) => {
+      const known = knownAssets.current.get(asset.id);
+      return known ? [attachment(known)] : [attachment(asset)];
+    });
+    assets.forEach((asset) => knownAssets.current.set(asset.id, asset));
+    const next: Conversation = {
+      ...input,
+      draft: turn.text,
+      draftContent: referenceContent(
+        turn.text,
+        (turn.assets ?? []).map((asset) => asset.id),
+        turn.assets ?? [],
+        turn.content,
+        t,
+      ),
+      assets,
+      skills: turn.skills ?? input.skills,
+    };
+    current.current = next;
+    rememberChat(projectId, next);
+    setValue(next);
+    setError("");
+  };
+  const cancelEdit = () => {
+    if (!editing) return;
+    const next: Conversation = { ...current.current, ...editing.saved };
+    current.current = next;
+    rememberChat(projectId, next);
+    setValue(next);
+    if (next.conversationId) rememberPendingTurnId(next.conversationId);
+    setEditing(null);
+    setError("");
   };
   /** Re-attach to a turn that kept running while this project was not shown. */
   resume.current = async (id: string) => {
@@ -519,11 +649,21 @@ export function useAssistantChat(
     controller.current = abort;
     turnId.current = id;
     const assistantId = crypto.randomUUID();
+    let accepted = false;
     try {
       await run(
         id,
         abort.signal,
         (event) => {
+          if (event.type === "start") {
+            accepted = true;
+            const conversationId = event.conversation.conversationId;
+            if (conversationId) {
+              const pending = pendingTurnId(conversationId);
+              if (pending && event.conversation.messages.some((message) => message.id === pending))
+                rememberPendingTurnId(conversationId);
+            }
+          }
           if (!alive.current) return;
           if (event.type === "start") {
             setStarted(true);
@@ -535,6 +675,7 @@ export function useAssistantChat(
               draftContent: event.conversation.draftContent,
               assets: event.conversation.assets,
               skills: event.conversation.skills,
+              revision: event.conversation.revision,
               messages: event.conversation.messages.map((message) =>
                 message.status === "streaming"
                   ? {
@@ -615,6 +756,21 @@ export function useAssistantChat(
         void refreshConversations();
       }
     }
+    return accepted;
+  };
+  const openConversation = async (id: string, create = false): Promise<boolean> => {
+    const saved = restoreConversation(
+      projectId,
+      await activateConversation(projectId, id, create),
+    );
+    if (!alive.current) return false;
+    knownAssets.current.clear();
+    current.current = saved;
+    rememberChat(projectId, saved);
+    setValue(saved);
+    setThinkingNow(false);
+    void refreshConversations();
+    return true;
   };
   const changeConversation = async (
     id?: string,
@@ -629,18 +785,12 @@ export function useAssistantChat(
     setChanging(true);
     setLoadedMode(null);
     setError("");
+    let opened = false;
     try {
       rememberChat(projectId, current.current);
       await flushChatDraft(projectId);
-      const saved = restoreConversation(projectId, await activateConversation(projectId, id, create));
-      if (!alive.current) return false;
-      knownAssets.current.clear();
-      current.current = saved;
-      rememberChat(projectId, saved);
-      setValue(saved);
-      setThinkingNow(false);
-      void refreshConversations();
-      return true;
+      opened = await openConversation(id, create);
+      return opened;
     } catch (reason) {
       if (alive.current) setError(errorMessage(reason));
       return false;
@@ -650,6 +800,70 @@ export function useAssistantChat(
         setChanging(false);
         setLoadedMode(mode);
       }
+    }
+  };
+  const renameThread = async (id: string, title: string): Promise<boolean> => {
+    if (!canWrite.current || !loaded || threadBusy !== null || switching.current)
+      return false;
+    setThreadBusy(id);
+    setThreadsError("");
+    try {
+      const saved = await renameConversation(projectId, id, title.trim());
+      if (!alive.current || saved.id !== id) return false;
+      setThreads((list) =>
+        list.map((item) => (item.id === id ? saved : item)),
+      );
+      return true;
+    } catch (reason) {
+      if (alive.current) setThreadsError(errorMessage(reason));
+      return false;
+    } finally {
+      if (alive.current) setThreadBusy(null);
+    }
+  };
+  const deleteThread = async (id: string): Promise<boolean> => {
+    if (!canWrite.current || !loaded || threadBusy !== null || switching.current)
+      return false;
+    const removingActive = current.current.conversationId === id;
+    setThreadBusy(id);
+    setThreadsError("");
+    try {
+      const next = await deleteConversation(projectId, id);
+      if (!alive.current) return false;
+      setThreads(next.items);
+      setCleanupPending(next.cleanupPending?.length ?? 0);
+      if (!removingActive) return true;
+      controller.current?.abort();
+      controller.current = null;
+      turnId.current = null;
+      setSending(false);
+      setStarted(false);
+      setStopping(false);
+      switching.current = true;
+      setChanging(true);
+      setLoadedMode(null);
+      let opened = false;
+      try {
+        opened = await openConversation(next.activeId);
+        return opened;
+      } catch (reason) {
+        if (alive.current)
+          setError(
+            t("assistant.error.conversation", { detail: errorMessage(reason) }),
+          );
+        return false;
+      } finally {
+        switching.current = false;
+        if (alive.current) {
+          setChanging(false);
+          if (opened) setLoadedMode(mode);
+        }
+      }
+    } catch (reason) {
+      if (alive.current) setThreadsError(errorMessage(reason));
+      return false;
+    } finally {
+      if (alive.current) setThreadBusy(null);
     }
   };
   const stop = async () => {
@@ -701,6 +915,10 @@ export function useAssistantChat(
     refreshConversations,
     changing,
     changeConversation,
+    threadBusy,
+    cleanupPending,
+    renameThread,
+    deleteThread,
     error,
     setError,
     agent,
@@ -711,6 +929,9 @@ export function useAssistantChat(
     addNodes,
     addAssets,
     send,
+    editing,
+    beginEdit,
+    cancelEdit,
     stop,
     reload: () => setLoadAttempt((n) => n + 1),
   };

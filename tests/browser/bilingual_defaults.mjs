@@ -15,6 +15,7 @@ try {
   await page.goto(base + "/?setup=welcome");
   const request = await opening;
   const project = new URL(request.url()).pathname.replace(/\/open-canvas$/, "");
+  const projectId = project.split("/").at(-1);
   const session = request.headers()["x-opendirector-session"];
   assert.ok(session, "The browser must acquire the editing session");
   const projectName = page.locator(".cw-project-name");
@@ -78,7 +79,7 @@ try {
   assert.ok(chooser.isMultiple());
   await chooser.setFiles({ name: "first-run.txt", mimeType: "text/plain", buffer: Buffer.from("A first draft") });
   await setup.waitFor({ state: "hidden" });
-  assert.equal(page.url(), `${base}/`);
+  await page.waitForURL(`${base}/projects/${projectId}`);
   await page.locator(".react-flow__node-text").waitFor();
   await projectName.filter({ hasText: /^Untitled project$/ }).waitFor();
 
@@ -132,22 +133,30 @@ try {
     assert.ok(response.ok(), await response.text());
     assert.match(await response.text(), /"type"\s*:\s*"end"/);
   }
+  await page.route("**/assistant/runtimes?probe=false", async (route) => {
+    const rows = await (await route.fetch()).json();
+    await route.fulfill({ json: rows.map((row) => row.id === "codex" ? { ...row, available: true, status: "ready" } : row) });
+  });
+  await page.route("**/runtimes/codex/models*", (route) => route.fulfill({ json: [
+    { id: "gpt-fixture", label: "GPT Fixture", efforts: [], isDefault: true },
+    { id: "gpt-other", label: "GPT Other", efforts: [] },
+  ] }));
   await page.goto(base);
   await projectName.filter({ hasText: /^未命名项目$/ }).waitFor();
   await showChat();
   const models = page.locator(".cw-assistant-message-heading small");
-  const checkNamedConversation = async (defaultModel) => {
+  const checkNamedConversation = async () => {
     await heading.filter({ hasText: /^新会话$/ }).waitFor();
     await checkHistoryTitle("新会话");
-    await models.first().filter({ hasText: defaultModel }).waitFor();
-    assert.deepEqual(await models.allTextContents(), [defaultModel, "CLI 默认模型"]);
+    await models.first().filter({ hasText: "GPT Fixture - Codex" }).waitFor();
+    assert.deepEqual(await models.allTextContents(), ["GPT Fixture - Codex", "CLI 默认模型 - Codex"]);
     assert.equal(await projectName.textContent(), "未命名项目");
   };
-  await checkNamedConversation("CLI default model");
+  await checkNamedConversation();
   await switchLanguage("中文", "zh-CN");
-  await checkNamedConversation("CLI 默认模型");
+  await checkNamedConversation();
   await switchLanguage("EN", "en-US");
-  await checkNamedConversation("CLI default model");
+  await checkNamedConversation();
   console.log("Browser bilingual defaults and custom names passed");
 } finally {
   await browser.close();

@@ -49,7 +49,7 @@ def apply_video_resolution(parameters, node, records, config, output):
             and resolution not in rules.get('referenceImageResolutions', rules['outputResolutions'])):
         raise ProjectError('当前模型的图片参考模式不支持所选分辨率，请重新选择；未提交生成。')
     preset = next((item for item in (capabilities or {}).get('outputs', []) if item['resolution'] == resolution), {})
-    if rules['profile'] in {'fasth3-omni', 'vllm-omni-h3', 'standard-video'}:
+    if rules['profile'] in {'fasth3-omni', 'vllm-omni-h3', 'comfyui-h3', 'standard-video'}:
         # Explicit framing wins; infer it from references only for automatic fit.
         visuals = [item for kind in ('video', 'image') for item in sources
                    if item['kind'] == kind and item.get('width') and item.get('height')]
@@ -71,7 +71,7 @@ def apply_video_resolution(parameters, node, records, config, output):
                 step = capabilities['dimensionStep']
                 width, height = (step * math.floor(value / step + .5) for value in (width, height))
             parameters['size'] = f'{width}x{height}'
-        elif rules['profile'] in {'fasth3-omni', 'vllm-omni-h3'} and resolution in {'480P', '768P'}:
+        elif rules['profile'] in {'fasth3-omni', 'vllm-omni-h3', 'comfyui-h3'} and resolution in {'480P', '768P'}:
             parameters['size'] = h3_output_size(resolution, ratio)
         else:
             raise ProjectError('该 /videos 输出规格尚未配置像素宽高，请在模型接入中补齐；未提交生成。')

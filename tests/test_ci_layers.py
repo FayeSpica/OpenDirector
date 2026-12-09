@@ -123,3 +123,82 @@ def test_cpu_filter_cannot_hide_accelerator_cases_from_full_audit(evidence):
     evidence[0]['deselected_count'] = 1
     with pytest.raises(ValueError, match='unfiltered'):
         audit_module.audit(*evidence)
+
+
+def test_shard_coverage_checks_collected_and_discovered_modules(evidence):
+    inventory, _, _ = evidence
+    manifest = {'schema_version': 1, 'shards': {'core': ['tests/test_sample.py']}}
+    assert audit_module.check_shard_coverage(
+        inventory, manifest, test_files=['tests/test_sample.py'],
+    ) == {'core': 1}
+
+    with pytest.raises(ValueError, match='missing=.*test_unassigned.py'):
+        audit_module.check_shard_coverage(
+            inventory, manifest, test_files=['tests/test_sample.py', 'tests/test_unassigned.py'],
+        )
+
+    inventory['tests'].append({'nodeid': 'tests/nested/test_unassigned.py::test_nested'})
+    with pytest.raises(ValueError, match='missing=.*nested/test_unassigned.py'):
+        audit_module.check_shard_coverage(
+            inventory, manifest, test_files=['tests/test_sample.py'],
+        )
+
+
+def test_shard_coverage_rejects_overlapping_assignments(evidence):
+    manifest = {
+        'schema_version': 1,
+        'shards': {'core': ['tests/test_sample.py'], 'media': ['tests/test_sample.py']},
+    }
+    with pytest.raises(ValueError, match='listed in multiple shards'):
+        audit_module.check_shard_coverage(
+            evidence[0], manifest, test_files=['tests/test_sample.py'],
+        )
+
+
+def test_default_shard_automatically_absorbs_new_test_modules(evidence):
+    manifest = {
+        'schema_version': 1,
+        'default_shard': 'core',
+        'shards': {'core': [], 'media': ['tests/test_media.py']},
+    }
+    assert audit_module.check_shard_coverage(
+        evidence[0], manifest,
+        test_files=['tests/test_sample.py', 'tests/test_media.py', 'tests/test_new_feature.py'],
+    ) == {'core': 2, 'media': 1}
+
+
+def test_shard_execution_checks_only_its_own_representatives(evidence):
+    profile, contract, _ = evidence
+    paths = ['tests/test_sample.py']
+    profile['metadata'].update(paths=paths, selection='cpu')
+    contract['capabilities'][0]['tests'].append('tests/test_other_shard.py::test_other')
+    assert audit_module.verify_shard(profile, contract, paths) == {'representative_cases': 1}
+
+    profile['tests'][0]['outcome'] = 'skipped'
+    with pytest.raises(ValueError, match='representatives did not pass.*test_core'):
+        audit_module.verify_shard(profile, contract, paths)
+
+    profile['tests'].pop(0)
+    with pytest.raises(ValueError, match='Missing PR representative.*test_core'):
+        audit_module.verify_shard(profile, contract, paths)
+
+
+def test_default_shard_rejects_missing_explicit_module():
+    shards_manifest = {
+        'schema_version': 1,
+        'default_shard': 'core',
+        'shards': {'core': [], 'media': ['tests/test_deleted.py']},
+    }
+    with pytest.raises(ValueError, match='missing test files'):
+        audit_module.load_shards_manifest(shards_manifest, test_files=['tests/test_core.py'])
+
+
+def test_repo_python_shards_manifest_covers_every_test_module_once():
+    import json
+    root = Path(__file__).resolve().parents[1]
+    manifest = json.loads((root / 'scripts/ci/python_shards.json').read_text(encoding='utf-8'))
+    assert manifest['default_shard'] == 'core'
+    on_disk = audit_module.discover_test_files(root)
+    shards = audit_module.load_shards_manifest(manifest, test_files=on_disk)
+    listed = {path for files in shards.values() for path in files}
+    assert listed == set(on_disk)

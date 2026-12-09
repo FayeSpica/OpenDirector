@@ -2,6 +2,9 @@ export const trace = {
   "trace.running": "Running",
   "trace.succeeded": "Completed",
   "trace.failed": "Failed",
+  "trace.responseFailed": "Model response failed",
+  "trace.upstreamError": "Upstream error",
+  "trace.elapsedSeconds": "Elapsed: {seconds}s",
   "trace.command": "Command",
   "trace.output": "Output",
   "trace.waitingOutput": "Waiting for output…",
@@ -60,5 +63,10 @@ export const trace = {
   "trace.waiting": "Waiting for trace events…",
   "trace.notFound": "No trace of this type for this turn.",
   "trace.loadFailed": "Could not load trace.",
-  "trace.turn.duration.unavailable": "Unavailable"
+  "trace.turn.duration.unavailable": "Unavailable",
+  "trace.overview.title": "Timing overview",
+  "trace.overview.select": "Select turn {number}",
+  "trace.overview.noData": "No timing data",
+  "trace.overview.slowest": "Slowest turn",
+  "trace.overview.zero": "Zero duration"
 } as const;

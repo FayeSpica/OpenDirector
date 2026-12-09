@@ -106,6 +106,11 @@ def test_video_reference_acceptance_follows_model_rules(tmp_path):
     task, _, _ = prepared(runner, project, hosted, parameters=dict(videoMode='reference'), references=[asset['id']])
     assert task['videoMode'] == 'reference' and task['referenceIds'] == [asset['id']]
     managed = configs.save('video', 'https://ark.cn-beijing.volces.com/api/plan/v3', 'doubao-seedance-2.0', 'key')
+    with pytest.raises(ProjectError):
+        prepared(runner, project, managed, parameters=dict(videoMode='reference'), references=[asset['id']])
+    assert len(store.snapshot(owner).jobs) == 1
+    configs.save_storage(managed['id'], dict(accessKey='fixture-ak', secretKey='fixture-sk',
+                                           bucket='fixture-bucket', region='cn-beijing'))
     task, _, _ = prepared(runner, project, managed, parameters=dict(videoMode='reference'), references=[asset['id']])
     assert task['videoMode'] == 'reference' and task['referenceIds'] == [asset['id']]
     unsupported = configs.save('video', 'http://localhost:18091/v1', 'standard-video', '', connection_type='self_hosted')

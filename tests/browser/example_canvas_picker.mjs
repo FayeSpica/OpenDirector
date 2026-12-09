@@ -101,7 +101,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 2);
   assert.equal(await page.locator(".react-flow__node").count(), 2);
   await image.getByRole("progressbar").waitFor({ state: "hidden" });
-  await dialog.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await dialog.waitFor({ state: "hidden" });
 
   // 2. The project menu still reaches the full picker.
   // The switch saves the new project first; the switcher is disabled until then.
@@ -114,7 +114,13 @@ try {
   await dialog.waitFor();
   // The catalog ships with the app, so the rows carry its titles.
   await dialog.getByText("图像创作示例画布", { exact: true }).waitFor();
-  await dialog.getByRole("button", { name: "关闭", exact: true }).first().click();
+  await dialog
+    .locator(".cw-example-item")
+    .filter({ hasText: "图像创作示例画布" })
+    .getByRole("button", { name: "下载并导入", exact: true })
+    .click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 2);
 
   // 3. A page instead of an archive is reported inline, and nothing is imported.
   await page.unroute(samplePattern);
@@ -166,13 +172,17 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), null);
   assert.ok(await videoTask.isChecked());
   assert.equal(new URL(page.url()).searchParams.get("setup"), "welcome");
+  const exampleOpening = page.waitForRequest((request) =>
+    request.method() === "POST" && /^\/api\/creation\/projects\/[^/]+\/open-canvas$/.test(new URL(request.url()).pathname));
   await welcome.getByRole("button", { name: "重试", exact: true }).click();
+  const exampleId = new URL((await exampleOpening).url()).pathname.split("/").at(-2);
+  assert.notEqual(exampleId, projectId);
   await welcome.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 2);
   assert.equal(attempts, 3);
   assert.equal(await dialog.count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), "dismissed");
-  assert.equal(page.url(), `${base}/?from=example`);
+  await page.waitForURL(`${base}/projects/${exampleId}?from=example`);
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 2);
   assert.equal(await welcome.isVisible(), false);

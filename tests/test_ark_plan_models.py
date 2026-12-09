@@ -68,6 +68,20 @@ def test_variant_parsers_do_not_confuse_the_two_families():
     assert seedance_25_variant('doubao-seedance-2.5-flash') == 'flash'
 
 
+def test_observed_gateway_alias_keeps_the_full_contract_and_model_identity():
+    selected = {**config('video', 'ByteDance-Seedance-2.5'), 'url': 'https://gateway.test/doubao/api/v3'}
+    assert seedance_25_variant(selected['modelId']) == 'full'
+    assert input_rules(selected) == input_rules(config('video', 'doubao-seedance-2.5'))
+    assert selected['modelId'] == 'ByteDance-Seedance-2.5'
+
+
+@pytest.mark.parametrize('model', ['ByteDance-Seedance-2.5-custom', 'ByteDance-Seedance-2.5-flash', 'custom-video'])
+def test_unobserved_gateway_names_do_not_gain_video_reference_capabilities(model):
+    selected = {**config('video', model), 'url': 'https://gateway.test/doubao/api/v3'}
+    assert seedance_25_variant(model) is None
+    assert input_rules(selected)['maxVideos'] == 0
+
+
 def test_voice_resource_id_needs_no_video_or_image_contract():
     rules = input_rules(config('audio', 'seed-tts-2.0'))
     assert rules['profile'] == 'tts'

@@ -41,6 +41,7 @@ class UploadOwner(Contract):
     name: str = Field(description='User-visible name.')
     expectedKind: MediaKind | None = Field(default=None, description='Required media kind, when specified.')
     cancelled: bool = Field(default=False, description='Whether the staged upload was cancelled.')
+    sourceUrl: str | None = Field(default=None, description='Web page the staged video was downloaded from.')
 
 
 class UploadRecord(Contract):
@@ -58,7 +59,7 @@ def inspect_file(path: Path, name: str, *, expected_kind=None):
     if suffix in {'.ttf', '.otf', '.ttc', '.otc', '.woff', '.woff2'} or prefix[:4] in FONT_SIGNATURES:
         font = inspect_font(path)
         return 'file', MediaMetadata(size=size, mimeType=font.mimeType)
-    if suffix in {'.txt', '.md'} or expected_kind == 'text':
+    if suffix in {'.txt', '.md', '.srt'} or expected_kind == 'text':
         if size > MAX_CREATION_TEXT_BYTES:
             raise ProjectError('文本素材应不超过 1 MiB。', 413)
         try:
@@ -67,7 +68,8 @@ def inspect_file(path: Path, name: str, *, expected_kind=None):
             raise ProjectError('文本素材需使用 UTF-8 编码。') from None
         if any(ord(char) < 32 and char not in '\t\r\n' for char in text):
             raise ProjectError('文件包含非文本内容，请导入 UTF-8 文本。')
-        return 'text', MediaMetadata(size=size, mimeType='text/markdown' if suffix == '.md' else 'text/plain')
+        mime = {'md': 'text/markdown', 'srt': 'application/x-subrip'}.get(suffix.lstrip('.'), 'text/plain')
+        return 'text', MediaMetadata(size=size, mimeType=mime)
     with path.open('rb') as stream:
         prefix = stream.read(16)
     image_bytes = (prefix.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'GIF87a', b'GIF89a'))
@@ -142,9 +144,10 @@ class CreationUploads:
             raise ProjectError('上传句柄不属于当前工程或会话。', 409)
         return owner
 
-    def begin(self, project_id, handle, session, name, *, expected_kind=None, trusted=False):
+    def begin(self, project_id, handle, session, name, *, expected_kind=None, trusted=False, source_url=None):
         project_id, handle = UUID(str(project_id)), UUID(str(handle))
-        owner = UploadOwner(projectId=project_id, id=handle, sessionId=session, name=asset_name(name), expectedKind=expected_kind)
+        owner = UploadOwner(projectId=project_id, id=handle, sessionId=session, name=asset_name(name), expectedKind=expected_kind,
+                            sourceUrl=source_url)
         lock = self.lock(project_id, handle)
         lock.acquire()
         try:
@@ -176,6 +179,14 @@ class CreationUploads:
             status='cancelled' if owner.cancelled else 'registered' if registered else 'ready' if record else 'uploading',
             kind=record.kind if record else None, fingerprint=record.fingerprint if record else None,
             metadata=record.metadata if record else None, assetId=asset_id if registered and not owner.cancelled else None)
+
+    def owner(self, project_id, handle, session):
+        with self.lock(project_id, handle), self.projects.local.transaction() as db:
+            self._scope(db, project_id, session)
+            folder = upload_directory(self.projects.state_dir, UUID(str(project_id)), UUID(str(handle)))
+            if not child(folder, 'owner.json').exists():
+                return None
+            return self._owner(folder, project_id, handle, session)
 
     def info(self, project_id, handle, session):
         with self.lock(project_id, handle), self.projects.local.transaction() as db:

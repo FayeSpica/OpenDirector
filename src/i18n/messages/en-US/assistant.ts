@@ -28,10 +28,20 @@ export const assistant = {
   "assistant.sessions.noMessages": "No messages",
   "assistant.sessions.hasDraft": "Draft",
   "assistant.sessions.current": "Current",
+  "assistant.sessions.cleanupPending":
+    "The conversation was deleted. Its session directories still need cleanup and will be retried on the next delete.",
   "assistant.sessions.noMatches": "No matching conversations",
   "assistant.sessions.empty": "No conversation history",
   "assistant.sessions.untitled": "New conversation",
   "assistant.sessions.media": "Media conversation",
+  "assistant.sessions.rename": "Rename",
+  "assistant.sessions.delete": "Delete",
+  "assistant.sessions.renameLabel": "Conversation title",
+  "assistant.sessions.renamePlaceholder": "Leave blank to restore the generated title",
+  "assistant.sessions.renameSave": "Save",
+  "assistant.sessions.renameCancel": "Cancel",
+  "assistant.sessions.deleteConfirm": "Delete this conversation?",
+  "assistant.sessions.deleteConfirmYes": "Delete",
   "assistant.sessions.disabled.switching": "Switching conversations…",
   "assistant.sessions.disabled.loading": "Wait for the conversation to load",
   "assistant.sessions.disabled.sending":
@@ -58,6 +68,11 @@ export const assistant = {
   "assistant.panel.connecting": "Connecting to the conversation service…",
   "assistant.panel.refreshCatalog": "Read again",
   "assistant.panel.stopped": "Reply stopped",
+  "assistant.panel.editResend": "Edit and resend",
+  "assistant.panel.editingNotice": "Editing a stopped message. Sending it starts a new attempt.",
+  "assistant.panel.cancelEdit": "Cancel editing",
+  "assistant.panel.inheritedJobs": "Tasks already submitted ({{count}})",
+  "assistant.panel.inheritedJobNotSubmitted": "not submitted",
   "assistant.panel.interrupted": "Reply interrupted",
   "assistant.panel.send": "Send message",
   "assistant.panel.stop": "Stop reply",
@@ -77,9 +92,11 @@ export const assistant = {
   "assistant.panel.pendingHint": "Click the message to insert; click outside or press Esc to cancel",
   "assistant.panel.resize": "Resize AI chat",
   "assistant.panel.float": "Float chat",
+  "assistant.panel.releaseDockLeft": "Release to dock on the left",
+  "assistant.panel.releaseDockRight": "Release to dock on the right",
   "assistant.panel.dockRight": "Dock chat to the right",
   "assistant.panel.dock": "Dock chat to the left",
-  "assistant.panel.moveHint": "Drag to move chat, or use the arrow keys. Hold Shift to move farther.",
+  "assistant.panel.moveHint": "Drag the title to move chat. Release at the left or right edge to dock. Arrow keys move chat, and Shift increases the step.",
   "assistant.panel.resizeValue": "{width} pixels; shrink to 200 pixels to collapse",
   "assistant.panel.resizeHint": "Drag to resize; double-click to restore the default width",
 
@@ -99,6 +116,8 @@ export const assistant = {
   "assistant.reply.status.complete": "Complete",
   "assistant.reply.status.failed": "Failed",
   "assistant.reply.status.interrupted": "Interrupted",
+  "assistant.reply.status.unsettled": "Not finished",
+  "assistant.reply.status.jobsRunning": "Jobs running",
   "assistant.reply.tools": {
     one: "Activity · {count} call",
     other: "Activity · {count} calls",
@@ -106,9 +125,23 @@ export const assistant = {
   "assistant.reply.progress": "{done}/{total} complete",
   "assistant.reply.failedCount": "{count} failed",
   "assistant.reply.interruptedCount": "{count} interrupted",
+  "assistant.reply.unsettledCount": {
+    one: "{count} wait not finished",
+    other: "{count} waits not finished",
+  },
+  "assistant.reply.jobsRunningCount": "{count} with jobs still running",
   "assistant.reply.showEarlier": {
     one: "Show {count} earlier call",
     other: "Show {count} earlier calls",
+  },
+  "assistant.reply.modelRuntime": "{model} - {runtime}",
+  "assistant.reply.segmentStart": "Start",
+  "assistant.reply.replyingNow": "Replying",
+  "assistant.reply.progressShort": "{done}/{total}",
+  "assistant.reply.elapsed": "Elapsed {time}",
+  "assistant.reply.showEarlierSteps": {
+    one: "Show {count} earlier step",
+    other: "Show {count} earlier steps",
   },
   "assistant.reply.arguments": "Call arguments",
   "assistant.reply.result": "Result",
@@ -134,6 +167,12 @@ export const assistant = {
   "assistant.reply.task": "Task: ",
   "assistant.reply.plan": "Execution plan",
   "assistant.reply.empty": "This reply produced no content.",
+  "assistant.failure.login":
+    "The Agent CLI is not signed in, or its credential was rejected. Sign in with that CLI, or choose another runtime in the Agent panel.",
+  "assistant.failure.exit":
+    "The Agent CLI exited before this turn finished. Check its sign-in and configuration; this turn keeps its output in the trace.",
+  "assistant.failure.output":
+    "The Agent CLI returned output this app cannot read, so this turn has no reply. Check its version and this turn's trace, or choose another runtime.",
   "assistant.reply.copy": "Copy",
   "assistant.reply.suggestions": "Suggested replies",
   "assistant.reply.useSuggestion": "Use this suggestion as the draft text",
@@ -141,9 +180,12 @@ export const assistant = {
   "assistant.reply.copied": "Copied",
   "assistant.reply.copyFailed": "Copy failed; select the text to copy it",
   "assistant.reply.toolError": "The tool failed. Expand the details.",
+  "assistant.reply.toolDenied": "Denied: outside what OpenDirector allows.",
   "assistant.reply.toolClosed": "The tool entry point is closed for this turn.",
   "assistant.reply.toolIdConflict":
-    "The tool call id was reused with different input.",
+    "The tool call ID was reused with different input. Use a new operation ID for changed input, or inspect the original receipt.",
+  "assistant.reply.missingReceipt":
+    "No committed receipt was found for this command or operation ID.",
   "assistant.reply.toolHostScope":
     "The host provides the query identity and project scope.",
   "assistant.reply.toolTextLimit":
@@ -275,7 +317,7 @@ export const assistant = {
     "The reply did not complete. Check the backend log.",
   "assistant.error.runtimeRemoved": "The previous agent engine was removed; choose a model to continue.",
   "assistant.error.draft": "Could not save the draft; the current content is kept: {detail}",
-  "assistant.error.tooManyReferences": "You can add at most 64 reference assets at a time.",
+  "assistant.error.tooManyReferences": "This batch exceeds the message limit. No references were added.",
   "assistant.error.batchNotInserted": "{detail} Nothing was inserted.",
   "assistant.error.noUsableAssets": "The selected nodes have no usable assets; nothing was inserted.",
   "assistant.error.referenceChanged": "The reference content changed; copy it again.",
@@ -328,7 +370,7 @@ export const assistant = {
   "assistant.reference.placeholder":
     "Type an idea or script, upload a reference, use / for skills and type @ to reference project assets",
   "assistant.reference.tooManySkills": "Only one skill is allowed per message; the content was not changed.",
-  "assistant.reference.limit": "A message holds at most 20,000 characters and 64 different references.",
+  "assistant.reference.limit": "A message holds at most 20,000 characters.",
   "assistant.reference.picker": "Reference project assets",
   "assistant.reference.pickerHint": "↑↓ select · ←→ category · Enter confirm · Esc close",
   "assistant.reference.categories": "Reference asset types",

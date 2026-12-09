@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canvasReferenceRole, MUSIC_SECONDS } from "../src/backend/rules.ts";
-import { CONTENT_LIMIT, REFERENCE_LIMIT } from "../src/canvas/chatReferenceContent.ts";
+import { CONTENT_LIMIT, validContent } from "../src/canvas/chatReferenceContent.ts";
+import { copyGenerationSettings, isGenerationSettings } from "../src/canvas/dataBoundary.ts";
+import { DEFAULT_SETTINGS } from "../src/canvas/model.ts";
 import { FRAME_IMAGE_LIMIT } from "../src/canvas/frameReferences.ts";
 import { GENERATION_RATIOS } from "../src/canvas/generationCatalog.ts";
 import {
@@ -49,9 +51,15 @@ test("frontend modules read shared limits instead of declaring them", () => {
   assert.equal(FRAME_IMAGE_LIMIT, RULE_FACTS.frameImageLimit);
   assert.deepEqual([...GENERATION_RATIOS], [...RULE_FACTS.videoAspectRatios]);
   assert.equal(CONTENT_LIMIT, RULE_FACTS.promptMaxLength);
-  assert.equal(REFERENCE_LIMIT, RULE_FACTS.maxReferences);
   assert.equal(new RegExp(RULE_FACTS.serviceVoicePattern).test("Voice.1"), true);
   assert.equal(new RegExp(RULE_FACTS.serviceVoicePattern).test("动漫海绵"), false);
+});
+
+test("structured chat content preserves more than 64 references", () => {
+  const refs = Array.from({ length: 70 }, (_, index) => ({
+    type: "reference" as const, assetId: `asset-${index}`, name: `Asset ${index}`,
+  }));
+  assert.equal(validContent([{ type: "text", text: "Generate a video" }, ...refs]), true);
 });
 
 test("visible copy mentions the shared limits", () => {
@@ -60,7 +68,6 @@ test("visible copy mentions the shared limits", () => {
     enAssistant["assistant.reference.limit"],
   ]) {
     assert.equal(mentions(text, RULE_FACTS.promptMaxLength), true);
-    assert.equal(mentions(text, RULE_FACTS.maxReferences), true);
   }
   assert.equal(
     mentions(zhErrors["errors.rules.lyricsLimit"], RULE_FACTS.lyricsMaxLength),
@@ -143,4 +150,13 @@ test("fractional video duration follows the published capability", () => {
     durationSeconds: 6.583333, fractionalDuration: true,
     capabilityOutputs: [{ resolution: "480P", durations: [4, 15] }],
   }), ["auto", "480P"]);
+});
+
+test("HappyWan controls round-trip through saved canvas settings", () => {
+  const settings = {
+    ...DEFAULT_SETTINGS, mode: "video" as const, videoMode: "extend" as const,
+    videoAutoDuration: true, videoOutputFormat: "mov" as const, returnLastFrame: true,
+  };
+  assert.equal(isGenerationSettings(settings), true);
+  assert.deepEqual(copyGenerationSettings(settings), settings);
 });

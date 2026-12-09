@@ -4,9 +4,18 @@ contextBridge.exposeInMainWorld('opendirectorDesktop', {
   setLocale: locale => ipcRenderer.send('desktop:locale', locale),
   ...(['darwin', 'win32'].includes(process.platform) ? { showMore: () => ipcRenderer.send('desktop:more') } : {}),
   setExporting: active => ipcRenderer.send('desktop:exporting', active),
+  onMigrationDone: callback => {
+    const listener = () => callback();
+    ipcRenderer.on('desktop:migration-done', listener);
+    return () => ipcRenderer.removeListener('desktop:migration-done', listener);
+  },
 });
 
 function markDesktop() {
+  try {
+    const preferred = localStorage.getItem('opendirector.lastUnifiedFilesystemProject');
+    if (preferred) ipcRenderer.send('desktop:legacy-project', preferred);
+  } catch {}
   document.documentElement.dataset.desktopPlatform = process.platform;
   if (['darwin', 'win32'].includes(process.platform)) document.documentElement.dataset.desktopChrome = '';
   const theme = () => ipcRenderer.send('desktop:theme', document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');

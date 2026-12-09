@@ -2,7 +2,7 @@ const officialRepository = "ThinkFlowLab/OpenDirector";
 const testRepository = "FayeSpica/OpenDirector";
 const testTag = "v0.1.4-desktop-test.23";
 const stableTag = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const versionOrder = new Intl.Collator("en", { numeric: true });
+export const versionOrder = new Intl.Collator("en", { numeric: true });
 const packageSuffixes = {
   mac: "mac-arm64-adhoc.dmg",
   windows: "win-x64-unsigned.exe",

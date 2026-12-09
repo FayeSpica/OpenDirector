@@ -97,9 +97,10 @@ try {
   );
   await page.goto(base + "/");
   await saved();
+  const first = (await api("/creation/projects")).projects;
+  assert.equal(new URL(page.url()).pathname, `/projects/${ownProjectId ?? first[0].id}`);
   assert.equal(new URL(page.url()).search, "");
   if (initiallyEmpty) {
-    const first = (await api("/creation/projects")).projects;
     assert.equal(first.length, 1);
     assert.equal(first[0].name, "未命名画布 (2)");
   }
@@ -152,6 +153,7 @@ try {
   const response = await created;
   assert.equal((await response.json()).status, "applied");
   const id = response.request().postDataJSON().projectId;
+  await page.waitForURL(`${base}/projects/${id}`);
   await saved();
   const createdName = page.getByRole("textbox", { name: "项目名称", exact: true });
   await createdName.waitFor();
@@ -172,6 +174,7 @@ try {
   await page
     .getByRole("button", { name: name + " renamed", exact: true })
     .waitFor();
+  assert.equal(new URL(page.url()).pathname, `/projects/${id}`);
   assert.equal(
     (await api(`/creation/projects/${id}`)).project.name,
     name + " renamed",

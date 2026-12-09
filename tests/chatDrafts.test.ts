@@ -55,3 +55,75 @@ test("the saved draft sends only the fields the draft endpoint takes", async (t)
   ]);
   assert.equal(body.draft, "写一段开场");
 });
+
+test("a busy draft is retried with the same serialized input", async (t) => {
+  const bodies: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    assert.ok(url.endsWith("/assistant/draft"));
+    assert.equal(init?.method, "PUT");
+    bodies.push(String(init.body));
+    return new Response(JSON.stringify(bodies.length === 1
+      ? { detail: "Busy", code: "storage_busy" } : {}), {
+      status: bodies.length === 1 ? 409 : 200,
+      headers: { "Content-Type": "application/json", "Retry-After": "1" },
+    });
+  });
+  rememberChat("busy-project", conversation({}));
+  await flushChatDraft("busy-project");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0], bodies[1]);
+  assert.equal(JSON.parse(bodies[1]).conversationId, "conversation-1");
+});
+
+test("a newer queued draft is saved after the busy draft retry", async (t) => {
+  const drafts: string[] = [];
+  let started!: () => void;
+  const firstRequest = new Promise<void>((resolve) => { started = resolve; });
+  t.mock.method(globalThis, "fetch", async (_url: string, init?: RequestInit) => {
+    drafts.push(JSON.parse(String(init?.body)).draft);
+    started();
+    return new Response(JSON.stringify(drafts.length === 1
+      ? { detail: "Busy", code: "storage_busy" } : {}), {
+      status: drafts.length === 1 ? 409 : 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  rememberChat("queued-project", conversation({ draft: "older" }));
+  const older = flushChatDraft("queued-project");
+  await firstRequest;
+  rememberChat("queued-project", conversation({ draft: "newer" }));
+  const newer = flushChatDraft("queued-project");
+  await Promise.all([older, newer]);
+  assert.deepEqual(drafts, ["older", "older", "newer"]);
+});
+
+test("persistent storage contention stops after the bounded retries", async (t) => {
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    requests++;
+    return new Response(JSON.stringify({ detail: "Busy", code: "storage_busy" }), {
+      status: 409,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  rememberChat("still-busy-project", conversation({}));
+  await assert.rejects(flushChatDraft("still-busy-project"), { code: "storage_busy" });
+  assert.equal(requests, 3);
+});
+
+for (const [status, code] of [[409, "revision_conflict"], [409, "operation_rejected"],
+  [503, "storage_busy"], [422, "invalid_input"]] as const) {
+  test(`draft ${status}/${code} is not automatically retried`, async (t) => {
+    let requests = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      requests++;
+      return new Response(JSON.stringify({ detail: "Rejected", code }), {
+        status, headers: { "Content-Type": "application/json" },
+      });
+    });
+    const id = `rejected-${status}-${code}`;
+    rememberChat(id, conversation({}));
+    await assert.rejects(flushChatDraft(id), { code });
+    assert.equal(requests, 1);
+  });
+}
