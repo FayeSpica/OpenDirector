@@ -1,0 +1,30 @@
+[
+  {
+    "lang": "zh-CN",
+    "title": "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
+    "description": "OpenDirector 是本地优先的开源 AI 视频创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    "intro": "OpenDirector 是本地优先的开源 AI 视频创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
+    "workflowTitle": "一支短片怎么做",
+    "steps": [
+      "01 说明要做什么 在对话或画布里描述你想做的视频。有参考素材就一起发给 Agent，方便它拆分任务。",
+      "02 生成素材 Agent 用你接入的模型生成视频需要的文案、图片、音频或镜头。",
+      "03 挑选素材 在画布上对比不同版本。挑出要用的素材，再按需要编辑。",
+      "04 剪辑并导出 把选好的片段放到时间线上，排好顺序，加上字幕，再导出 MP4。"
+    ],
+    "cli": "你可以使用内置助手，也可以接入 Codex、Claude Code、OpenCode、Pi、DeepSeek Harness、Antigravity 和 JiuwenSwarm。任何能运行本机命令的 Agent 都可以调用 opendirector CLI 来操作同一个工程。"
+  },
+  {
+    "lang": "en-US",
+    "title": "OpenDirector — Open-Source AI Video Harness & Editor",
+    "description": "OpenDirector is a local-first, open-source AI video harness and editor. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    "intro": "OpenDirector is a local-first, open-source AI video harness for desktop and browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
+    "workflowTitle": "How to make a short film",
+    "steps": [
+      "01 Describe the video Describe the video in Chat or Canvas. If you have references, attach them to help the agent plan the work.",
+      "02 Generate assets The agent uses the models you connect to generate text, images, audio, or shots for the video.",
+      "03 Choose what to use Compare versions on the canvas. Pick the assets you want and edit them as needed.",
+      "04 Edit and export Place the clips you chose on the timeline. Arrange the clips, add captions, and export an MP4."
+    ],
+    "cli": "Use the built-in assistant or connect Codex, Claude Code, OpenCode, Pi, DeepSeek Harness, Antigravity, or JiuwenSwarm. Any local agent with shell access can use the opendirector CLI to work on the same project."
+  }
+]
