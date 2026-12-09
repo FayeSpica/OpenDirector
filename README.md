@@ -48,6 +48,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#overview">Overview</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="#what-you-can-do">Features</a> ·
   <a href="#example-film-we-can-still-win">Example film</a> ·
   <a href="#documentation">Documentation</a> ·
@@ -62,6 +63,17 @@
 ---
 
 OpenDirector is a local-first AI video creation workspace for desktop and browser. Start in **Chat** or **Canvas** mode, collaborate with AI agents to generate media or declarative motion graphics, refine clips and subtitles on the timeline, and export an MP4. Projects stay on your machine; generation runs against the model APIs or self-hosted services you configure.
+
+## Architecture
+
+[![OpenDirector architecture: endpoints, the local Project Host, model services, and the data boundary](docs/guides/assets/architecture.en.png)](docs/guides/assets/architecture.en.png)
+
+*What runs where, what the Host owns, and what leaves your machine.*
+
+- **Endpoints.** The desktop app and a browser tab reach the same local Host; Chat, Canvas, the `opendirector` CLI, and external agent CLIs all work on one project. External agents use their own credentials, not the model credentials OpenDirector stores.
+- **Local Host.** Business capabilities live in the Host rather than in the window: users and agents share the same commands, validation, receipts, and project state. Closing the desktop window keeps the Host and its running jobs alive.
+- **Model services.** Self-hosted services (for example vLLM-Omni) and hosted APIs are configured in the same place and validated against the same capability contracts. vLLM-Omni is one supported integration, not the default engine.
+- **Data boundary.** Projects, assets, edit history, and credentials stay on your machine; a generation sends only the prompt and reference media to the service you configured. A submitted job can keep running and billing after you quit the app.
 
 ## News
 
