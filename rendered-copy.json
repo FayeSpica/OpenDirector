@@ -1,0 +1,114 @@
+[
+  {
+    "locale": "zh-CN",
+    "width": 960,
+    "headline": "和 Agent 一起创作视频。",
+    "intro": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
+    "description": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "en-US",
+    "width": 960,
+    "headline": "Create videos with your AI agent.",
+    "intro": "OpenDirector is a local-first, open-source AI video harness for multimodal creation on desktop and in the browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
+    "description": "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "zh-CN",
+    "width": 715,
+    "headline": "和 Agent 一起创作视频。",
+    "intro": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
+    "description": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "zh-CN",
+    "width": 390,
+    "headline": "和 Agent 一起创作视频。",
+    "intro": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
+    "description": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "zh-CN",
+    "width": 320,
+    "headline": "和 Agent 一起创作视频。",
+    "intro": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
+    "description": "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "en-US",
+    "width": 715,
+    "headline": "Create videos with your AI agent.",
+    "intro": "OpenDirector is a local-first, open-source AI video harness for multimodal creation on desktop and in the browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
+    "description": "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "en-US",
+    "width": 390,
+    "headline": "Create videos with your AI agent.",
+    "intro": "OpenDirector is a local-first, open-source AI video harness for multimodal creation on desktop and in the browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
+    "description": "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  },
+  {
+    "locale": "en-US",
+    "width": 320,
+    "headline": "Create videos with your AI agent.",
+    "intro": "OpenDirector is a local-first, open-source AI video harness for multimodal creation on desktop and in the browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
+    "description": "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    "names": [
+      "Seedance 2.5",
+      "HappyWan",
+      "Kling 4.0",
+      "MAGI-2",
+      "MiniMax-H3"
+    ]
+  }
+]
