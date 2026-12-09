@@ -14,10 +14,12 @@ const locales = [
     lang: "en-US",
     url: new URL("en/", entryUrl).href,
     canonical: new URL("en/", canonicalRoot).href,
-    title: "OpenDirector — Open-source AI Video Editor",
-    tagline: /from idea to final cut/i,
-    description: /open-source AI video editor/i,
-    intro: /canvas.*timeline/i,
+    title: "OpenDirector — Open-Source AI Video Harness & Editor",
+    tagline: /create videos with your AI agent/i,
+    description: /local-first, open-source AI video harness for multimodal creation/i,
+    intro: /local-first.*video harness.*multimodal creation.*canvas.*timeline/i,
+    workflowIntro: "Share a project with your agent. Ask the agent to generate assets. You can then edit them on the canvas or timeline.",
+    agentAccess: /any local agent with shell access.*opendirector CLI/i,
     leak: /[\u3400-\u9fff]/,
     downloadLabel: "Download OpenDirector",
     guide: "installation.md",
@@ -30,10 +32,12 @@ const locales = [
     lang: "zh-CN",
     url: new URL("zh-cn/", entryUrl).href,
     canonical: new URL("zh-cn/", canonicalRoot).href,
-    title: "OpenDirector — 开源 AI 视频创作与剪辑工具",
-    tagline: /把创意做成影片/,
-    description: /开源.*AI.*视频/,
-    intro: /画布.*时间线/,
+    title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
+    tagline: /和 Agent 一起创作视频/,
+    description: /本地优先.*开源.*AI.*多模态创作工具.*Video Harness/,
+    intro: /本地优先.*多模态创作工具.*Video Harness.*画布.*时间线/,
+    workflowIntro: "和 Agent 共用一个工程。让 Agent 生成素材后，你可以在画布和时间线上继续编辑。",
+    agentAccess: /任何能运行本机命令的 Agent.*opendirector CLI/,
     leak: englishOnlyPhrases(),
     downloadLabel: "下载 OpenDirector",
     guide: "installation.zh-CN.md",
@@ -185,6 +189,10 @@ try {
     await assertPageLanguage(staticPage, locale);
     assert.equal(await staticPage.locator("h1").innerText(), "OpenDirector");
     assert.match(await staticPage.locator(".hero .intro").innerText(), locale.intro);
+    assert.equal(await staticPage.locator("p#workflow").innerText(), locale.workflowIntro);
+    const featuresText = await staticPage.locator("#features").innerText();
+    assert.match(featuresText, /creative harness/i);
+    assert.match(featuresText, locale.agentAccess);
     const bodyText = await staticPage.evaluate(() => {
       const clone = document.body.cloneNode(true);
       for (const node of clone.querySelectorAll(".languages")) node.remove();
@@ -210,7 +218,7 @@ try {
     }
     assert.equal(await staticPage.locator('.preview a[href="#film"]').count(), 1);
     assert.equal(await staticPage.locator(`.hero-cta > a[href="${repository}"]`).count(), 1);
-    assert.equal(await staticPage.locator(".step").count(), 4);
+    assert.equal(await staticPage.locator("#workflow-heading, .steps").count(), 0);
     assert.equal(await staticPage.locator(".card").count(), 8);
     assert.equal(await staticPage.locator(".news-card").count(), 3);
     assert.equal(await staticPage.locator(".doc-list a").count(), 6);
@@ -232,7 +240,9 @@ try {
       await staticPage.locator('.install a[href*="/plugins/deepseek-harness/"]').getAttribute("href"),
       `${repository}/blob/main/plugins/deepseek-harness/README${locale.lang === "zh-CN" ? ".zh-CN" : ""}.md`,
     );
-    assert.match(await staticPage.locator(".install .method").nth(1).locator("code").innerText(), /python -m pip install opendirector/);
+    const pipMethod = staticPage.locator(".install .method").nth(1);
+    assert.equal(await pipMethod.locator(".install-snippet code").innerText(), "pip install opendirector");
+    assert.equal(await pipMethod.locator("p code").innerText(), "opendirector serve");
     const guideImage = staticPage.locator(".install .guide-preview img");
     assert.equal(await guideImage.evaluate(image => image.naturalWidth), 1600);
     assert.equal(await staticPage.locator(".install .guide-preview").isVisible(), false);
@@ -244,7 +254,8 @@ try {
     for (const card of await staticPage.locator(".news-card").all()) {
       assert.match(await card.getAttribute("href"), /^https:\/\/github\.com\/ThinkFlowLab\/OpenDirector\/releases\/tag\/v\d+\.\d+\.\d+$/);
     }
-    assert.equal(await staticPage.locator(".hero-backdrop img").evaluate(image => image.naturalWidth), 1672);
+    const heroPosterSize = await staticPage.locator(".hero-backdrop img").evaluate(image => [image.naturalWidth, image.naturalHeight]);
+    assert.deepEqual(heroPosterSize, [2720, 1530]);
     assert.equal(await staticPage.locator(".film-player video").evaluate(video => video.src), filmUrl);
     assert.equal(await staticPage.locator(".studio-video video").evaluate(video => video.src), motionUrl);
     assert.equal(await staticPage.locator(".promo-video video").evaluate(video => video.src), promoUrl);

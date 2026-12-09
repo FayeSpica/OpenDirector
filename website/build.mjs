@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveInstallers, versionOrder } from "./installers.mjs";
-import { messages } from "./messages.mjs";
+import { cloudVideoModels, messages } from "./messages.mjs";
 
 const siteUrl = "https://thinkflowlab.github.io/OpenDirector/";
 const repository = "https://github.com/ThinkFlowLab/OpenDirector";
@@ -50,15 +50,6 @@ function renderReel(items) {
   const cells = items.map((item, index) =>
     `<span class="reel-item"><i>${String(index + 1).padStart(2, "0")}</i>${escapeHtml(item)}</span>`).join("");
   return `<div class="reel-set">${cells}</div><div class="reel-set">${cells}</div>`;
-}
-
-function renderSteps(steps) {
-  return steps.map((step, index) => `
-          <li class="step">
-            <span class="step-no">${String(index + 1).padStart(2, "0")}</span>
-            <h3>${escapeHtml(step.title)}</h3>
-            <p>${escapeHtml(step.body)}</p>
-          </li>`).join("");
 }
 
 function renderFeatures(features) {
@@ -150,8 +141,8 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     githubIcon: icons.github,
     tvIcon: icon("tv"),
     headlineHtml: `${escapeHtml(copy.headlineStart)}<em>${escapeHtml(copy.headlineAccent)}</em>${escapeHtml(copy.headlineEnd)}`,
+    cloudVideoModels: cloudVideoModels.map(model => `<li>${escapeHtml(model)}</li>`).join(""),
     reel: renderReel(copy.reel),
-    steps: renderSteps(copy.steps),
     features: renderFeatures(copy.features),
     motionPoints: copy.motionPoints.map(point => `<li>${escapeHtml(point)}</li>`).join(""),
     newsItems: renderNews(copy.news, copy.releaseNotes),
