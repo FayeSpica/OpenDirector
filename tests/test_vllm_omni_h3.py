@@ -4,6 +4,7 @@ from email.parser import BytesParser
 from email.policy import default
 import io
 import json
+from pathlib import Path
 import shutil
 import subprocess
 import threading
@@ -19,6 +20,8 @@ from opendirector.application.creation_tool_assets import CreationToolAssets
 from opendirector.application.model_availability import ModelAvailability
 from generation_helpers import new_project, command as generation_command, prepared as prepare_command, tasks
 from opendirector.domain.input_rules import input_rules
+from opendirector.domain.creation.commands import parse_command
+from opendirector.domain.creation.generation import H3Segment
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
@@ -27,7 +30,9 @@ from opendirector.integrations.capability_probe import CapabilityProbe
 from opendirector.integrations.vllm_omni import VllmOmniGeneration, generation_fields, video_frame_parameters
 from opendirector.integrations.volcengine import VolcengineGeneration
 from test_model_availability import document
+from test_creation_canvas_service import send, ver
 from opendirector_api.main import create_app
+from opendirector_api.localization import localized_error_for_language
 
 
 pytestmark = pytest.mark.cpu
@@ -452,3 +457,71 @@ def test_slow_h3_guide_extraction_keeps_peer_generation_and_cancel_responsive(mo
         assert len(server.posts) == len(accepted) == 2
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('guided', [False, True])
+def test_h3_segments_require_a_source_before_dispatch_but_allow_incomplete_preview(monkeypatch, guided):
+    loaded = []
+
+    class Store:
+        def asset(self, owner, asset_id):
+            loaded.append(asset_id)
+            return b'guide-video', {'id': asset_id, 'name': 'guide.mp4', 'type': 'video/mp4'}
+
+    monkeypatch.setattr('opendirector.integrations.vllm_omni.extract_video_frames', lambda *args: (png(), png()))
+    server = FakeOmni(b'result-video')
+    providers = GenerationProviders(Store(), transport=httpx.MockTransport(server), poll_interval=0)
+    fast = {**H3, 'modelId': 'FastH3-Omni'}
+    config = {**fast, 'videoCapabilities': {**input_rules(fast)['videoCapabilities'], 'timelineGuides': True}}
+    task = {'projectId': 'project', 'kind': 'video', 'videoMode': 'reference', 'referenceIds': [],
+            'prompt': 'Replace the subject.', 'parameters': {'duration': 5}, 'h3Segment': True}
+    if guided:
+        task['h3Guide'] = {'assetId': 'upstream', 'frames': (0, 21)}
+    assert providers.prepare_inputs('project', task, config, complete=False)['references'] == []
+    accepted = []
+
+    async def submitted(external_id):
+        accepted.append(external_id)
+
+    with pytest.raises(ProjectError) as failure:
+        asyncio.run(providers.generate(config, task, submitted))
+    assert failure.value.code == 'h3_timeline_guides_source_limit'
+    assert not loaded and not server.posts and not accepted
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='media fixtures require ffmpeg')
+def test_guide_only_submission_is_rejected_before_accepting_a_job(project):
+    store, value, session, canvas = project
+    fixture = Path(__file__).parents[1] / 'feature-assets/fasth3-segment-guide/fixture.mp4'
+    asset = canvas.import_file(value['id'], str(uuid4()), 'guide.mp4', fixture.read_bytes(), session)
+    configs = ModelConfigs(store.local.repository)
+    fast = {**H3, 'modelId': 'FastH3-Omni'}
+    config = configs.save('video', fast['url'], fast['modelId'], 'token',
+        connection_type='self_hosted', protocol='vllm_omni', capability_auto_check=False,
+        video_capabilities={**input_rules(fast)['videoCapabilities'], 'timelineGuides': True})
+    request = generation_command((store, value['id'], session), config,
+        parameters={'videoMode': 'reference', 'h3Segment': {}}, references=[asset['id']])
+    snapshot = store.snapshot(value['id'])
+    spec = next(item for item in snapshot.generationSpecs if item.id == request.payload.specId)
+    reference = next(item for item in snapshot.references if item.targetSpecId == spec.id)
+    updated = spec.model_copy(update={'parameters': spec.parameters.model_copy(update={
+        'h3Segment': H3Segment(guideReferenceId=reference.id, sourceFrames=(0, 21))})})
+    assert send(store, value['id'], 'generationSpec.update', session=session,
+                versions=[ver('generation_spec', spec)], spec=updated).status == 'applied'
+    snapshot = store.snapshot(value['id'])
+    spec = next(item for item in snapshot.generationSpecs if item.id == spec.id)
+    item = next(item for item in snapshot.canvasItems if item.id == request.payload.originItemId)
+    request = parse_command(dict(commandId=uuid4(), projectId=value['id'], type='generation.submit',
+        expectedVersions=[ver('generation_spec', spec), ver('canvas_item', item)],
+        payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=item.id)))
+    manager = CreationGeneration(store, configs)
+    server = FakeOmni(b'result-video')
+    manager.provider = GenerationProviders(manager.store, transport=httpx.MockTransport(server), poll_interval=0)
+    receipt = manager.prepare(request, session=session)
+    assert receipt.status == 'rejected'
+    assert receipt.issues[0].code == 'h3_timeline_guides_source_limit'
+    for language, message in [('zh-CN', 'H3 分段生成必须且只能引用一段源视频。'),
+                              ('en-US', 'Use exactly one source video for an H3 segment.')]:
+        assert localized_error_for_language(language, chinese=receipt.issues[0].message,
+            status=422, code=receipt.issues[0].code) == message
+    assert not store.snapshot(value['id']).jobs and not server.posts
