@@ -906,13 +906,19 @@ try {
   const history = JSON.stringify(snapshot.jobs[0].inputSnapshot);
 
   // A paused observation expires locally even without another successful response.
+  await pauseCapabilityClock();
   mode = "paused";
   await call("/api/model-configs/availability", {
     configIds: [saved.id],
     manual: true,
   });
   await reloadAfterRenewal();
-  await page.locator(`.react-flow__node[data-id="${itemId}"]`).click();
+  const restoredNode = page.locator(`.react-flow__node[data-id="${itemId}"]`);
+  await until(async () => {
+    await page.clock.runFor(50);
+    return restoredNode.count();
+  });
+  await restoredNode.click();
   await until(
     async () =>
       await page
@@ -920,7 +926,11 @@ try {
         .isDisabled(),
   );
   await page.locator(".cw-generation-composer button.cw-run-button").hover();
-  await page.getByText("Service paused").first().waitFor();
+  await until(async () => {
+    await page.clock.runFor(50);
+    return page.getByText("Service paused").first().isVisible();
+  });
+  await page.clock.fastForward(5100);
   await until(
     async () =>
       await page
@@ -931,6 +941,8 @@ try {
     JSON.stringify((await call(projectPath)).jobs[0].inputSnapshot),
     history,
   );
+  await page.clock.resume();
+  await page.clock.setSystemTime(new Date());
 
   // A second browser context exercises the actual Chinese presentation and legacy fallback.
   const chinese = await browser.newPage({
