@@ -127,6 +127,9 @@ try {
     }
     await page.goto(base + "/ai-tool/ai-canvas/" + pid);
     await page.getByText("已保存到本机", { exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: /^(收起 AI 对话|Collapse AI chat)$/ })
+      .click();
     if (locale === "en-US")
       await page.getByRole("button", { name: "EN", exact: true }).click();
     await page.getByText("Coordinate group", { exact: true }).click();
