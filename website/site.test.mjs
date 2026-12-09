@@ -15,10 +15,12 @@ const locales = [
     url: new URL("en/", entryUrl).href,
     canonical: new URL("en/", canonicalRoot).href,
     title: "OpenDirector — Open-Source AI Video Harness & Editor",
-    tagline: /from idea to final cut/i,
+    tagline: /make videos with your AI agent/i,
     description: /local-first, open-source AI video harness and editor/i,
     intro: /local-first.*video harness.*canvas.*timeline/i,
-    workflow: /creative harness.*any local agent with shell access.*opendirector CLI/i,
+    workflowTitle: "How to make a short film",
+    steps: ["Describe the video", "Generate assets", "Choose what to use", "Edit and export"],
+    agentAccess: /any local agent with shell access.*opendirector CLI/i,
     leak: /[\u3400-\u9fff]/,
     downloadLabel: "Download OpenDirector",
     guide: "installation.md",
@@ -32,10 +34,12 @@ const locales = [
     url: new URL("zh-cn/", entryUrl).href,
     canonical: new URL("zh-cn/", canonicalRoot).href,
     title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
-    tagline: /把创意做成影片/,
+    tagline: /和 Agent 一起做视频/,
     description: /本地优先.*开源.*AI.*视频.*Video Harness/,
     intro: /本地优先.*Video Harness.*画布.*时间线/,
-    workflow: /Creative Harness.*任何能运行本机命令的 Agent.*opendirector CLI/,
+    workflowTitle: "一支短片怎么做",
+    steps: ["说明要做什么", "生成素材", "挑选素材", "剪辑并导出"],
+    agentAccess: /任何能运行本机命令的 Agent.*opendirector CLI/,
     leak: englishOnlyPhrases(),
     downloadLabel: "下载 OpenDirector",
     guide: "installation.zh-CN.md",
@@ -187,7 +191,11 @@ try {
     await assertPageLanguage(staticPage, locale);
     assert.equal(await staticPage.locator("h1").innerText(), "OpenDirector");
     assert.match(await staticPage.locator(".hero .intro").innerText(), locale.intro);
-    assert.match(await staticPage.locator("#workflow .section-head p").last().innerText(), locale.workflow);
+    assert.equal(await staticPage.locator("#workflow-heading").innerText(), locale.workflowTitle);
+    assert.deepEqual(await staticPage.locator("#workflow .steps h3").allTextContents(), locale.steps);
+    const featuresText = await staticPage.locator("#features").innerText();
+    assert.match(featuresText, /creative harness/i);
+    assert.match(featuresText, locale.agentAccess);
     const bodyText = await staticPage.evaluate(() => {
       const clone = document.body.cloneNode(true);
       for (const node of clone.querySelectorAll(".languages")) node.remove();
