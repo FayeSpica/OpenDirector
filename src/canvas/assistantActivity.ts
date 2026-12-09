@@ -143,3 +143,100 @@ export function replySections(
     reply: hasReply ? [tail] : [],
   };
 }
+
+export type SegmentState = "running" | "complete" | "failed" | "interrupted";
+
+export interface ActivitySegment {
+  id: string;
+  title: string;
+  tools: ChatTool[];
+  state: SegmentState;
+}
+
+const CITATION_MARKERS = /[-][^-\s]*/g;
+
+export function narrationTitle(text: string): string {
+  return text.replace(CITATION_MARKERS, "").replace(/\s+/g, " ").trim();
+}
+
+const NARRATION_LIMIT = 160;
+
+function liveNarration(text: string): boolean {
+  const trimmed = text.trim();
+  return !trimmed.includes("\n") && Array.from(trimmed).length <= NARRATION_LIMIT;
+}
+
+function segmentState(tools: readonly ChatTool[], streaming: boolean, live: boolean): SegmentState {
+  const running = tools.some((tool) => tool.status === "running");
+  if (running && !streaming) return "interrupted";
+  if (running || live) return "running";
+  if (tools.some((tool) => tool.status === "failed")) return "failed";
+  if (tools.some((tool) => tool.status === "interrupted")) return "interrupted";
+  return "complete";
+}
+
+export function activitySegments(
+  message: Pick<ChatMessage, "text" | "tools" | "status">,
+): { segments: ActivitySegment[]; liveTail: string | null } {
+  const streaming = message.status === "streaming";
+  const activity = replySections(message).activity;
+  let liveTail: string | null = null;
+  const parts = [...activity];
+  if (streaming && parts.at(-1)?.type === "text") liveTail = (parts.pop() as { text: string }).text;
+  const draft: Array<Omit<ActivitySegment, "state">> = [];
+  const narrating = liveTail !== null && parts.length > 0 && liveNarration(liveTail);
+  for (const part of parts) {
+    if (part.type === "text") {
+      const title = narrationTitle(part.text);
+      if (title) draft.push({ id: part.id, title, tools: [] });
+      continue;
+    }
+    if (!draft.length) draft.push({ id: "start", title: "", tools: [] });
+    draft.at(-1)!.tools.push(...part.tools);
+  }
+  if (narrating) {
+    const title = narrationTitle(liveTail!);
+    if (title) draft.push({ id: "tail", title, tools: [] });
+    liveTail = null;
+  }
+  const segments = draft.map((segment, index) => ({
+    ...segment,
+    state: segmentState(segment.tools, streaming, streaming && liveTail === null && index === draft.length - 1),
+  }));
+  return { segments, liveTail };
+}
+
+export function segmentProgress(tools: readonly ChatTool[]): { done: number; total: number; failed: number } {
+  return {
+    done: tools.filter((tool) => tool.status === "complete").length,
+    total: tools.length,
+    failed: tools.filter((tool) => tool.status === "failed").length,
+  };
+}
+
+export type ToolKind = "terminal" | "opendirector" | "tool";
+
+const TERMINAL_TOOLS = new Set(["bash", "run_command", "shell", "run_shell_command", "exec_command", "terminal"]);
+const COMMAND_FIELDS = ["command", "CommandLine", "cmd"] as const;
+
+function commandText(tool: ChatTool): string | null {
+  for (const field of COMMAND_FIELDS) {
+    const value = tool.arguments?.[field];
+    if (typeof value === "string") return value;
+    if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value.join(" ");
+  }
+  return null;
+}
+
+export function toolKind(tool: ChatTool): ToolKind {
+  const name = tool.name.trim();
+  const command = commandText(tool)?.trim() ?? "";
+  if (TERMINAL_TOOLS.has(name.toLowerCase()) || command) return "terminal";
+  if (/^opendirector(\s|$)/i.test(name)) return "opendirector";
+  const key = Object.hasOwn(TOOL_NAMES, name) ? TOOL_NAMES[name] : undefined;
+  if (key && key.startsWith("assistant.tool.") && !TERMINAL_TOOLS.has(name) && !name.startsWith("web_")) {
+    return "opendirector";
+  }
+  if (key?.startsWith("voiceLibrary.")) return "opendirector";
+  return "tool";
+}

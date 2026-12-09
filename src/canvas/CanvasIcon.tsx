@@ -111,6 +111,12 @@ const icons: Record<string, ReactNode> = {
       <path d="M14 4a5 5 0 0 0-6 6L3 16a3 3 0 0 0 5 5l6-7a5 5 0 0 0 6-6l-4 3-3-3Z" />
     </>
   ),
+  terminal: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="m7 9 3 3-3 3M12 15h5" />
+    </>
+  ),
   external: (
     <>
       <path d="M3 5h18v15H3ZM3 9h18M5 5l3 4M11 5l3 4M17 5l3 4M9 13l6 3-6 3Z" />

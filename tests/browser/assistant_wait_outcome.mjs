@@ -54,12 +54,14 @@ try {
   for (const [locale, text] of Object.entries(expected)) {
     await page.evaluate(({ value, locale }) => window.replyFixture.render(value, false, locale), { value: reply, locale });
     const history = page.locator(".cw-chat-execution-history");
-    await history.locator(":scope > summary small").getByText(text.summary, { exact: true }).waitFor();
+    await history.locator(":scope > summary .cw-chat-long").getByText(text.summary, { exact: true }).waitFor();
     await history.locator(":scope > summary").click();
-    const group = history.locator(".cw-chat-tool-group > details");
-    await group.locator(":scope > summary small").getByText(text.summary, { exact: true }).waitFor();
-    await group.locator(":scope > summary").click();
-    const records = group.locator(".cw-chat-tool-group-items > details");
+    const segment = page.locator(".cw-chat-segments > .cw-chat-segment");
+    await segment.waitFor();
+    assert.equal(await segment.count(), 1);
+    assert.equal(await page.locator(".cw-chat-execution-history .cw-chat-execution-history").count(), 0);
+    await segment.locator(":scope > summary").click();
+    const records = segment.locator(".cw-chat-segment-calls > details");
     await records.first().locator(":scope > summary small").getByText(text.unsettled, { exact: true }).waitFor();
     assert.equal(await records.count(), 5);
     assert.deepEqual(await records.evaluateAll((items) => items.map((item) => item.className)), [
@@ -74,7 +76,7 @@ try {
     const other = locale === "en-US" ? expected["zh-CN"] : expected["en-US"];
     assert.equal(await page.getByText(other.unsettled, { exact: true }).count(), 0);
     assert.equal(await page.getByText(other.jobsRunning, { exact: true }).count(), 0);
-    await group.locator(":scope > summary").click();
+    await segment.locator(":scope > summary").click();
     await history.locator(":scope > summary").click();
   }
   assert.deepEqual(errors, []);

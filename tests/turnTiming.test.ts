@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatTurnTiming, formatTurnDuration, turnTiming, turnTimingLabel, type TurnStatus } from "../src/canvas/turnTiming.ts";
+import { chatTurnTiming, formatElapsed, formatTurnDuration, turnTiming, turnTimingLabel, type TurnStatus } from "../src/canvas/turnTiming.ts";
 import { traceRuntime, type ConversationTurn } from "../src/canvas/traceTurns.ts";
 import { setActiveLocale } from "../src/i18n/messages.ts";
 import { translateNow } from "../src/canvas/assistantTranslate.ts";
@@ -65,4 +65,16 @@ test("chat line does not repeat the stopped or interrupted word the panel alread
   assert.equal(chatTurnTiming({ status: "interrupted", durationMs: 820 }, t), "820 ms");
   assert.equal(chatTurnTiming({ status: "stopped" }, t), null);
   assert.equal(chatTurnTiming({ status: "streaming", durationMs: 5 }, t), null);
+});
+
+
+test("the live timer ticks in whole seconds and never goes negative", () => {
+  assert.equal(formatElapsed(0), "0s");
+  assert.equal(formatElapsed(999), "0s");
+  assert.equal(formatElapsed(59_999), "59s");
+  assert.equal(formatElapsed(65_000), "1m 05s");
+  assert.equal(formatElapsed(3_599_000), "59m 59s");
+  assert.equal(formatElapsed(3_723_000), "1h 02m 03s");
+  assert.equal(formatElapsed(-5000), "0s");
+  assert.equal(formatElapsed(Number.NaN), "0s");
 });

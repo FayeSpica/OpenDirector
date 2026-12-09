@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import openDirectorLogo from "../assets/open_director_logo.png";
 import {
   runtimeModels,
+  type AgentRuntime,
   type AssistantModelSelection,
   type ChatAsset,
   type ChatMessage,
@@ -19,6 +20,8 @@ import "./assistant-experience.css";
 import "./assistant-workspace.css";
 import { AttachmentStrip, AttachmentHover } from "./AssistantMedia";
 import { AssistantReply } from "./AssistantReply";
+import { headingCatalogRuntimes, replyModelLine, type RuntimeCatalogs } from "./replyHeading.ts";
+
 import type { ProjectEditorTarget } from "./assistantResultEditors.ts";
 import { AssistantResultCard, AssistantTimelineResultCard } from "./AssistantResultCard";
 import { useAssistantResults } from "./useAssistantResults.ts";
@@ -60,6 +63,8 @@ import { useReferenceUploads } from "./useReferenceUploads.tsx";
 import { useT } from "../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../i18n/types.ts";
 import { AssetMedia } from "./useAssetMedia.tsx";
+
+const UNUSABLE_RUNTIME = new Set(["not_installed", "needs_login", "needs_configuration", "unsupported_version"]);
 
 function kindOf(asset: ChatAsset) {
   return asset.type.startsWith("image/")
@@ -128,22 +133,24 @@ export function AssistantPanel({
   const chat = useAssistantChat(documentId, catalog, onTurnEnd, t, open, readOnly);
   const { value } = chat;
   const { results, timelines, snapshot } = useAssistantResults(documentId, open && !collapsible, value.messages);
-  const [deepseekLabels, setDeepseekLabels] = useState<Record<string, string>>({});
-  const hasDeepseekMessages = value.messages.some((message) => message.runtime === "deepseek");
+  const [headingCatalogs, setHeadingCatalogs] = useState<RuntimeCatalogs>({});
+  const unusable = chat.runtimes.filter((item) => UNUSABLE_RUNTIME.has(item.status)).map((item) => item.id);
+  const catalogRuntimes = headingCatalogRuntimes(value.messages)
+    .filter((runtime) => !unusable.includes(runtime)).join(",");
   useEffect(() => {
     const abort = new AbortController();
     let active = true;
-    setDeepseekLabels({});
-    if (open && hasDeepseekMessages) {
-      runtimeModels(documentId, "deepseek", null, abort.signal).then((models) => {
-        if (active) setDeepseekLabels(Object.fromEntries(models.map((model) => [model.id, model.label])));
-      }).catch(() => {
-        // Keep the harness label when its optional model catalog is unavailable.
-        if (active) setDeepseekLabels({});
-      });
+    setHeadingCatalogs({});
+    if (open && catalogRuntimes) {
+      for (const runtime of catalogRuntimes.split(",") as AgentRuntime[]) {
+        runtimeModels(documentId, runtime, null, abort.signal).then((models) => {
+          if (active) setHeadingCatalogs((current) => ({ ...current, [runtime]: models }));
+        }).catch(() => {
+        });
+      }
     }
     return () => { active = false; abort.abort(); };
-  }, [documentId, hasDeepseekMessages, open]);
+  }, [documentId, catalogRuntimes, open]);
 
   const uploads = useReferenceUploads(documentId);
   const projectReferences = useProjectMentionAssets(documentId);
@@ -560,11 +567,10 @@ export function AssistantPanel({
               <div className="cw-assistant-message-heading">
                 {!collapsible && <img src={openDirectorLogo} width={20} height={20} alt="" />}
                 OpenDirector
-                {(message.modelIsCliDefault || message.model) && <small>{message.modelIsCliDefault
-                  ? t("assistant.agent.cliDefault")
-                  : message.runtime === "deepseek" && message.model
-                  ? (deepseekLabels[message.model] ?? "DeepSeek Harness")
-                  : message.model}</small>}
+                {(() => {
+                  const line = replyModelLine(message, chat.runtimes, headingCatalogs, t);
+                  return line && <small>{line}</small>;
+                })()}
               </div>
             )}
             <div className="cw-assistant-message-text">
