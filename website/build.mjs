@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveInstallers, versionOrder } from "./installers.mjs";
-import { messages } from "./messages.mjs";
+import { cloudVideoModels, messages } from "./messages.mjs";
 
 const siteUrl = "https://thinkflowlab.github.io/OpenDirector/";
 const repository = "https://github.com/ThinkFlowLab/OpenDirector";
@@ -141,6 +141,7 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     githubIcon: icons.github,
     tvIcon: icon("tv"),
     headlineHtml: `${escapeHtml(copy.headlineStart)}<em>${escapeHtml(copy.headlineAccent)}</em>${escapeHtml(copy.headlineEnd)}`,
+    cloudVideoModels: cloudVideoModels.map(model => `<li>${escapeHtml(model)}</li>`).join(""),
     reel: renderReel(copy.reel),
     features: renderFeatures(copy.features),
     motionPoints: copy.motionPoints.map(point => `<li>${escapeHtml(point)}</li>`).join(""),

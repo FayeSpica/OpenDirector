@@ -62,7 +62,9 @@
 
 ---
 
-OpenDirector 是本地优先的开源 AI 视频创作工具（Video Harness），支持桌面端和浏览器。你可以让 Agent 生成素材，选好版本后在时间线上剪辑，再导出 MP4。
+OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness），支持桌面端和浏览器。你可以让 Agent 生成素材，选好版本后在时间线上剪辑，再导出 MP4。
+
+可接入自部署的 vLLM-Omni。支持的云端商业 API 包括 Seedance 2.5、HappyWan、Kling 4.0、MAGI-2 和 MiniMax-H3。
 
 你和 Agent 共用一个可编辑的工程。你可以随时切换**对话**和**画布**。任何能运行本机命令的 Agent 都可以调用 [`opendirector` CLI](docs/guides/cli.md)，继续操作这个工程。
 

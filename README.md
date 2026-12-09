@@ -62,7 +62,9 @@
 
 ---
 
-OpenDirector is a local-first, open-source AI video harness and editor for desktop and browser. Generate assets with an agent, choose the versions you want, and edit them on the timeline before you export an MP4.
+OpenDirector is a local-first, open-source AI video harness for multimodal creation on desktop and in the browser. Generate assets with an agent, choose the versions you want, and edit them on the timeline before you export an MP4.
+
+Connect a self-hosted vLLM-Omni service or use commercial cloud APIs for Seedance 2.5, HappyWan, Kling 4.0, MAGI-2, and MiniMax-H3.
 
 You and your agent work on the same editable project. Switch between **Chat** and **Canvas**, or let any local agent that can run shell commands use the [`opendirector` CLI](docs/guides/cli.md) to work on that project.
 

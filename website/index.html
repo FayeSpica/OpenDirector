@@ -70,7 +70,15 @@
         <ul class="hero-meta">
           <li>{{localFirst}}</li>
           <li>{{openSource}}</li>
-          <li>{{ownModels}}</li>
+          <li class="hero-models">
+            <div class="hero-model-options">
+              <span>{{selfHostedModels}}</span>
+              <div>
+                <span>{{cloudModels}}</span>
+                <ul class="hero-cloud-models" role="list">{{cloudVideoModels}}</ul>
+              </div>
+            </div>
+          </li>
         </ul>
       </section>
       <figure class="shell preview">

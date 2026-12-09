@@ -9,6 +9,8 @@ const sourceCommands = [
 
 const pipCommand = "pip install opendirector";
 
+export const cloudVideoModels = ["Seedance 2.5", "HappyWan", "Kling 4.0", "MAGI-2", "MiniMax-H3"];
+
 export const messages = {
   "en-US": {
     shortDownload: "Download",
@@ -22,10 +24,10 @@ export const messages = {
     navInstall: "Install",
     navCommunity: "Community",
     latestRelease: "Latest release",
-    headlineStart: "Make videos ",
+    headlineStart: "Create videos ",
     headlineAccent: "with your AI agent",
     headlineEnd: ".",
-    intro: "OpenDirector is a local-first, open-source AI video harness for desktop and browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
+    intro: "OpenDirector is a local-first, open-source AI video harness for multimodal creation on desktop and in the browser. Generate media and motion graphics in Chat or Canvas. Edit on the timeline and export an MP4.",
     downloads: "Download OpenDirector",
     all: "All downloads",
     chooseMac: "Choose a macOS download",
@@ -48,7 +50,8 @@ export const messages = {
     github: "GitHub",
     localFirst: "Local-first deployment",
     openSource: "Fully open source",
-    ownModels: "Commercial cloud APIs or self-hosted vLLM-Omni",
+    selfHostedModels: "Self-hosted vLLM-Omni",
+    cloudModels: "or commercial cloud APIs",
     projectCaption: "Project canvas · We Can Still Win",
     fullCanvas: "Open the full-size canvas image",
     filmLink: "Watch the short film",
@@ -143,7 +146,7 @@ export const messages = {
     footerGet: "Get started",
     license: "Apache 2.0",
     title: "OpenDirector — Open-Source AI Video Harness & Editor",
-    description: "OpenDirector is a local-first, open-source AI video harness and editor. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    description: "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
   },
   "zh-CN": {
     shortDownload: "下载",
@@ -158,9 +161,9 @@ export const messages = {
     navCommunity: "社区",
     latestRelease: "最新版本",
     headlineStart: "和 Agent 一起",
-    headlineAccent: "做视频",
+    headlineAccent: "创作视频",
     headlineEnd: "。",
-    intro: "OpenDirector 是本地优先的开源 AI 视频创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
+    intro: "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness），支持桌面端和浏览器。你可以在对话或画布中生成素材和动效，再到时间线上剪辑并导出 MP4。",
     downloads: "下载 OpenDirector",
     all: "所有下载",
     chooseMac: "选择 macOS 安装包",
@@ -183,7 +186,8 @@ export const messages = {
     github: "GitHub",
     localFirst: "本地部署优先",
     openSource: "完全开源",
-    ownModels: "云端商业 API 或自部署 vLLM-Omni",
+    selfHostedModels: "自部署 vLLM-Omni",
+    cloudModels: "或云端商业 API",
     projectCaption: "工程画布 · 我们还能赢",
     fullCanvas: "打开原尺寸画布截图",
     filmLink: "观看成片",
@@ -278,6 +282,6 @@ export const messages = {
     footerGet: "开始使用",
     license: "Apache 2.0",
     title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
-    description: "OpenDirector 是本地优先的开源 AI 视频创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    description: "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
   },
 };
