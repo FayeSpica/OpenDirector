@@ -52,15 +52,6 @@ function renderReel(items) {
   return `<div class="reel-set">${cells}</div><div class="reel-set">${cells}</div>`;
 }
 
-function renderSteps(steps) {
-  return steps.map((step, index) => `
-          <li class="step">
-            <span class="step-no">${String(index + 1).padStart(2, "0")}</span>
-            <h3>${escapeHtml(step.title)}</h3>
-            <p>${escapeHtml(step.body)}</p>
-          </li>`).join("");
-}
-
 function renderFeatures(features) {
   const columns = features.reduce((total, feature) => total + feature.span, 0);
   if (columns % 12) throw new Error(`Feature spans must fill rows of 12 columns, got ${columns}`);
@@ -151,7 +142,6 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     tvIcon: icon("tv"),
     headlineHtml: `${escapeHtml(copy.headlineStart)}<em>${escapeHtml(copy.headlineAccent)}</em>${escapeHtml(copy.headlineEnd)}`,
     reel: renderReel(copy.reel),
-    steps: renderSteps(copy.steps),
     features: renderFeatures(copy.features),
     motionPoints: copy.motionPoints.map(point => `<li>${escapeHtml(point)}</li>`).join(""),
     newsItems: renderNews(copy.news, copy.releaseNotes),
