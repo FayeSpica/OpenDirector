@@ -28,7 +28,7 @@ export const messages = {
     headlineStart: "Create videos with AI agents, ",
     headlineAccent: "from idea to final cut",
     headlineEnd: ".",
-    intro: "An open-source AI video harness for desktop and browser. Start in Chat or Canvas, generate media and motion graphics with AI agents, then refine the timeline and export an MP4.",
+    intro: "A local-first, open-source AI video harness for desktop and browser. Start in Chat or Canvas, generate media and motion graphics with AI agents, then refine the timeline and export an MP4.",
     downloads: "Download OpenDirector",
     all: "All downloads",
     chooseMac: "Choose a macOS download",
@@ -63,7 +63,7 @@ export const messages = {
     promoSpec: "Product overview · 58 seconds · 1920 × 1080 · 30 fps",
     workflowEyebrow: "How it works",
     workflowTitle: "One sentence in, a finished cut out",
-    workflowIntro: "OpenDirector’s creative harness lets you and an AI agent build the same editable project. Ask for a shot, inspect the result on the canvas, then adjust the cut on the timeline.",
+    workflowIntro: "OpenDirector’s creative harness lets you and an AI agent work on the same editable project, from generating shots to refining the timeline. Any local agent with shell access can use the opendirector CLI to work on that project.",
     steps: [
       { title: "Describe it", body: "Start in Chat or Canvas. Describe the goal, attach references, and let the agent break the work down." },
       { title: "Generate", body: "Create text, images, audio and video with the models you connected." },
@@ -153,7 +153,7 @@ export const messages = {
     footerGet: "Get started",
     license: "Apache 2.0",
     title: "OpenDirector — Open-Source AI Video Harness & Editor",
-    description: "OpenDirector is an open-source AI video harness and editor. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    description: "OpenDirector is a local-first, open-source AI video harness and editor. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
   },
   "zh-CN": {
     shortDownload: "下载",
@@ -170,7 +170,7 @@ export const messages = {
     headlineStart: "和 AI 智能体一起，",
     headlineAccent: "把创意做成影片",
     headlineEnd: "。",
-    intro: "开源 AI 视频创作工作台（Video Harness），支持桌面端与浏览器。从对话或画布开始，与 AI 协作生成素材和动效，再编辑时间线并导出 MP4。",
+    intro: "本地优先的开源 AI 视频创作工作台（Video Harness），支持桌面端与浏览器。从对话或画布开始，与 AI 协作生成素材和动效，再编辑时间线并导出 MP4。",
     downloads: "下载 OpenDirector",
     all: "所有下载",
     chooseMac: "选择 macOS 安装包",
@@ -205,7 +205,7 @@ export const messages = {
     promoSpec: "产品宣传片 · 58 秒 · 1920 × 1080 · 30 fps",
     workflowEyebrow: "创作流程",
     workflowTitle: "一句话进去，成片出来",
-    workflowIntro: "这套创作框架（Creative Harness）让你和 AI Agent 在同一个可编辑的工程里协作。让 Agent 生成镜头，在画布上查看结果，再到时间线上调整剪辑。",
+    workflowIntro: "这套创作框架（Creative Harness）让你和 AI Agent 在同一个可编辑的工程里协作，从生成镜头到调整时间线。任何能运行本机命令的 Agent 都可以通过 opendirector CLI 操作这个工程。",
     steps: [
       { title: "说出想法", body: "从对话或画布开始，描述目标、附上参考素材，让 Agent 拆解任务。" },
       { title: "生成素材", body: "用你接入的模型生成文字、图片、音频和视频。" },
@@ -295,6 +295,6 @@ export const messages = {
     footerGet: "开始使用",
     license: "Apache 2.0",
     title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
-    description: "OpenDirector 是开源 AI 视频创作工作台（Video Harness）。与 AI Agent 协作生成镜头，在共享画布上管理素材，在时间线上剪辑并导出 MP4。",
+    description: "OpenDirector 是本地优先的开源 AI 视频创作工作台（Video Harness）。与 AI Agent 协作生成镜头，在共享画布上管理素材，在时间线上剪辑并导出 MP4。",
   },
 };

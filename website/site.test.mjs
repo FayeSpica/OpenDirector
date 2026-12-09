@@ -16,8 +16,9 @@ const locales = [
     canonical: new URL("en/", canonicalRoot).href,
     title: "OpenDirector — Open-Source AI Video Harness & Editor",
     tagline: /from idea to final cut/i,
-    description: /open-source AI video harness and editor/i,
-    intro: /video harness.*canvas.*timeline/i,
+    description: /local-first, open-source AI video harness and editor/i,
+    intro: /local-first.*video harness.*canvas.*timeline/i,
+    workflow: /creative harness.*any local agent with shell access.*opendirector CLI/i,
     leak: /[\u3400-\u9fff]/,
     downloadLabel: "Download OpenDirector",
     guide: "installation.md",
@@ -32,8 +33,9 @@ const locales = [
     canonical: new URL("zh-cn/", canonicalRoot).href,
     title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
     tagline: /把创意做成影片/,
-    description: /开源.*AI.*视频.*Video Harness/,
-    intro: /Video Harness.*画布.*时间线/,
+    description: /本地优先.*开源.*AI.*视频.*Video Harness/,
+    intro: /本地优先.*Video Harness.*画布.*时间线/,
+    workflow: /Creative Harness.*任何能运行本机命令的 Agent.*opendirector CLI/,
     leak: englishOnlyPhrases(),
     downloadLabel: "下载 OpenDirector",
     guide: "installation.zh-CN.md",
@@ -185,7 +187,7 @@ try {
     await assertPageLanguage(staticPage, locale);
     assert.equal(await staticPage.locator("h1").innerText(), "OpenDirector");
     assert.match(await staticPage.locator(".hero .intro").innerText(), locale.intro);
-    assert.match(await staticPage.locator("#workflow .section-head p").last().innerText(), /creative harness/i);
+    assert.match(await staticPage.locator("#workflow .section-head p").last().innerText(), locale.workflow);
     const bodyText = await staticPage.evaluate(() => {
       const clone = document.body.cloneNode(true);
       for (const node of clone.querySelectorAll(".languages")) node.remove();

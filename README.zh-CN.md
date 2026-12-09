@@ -62,9 +62,9 @@
 
 ---
 
-OpenDirector 是开源 AI 视频创作工作台（Video Harness）和剪辑工具，支持桌面端与浏览器。你可以与 AI Agent 协作生成素材或声明式动效，在时间线上编排片段与字幕，并导出 MP4。
+OpenDirector 是本地优先的开源 AI 视频创作工作台（Video Harness）和剪辑工具，支持桌面端与浏览器。你可以与 AI Agent 协作生成素材或声明式动效，在时间线上编排片段与字幕，并导出 MP4。
 
-这套创作框架（Creative Harness）让你和 Agent 通过**对话**、**画布**和 CLI 操作同一个可编辑的工程。项目保存在本机，生成任务使用你配置的服务商 API 或自部署模型服务。
+这套创作框架（Creative Harness）让你和 Agent 通过**对话**和**画布**操作同一个可编辑的工程。任何能运行本机命令的 Agent 都可以通过 [`opendirector` CLI](docs/guides/cli.md) 操作这个工程。项目保存在本机，生成任务使用你配置的服务商 API 或自部署模型服务。
 
 ## 架构
 

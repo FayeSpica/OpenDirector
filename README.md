@@ -62,9 +62,9 @@
 
 ---
 
-OpenDirector is an open-source AI video harness and editor for desktop and browser. Generate media or declarative motion graphics with AI agents, refine clips and subtitles on the timeline, and export an MP4.
+OpenDirector is a local-first, open-source AI video harness and editor for desktop and browser. Generate media or declarative motion graphics with AI agents, refine clips and subtitles on the timeline, and export an MP4.
 
-The creative harness lets you and your agent work on the same editable project through **Chat**, **Canvas**, and the CLI. Projects stay on your machine, and generation uses the model APIs or self-hosted services you configure.
+The creative harness lets you and your agent work on the same editable project through **Chat** and **Canvas**. Any local agent with shell access can work on that project through the [`opendirector` CLI](docs/guides/cli.md). Projects stay on your machine, and generation uses the model APIs or self-hosted services you configure.
 
 ## Architecture
 
