@@ -25,6 +25,7 @@ pytestmark = pytest.mark.cpu
 
 @pytest.fixture(params=['http', 'live'], ids=['http-testclient', 'live-bridge-only'])
 def canvas_cli(request, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENDIRECTOR_API_URL", "http://testserver")
     local = LocalProjects(tmp_path)
     projects = CreationProjects(local)
     project, turn = uuid4(), uuid4()

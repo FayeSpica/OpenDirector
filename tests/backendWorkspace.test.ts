@@ -234,7 +234,7 @@ test("an explicit canvas link reuses its bootstrap open without requesting the c
   const f = fixture(t);
   const initial = await initializeWorkspace();
   f.calls.length = 0;
-  f.location.pathname = `/ai-tool/ai-canvas/${initial.id}`;
+  f.location.pathname = `/projects/${initial.id}`;
   let opens = 0;
   const open = CreationProjection.prototype.open;
   CreationProjection.prototype.open = async function () {
@@ -252,10 +252,17 @@ test("explicit unsupported project links reject instead of creating or opening a
   const f = fixture(t);
   await initializeWorkspace();
   f.calls.length = 0;
-  f.location.pathname = `/ai-tool/ai-canvas/${crypto.randomUUID()}`;
+  f.location.pathname = `/projects/${crypto.randomUUID()}`;
   await assert.rejects(initializeWorkspace(), /不支持该工程格式/);
   assert.ok(f.calls.every((call) => !call.path.endsWith("/commands")));
   assert.equal(f.projects.size, 1);
+});
+
+test("malformed project addresses do not open a session or read the catalog", async (t) => {
+  const f = fixture(t);
+  f.location.pathname = "/projects/%";
+  await assert.rejects(initializeWorkspace(), { code: "invalid_project" });
+  assert.deepEqual(f.calls, []);
 });
 
 test("plain entry ignores the legacy last-project hint and preserves occupied directories", async (t) => {

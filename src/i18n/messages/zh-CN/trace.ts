@@ -2,6 +2,9 @@ export const trace = {
   "trace.running": "执行中",
   "trace.succeeded": "已完成",
   "trace.failed": "失败",
+  "trace.responseFailed": "模型回复失败",
+  "trace.upstreamError": "上游错误",
+  "trace.elapsedSeconds": "耗时：{seconds} 秒",
   "trace.command": "命令",
   "trace.output": "输出",
   "trace.waitingOutput": "等待输出…",
@@ -60,5 +63,10 @@ export const trace = {
   "trace.waiting": "等待首条轨迹…",
   "trace.notFound": "该轮没有此类轨迹。",
   "trace.loadFailed": "轨迹加载失败。",
-  "trace.turn.duration.unavailable": "不可用"
+  "trace.turn.duration.unavailable": "不可用",
+  "trace.overview.title": "耗时概览",
+  "trace.overview.select": "选择第 {number} 轮",
+  "trace.overview.noData": "暂无耗时数据",
+  "trace.overview.slowest": "最慢的一轮",
+  "trace.overview.zero": "耗时为零"
 } as const;

@@ -32,7 +32,7 @@ from opendirector_api.main import create_app
 from opendirector_api import agent
 from test_creation_canvas_service import project, ver
 from test_creation_generation_service import Provider, runtime, configure
-from test_model_availability import document
+from test_model_availability import NOW, document
 from test_tool_tasks import png, upload, images_server, video_server, H3, configure as configure_tools
 from test_generation_recovery import video
 from generation_helpers import command as generation_command, settled
@@ -235,10 +235,10 @@ def test_accepted_generation_keeps_original_remote_work_after_capability_change(
         connection_type='self_hosted', protocol='openai' if kind == 'image' else 'vllm_omni')
     declaration = document('image_generation' if kind == 'image' else 'video_generation',
         'text_to_image' if kind == 'image' else 'text_to_video',
-        '/v1/images/generations' if kind == 'image' else '/v1/videos', kind, model=config['modelId'])
+        '/v1/images/generations' if kind == 'image' else '/v1/videos', kind, model=config['modelId'], now=NOW)
     queries, calls, state = [], [], {'healthy': False}
     probe = CapabilityProbe(transport=httpx.MockTransport(lambda request: (
-        queries.append(request) or httpx.Response(200, json=declaration))))
+        queries.append(request) or httpx.Response(200, json=declaration))), wall_clock=lambda: NOW)
     availability = ModelAvailability(configs, probe)
     def handle(request):
         calls.append((request.method, request.url.path))
@@ -313,10 +313,10 @@ def test_remote_tool_frozen_execution_recovery_and_replay_ignore_new_capabilitie
     configs = configure_tools(store, H3)
     config = configs.list()[0]
     source = upload(store, pid, session, 'poster.png', png((64, 36)))
-    declaration = document('video_generation', 'image_to_video', '/v1/videos', 'video', model=config['modelId'])
+    declaration = document('video_generation', 'image_to_video', '/v1/videos', 'video', model=config['modelId'], now=NOW)
     queries, calls = [], []
     probe = CapabilityProbe(transport=httpx.MockTransport(lambda request: (
-        queries.append(request) or httpx.Response(200, json=declaration))))
+        queries.append(request) or httpx.Response(200, json=declaration))), wall_clock=lambda: NOW)
     availability = ModelAvailability(configs, probe)
     transport = httpx.MockTransport(video_server(calls, hold=True))
     async def run():

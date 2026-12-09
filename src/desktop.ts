@@ -4,6 +4,7 @@ export interface DesktopBridge {
   setLocale(locale: "zh-CN" | "en-US"): void;
   showMore?(): void;
   setExporting(active: boolean): void;
+  onMigrationDone?(callback: () => void): () => void;
 }
 
 declare global {

@@ -32,10 +32,28 @@ class ProjectCatalog:
         directory(path)
         return cls._parse_manifest(read_json(child(path, 'project.json')))
 
+    @staticmethod
+    def _scan_manifest(file, cached):
+        for attempt in range(3):
+            try:
+                metadata = file.stat(follow_symlinks=False)
+                if not stat.S_ISREG(metadata.st_mode):
+                    raise ValueError('Invalid project manifest file')
+                signature = (metadata.st_dev, metadata.st_ino, metadata.st_size,
+                             metadata.st_mtime_ns, metadata.st_ctime_ns)
+                raw = (cached[1] if os.name != 'nt' and cached and cached[0] == signature
+                       else read_json(file))
+                return signature, raw
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                time.sleep(.01 * (attempt + 1))
+
     def _scan(self):
         self.local._check_root()
         grouped, manifests, unsupported, warnings = {}, {}, set(), list(self._warnings)
         invalid = []
+        read_errors = []
         previous = self._manifest_cache
         scanned = {}
         try:
@@ -51,23 +69,8 @@ class ProjectCatalog:
             path = Path(folder.path)
             file = path / 'project.json'
             try:
-                metadata = file.stat(follow_symlinks=False)
-            except FileNotFoundError:
-                continue
-            except OSError:
-                metadata = None
-            try:
                 project_name(folder.name)
-                if metadata is None or not stat.S_ISREG(metadata.st_mode):
-                    raise ValueError('Invalid project manifest file')
-                signature = (metadata.st_dev, metadata.st_ino, metadata.st_size,
-                             metadata.st_mtime_ns, metadata.st_ctime_ns)
-                cached = previous.get(file)
-                # Windows ctime does not detect an external rewrite with restored mtime.
-                if os.name != 'nt' and cached and cached[0] == signature:
-                    raw = cached[1]
-                else:
-                    raw = read_json(file)
+                signature, raw = self._scan_manifest(file, previous.get(file))
                 scanned[file] = (signature, raw)
                 project_id = identifier(raw['id'])
                 grouped.setdefault(project_id, []).append(path)
@@ -76,7 +79,11 @@ class ProjectCatalog:
                 else:
                     # Parsed once per scan; callers never reread project.json.
                     manifests[project_id] = raw
-            except (OSError, ValueError, TypeError, KeyError, ProjectError):
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError, TypeError, KeyError, ProjectError) as error:
+                if isinstance(error, OSError):
+                    read_errors.append(error)
                 warning = f'工程“{path.name}”的清单无法读取，原文件已保留。'
                 warnings.append(warning)
                 invalid.append((path, warning))
@@ -84,7 +91,7 @@ class ProjectCatalog:
         for key in sorted(conflicts):
             warnings.append(f'工程标识重复：{key}；请移走重复目录后重试。')
         self._manifest_cache = scanned
-        return grouped, manifests, unsupported, conflicts, warnings, invalid
+        return grouped, manifests, unsupported, conflicts, warnings, invalid, read_errors
 
     def _directory_version(self):
         try:
@@ -99,7 +106,7 @@ class ProjectCatalog:
             version = self._directory_version()
             index = self._navigation_index
             if index is None or index[0] != version or time.monotonic() - index[1] > 10:
-                grouped, _, _, _, _, _ = self._scan()
+                grouped, _, _, _, _, _, _ = self._scan()
                 if self._directory_version() != version:
                     continue
                 index = (version, time.monotonic(), grouped)
@@ -125,12 +132,14 @@ class ProjectCatalog:
             # The publication lock must never be awaited under catalog.lock.
             with self._publication_lock(project_id).acquire(timeout=0):
                 pass
-        grouped, manifests, unsupported, conflicts, _, _ = self._scan()
+        grouped, manifests, unsupported, conflicts, _, _, read_errors = self._scan()
         if project_id in conflicts:
             raise ProjectError('projects 中存在同标识工程，请移走重复目录后重试。', 409)
         if project_id in unsupported:
             raise ProjectError('不支持该工程格式；请创建新工程，旧文件不会自动转换。', 409, code='unsupported_format')
         if project_id not in grouped:
+            if read_errors:
+                raise read_errors[0]
             raise ProjectError('工程不在 projects 中或清单无法读取，请刷新工程列表。', 404)
         path = grouped[project_id][0]
         raw = manifests.get(project_id)
@@ -147,7 +156,7 @@ class ProjectCatalog:
         # One directory scan for the whole listing: resolving each project with
         # _find() reread every project.json once per project (O(N^2)).
         version = self._directory_version()
-        grouped, manifests, unsupported, conflicts, warnings, invalid = self._scan()
+        grouped, manifests, unsupported, conflicts, warnings, invalid, _ = self._scan()
         if version == self._directory_version():
             self._navigation_index = (version, time.monotonic(), grouped)
         projects = []

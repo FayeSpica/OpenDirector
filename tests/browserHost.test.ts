@@ -4,6 +4,7 @@ import { delimiter, dirname, join } from "node:path";
 import { mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { execFileSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import type { OwnedProcess } from "./browser/host.mjs";
@@ -36,21 +37,28 @@ function line<T>(child: OwnedProcess): Promise<T> {
   });
 }
 
-function assertExited(pid: number) {
+async function assertExited(pid: number) {
   if (process.platform === "win32") {
     const [row] = sampleProcessRss([pid]);
     assert.equal(row.exited, true, JSON.stringify(row));
     assert.equal(row.rssKiB, 0);
-  } else {
+    return;
+  }
+
+  const deadline = performance.now() + 2_000;
+  while (true) {
     try {
       const state = execFileSync("ps", ["-o", "stat=", "-p", String(pid)], {
         encoding: "utf8",
       }).trim();
-      assert.match(state, /^Z/, "Exited orphan may await its OS reaper");
+      if (state.startsWith("Z")) return;
+      assert(performance.now() < deadline, `PID ${pid} is still in process state ${state}`);
     } catch (error) {
-      if (!(error instanceof Error && "status" in error && error.status === 1))
-        throw error;
+      if (error instanceof Error && "status" in error && error.status === 1)
+        return;
+      throw error;
     }
+    await delay(20);
   }
 }
 
@@ -185,8 +193,8 @@ test(
       );
       await stopOwned(child);
       await stopOwned(child);
-      assertExited(receipt.root);
-      assertExited(receipt.descendant);
+      await assertExited(receipt.root);
+      await assertExited(receipt.descendant);
       assert(sampleProcessRss([sentinelPid])[0].rssKiB > 0);
       assert.equal(sentinel.exitCode, null);
     } finally {
@@ -213,7 +221,7 @@ test(
       const pid = await line<number>(child);
       await new Promise((resolve) => setTimeout(resolve, 100));
       await stopOwned(child);
-      assertExited(pid);
+      await assertExited(pid);
     } finally {
       await stopOwned(child);
     }

@@ -43,6 +43,11 @@ def operation(mode, has_images):
 
 def parameters(config, intent, mode, has_images):
     validate_model(config)
+    output = normalize_output(config, intent)
+    return {'operation': operation(mode, has_images), **output}
+
+
+def normalize_output(config, intent):
     capabilities = config.get('videoCapabilities') or magi2_capabilities()
     validate_outputs(capabilities)
     resolution = intent.get('resolution', 'auto')
@@ -59,5 +64,4 @@ def parameters(config, intent, mode, has_images):
     audio = intent.get('generateAudio', True)
     if ratio not in RATIOS or not isinstance(audio, bool):
         raise ProjectError('请选择 MAGI-2 支持的画幅比例和音频选项。', 422, code='higgsfield_parameters')
-    return {'operation': operation(mode, has_images), 'duration': int(seconds), 'resolution': resolution,
-            'ratio': ratio, 'generate_audio': audio}
+    return {'duration': int(seconds), 'resolution': resolution, 'ratio': ratio, 'generate_audio': audio}

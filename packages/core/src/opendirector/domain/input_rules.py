@@ -1,18 +1,21 @@
 """Explicit adapter profiles, not model-name guesses or online capability probes."""
 from urllib.parse import urlsplit
 from typing import Literal
-from opendirector.domain.rule_facts import AGENT_IMAGE_BYTES, DEFAULT_VIDEO_BYTES, MAX_REFERENCES
+from opendirector.domain.rule_facts import (AGENT_IMAGE_BYTES, DEFAULT_VIDEO_BYTES,
+    REFERENCE_CONTENT_PARTS, SEED_AUDIO_MODEL_PREFIX)
 from opendirector.domain.video_capabilities import capability_fields, seedance_20_variant, seedance_25_variant
+from . import happywan
 from .moss_image import MOSS_IMAGE_PROMPT_CHARACTERS, is_moss_image
 from .moss_speech import is_moss_speech
 from .minimax_speech import MINIMAX_SPEECH_MODELS, MINIMAX_SPEECH_TEXT_CHARACTERS, is_minimax_speech
 from .projects import ProjectError
 from .higgsfield import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, PROFILE, RATIOS, validate_model
+from . import opendev_magi
 from .kling_models import KLING_MODELS, KLING_RATIOS, kling_capabilities
 from .bigmodel_image import is_bigmodel_image
 from .zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_SPEECH_CHARACTERS, is_zhipu_speech
 
-VideoMode = Literal['first_frame', 'reference', 'continuation']
+VideoMode = Literal['first_frame', 'reference', 'continuation', 'edit', 'extend']
 H3_KEYFRAMES = 8
 
 
@@ -29,10 +32,17 @@ def _adapter_rules(config):
         rules.update(profile=PROFILE, allowedKinds=['text', 'image', 'video', 'audio'],
                      maxImages=10, maxVideos=5, maxAudios=5, imageBytes=IMAGE_BYTES,
                      videoBytes=VIDEO_BYTES, audioBytes=AUDIO_BYTES,
-                     requestBytes=10 * IMAGE_BYTES + 5 * VIDEO_BYTES + 5 * AUDIO_BYTES + MAX_REFERENCES * 64 * 1024,
+                     requestBytes=10 * IMAGE_BYTES + 5 * VIDEO_BYTES + 5 * AUDIO_BYTES + 2 * 1024 * 1024,
                      referenceMediaMinSeconds=2, referenceMediaSeconds=30, maxPromptCharacters=15000,
                      videoModes=['first_frame', 'reference'], frameRoles=['first_frame', 'last_frame'],
                      audioReferenceStandalone=True, aspectRatios=list(RATIOS))
+        return rules
+    if config.get('protocol') == opendev_magi.PROTOCOL:
+        opendev_magi.validate_model(config)
+        rules.update(profile=opendev_magi.PROFILE, allowedKinds=['text', 'image'] if config.get('nextLabsToken') else ['text'],
+                     maxImages=10 if config.get('nextLabsToken') else 0, imageBytes=30_000_000, requestBytes=410_000_000, maxPromptCharacters=opendev_magi.PROMPT_LIMIT,
+                     videoModes=['first_frame', 'reference'], frameRoles=[],
+                     aspectRatios=list(RATIOS), generateAudioOptions=[True, False])
         return rules
     if is_bigmodel_image(config):
         rules.update(profile='bigmodel-glm-image', allowedKinds=['text'], maxImages=0)
@@ -75,6 +85,9 @@ def _adapter_rules(config):
         # Video depth estimation service (Video Depth Anything), never a generator.
         rules.update(profile='vllm-omni-depth', allowedKinds=[], maxImages=0, videoModes=[])
         return rules
+    if config.get('protocol') == 'vllm_omni_bodies':
+        rules.update(profile='vllm-omni-bodies', allowedKinds=[], maxImages=0, videoModes=[])
+        return rules
     if config.get('protocol') == 'vllm_omni_score':
         # SheetSage2 transcription service: it turns a reference recording into
         # a score for music generation and never generates audio itself.
@@ -86,6 +99,15 @@ def _adapter_rules(config):
         rules.update(profile='bigmodel-cogvideox-3', allowedKinds=['text', 'image'], maxImages=2,
                      imageBytes=5 * 1024 * 1024, requestBytes=16 * 1024 * 1024, maxPromptCharacters=512,
                      videoModes=['first_frame'], frameRoles=['first_frame', 'last_frame'], aspectRatios=[])
+        return rules
+    if kind == 'video' and config.get('protocol') == 'happywan_video':
+        rules.update(profile='happywan', allowedKinds=['text', 'image', 'video', 'audio'],
+                     maxImages=50, maxVideos=10, maxAudios=10, imageBytes=happywan.IMAGE_BYTES,
+                     videoBytes=happywan.VIDEO_BYTES, audioBytes=happywan.AUDIO_BYTES,
+                     requestBytes=50 * happywan.IMAGE_BYTES + 10 * happywan.VIDEO_BYTES + 10 * happywan.AUDIO_BYTES,
+                     referenceMediaMinSeconds=2, referenceMediaSeconds=45, maxPromptCharacters=25000,
+                     videoModes=['first_frame', 'reference', 'edit', 'extend'], frameRoles=['first_frame', 'last_frame'],
+                     audioReferenceStandalone=True, generateAudioOptions=[True, False], aspectRatios=list(happywan.RATIOS))
         return rules
     if kind == 'video' and config.get('protocol') == 'kling_video':
         kling_capabilities(model)
@@ -99,6 +121,17 @@ def _adapter_rules(config):
                      maxImages=9, maxVideos=3, maxAudios=3, imageBytes=30 * 1024 * 1024,
                      requestBytes=64 * 1024 * 1024, videoModes=['first_frame', 'reference'],
                      frameRoles=['first_frame', 'last_frame'], audioReferenceStandalone=True,
+                     aspectRatios=['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'])
+        return rules
+    if kind == 'video' and config.get('protocol') == 'comfyui':
+        local = config.get('localCapabilities') or ['t2v', 'i2v', 'flf2v']
+        modes = ['first_frame']
+        if 'r2v' in local:
+            modes.append('reference')
+        rules.update(profile='comfyui-h3', allowedKinds=['text', 'image'], maxImages=9 if 'r2v' in local else 2,
+                     imageBytes=30 * 1024 * 1024, requestBytes=64 * 1024 * 1024,
+                     videoModes=modes, frameRoles=['first_frame', 'last_frame'],
+                     outputResolutions=['480P', '768P'],
                      aspectRatios=['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'])
         return rules
     adapter = config.get('videoAdapter', 'auto')
@@ -127,10 +160,12 @@ def _adapter_rules(config):
         rules.update(profile='standard-video', maxImages=1, videoModes=['first_frame'])
         return rules
     if kind == 'agent':
-        rules.update(allowedKinds=['text', 'image', 'video', 'audio'], maxImages=MAX_REFERENCES, imageBytes=AGENT_IMAGE_BYTES)
+        rules.update(allowedKinds=['text', 'image', 'video', 'audio'], maxImages=REFERENCE_CONTENT_PARTS, imageBytes=AGENT_IMAGE_BYTES)
         if host == 'api.deepseek.com' and path in {'', '/v1'} and model == 'deepseek-flash':
             rules['profile'] = 'deepseek-flash'
-    elif host == 'ark.cn-beijing.volces.com' and path == '/api/plan/v3':
+    elif ((host == 'ark.cn-beijing.volces.com' and path == '/api/plan/v3')
+          or (kind == 'video' and config.get('protocol') == 'volcengine'
+              and (seedance_20_variant(model) or seedance_25_variant(model)))):
         seedance = seedance_20_variant(model) if kind == 'video' else None
         seedance25 = seedance_25_variant(model) if kind == 'video' else None
         if kind == 'image' and model in {'doubao-seedream-5.5', 'doubao-seedream-5.0-pro', 'doubao-seedream-5-0-pro',
@@ -177,6 +212,12 @@ def _adapter_rules(config):
         rules.update(profile='openai-gpt-image', allowedKinds=['text', 'image'], maxImages=16,
                      imageBytes=25 * 1024 * 1024, requestBytes=50 * 1024 * 1024,
                      imageQualities=['auto', 'low', 'medium', 'high'])
+    if kind == 'audio' and config.get('protocol') == 'volcengine' and str(config.get('modelId') or '').startswith(SEED_AUDIO_MODEL_PREFIX):
+        rules.update(profile='seed-audio', allowedKinds=['image', 'audio', 'video'], maxImages=1, maxAudios=6,
+                     maxVideos=1, referencesAllowed=True, maxPromptCharacters=10000,
+                     audioTasks=['text2audio', 'dubbing', 'separation'],
+                     outputFormats=['mp3', 'wav'], sampleRates=[8000, 16000, 24000, 32000, 44100, 48000])
+        return rules
     if kind == 'audio':
         # vLLM-Omni music models (MiniMax Music 3, YuE2) share /audio/speech with
         # TTS but read a style caption and lyrics, so the protocol names the role.
@@ -196,7 +237,7 @@ def input_rules(config):
         if library is not None:
             rules['voiceLibrary'] = library
     if config['kind'] == 'video':
-        rules['generateAudioOptions'] = [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True]
+        rules.setdefault('generateAudioOptions', [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True])
     if config['kind'] == 'image' and rules['profile'] != 'vllm-omni-segmentation':
         from .image_output import image_outputs
         rules['imageOutputs'] = image_outputs(config, rules['profile'])

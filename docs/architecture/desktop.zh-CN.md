@@ -7,22 +7,25 @@
 ```mermaid
 flowchart LR
     Renderer["Web 渲染进程"] -->|"opendirector://app"| Main["Electron 主进程"]
-    Main -->|"带凭证的回环 HTTP 请求"| Host["Python Host"]
+    Main -->|"回环 HTTP 请求"| Host["Python Host (127.0.0.1:18000+)"]
+    LocalClients["浏览器 / DSH / CLI"] -->|"回环 HTTP 请求"| Host
     Main -.->|"私有标准输入输出控制管道"| Host
     Host --> Store["工程存储"]
 ```
 
-## Electron 管理到 Host 的连接
+## Electron 与本机工具共用同一个 Host
 
-主进程启动随包提供的 Python，通过控制管道把本次启动的凭证交给 Host。Host 在 `127.0.0.1` 上绑定系统分配的端口，就绪后报告地址。主进程收到就绪消息后打开 Web UI。
+主进程通过私有标准输入输出控制管道启动随包提供的 Python。Host 在 `127.0.0.1` 上默认优先绑定 `18000` 端口（可通过 `OPENDIRECTOR_DESKTOP_PORT` 覆盖），遇到端口冲突时自动向上顺延最多 20 个端口，全部被占时回退到系统分配的临时端口并报告实际地址。就绪后，Host 会原子写入 `<workspace>/.opendirector/server.json`（POSIX 权限 `0600`），记录 URL、端口与 PID，并在退出时仅清理属于当前 PID 的发现文件。
 
-渲染进程通过 `opendirector://app` 请求应用页面、媒体和 API 资源。主进程转发请求时附带启动凭证，Host 验证凭证后处理请求。渲染进程关闭 Node 集成并开启上下文隔离。预加载脚本提供有限的桌面接口，包括登记编辑会话、同步语言和导出状态。
+渲染进程继续通过 `opendirector://app` 请求应用页面、媒体和 API 资源，由主进程转发到 Host；渲染进程关闭 Node 集成、开启上下文隔离并执行严格 CSP。预加载脚本提供有限的桌面接口，包括登记编辑会话、同步语言和导出状态。
+
+本机浏览器、DSH 插件和 `opendirector` CLI 可以直接连接同一个运行中的 Host，无需在同一工作区另起第二个 `opendirector serve` 进程。API 访问复用与 `opendirector serve` 相同的本机信任边界：仅允许回环地址、拒绝跨站 `Origin`，且 `/api/*` 要求携带 `X-OpenDirector-Request: 1`。该模型用于防御跨站网页访问，但不再使用每次启动的桌面私有凭证隔离本机其他进程，适用于单用户本机桌面环境。
 
 ## Host 管理工程状态
 
 Host 与独立 API 共用工程存储、命令校验和编辑会话规则。桌面壳管理窗口，并通过原生对话框选择文件和保存下载。
 
-安装包提供 Web UI、Python 运行时和内置工具。Host 将工程和配置写入 Electron 用户数据目录下的 `workspace/`。该用户数据目录也保存桌面日志和语言缓存。源码版和 pip 安装版已有的工作区保留在原位置。
+安装包提供 Web UI、Python 运行时和内置工具。Host 和终端命令共用 Python 数据目录解析器，默认使用 `~/.opendirector/`，也支持 `OPENDIRECTOR_ROOT`。隔离测试未指定显式根目录时使用 `OPENDIRECTOR_DESKTOP_DATA/workspace`。桌面日志和语言偏好留在 Electron 用户数据目录。共享迁移服务只读盘点旧版桌面工作区，用户确认后才复制工程。参见[安装与升级指南](../guides/installation.zh-CN.md#从旧版桌面应用升级)。
 
 ## 关窗后 Host 继续运行
 

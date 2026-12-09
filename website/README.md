@@ -16,6 +16,8 @@ Open the [site entry](http://127.0.0.1:8780/OpenDirector/), or go directly to th
 
 The local preview uses production URLs for canonical and `hreflang` links. The site entry is the `x-default` alternate. The [sitemap](http://127.0.0.1:8780/OpenDirector/sitemap.xml) lists only the two language pages.
 
+The build copies the example film, the project canvas, the key visual poster, the DeepSeek Harness plugin install screenshot, the WeChat group QR code and the Star illustration from `docs/guides/assets/`. The build downloads the Motion Studio video from the GitHub attachment linked in the repository README and verifies its SHA-256 before adding it to the site. `website/motion/poster.jpg` supplies the video poster.
+
 ## Set up GitHub Pages
 
 1. In `ThinkFlowLab/OpenDirector`, a repository maintainer or admin opens **Settings > Pages**. Under **Build and deployment**, set **Source** to **GitHub Actions**. The repository supplies the [Website workflow](../.github/workflows/website.yml) and its deployment permissions. It uses GitHub's built-in token.
@@ -29,6 +31,8 @@ The local preview uses production URLs for canonical and `hreflang` links. The s
 3. Complete the [desktop acceptance checks](../docs/development/desktop.md#delivery-boundary) for each platform you plan to publish. In **Releases**, open the draft, verify its assets, review the English release notes, and click **Publish release**. Retry failed packaging jobs while the release is still a draft.
 4. Publishing the release triggers a Website build on `main`. For each platform, the build selects the highest official version with an uploaded installer for that architecture. Both language pages use that release's download URL, version label and release notes link. If you add an installer after publication, run **Actions > Website > Run workflow** on `main` to refresh the site.
 
+The hero badge follows the resolved installers. The Releases section in `website/messages.mjs` is maintained by hand: add the new version there when you publish. The site check warns when that list is behind the latest published release.
+
 A Windows-only release updates the Windows download. Mac users keep the latest available Mac package. Until a platform has an official installer, its download points to the [tested desktop preview](https://github.com/FayeSpica/OpenDirector/releases/tag/v0.1.4-desktop-test.23) and carries a test-build label. If the GitHub API request fails, the build stops and the previous deployment stays online.
 
 OpenDirector includes the version in each installer filename. GitHub's `releases/latest/download/<filename>` looks for that exact file in the repository's latest release. Resolving the assets at build time keeps both downloads usable even when they come from different tags. Updating an installed desktop app is tracked in [#367](https://github.com/ThinkFlowLab/OpenDirector/issues/367).
@@ -40,6 +44,8 @@ OpenDirector includes the version in each installer filename. GitHub's `releases
 在仓库根目录运行上面的命令。构建时需要联网读取公开的 GitHub Releases。如果缺少 Vite，先运行 `npm ci`。可以打开[网站入口](http://127.0.0.1:8780/OpenDirector/)，也可以直达[英文页](http://127.0.0.1:8780/OpenDirector/en/)或[简体中文页](http://127.0.0.1:8780/OpenDirector/zh-cn/)。网站入口优先采用上次手动选择的语言，其次采用浏览器语言。两者都未匹配到支持的语言时，默认进入英文页。关闭 JavaScript 后，仍可在入口手动选择语言。Vite 支持分段读取视频，可以直接跳到所选镜头。
 
 本地预览中的 canonical 和 `hreflang` 链接使用生产网址。网站入口对应 `x-default`。[站点地图](http://127.0.0.1:8780/OpenDirector/sitemap.xml)只列出两个语言页的生产网址。
+
+构建脚本会从 `docs/guides/assets/` 复制示例成片、工程画布、主视觉海报、DeepSeek Harness 插件安装截图、微信群二维码和 Star 示意图。构建脚本从仓库 README 链接的 GitHub 附件下载 Motion Studio 演示视频，验证 SHA-256 后将视频加入站点。`website/motion/poster.jpg` 是播放器的封面。
 
 ### 首次配置 GitHub Pages
 
@@ -53,6 +59,8 @@ OpenDirector includes the version in each installer filename. GitHub's `releases
 2. [Desktop release 工作流](../.github/workflows/desktop-release.yml)会为该标签创建或复用 Release 草稿。macOS 和 Windows 各自打包，通过本机安装和启动检查后，把安装包和对应的 `.sha256` 文件上传到同一份草稿。两个平台都发布时，草稿应包含 Apple Silicon DMG、Windows x64 EXE 和两份校验文件。
 3. 维护者在各发布平台完成[桌面版验收](../docs/development/desktop.zh-CN.md)，再到 **Releases** 打开草稿，核对附件和英文发布说明，点击 **Publish release**。如果打包任务失败，在草稿状态下重跑。
 4. 公开 Release 后，Website 会在 `main` 上重新构建。对每个平台，构建脚本选取包含对应架构安装包的最高正式版本。两个语言页面都使用该 Release 的下载地址、版本号和发布说明链接。如果在公开后补传了安装包，到 **Actions > Website > Run workflow** 选择 `main` 刷新网站即可。
+
+首屏徽标跟随解析到的安装包。「版本发布」区块在 `website/messages.mjs` 中手工维护：发布时把新版本加进去。列表落后于最新已发布版本时，站点检查会给出警告。
 
 如果本次只发 Windows 包，Windows 下载会更新，Mac 用户仍能下载已有的最新 Mac 包。某个平台首次发布正式安装包前，网站提供[已验证的桌面测试版](https://github.com/FayeSpica/OpenDirector/releases/tag/v0.1.4-desktop-test.23)，并标明「测试版」。如果请求 GitHub API 失败，本次构建停止，线上继续使用上一次成功部署的页面。
 

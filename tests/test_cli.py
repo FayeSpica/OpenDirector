@@ -26,6 +26,11 @@ from opendirector_api.main import create_app
 pytestmark = pytest.mark.cpu
 
 
+@pytest.fixture(autouse=True)
+def explicitly_configured_api(monkeypatch):
+    monkeypatch.setenv('OPENDIRECTOR_API_URL', 'http://127.0.0.1:18000')
+
+
 def test_cli_preserves_the_font_error_code_and_english_diagnostic(tmp_path, monkeypatch):
     api = TestClient(create_app(LocalProjects(tmp_path)))
     original_client = httpx.Client
@@ -424,55 +429,124 @@ def test_model_selector_requires_a_unique_exact_name():
     assert identity in str(error.value) and other["id"] in str(error.value)
 
 
-def test_accepted_cli_receipt_provides_wait_commands(monkeypatch):
-    project = str(uuid4())
+@pytest.mark.parametrize("transport", ["agent", "http"])
+def test_accepted_cli_receipt_provides_wait_commands(monkeypatch, transport):
+    project = uuid4()
     jobs = [str(uuid4()), str(uuid4())]
-    monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "/test-only.sock")
-    client = cli.Client(None, "http://localhost:18765", None, None)
-    receipt = {"status": "accepted", "projectId": project, "jobIds": jobs, "changed": []}
-    monkeypatch.setattr(client, "call", lambda *args, **kwargs: receipt)
+    receipt = {"status": "accepted", "projectId": str(project), "jobIds": jobs, "changed": []}
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    if transport == "agent":
+        monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "/test-only.sock")
+        client = cli.Client(project, None, None, None)
+        monkeypatch.setattr(client, "call", lambda *args, **kwargs: receipt)
+        endpoint = []
+    else:
+        monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+        url = "http://localhost:18765"
+        client = cli.Client(project, url, None, None)
+        monkeypatch.setattr(client, "request", lambda *args, **kwargs: receipt)
+        endpoint = ["--url", url]
+
+    spec = str(uuid4())
+    result = client.execute("generation.submit", {"specId": spec, "expectedSpecRevision": 1},
+        versions=[{"objectType": "generation_spec", "id": spec, "revision": 1}])
+    command, = result["next"]["commands"]
+    assert shlex.split(command) == ["opendirector", *endpoint, "--project", str(project),
+        "job", "wait", *jobs, "--timeout", "60"]
+    assert "next" not in receipt
+
+
+def previous_delivery(snapshot, job):
+    """The delivery job show built from a full project read before it asked job.status."""
+    from opendirector.application.creation_canvas import DELIVERY_GUIDANCE
+    asset_id = job["asset"]["assetId"]
+    results = [value for value in snapshot["results"] if value["asset"]["assetId"] == asset_id]
+    adopted_specs = {spec["id"] for spec in snapshot["generationSpecs"]
+        if any(value["id"] == spec.get("currentResultId") for value in results)}
+    items = [item for item in snapshot["canvasItems"] if
+        (item["binding"]["role"] == "generation" and item["binding"]["objectRef"]["id"] in adopted_specs
+         and not item["binding"].get("materialOverride")) or
+        (item["binding"]["role"] == "material" and item["binding"]["objectRef"]["assetId"] == asset_id)]
+    artifacts = [{"id": value["id"], "role": value["role"], "variant": value["variant"],
+                  "track": value["track"], "asset": value["asset"]}
+                 for value in snapshot["results"]
+                 if value["jobId"] == job["id"] and value["role"] != "primary"]
+    return {"registered": True, "asset": job["asset"], "artifacts": artifacts, "adopted": bool(adopted_specs),
+            "canvasItems": [{key: item[key] for key in ("id", "revision", "visible", "position", "width", "height")}
+                            for item in items], "guidance": DELIVERY_GUIDANCE}
+
+
+def delivery_variant(variant):
+    """A real project snapshot whose succeeded job is delivered in one of several ways."""
+    from test_creation_contracts import project_example
+    snapshot = project_example()
+    job = snapshot.jobs[0]
+    items = list(snapshot.canvasItems)
+    generated = next(index for index, item in enumerate(items) if item.binding.role == 'generation')
+    if variant == 'candidate':
+        snapshot = snapshot.model_copy(update={'generationSpecs': tuple(
+            spec.model_copy(update={'currentResultId': None}) for spec in snapshot.generationSpecs)})
+    if variant in {'material', 'override'}:
+        material = next(item for item in items if item.binding.role == 'material')
+        items.append(material.model_copy(update={'id': uuid4(), 'binding': material.binding.model_copy(
+            update={'objectRef': job.asset})}))
+    if variant == 'override':
+        item = items[generated]
+        items[generated] = item.model_copy(update={'binding': item.binding.model_copy(
+            update={'materialOverride': job.asset})})
+    return snapshot.model_copy(update={'canvasItems': tuple(items)}), job
+
+
+@pytest.mark.parametrize('variant', ['adopted', 'candidate', 'material', 'override'])
+def test_completed_job_inspection_takes_delivery_from_job_status(monkeypatch, variant):
+    """job show reports the same delivery as before without reading the whole project."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from opendirector.application.creation_canvas import CreationCanvas
+    snapshot, job = delivery_variant(variant)
+    canvas = CreationCanvas(SimpleNamespace(snapshot=lambda _: snapshot))
+    record = job.model_dump(mode='json')
+    before = deepcopy(record)
+    monkeypatch.setenv('OPENDIRECTOR_AGENT_SOCKET', '/test-only.sock')
+    client = cli.Client(snapshot.project.id, 'http://localhost:18765', None, None)
+    calls = []
+
+    def call(name, arguments, **kwargs):
+        calls.append((name, arguments['type']))
+        assert name == 'query'
+        if arguments['type'] == 'job.get':
+            return record
+        assert arguments == {'type': 'job.status', 'objectIds': [record['id']], 'waitSeconds': 0}
+        return json.loads(json.dumps(canvas.job_states(snapshot.project.id, (job.id,))))
+
+    def full_read():
+        raise AssertionError('job show must not read the whole project')
+    monkeypatch.setattr(client, 'call', call)
+    monkeypatch.setattr(client, 'snapshot', full_read)
     try:
-        result = client.execute("generation.submit", {})
-        commands = result["next"]["commands"]
-        assert len(commands) == 1
-        assert shlex.split(commands[0]) == ["opendirector", "--url", "http://localhost:18765",
-            "--project", project, "job", "wait", *jobs, "--timeout", "60"]
-        assert "next" not in receipt
+        response = client.query('job.get', objectId=record['id'])
+        assert calls == [('query', 'job.get'), ('query', 'job.status')]
+        assert response['delivery'] == previous_delivery(snapshot.model_dump(mode='json'), record)
+        assert {key: value for key, value in response.items() if key != 'delivery'} == record
+        assert record == before and 'delivery' not in record
+        expected = {'adopted': (True, 1), 'candidate': (False, 0), 'material': (True, 2), 'override': (True, 1)}
+        assert (response['delivery']['adopted'], len(response['delivery']['canvasItems'])) == expected[variant]
     finally:
         client.http.close()
 
 
-@pytest.mark.parametrize('adopted', [False, True])
-def test_completed_job_inspection_reuses_registered_result(monkeypatch, tmp_path, adopted):
-    from copy import deepcopy
-    asset, result_id, spec_id, item_id = [str(uuid4()) for _ in range(4)]
-    ref = {'assetId': asset, 'revision': 1, 'kind': 'video', 'fingerprint': 'sha256:' + 'a' * 64}
-    job = {'status': 'succeeded', 'asset': ref}
-    snapshot = {'assets': [{'id': asset}], 'results': [{'id': result_id, 'asset': ref}],
-        'generationSpecs': [{'id': spec_id, 'currentResultId': result_id if adopted else None}],
-        'canvasItems': [{'id': item_id, 'revision': 2, 'visible': True,
-            'position': {'x': 400, 'y': 0}, 'width': 352, 'height': 352,
-            'binding': {'role': 'generation', 'objectRef': {'id': spec_id}}}]}
-    before = deepcopy(snapshot)
+def test_job_inspection_without_a_result_reads_nothing_more(monkeypatch):
     monkeypatch.setenv('OPENDIRECTOR_AGENT_SOCKET', '/test-only.sock')
-    client = cli.Client(None, 'http://localhost:18765', None, None)
+    client = cli.Client(uuid4(), 'http://localhost:18765', None, None)
     calls = []
+
     def call(name, arguments, **kwargs):
-        calls.append(name)
-        assert name == 'query'
-        return job
+        calls.append(arguments['type'])
+        return {'id': str(uuid4()), 'status': 'running', 'asset': None}
     monkeypatch.setattr(client, 'call', call)
-    monkeypatch.setattr(client, 'snapshot', lambda: snapshot)
     try:
-        for _ in range(2):
-            response = client.query('job.get', objectId=str(uuid4()))
-            delivery = response['delivery']
-            assert delivery['registered'] and delivery['asset'] == ref
-            assert delivery['adopted'] == adopted
-            assert [item['id'] for item in delivery['canvasItems']] == ([item_id] if adopted else [])
-        assert snapshot == before
-        assert calls == ['query', 'query']
-        assert 'delivery' not in job
+        assert 'delivery' not in client.query('job.get', objectId=str(uuid4()))
+        assert calls == ['job.get']
     finally:
         client.http.close()
 
@@ -666,7 +740,8 @@ def test_project_show_summary_keeps_every_identity_without_record_bodies(monkeyp
                 "jobs": [{"id": str(uuid4()), "revision": 2, "status": "succeeded", "phase": "complete"}],
                 "results": [{"id": str(uuid4()), "jobId": str(uuid4()), "asset": {"assetId": str(uuid4())}}],
                 "references": [], "editorDocuments": []}
-    context = SimpleNamespace(command_path="project show", obj=SimpleNamespace(command="", snapshot=lambda: snapshot))
+    client = SimpleNamespace(command="", live=False, snapshot=lambda: snapshot)
+    context = SimpleNamespace(command_path="project show", obj=client)
     cli.project_show(context, True)
     summary = json.loads(capsys.readouterr().out)
     assert len(summary["assets"]) == 40 and summary["assets"][0]["width"] == 2048
@@ -686,7 +761,8 @@ def test_project_show_summary_keeps_reference_and_editor_identities(monkeypatch,
                                  "source": {"assetId": str(uuid4()), "fingerprint": "sha256:" + "b" * 64}}],
                 "editorDocuments": [{"id": document, "revision": 9, "kind": "timeline", "title": "Main",
                                       "data": {"tracks": [1, 2, 3]}}]}
-    context = SimpleNamespace(command_path="project show", obj=SimpleNamespace(command="", snapshot=lambda: snapshot))
+    client = SimpleNamespace(command="", live=False, snapshot=lambda: snapshot)
+    context = SimpleNamespace(command_path="project show", obj=client)
     cli.project_show(context, True)
     summary = json.loads(capsys.readouterr().out)
     assert summary["references"] == [{"id": reference, "revision": 4, "targetSpecId": snapshot["references"][0]["targetSpecId"],
@@ -716,12 +792,385 @@ def test_capabilities_names_commands_that_have_no_command_model(help_color):
     assert result.exit_code == 0, result.output
     listed = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
     assert {"job wait", "job show", "project show", "query", "model list", "model show",
-            "model availability", "asset import", "video create", "canvas add-material",
+            "model availability", "asset import", "video create", "video compress",
+            "video compression-task", "video structure-reference", "video structure-reference-task",
+            "video blockout", "video blockout-task", "canvas add-material",
             "canvas text create", "timeline import", "timeline export", "timeline default-font",
             "voice list", "voice create", "voice delete"} <= set(listed)
     assert listed["canvas add-material"]["required"] == ["asset", "x", "y"]
     assert listed["job show"]["required"] == ["job_id"]
     assert "options" not in listed["job show"]
-    detailed = json.loads(CliRunner().invoke(cli.app, ["capabilities"]).output)["commands"]
-    assert "--asset-id" not in [option.split()[-1] for entry in detailed for option in entry.get("options", ())]
-    assert "--object-id" in [option for entry in detailed for option in entry.get("options", ())]
+    assert set(listed["video compress"]["required"]) == {"asset_id", "operation_id"}
+    assert listed["video compression-task"]["required"] == ["task_id"]
+    assert set(listed["video structure-reference"]["required"]) == {"asset_id", "operation_id"}
+    assert listed["video structure-reference-task"]["required"] == ["task_id"]
+    assert set(listed["video blockout"]["required"]) == {"asset_id", "operation_id"}
+    assert listed["video blockout-task"]["required"] == ["task_id"]
+    result = CliRunner().invoke(cli.app, ["capabilities"])
+    assert result.exit_code == 0, result.output
+    detailed = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
+    query_options = {option.split()[-1] for option in detailed["query"]["options"]}
+    assert "--asset-id" not in query_options
+    assert "--object-id" in query_options
+    assert {"--asset-id", "--operation-id", "--preset"} <= set(detailed["video compress"]["options"])
+    assert "--action" in detailed["video compression-task"]["options"]
+    assert {"--asset-id", "--operation-id", "--resolution", "--subjects"} <= set(detailed["video structure-reference"]["options"])
+    assert "--action" in detailed["video structure-reference-task"]["options"]
+    assert {"--asset-id", "--operation-id"} <= set(detailed["video blockout"]["options"])
+    assert "--action" in detailed["video blockout-task"]["options"]
+
+
+def test_agent_cli_discovers_one_command_for_a_visible_timeline(help_color):
+    result = CliRunner().invoke(cli.app, ["capabilities", "--compact"])
+    assert result.exit_code == 0, result.output
+    commands = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
+    assert "timeline create" in commands, "Agent CLI needs a command that creates a timeline on the canvas"
+    assert commands["timeline create"]["type"] == "timeline.create"
+    assert set(commands["timeline create"]["required"]) == {"document", "itemId"}
+    assert "timeline create" in commands["editor create"]["summary"]
+
+
+@pytest.mark.parametrize("live", [False, True], ids=["http", "agent"])
+def test_revision_scoped_object_queries_use_head_snapshot_before_shared_records(tmp_path, monkeypatch, live):
+    import asyncio
+    from opendirector.agent.tools import AgentTools
+    from opendirector.application.creation_canvas import CreationCanvas
+    from opendirector.domain.creation.commands import ObjectQuery
+    from opendirector.domain.creation.validation import ContractError
+    from opendirector.infrastructure.creation_projects import CreationProjects
+
+    local = LocalProjects(tmp_path)
+    projects = CreationProjects(local)
+    api = TestClient(create_app(local), headers={"X-OpenDirector-Request": "1"})
+    original_client = httpx.Client
+
+    def forward(request):
+        response = api.request(request.method, request.url.path, headers=dict(request.headers), content=request.read())
+        return httpx.Response(response.status_code, headers=response.headers, content=response.content)
+
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs:
+                        original_client(**kwargs, transport=httpx.MockTransport(forward)))
+    project_id, turn_id = uuid4(), uuid4()
+    runner = CliRunner()
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    created = runner.invoke(cli.app, ["--project", str(project_id), "project", "create", "--name", "Head first"])
+    assert created.exit_code == 0, created.output
+
+    if live:
+        session = str(uuid4())
+        projects.open(project_id, session)
+        business = AgentTools(projects, None, ModelConfigs(tmp_path))
+        monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "in-process-test")
+        monkeypatch.setattr(cli.Client, "call", lambda self, name, arguments, *, identity=None:
+            asyncio.run(business.execute(project_id, turn_id, session, str(identity or uuid4()),
+                                         name, arguments, roots=[], config=None, native_runtime="codex")))
+
+    def invoke(args, *, content=None, status=0):
+        result = runner.invoke(cli.app, ["--project", str(project_id), *args], input=content)
+        assert result.exit_code == status, result.output
+        return json.loads(result.output)
+
+    first = invoke(["canvas", "text", "create", "--file", "-", "--title", "One", "--x", "10", "--y", "20"], content="v1")
+    second = invoke(["canvas", "text", "create", "--file", "-", "--title", "Two", "--x", "300", "--y", "20"], content="v1")
+    first_id, second_id = first["itemId"], second["itemId"]
+
+    monkeypatch.setattr(CreationProjects, "history",
+                        lambda *args, **kwargs: pytest.fail("object.get must not deep-copy full commit history"))
+
+    updated = invoke(["canvas", "text", "update", "--id", first_id, "--file", "-",
+                      "--expected-version", f"canvas_item:{first_id}:1"], content="v2")
+    assert updated["canvasItems"][0]["revision"] == 2
+
+    moved = invoke(["creation", "batch", "--operations", json.dumps([{
+        "type": "canvas.move",
+        "payload": {"items": [
+            {"itemId": first_id, "position": {"x": 50, "y": 60}},
+            {"itemId": second_id, "position": {"x": 400, "y": 60}},
+        ]},
+    }]), "--expected-version", f"canvas_item:{first_id}:2", "--expected-version", f"canvas_item:{second_id}:1"])
+    assert {row["id"]: row["revision"] for row in moved["canvasItems"]} == {first_id: 3, second_id: 2}
+
+    canvas = CreationCanvas(projects)
+    with monkeypatch.context() as head_only:
+        head_only.setattr(CreationProjects, "records",
+                          lambda *args, **kwargs: pytest.fail("head revision lookup must not scan commit records"))
+        current = canvas.query_snapshot(ObjectQuery(
+            queryId=uuid4(), type="object.get", projectId=project_id, objectId=UUID(first_id), revision=3))
+        assert current.position.x == 50 and current.revision == 3
+
+    before = [record.model_dump_json() for record in projects.records(project_id)]
+    shared_items = {id(item) for record in projects.records(project_id) for item in record.snapshot.canvasItems}
+    shared_positions = {id(item.position) for record in projects.records(project_id) for item in record.snapshot.canvasItems}
+    historical = canvas.query_snapshot(ObjectQuery(
+        queryId=uuid4(), type="object.get", projectId=project_id, objectId=UUID(first_id), revision=1))
+    assert historical.position.x == 10 and historical.revision == 1
+    assert id(historical) not in shared_items and id(historical.position) not in shared_positions
+    assert invoke(["query", "object.get", "--object-id", first_id, "--file", "-"],
+                  content=json.dumps({"revision": 1}))["position"] == {"x": 10.0, "y": 20.0}
+    failed = runner.invoke(cli.app, ["--project", str(project_id), "query", "object.get", "--object-id", first_id, "--file", "-"],
+                           input=json.dumps({"revision": 99}))
+    assert failed.exit_code == 1 and failed.exception is not None
+    assert [record.model_dump_json() for record in projects.records(project_id)] == before
+
+    with pytest.raises(ContractError) as missing:
+        canvas.query_snapshot(ObjectQuery(
+            queryId=uuid4(), type="object.get", projectId=project_id, objectId=UUID(first_id), revision=99))
+    assert missing.value.issue.code == "missing_object"
+    with pytest.raises(ContractError) as not_a_job:
+        canvas.query_snapshot(ObjectQuery(
+            queryId=uuid4(), type="job.get", projectId=project_id, objectId=UUID(first_id), revision=3))
+    assert not_a_job.value.issue.code == "missing_object"
+
+
+def test_cli_defers_command_schemas_and_http_client_until_used(help_color):
+    probe = """
+import json
+import os
+import sys
+from uuid import uuid4
+import httpx
+from pydantic import BaseModel
+from typer.testing import CliRunner
+
+schemas = []
+original_schema = BaseModel.model_json_schema
+
+def record_schema(cls, *args, **kwargs):
+    schemas.append(cls.__name__)
+    return original_schema.__func__(cls, *args, **kwargs)
+
+BaseModel.model_json_schema = classmethod(record_schema)
+
+http_clients = 0
+original_http = httpx.Client
+
+def record_http(*args, **kwargs):
+    global http_clients
+    http_clients += 1
+    return original_http(*args, **kwargs)
+
+httpx.Client = record_http
+
+from opendirector import cli
+
+after_import_schemas = list(schemas)
+loaded_modules = [
+    name for name in ("opendirector.agent.tools", "opendirector.application.creation_canvas")
+    if name in sys.modules
+]
+
+os.environ["OPENDIRECTOR_AGENT_SOCKET"] = "/tmp/unused-agent.sock"
+project_id = str(uuid4())
+spec_id = str(uuid4())
+
+def fake_call(self, name, arguments, *, identity=None):
+    if name == "read_project":
+        return {"project": {"project": {"id": project_id, "name": "Lazy", "revision": 1}}}
+    return {"status": "applied", "projectId": project_id, "changed": []}
+
+cli.Client.call = fake_call
+runner = CliRunner()
+
+summary = runner.invoke(cli.app, ["--project", project_id, "project", "show", "--summary"])
+assert summary.exit_code == 0, summary.output
+after_summary_schemas = list(schemas)
+live_http_clients = http_clients
+
+submitted = runner.invoke(cli.app, [
+    "--project", project_id, "generation", "submit",
+    "--spec-id", spec_id, "--expected-spec-revision", "1",
+    "--expected-version", f"generation_spec:{spec_id}:1",
+])
+assert submitted.exit_code == 0, submitted.output
+after_submit_schemas = list(schemas)
+
+print(json.dumps({
+    "afterImportSchemas": after_import_schemas,
+    "loadedModules": loaded_modules,
+    "afterSummarySchemas": after_summary_schemas,
+    "liveHttpClients": live_http_clients,
+    "afterSubmitSchemas": after_submit_schemas,
+}))
+"""
+    completed = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True, timeout=20)
+    report = json.loads(completed.stdout)
+    assert report["afterImportSchemas"] == []
+    assert report["loadedModules"] == []
+    assert report["afterSummarySchemas"] == []
+    assert report["liveHttpClients"] == 0
+    assert report["afterSubmitSchemas"] == ["GenerationSubmit"]
+
+    runner = CliRunner()
+    editor_help = runner.invoke(cli.app, ["editor", "save", "--help"], terminal_width=120)
+    assert editor_help.exit_code == 0, editor_help.output
+    rendered = plain_help(editor_help.output)
+    assert "Example command document for --file:" in rendered
+    assert '"type": "editor.save"' in rendered
+    assert '"expectedVersions"' in rendered
+
+    branch_help = runner.invoke(cli.app, ["editor", "save", "--help-field", "payload.document@timeline"])
+    assert branch_help.exit_code == 0, branch_help.output
+    branch = json.loads(branch_help.output)
+    assert branch["path"] == "payload.document@timeline"
+    assert "data" in branch["fields"]
+
+    create_help = runner.invoke(cli.app, ["project", "create", "--help"], terminal_width=120)
+    assert create_help.exit_code == 0, create_help.output
+    assert "Example command document for --file:" not in plain_help(create_help.output)
+
+
+@pytest.mark.parametrize("live", [False, True], ids=["http", "agent"])
+def test_receipt_show_works_in_http_and_agent_modes_and_reports_missing_receipt(tmp_path, monkeypatch, live):
+    import asyncio
+    from opendirector.agent.tools import AgentTools
+    from opendirector.infrastructure.creation_projects import CreationProjects
+
+    local = LocalProjects(tmp_path)
+    projects = CreationProjects(local)
+    api = TestClient(create_app(local), headers={"X-OpenDirector-Request": "1"})
+    original_client = httpx.Client
+
+    def forward(request):
+        response = api.request(request.method, request.url.path, headers=dict(request.headers), content=request.read())
+        return httpx.Response(response.status_code, headers=response.headers, content=response.content)
+
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs:
+                        original_client(**kwargs, transport=httpx.MockTransport(forward)))
+    project_id, turn_id, operation_id = uuid4(), uuid4(), uuid4()
+    runner = CliRunner()
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    created = runner.invoke(cli.app, ["--project", str(project_id), "project", "create", "--name", "Receipts"])
+    assert created.exit_code == 0, created.output
+
+    if live:
+        session = str(uuid4())
+        projects.open(project_id, session)
+        business = AgentTools(projects, None, ModelConfigs(tmp_path))
+        monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "in-process-test")
+        monkeypatch.setattr(cli.Client, "call", lambda self, name, arguments, *, identity=None:
+            asyncio.run(business.execute(project_id, turn_id, session, f"cli:{identity or uuid4()}",
+                                         name, arguments, roots=[], config=None, native_runtime="codex")))
+
+    applied = runner.invoke(cli.app, [
+        "--project", str(project_id), "--operation-id", str(operation_id),
+        "asset", "write-text", "--name", "receipt.md", "--text", "hello receipt",
+    ])
+    assert applied.exit_code == 0, applied.output
+    receipt = json.loads(applied.output)
+    assert receipt["status"] == "applied"
+
+    looked_up = runner.invoke(cli.app, ["--project", str(project_id), "receipt", "show", str(operation_id)])
+    assert looked_up.exit_code == 0, looked_up.output
+    assert json.loads(looked_up.output) == receipt
+
+    missing = runner.invoke(cli.app, ["--project", str(project_id), "receipt", "show", str(uuid4())])
+    assert missing.exit_code == 1
+    assert isinstance(missing.exception, ProjectError) and missing.exception.code == "missing_receipt"
+
+    caps = json.loads(runner.invoke(cli.app, ["capabilities", "--compact"]).output)
+    assert "receipt.get" in caps["queries"]
+    assert any(entry["command"] == "receipt show" for entry in caps["commands"])
+
+
+@pytest.mark.parametrize("language", ["en-US", "zh-CN"])
+def test_cli_main_preserves_command_conflict_guidance_and_receipt_command_end_to_end(tmp_path, language):
+    import asyncio
+    import os
+    import tempfile
+    from opendirector.agent.cli_transport import turn_environment
+    from opendirector.agent.context import RunContext
+    from opendirector.agent.gateway import ToolGateway
+    from opendirector.agent.tools import AgentTools
+    from opendirector.domain.creation.commands import parse_command
+    from opendirector.infrastructure.creation_projects import CreationProjects
+
+    projects = CreationProjects(LocalProjects(tmp_path))
+    project_id = uuid4()
+    session = str(uuid4())
+    projects.execute(parse_command(dict(
+        commandId=uuid4(), projectId=project_id, type="project.create", payload={"name": "Conflict E2E"},
+    )), source="ui")
+    projects.open(project_id, session)
+    business = AgentTools(projects, None, ModelConfigs(tmp_path))
+    run = RunContext(runtime="codex", project_id=project_id, turn_id=uuid4(), session=session,
+                     directory=tmp_path, config=None, messages=[], selected_skills=[])
+    gateway = ToolGateway(business, run)
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def exercise():
+        work = tmp_path / "work"
+        work.mkdir()
+        with tempfile.TemporaryDirectory(prefix="od-cli-") as sock_dir:
+            async with turn_environment(work, gateway, queue, Path(sock_dir)) as env:
+                run_env = {**env, "OPENDIRECTOR_LANGUAGE": language,
+                           "PYTHONPATH": os.environ.get("PYTHONPATH", "")}
+                op_id = str(uuid4())
+
+                def run_cli(args):
+                    return subprocess.run(
+                        [sys.executable, "-m", "opendirector.cli", *args],
+                        env=run_env, capture_output=True, text=True, timeout=30,
+                    )
+
+                first = await asyncio.to_thread(run_cli, [
+                    "--project", str(project_id), "--operation-id", op_id,
+                    "asset", "write-text", "--name", "one.md", "--text", "first",
+                ])
+                assert first.returncode == 0, first.stdout + first.stderr
+                first_receipt = json.loads(first.stdout)
+                assert first_receipt["status"] == "applied"
+
+                conflict = await asyncio.to_thread(run_cli, [
+                    "--project", str(project_id), "--operation-id", op_id,
+                    "asset", "write-text", "--name", "two.md", "--text", "changed",
+                ])
+                assert conflict.returncode == 1, conflict.stdout + conflict.stderr
+                body = json.loads(conflict.stdout)
+                expected_cmd = f"opendirector receipt show {op_id}"
+                assert body["code"] == "command_conflict"
+                assert body["receiptCommand"] == expected_cmd
+                assert expected_cmd in body["guidance"]
+                if language == "en-US":
+                    assert expected_cmd in body["error"]
+                    assert "工具调用" not in body["error"]
+                else:
+                    assert body["error"].startswith("工具调用标识被用于不同输入。")
+
+                followup_args = shlex.split(body["receiptCommand"])[1:]
+                looked_up = await asyncio.to_thread(run_cli, followup_args)
+                assert looked_up.returncode == 0, looked_up.stdout + looked_up.stderr
+                assert json.loads(looked_up.stdout) == first_receipt
+
+    asyncio.run(exercise())
+
+
+def test_cli_main_preserves_http_duplicate_project_id_command_conflict_message(tmp_path, monkeypatch, capsys):
+    local = LocalProjects(tmp_path)
+    api = TestClient(create_app(local), headers={"X-OpenDirector-Request": "1"})
+    original_client = httpx.Client
+
+    def forward(request):
+        response = api.request(request.method, request.url.path, headers=dict(request.headers), content=request.read())
+        return httpx.Response(response.status_code, headers=response.headers, content=response.content)
+
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs:
+                        original_client(**kwargs, transport=httpx.MockTransport(forward)))
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    monkeypatch.setenv("OPENDIRECTOR_LANGUAGE", "en-US")
+
+    project_id = str(uuid4())
+    monkeypatch.setattr(sys, "argv", ["opendirector", "--project", project_id, "project", "create", "--name", "First"])
+    with pytest.raises(SystemExit) as created:
+        cli.main()
+    assert created.value.code == 0
+    capsys.readouterr()
+
+    monkeypatch.setattr(sys, "argv", ["opendirector", "--project", project_id, "project", "create", "--name", "Duplicate"])
+    with pytest.raises(SystemExit) as exited:
+        cli.main()
+    assert exited.value.code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {"error": "This project ID is already in use.", "code": "command_conflict"}

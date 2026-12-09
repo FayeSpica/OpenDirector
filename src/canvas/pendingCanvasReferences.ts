@@ -100,10 +100,6 @@ export function pendingReferenceInsertion(
   items: readonly PendingCanvasReference[],
   maxLength: number = RULE_FACTS.promptMaxLength,
 ) {
-  if (items.length > RULE_FACTS.maxReferences)
-    throw new Error(
-      tNow("errors.pendingRef.limit", { count: RULE_FACTS.maxReferences }),
-    );
   const invalid = items.filter((item) => item.error);
   if (invalid.length)
     throw new Error(
@@ -121,4 +117,22 @@ export function pendingReferenceInsertion(
       tNow("errors.pendingRef.textLimit", { max: maxLength }),
     );
   return { value: next, start, inserted, caret: start + inserted.length };
+}
+
+export function unreferencedPendingItems(
+  items: readonly PendingCanvasReference[],
+  referenced: ReadonlySet<string>,
+) {
+  return items.filter((item) => !referenced.has(item.nodeId));
+}
+
+export function sameStagedPendingReferences(
+  selected: readonly CanvasNode[],
+  referenced: ReadonlySet<string>,
+  batch: readonly PendingCanvasReference[],
+) {
+  return samePendingReferences(
+    unreferencedPendingItems(pendingCanvasReferences(selected), referenced),
+    batch,
+  );
 }

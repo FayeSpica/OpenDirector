@@ -1,5 +1,6 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 import faulthandler
 import json
 import os
@@ -8,7 +9,7 @@ import socket
 import subprocess
 import sys
 import threading
-import time
+from time import monotonic
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -39,6 +40,8 @@ assert '3 to 5 distinct suggestions' in prompt, 'missing suggested reply count'
 assert 'at most 80 characters per suggestion' in prompt, 'missing suggested reply length limit'
 assert '[opendirector-replies]: #' in prompt.splitlines(), 'missing suggested reply marker'
 assert 'Segment plan' not in prompt
+assert 'Run opendirector capabilities once' in prompt, 'missing single discovery call'
+assert 'opendirector --help' not in prompt, 'per-command help discovery contradicts SYSTEM'
 if 'Continue plan' in prompt:
  assert ('Save a plan' in prompt) == (os.environ.get('TEST_MISSING_ROLLOUT') == '1')
  runtime = os.environ['TEST_RUNTIME']
@@ -118,10 +121,17 @@ def test_cli_bridge_preserves_utf8_with_legacy_stdio_encoding():
         assert json.loads(result.stdout) == response
 
 
-@pytest.mark.parametrize('runtime', ['default', 'opencode', 'codex', 'claude'])
-@pytest.mark.parametrize("missing_rollout", [False, True])
+@pytest.mark.parametrize(
+    ('runtime', 'missing_rollout'),
+    [
+        pytest.param('default', False, id='False-default'),
+        pytest.param('opencode', False, id='False-opencode'),
+        pytest.param('codex', False, id='False-codex'),
+        pytest.param('codex', True, id='True-codex'),
+        pytest.param('claude', False, id='False-claude'),
+    ],
+)
 def test_native_events_real_cli_and_shared_write(tmp_path, monkeypatch, runtime, missing_rollout):
-    missing_rollout = missing_rollout and runtime == "codex"
     monkeypatch.setattr(native, "codex_session_available", lambda _: not missing_rollout)
     monkeypatch.setenv("TEST_MISSING_ROLLOUT", "1" if missing_rollout else "0")
     local = LocalProjects(tmp_path)
@@ -328,6 +338,29 @@ def test_codex_reconnect_does_not_end_turn():
         native.text_events('codex', {'type': 'turn.failed'})
 
 
+def test_an_event_matches_its_runtime_contract():
+    assert native.event_like('opencode', {'type': 'text', 'part': {'text': ''}})
+    assert not native.event_like('opencode', {'type': 'text'})
+    assert not native.event_like('opencode', {'type': 'text', 'part': {}})
+    assert not native.event_like('opencode', {'type': 'text', 'part': {'text': None}})
+    assert not native.event_like('opencode', {'type': 'text', 'part': {'text': 3}})
+    assert not native.event_like('opencode', {'type': 'info', 'message': 'telemetry disabled'})
+    assert native.event_like('codex', {'type': 'item.completed', 'item': {
+        'type': 'agent_message', 'text': ''}})
+    assert not native.event_like('codex', {'type': 'item.completed'})
+    assert native.event_like('claude', {'type': 'assistant', 'message': {'content': []}})
+    assert native.event_like('claude', {'type': 'assistant', 'message': {'content': [
+        {'type': 'text', 'text': 'hello'}, {'type': 'tool_use', 'id': 't1', 'name': 'read', 'input': {}}]}})
+    assert not native.event_like('claude', {'type': 'assistant'})
+    assert not native.event_like('claude', {'type': 'assistant', 'message': 'not-an-object'})
+    assert not native.event_like('claude', {'type': 'assistant', 'message': {'content': ['not-a-part']}})
+    assert not native.event_like('claude', {'type': 'assistant', 'message': {'content': [{'type': 'text'}]}})
+    assert native.event_like('pi', {'type': 'message_end', 'message': {'role': 'assistant'}})
+    assert not native.event_like('pi', {'type': 'message_end'})
+    assert native.event_like('antigravity', {'event': 'result', 'result': {}})
+    assert not native.event_like('antigravity', {'event': 'heartbeat'})
+
+
 @pytest.mark.parametrize('identities', [['unexpected'], ['original', 'unexpected']])
 def test_opencode_resume_rejects_unexpected_or_changing_session_ids(tmp_path, monkeypatch, identities):
     from opendirector.infrastructure.creation_projects import CreationProjects
@@ -356,6 +389,34 @@ def test_opencode_resume_rejects_unexpected_or_changing_session_ids(tmp_path, mo
     assert json.loads(saved.read_text()) == previous
 
 
+def isolated_worker_launch(
+    tmp_path: Path, node_id: str, extra_env: dict[str, str] | None = None
+) -> tuple[list[str], dict[str, str]]:
+    env = {**os.environ, **(extra_env or {}), 'OPENDIRECTOR_REAL_CLI_WORKER': '1'}
+    args = [sys.executable, '-m', 'pytest', node_id, '-s', '-q']
+    state = tmp_path / 'worker-state'
+    paths = {
+        'TMPDIR': 'tmp',
+        'TMP': 'tmp',
+        'TEMP': 'tmp',
+        'XDG_DATA_HOME': 'data',
+        'XDG_STATE_HOME': 'state',
+        'XDG_CACHE_HOME': 'cache',
+        'XDG_CONFIG_HOME': 'config',
+        'PYTEST_DEBUG_TEMPROOT': 'workers',
+    }
+    if os.name != 'nt':
+        paths.update(HOME='home', XDG_RUNTIME_DIR='runtime')
+    for variable, name in paths.items():
+        path = state / name
+        path.mkdir(parents=True, exist_ok=True)
+        env[variable] = str(path)
+    if os.name != 'nt':
+        Path(env['XDG_RUNTIME_DIR']).chmod(0o700)
+    env['OPENDIRECTOR_WORKER_STATE_ISOLATED'] = '1'
+    return [*args, '--basetemp', str(state / 'pytest')], env
+
+
 @pytest.fixture
 def real_opencode_worker(tmp_path, monkeypatch, request):
     """Bound real CLI cases in isolated workers and clean up owned processes."""
@@ -364,37 +425,67 @@ def real_opencode_worker(tmp_path, monkeypatch, request):
     assert native.executable('default') is not None, 'Bundled OpenCode is not installed'
     timeout = 105 if 'windows_unicode_pipeline' in request.node.name else 60
     if os.environ.get('OPENDIRECTOR_REAL_CLI_WORKER') != '1':
-        result = subprocess.run([sys.executable, '-m', 'pytest', request.node.nodeid, '-s', '-q'],
-            env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1'},
+        args, env = isolated_worker_launch(tmp_path, request.node.nodeid)
+        result = subprocess.run(args, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout + 30)
         assert result.returncode == 0, result.stdout
         return False
 
-    for name in ('XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
-        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    if os.getenv('OPENDIRECTOR_WORKER_STATE_ISOLATED') != '1':
+        for name in ('XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
+            monkeypatch.setenv(name, str(tmp_path / name.lower()))
     from opendirector.agent.process import _signal_tree
     processes = []
     spawn = asyncio.create_subprocess_exec
     async def tracked_spawn(*args, **kwargs):
         process = await spawn(*args, **kwargs)
-        processes.append((process, kwargs.get('start_new_session', False)))
+        processes.append((process, kwargs.get('start_new_session', False), asyncio.get_running_loop()))
+        stage = 'run' if 'run' in args else 'skill_catalog' if 'skill' in args else 'other'
+        print(f'OpenCode trace {monotonic():.3f} process.spawn pid={process.pid} stage={stage}', flush=True)
         if os.environ.get('OPENDIRECTOR_TEST_CLI_STALL') and 'run' in args:
             Path(os.environ['OPENDIRECTOR_TEST_CLI_STALL']).write_text(str(process.pid))
             await asyncio.Event().wait()
         return process
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', tracked_spawn)
     def timed_out():
+        print(f'OpenCode trace {monotonic():.3f} watchdog.fired', flush=True)
         print('Real OpenCode integration timed out; thread stacks:', file=sys.stderr, flush=True)
         faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
-        for process, group in reversed(processes):
+        pending = []
+        for process, group, loop in reversed(processes.copy()):
+            print(f'OpenCode subprocess {process.pid}: returncode={process.returncode}', file=sys.stderr, flush=True)
+            if sys.platform == 'linux' and process.returncode is None:
+                for task in Path(f'/proc/{process.pid}/task').glob('*/children'):
+                    with suppress(OSError):
+                        for child in task.read_text().split():
+                            with suppress(OSError):
+                                state = Path(f'/proc/{child}/stat').read_text().rsplit(') ', 1)[1].split()[0]
+                                print(f'OpenCode child {child}: state={state}', file=sys.stderr, flush=True)
             if process.returncode is None:
+                pending.append((process, loop))
                 try:
                     if group:
                         _signal_tree(process, force=True)
                     else:
                         process.kill()
+                except ProcessLookupError:
+                    pass
                 except OSError as error:
                     print(f'Could not stop CLI process {process.pid}: {error}', file=sys.stderr, flush=True)
+        for process, loop in pending:
+            if not loop.is_running():
+                continue
+            waiter = asyncio.run_coroutine_threadsafe(process.wait(), loop)
+            try:
+                returncode = waiter.result(timeout=2)
+            except TimeoutError:
+                waiter.cancel()
+                print(f'OpenCode subprocess {process.pid}: wait timed out', file=sys.stderr, flush=True)
+                continue
+            if sys.platform == 'linux' and Path(f'/proc/{process.pid}').exists():
+                print(f'OpenCode subprocess {process.pid}: still present in /proc after wait', file=sys.stderr, flush=True)
+                continue
+            print(f'Reaped OpenCode subprocess {process.pid}: returncode={returncode}', file=sys.stderr, flush=True)
         os._exit(1)
     watchdog = threading.Timer(10 if os.environ.get('OPENDIRECTOR_TEST_CLI_STALL') else timeout, timed_out)
     watchdog.daemon = True
@@ -750,22 +841,16 @@ def test_real_opencode_watchdog_cleans_up_stalled_cli(tmp_path):
         pytest.skip('Bundled OpenCode is not installed')
     marker = tmp_path / 'pid'
     case = f'{__file__}::test_real_opencode_native_skill_and_gateway_write[False-default]'
-    result = subprocess.run([sys.executable, '-m', 'pytest', case, '-s', '-q'],
-        env={**os.environ, 'OPENDIRECTOR_REAL_CLI_WORKER': '1', 'OPENDIRECTOR_TEST_CLI_STALL': str(marker)},
+    args, env = isolated_worker_launch(tmp_path, case, {'OPENDIRECTOR_TEST_CLI_STALL': str(marker)})
+    result = subprocess.run(args, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=25)
     assert result.returncode != 0
     assert 'stage: fresh turn' in result.stdout
     assert 'Real OpenCode integration timed out; thread stacks:' in result.stdout
     pid = int(marker.read_text())
+    assert f'Reaped OpenCode subprocess {pid}:' in result.stdout, result.stdout
     if sys.platform == 'linux':
-        # A killed process can briefly remain as a zombie until it is reaped.
-        for _ in range(100):
-            stat = Path(f'/proc/{pid}/stat')
-            if not stat.exists() or stat.read_text().split(') ')[1].startswith('Z'):
-                break
-            time.sleep(.05)
-        else:
-            pytest.fail(f'OpenCode process {pid} survived the watchdog')
+        assert not Path(f'/proc/{pid}').exists(), f'OpenCode process {pid} remains in /proc'
 
 
 
@@ -799,8 +884,20 @@ def test_cancel_native_process_group(tmp_path, monkeypatch, runtime):
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        assert_process_exited(pid)
-        assert_process_exited(int(child_marker.read_text()))
+        async def exited(process: int):
+            # The group signal is synchronous, but the grandchild is reaped by
+            # init/like a different process; under CI load that can lag.
+            deadline = monotonic() + 5
+            while True:
+                try:
+                    assert_process_exited(process)
+                    return
+                except BaseException:
+                    if monotonic() >= deadline:
+                        raise
+                    await asyncio.sleep(.05)
+        await exited(pid)
+        await exited(int(child_marker.read_text()))
     asyncio.run(check())
 
 
@@ -857,3 +954,249 @@ def test_codex_resume_requires_a_persisted_rollout(tmp_path, monkeypatch):
     rollout.parent.mkdir(parents=True)
     rollout.write_text('{}\n')
     assert native.codex_session_available(session)
+
+
+def _plain_line_run(tmp_path, monkeypatch, source, config=None, runtime='opencode'):
+    from opendirector.infrastructure.creation_projects import CreationProjects
+    run = RunContext(runtime=runtime, project_id=uuid4(), turn_id=uuid4(),
+        session=str(uuid4()), conversation_id=uuid4(), runtime_model='test-model',
+        directory=tmp_path, config=config, selected_skills=[],
+        messages=[{'role': 'user', 'content': 'first'}])
+    monkeypatch.setattr(native, 'command', lambda *args, **kwargs:
+        ([sys.executable, '-c', source], dict(os.environ)))
+    instance = AgentRuntimes(CreationProjects(LocalProjects(tmp_path)), None, ModelConfigs(tmp_path))
+    async def consume():
+        events = []
+        async for event in instance.stream(run):
+            events.append(event)
+        return events
+    return asyncio.run(consume())
+
+
+def test_plain_cli_line_before_events_keeps_the_turn(tmp_path, monkeypatch):
+    events = _plain_line_run(tmp_path, monkeypatch,
+        'import json\n'
+        'print("Warning: telemetry disabled", flush=True)\n'
+        'print(json.dumps({"type": "text", "sessionID": "s-1", "part": {"text": "output"}}), flush=True)\n')
+    assert [event['text'] for event in events if event['type'] == 'delta'] == ['output']
+
+
+def test_plain_cli_output_without_events_reports_the_line(tmp_path, monkeypatch):
+    with pytest.raises(ProjectError) as caught:
+        _plain_line_run(tmp_path, monkeypatch,
+            'print("Error: no provider configured for this account", flush=True)\n')
+    assert '未返回可识别的输出' in str(caught.value)
+    assert 'no provider configured for this account' in str(caught.value)
+    assert caught.value.status == 502
+    assert caught.value.code == 'agent_cli_output_invalid'
+
+
+def test_plain_cli_line_never_leaks_the_api_key(tmp_path, monkeypatch):
+    with pytest.raises(ProjectError) as caught:
+        _plain_line_run(tmp_path, monkeypatch,
+            'print("auth failed for secret-key-value", flush=True)\n',
+            config={'id': 'c1', 'modelId': 'm', 'apiKey': 'secret-key-value'})
+    assert 'secret-key-value' not in str(caught.value)
+    assert '[redacted]' in str(caught.value)
+
+
+def test_a_json_log_line_before_events_keeps_the_turn(tmp_path, monkeypatch):
+    events = _plain_line_run(tmp_path, monkeypatch,
+        'import json\n'
+        'print(json.dumps({"level": "info", "message": "telemetry disabled"}), flush=True)\n'
+        'print(json.dumps({"type": "text", "sessionID": "s-1", "part": {"text": "output"}}), flush=True)\n')
+    assert [event['text'] for event in events if event['type'] == 'delta'] == ['output']
+
+
+def test_a_typed_log_line_before_events_keeps_the_turn(tmp_path, monkeypatch):
+    events = _plain_line_run(tmp_path, monkeypatch,
+        'import json\n'
+        'print(json.dumps({"type": "log", "level": "info", "message": "telemetry disabled"}), flush=True)\n'
+        'print(json.dumps({"type": "text", "sessionID": "s-1", "part": {"text": "output"}}), flush=True)\n')
+    assert [event['text'] for event in events if event['type'] == 'delta'] == ['output']
+
+
+def test_a_malformed_claude_assistant_event_keeps_the_turn_running(tmp_path, monkeypatch):
+    events = _plain_line_run(tmp_path, monkeypatch,
+        'import json\n'
+        'print(json.dumps({"type": "assistant", '
+        '"message": {"content": [{"type": "text"}]}}), flush=True)\n'
+        'print(json.dumps({"type": "assistant", '
+        '"message": {"content": [{"type": "text", "text": "done"}]}}), flush=True)\n',
+        runtime='claude')
+    assert [event['text'] for event in events if event['type'] == 'delta'] == ['done']
+    [trace] = (tmp_path / 'agent-runs').glob('*.claude.jsonl')
+    stored = [json.loads(line) for line in trace.read_text(encoding='utf-8').splitlines()]
+    diagnostics = [event['native']['stdout'] for event in stored
+                   if event.get('native', {}).get('type') == 'diagnostic' and 'stdout' in event['native']]
+    assert any('"assistant"' in text for text in diagnostics)
+
+
+def test_a_malformed_opencode_text_event_keeps_the_turn_running(tmp_path, monkeypatch):
+    events = _plain_line_run(tmp_path, monkeypatch,
+        'import json\n'
+        'print(json.dumps({"type": "text", "part": {"text": 3}}), flush=True)\n'
+        'print(json.dumps({"type": "text", "sessionID": "s-1", '
+        '"part": {"text": "done"}}), flush=True)\n')
+    assert [event['text'] for event in events if event['type'] == 'delta'] == ['done']
+    [trace] = (tmp_path / 'agent-runs').glob('*.opencode.jsonl')
+    stored = [json.loads(line) for line in trace.read_text(encoding='utf-8').splitlines()]
+    diagnostics = [event['native']['stdout'] for event in stored
+                   if event.get('native', {}).get('type') == 'diagnostic' and 'stdout' in event['native']]
+    assert any('"part"' in text for text in diagnostics)
+
+
+def test_a_malformed_opencode_text_event_is_not_counted_as_parsed(tmp_path, monkeypatch):
+    with pytest.raises(ProjectError) as caught:
+        _plain_line_run(tmp_path, monkeypatch,
+            'import json\n'
+            'print(json.dumps({"type": "text", "part": {}}), flush=True)\n')
+    assert caught.value.code == 'agent_cli_output_invalid'
+    assert '"part"' in str(caught.value)
+
+
+def test_a_truncated_plain_line_is_redacted_before_it_is_trimmed(tmp_path, monkeypatch):
+    with pytest.raises(ProjectError) as caught:
+        _plain_line_run(tmp_path, monkeypatch,
+            'print("x" * 190 + "secret-key-value", flush=True)\n',
+            config={'id': 'c1', 'modelId': 'm', 'apiKey': 'secret-key-value'})
+    assert 'secret-key' not in str(caught.value)
+    assert '[redacted]' in str(caught.value)
+
+
+def test_multiple_plain_lines_keep_only_the_first_for_the_exit_reason(tmp_path, monkeypatch):
+    source = ('import sys\n'
+        'sys.stdin.read()\n'
+        'print("first warning", flush=True)\n'
+        'print("second warning", flush=True)\n'
+        'sys.exit(1)\n')
+    with pytest.raises(ProjectError) as caught:
+        _plain_line_run(tmp_path, monkeypatch, source)
+    assert '进程退出' in str(caught.value)
+    assert 'first warning' in str(caught.value)
+    assert 'second warning' not in str(caught.value)
+    [trace] = (tmp_path / 'agent-runs').glob('*.opencode.jsonl')
+    stored = trace.read_text(encoding='utf-8')
+    assert 'first warning' in stored
+    assert 'second warning' in stored
+
+
+def test_the_stored_trace_redacts_a_truncated_stderr(tmp_path, monkeypatch):
+    source = ('import sys\n'
+        'sys.stdin.read()\n'
+        'sys.stderr.write("y" * 8000 + "\\n" + "secret-key-value" + "\\n" + "z" * 4000)\n'
+        'sys.exit(1)\n')
+    with pytest.raises(ProjectError):
+        _plain_line_run(tmp_path, monkeypatch, source,
+            config={'id': 'c1', 'modelId': 'm', 'apiKey': 'secret-key-value'})
+    [trace] = (tmp_path / 'agent-runs').glob('*.opencode.jsonl')
+    stored = trace.read_text(encoding='utf-8')
+    assert '"diagnostic"' in stored
+    assert '[redacted]' in stored
+    assert 'key-value' not in stored
+
+
+def test_a_stderr_secret_split_across_reads_is_redacted(tmp_path, monkeypatch):
+    source = ('import sys\n'
+        'sys.stdin.read()\n'
+        'sys.stderr.write("y" * 8180 + "secret-key-value" + "\\n")\n'
+        'sys.exit(1)\n')
+    with pytest.raises(ProjectError):
+        _plain_line_run(tmp_path, monkeypatch, source,
+            config={'id': 'c1', 'modelId': 'm', 'apiKey': 'secret-key-value'})
+    [trace] = (tmp_path / 'agent-runs').glob('*.opencode.jsonl')
+    stored = trace.read_text(encoding='utf-8')
+    assert '"diagnostic"' in stored
+    assert '[redacted]' in stored
+    assert 'key-value' not in stored
+
+
+EXITING_CLI = '''import sys
+sys.stdin.read()
+print('error: invalid provider configuration')
+sys.exit(1)
+'''
+
+QUIET_EXIT_CLI = '''import sys
+sys.stdin.read()
+print('error: missing ANTHROPIC_API_KEY')
+'''
+
+LOG_ONLY_CLI = '''import json, sys
+sys.stdin.read()
+print(json.dumps({'level': 'error', 'message': 'provider unavailable'}), flush=True)
+'''
+
+TYPED_LOG_ONLY_CLI = '''import json, sys
+sys.stdin.read()
+print(json.dumps({'type': 'log', 'level': 'error', 'message': 'provider unavailable'}), flush=True)
+'''
+
+REJECTED_LOGIN = '''import json, sys
+sys.stdin.read()
+print(json.dumps({'type':'assistant','error':'authentication_failed',
+                  'message':{'content':[]}}))
+'''
+
+
+def broken_cli_turn(tmp_path, monkeypatch, script, runtime='opencode'):
+    local = LocalProjects(tmp_path)
+    source = tmp_path / 'broken_cli.py'
+    source.write_text(script)
+    monkeypatch.setattr(native, 'command',
+        lambda *args, **kwargs: ([sys.executable, str(source)], dict(os.environ)))
+    monkeypatch.setattr(native, 'executable', lambda _: sys.executable)
+    with TestClient(create_app(local), headers={'X-OpenDirector-Request': '1',
+            'X-OpenDirector-Session': str(uuid4())}) as client:
+        path = project(client)
+        response = client.post(path + '/assistant/turns', json={'id': str(uuid4()),
+            'runtime': runtime, 'runtimeModel': 'test-model', 'text': 'hello'})
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
+        return path, client, events
+
+
+def test_a_cli_that_exits_stores_its_own_reason(tmp_path, monkeypatch):
+    path, client, events = broken_cli_turn(tmp_path, monkeypatch, EXITING_CLI)
+    reply = events[-1]['conversation']['messages'][-1]
+    assert reply['errorCode'] == 'agent_cli_exit', reply
+    assert 'invalid provider configuration' in reply['error']
+    reloaded = client.get(path + '/assistant').json()['messages'][-1]
+    assert reloaded['error'] == reply['error']
+    assert reloaded['errorCode'] == 'agent_cli_exit'
+
+
+def test_a_cli_with_no_readable_event_stores_its_own_reason(tmp_path, monkeypatch):
+    path, client, events = broken_cli_turn(tmp_path, monkeypatch, QUIET_EXIT_CLI)
+    reply = events[-1]['conversation']['messages'][-1]
+    assert reply['errorCode'] == 'agent_cli_output_invalid', reply
+    assert 'missing ANTHROPIC_API_KEY' in reply['error']
+
+
+def test_a_cli_that_prints_only_log_json_stores_its_own_reason(tmp_path, monkeypatch):
+    path, client, events = broken_cli_turn(tmp_path, monkeypatch, LOG_ONLY_CLI)
+    reply = events[-1]['conversation']['messages'][-1]
+    assert reply['errorCode'] == 'agent_cli_output_invalid', reply
+    assert 'provider unavailable' in reply['error']
+    reloaded = client.get(path + '/assistant').json()['messages'][-1]
+    assert reloaded['error'] == reply['error']
+    assert reloaded['errorCode'] == 'agent_cli_output_invalid'
+
+
+def test_a_cli_that_prints_only_typed_log_json_stores_its_own_reason(tmp_path, monkeypatch):
+    path, client, events = broken_cli_turn(tmp_path, monkeypatch, TYPED_LOG_ONLY_CLI)
+    reply = events[-1]['conversation']['messages'][-1]
+    assert reply['errorCode'] == 'agent_cli_output_invalid', reply
+    assert 'provider unavailable' in reply['error']
+    reloaded = client.get(path + '/assistant').json()['messages'][-1]
+    assert reloaded['error'] == reply['error']
+    assert reloaded['errorCode'] == 'agent_cli_output_invalid'
+
+
+def test_a_rejected_login_is_stored_with_its_cause(tmp_path, monkeypatch):
+    path, client, events = broken_cli_turn(tmp_path, monkeypatch, REJECTED_LOGIN, runtime='claude')
+    reply = events[-1]['conversation']['messages'][-1]
+    assert reply['errorCode'] == 'agent_cli_login', reply
+    assert reply['text'] == ''
+    reloaded = client.get(path + '/assistant').json()['messages'][-1]
+    assert reloaded['errorCode'] == 'agent_cli_login'
+    assert reloaded['error'] == reply['error']

@@ -65,8 +65,11 @@ def test_menu_derivations_follow_published_rules_then_the_catalog():
         'magi2-media-prompt-optional': True,
         'magi2-text-prompt-required': False,
         'other-model-prompt-required': False,
+        'happywan-frame-prompt-optional': True,
+        'happywan-edit-prompt-required': False,
         'image-ratios-drop-auto-and-duplicates': ['auto', '16:9', '1:1'],
         'video-published-first-last-is-auto-only': ['auto'],
+        'video-first-last-comfyui-keeps-ratios': ['auto', '16:9', '9:16'],
         'video-published-ratios-keep-order': ['auto', '9:16', '9:16'],
         'video-empty-published-ratios-are-present': ['auto'],
         'volcengine-uses-catalog': catalog,
@@ -112,7 +115,7 @@ def test_first_frame_image_cap_uses_the_shared_limit():
     from opendirector.domain.creation.generation import ResolvedReference, VideoGenerationSpec
     from opendirector.domain.creation.models import ModelConfigPublic
     from opendirector.domain.input_rules import input_rules
-    from opendirector.domain.rule_facts import FRAME_IMAGE_LIMIT, MAX_REFERENCES
+    from opendirector.domain.rule_facts import FRAME_IMAGE_LIMIT
 
     project = UUID(int=1)
 
@@ -140,8 +143,6 @@ def test_first_frame_image_cap_uses_the_shared_limit():
     validate_generation(spec, public, tuple(image_ref(number) for number in range(FRAME_IMAGE_LIMIT)))
     with pytest.raises(ValueError, match=str(FRAME_IMAGE_LIMIT)):
         validate_generation(spec, public, tuple(image_ref(number) for number in range(FRAME_IMAGE_LIMIT + 1)))
-    with pytest.raises(ValueError, match='参考素材数量超过上限'):
-        validate_generation(spec, public, tuple(image_ref(number) for number in range(MAX_REFERENCES + 1)))
 
 
 def test_fractional_duration_is_published_only_for_vllm_omni_h3_profiles():
