@@ -20,8 +20,9 @@ from opendirector.integrations.fasth3 import generation_fields as fasth3_generat
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.reference_inputs import generation_references, references
-from opendirector.media.processing import extract_video_frames
 from opendirector.integrations.volcengine import DEFAULT_POLL_RETRY_DELAYS, bounded, endpoint, retry_poll
+from opendirector.media.async_work import blocking
+from opendirector.media.processing import extract_video_frames
 from opendirector.media.probe import require_ffprobe
 
 FPS = 24
@@ -180,7 +181,7 @@ class VllmOmniGeneration:
                 external_id = task.get('externalTaskId')
                 if not external_id:
                     prepared = await asyncio.to_thread(generation_references, self.store, task, config)
-                    fields, files = self.form(config, task, prepared)
+                    fields, files = await blocking(self.form, config, task, prepared)
                     # Always multipart, as the API documents, even without uploads.
                     parts = [(name, (None, value)) for name, value in fields.items()] + files
                     async with client.stream('POST', base, headers=headers, files=parts, extensions={'model_parameters': {'fields': fields, 'file_count': len(files)}}) as response:

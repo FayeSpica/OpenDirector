@@ -6,6 +6,7 @@ import io
 import json
 import shutil
 import subprocess
+import threading
 from uuid import uuid4
 
 import httpx
@@ -404,3 +405,50 @@ def test_fasth3_guided_job_uses_native_multipart_only_with_deployment_opt_in(tmp
     ]
     assert files == [('input_references', 'video_1.mp4', 'video/mp4'), ('guide_files', 'guide_0.png', 'image/png'),
                      ('guide_files', 'guide_1.png', 'image/png')]
+
+
+def test_slow_h3_guide_extraction_keeps_peer_generation_and_cancel_responsive(monkeypatch):
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    image = png()
+
+    def extract(data, frames):
+        assert data == b'guide-video' and frames == (21, 0)
+        entered.set()
+        release.wait(2)
+        finished.set()
+        return image, image
+
+    class Store:
+        def asset(self, owner, asset_id):
+            assert (owner, asset_id) == ('project', 'upstream')
+            return b'guide-video', {'id': asset_id, 'name': 'guide.mp4', 'type': 'video/mp4'}
+
+    monkeypatch.setattr('opendirector.integrations.vllm_omni.extract_video_frames', extract)
+    monkeypatch.setattr('opendirector.integrations.vllm_omni.generation_references', lambda *args: prepared())
+    server = FakeOmni(b'result-video')
+    adapter = VllmOmniGeneration(Store(), httpx.MockTransport(server), poll_interval=0)
+    task = {'projectId': 'project', 'videoMode': 'reference', 'parameters': {'duration': 5},
+            'h3Guide': {'assetId': 'upstream', 'frames': (21, 0)}}
+    accepted = []
+
+    async def submitted(external_id):
+        accepted.append(external_id)
+
+    async def run():
+        pending = asyncio.create_task(adapter.generate(H3, task, submitted))
+        try:
+            assert await asyncio.to_thread(entered.wait, 1)
+            assert not finished.is_set()
+            peer = {key: value for key, value in task.items() if key != 'h3Guide'}
+            assert await adapter.generate(H3, peer, submitted) == ('mp4', b'result-video')
+            await adapter.cancel(H3, 'earlier-job')
+            assert not pending.done()
+            assert not finished.is_set()
+            assert len(server.posts) == 1
+        finally:
+            release.set()
+            await pending
+        assert finished.is_set()
+        assert len(server.posts) == len(accepted) == 2
+
+    asyncio.run(run())

@@ -24,7 +24,7 @@ from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import CommandReceipt, command_fingerprint
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.generation import (
-    resolve_h3_timeline_guide,DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec,
+    resolve_h3_timeline_guide, DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec,
                                                      reference_music_seconds, validate_generation)
 from opendirector.domain.creation.models import ModelConfigPublic, ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot

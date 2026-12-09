@@ -1,11 +1,12 @@
 {
   "provider": "in-process double returning the synthetic fixture bytes",
+  "sourceSha256": "3fde75553c8542436e472dd11bb4abd234cf36559e2c97d846b6b74b60d47dc5",
   "runs": {
     "anchor": {
       "sourceFrames": null,
       "requestFields": {
         "model": "FastH3-Omni",
-        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4\ufffd\ufffd\ufffd<Video 1>",
+        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4：<Video 1>",
         "fps": "24",
         "num_frames": "124",
         "size": "832x480",
@@ -23,7 +24,8 @@
       ],
       "accepted": [
         "video_gen_1"
-      ]
+      ],
+      "outputSha256": "3fde75553c8542436e472dd11bb4abd234cf36559e2c97d846b6b74b60d47dc5"
     },
     "forward": {
       "sourceFrames": [
@@ -32,7 +34,7 @@
       ],
       "requestFields": {
         "model": "FastH3-Omni",
-        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4\ufffd\ufffd\ufffd<Video 1>",
+        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4：<Video 1>",
         "fps": "24",
         "num_frames": "124",
         "size": "832x480",
@@ -62,7 +64,8 @@
       ],
       "accepted": [
         "video_gen_1"
-      ]
+      ],
+      "outputSha256": "3fde75553c8542436e472dd11bb4abd234cf36559e2c97d846b6b74b60d47dc5"
     },
     "reverse": {
       "sourceFrames": [
@@ -71,7 +74,7 @@
       ],
       "requestFields": {
         "model": "FastH3-Omni",
-        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4\ufffd\ufffd\ufffd<Video 1>",
+        "prompt": "Preserve the motion of the synthetic test pattern.\nsource.mp4：<Video 1>",
         "fps": "24",
         "num_frames": "124",
         "size": "832x480",
@@ -101,7 +104,8 @@
       ],
       "accepted": [
         "video_gen_1"
-      ]
+      ],
+      "outputSha256": "3fde75553c8542436e472dd11bb4abd234cf36559e2c97d846b6b74b60d47dc5"
     }
   }
 }

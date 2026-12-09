@@ -10,7 +10,6 @@ from pydantic import Field, JsonValue, model_validator
 from opendirector.domain.minimax_models import MINIMAX_MODELS
 from opendirector.domain import opendev_magi
 from opendirector.domain.image_presets import PRESETS
-from opendirector.domain.projects import ProjectError
 from opendirector.domain.generation import GenerationFailure, ResultCheck
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import (
@@ -53,6 +52,8 @@ class H3Segment(Contract):
         if (self.guideReferenceId is None) != (self.sourceFrames is None):
             raise ValueError('导帧来源与源帧号必须同时填写。')
         return self
+
+
 class VideoReferenceUrl(Contract):
     kind: Literal['image', 'video', 'audio'] = Field(description='Media type of the remote reference.')
     url: str = Field(min_length=9, max_length=4096, pattern=r'^https://',
