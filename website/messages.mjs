@@ -63,9 +63,9 @@ export const messages = {
     promoSpec: "Product overview · 58 seconds · 1920 × 1080 · 30 fps",
     workflowEyebrow: "Workflow",
     workflowTitle: "How to make a short film",
-    workflowIntro: "You and your agent work on the same project. You can ask the agent to generate assets and continue editing them on the canvas or timeline.",
+    workflowIntro: "You and your agent work on the same project. Ask the agent to generate assets. You can then edit them on the canvas or timeline.",
     steps: [
-      { title: "Describe the video", body: "Describe the video in Chat or Canvas. If you have references, attach them to help the agent plan the work." },
+      { title: "Describe the video", body: "Tell the agent what you want to make in Chat or Canvas. If you have references, attach them to help the agent plan the work." },
       { title: "Generate assets", body: "The agent uses the models you connect to generate text, images, audio, or shots for the video." },
       { title: "Choose what to use", body: "Compare versions on the canvas. Pick the assets you want and edit them as needed." },
       { title: "Edit and export", body: "Place the clips you chose on the timeline. Arrange the clips, add captions, and export an MP4." },
