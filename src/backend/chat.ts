@@ -108,6 +108,7 @@ export interface ChatMessage {
   skills?: string[];
   model?: string | null;
   modelIsCliDefault?: boolean;
+  reportedModel?: string;
   runtimeModel?: string | null;
   thinking?: Thinking;
   source?: "preview" | "model";

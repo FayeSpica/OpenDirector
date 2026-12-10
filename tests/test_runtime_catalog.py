@@ -113,8 +113,9 @@ def test_codex_default_is_forwarded_to_isolated_launch(tmp_path, monkeypatch):
         directory=tmp_path, config=None, messages=[], selected_skills=[])
     async def consume():
         return [event async for event in runtimes.stream(run)]
-    asyncio.run(consume())
+    events = asyncio.run(consume())
     assert seen == ['configured-model']
+    assert events[0] == {'type': 'model', 'model': 'configured-model'}
     assert run.runtime_model is None
 
 

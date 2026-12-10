@@ -1139,7 +1139,7 @@ print(json.dumps({'type':'assistant','error':'authentication_failed',
 '''
 
 
-def broken_cli_turn(tmp_path, monkeypatch, script, runtime='opencode'):
+def broken_cli_turn(tmp_path, monkeypatch, script, runtime='opencode', runtime_model='test-model'):
     local = LocalProjects(tmp_path)
     source = tmp_path / 'broken_cli.py'
     source.write_text(script)
@@ -1150,7 +1150,7 @@ def broken_cli_turn(tmp_path, monkeypatch, script, runtime='opencode'):
             'X-OpenDirector-Session': str(uuid4())}) as client:
         path = project(client)
         response = client.post(path + '/assistant/turns', json={'id': str(uuid4()),
-            'runtime': runtime, 'runtimeModel': 'test-model', 'text': 'hello'})
+            'runtime': runtime, 'runtimeModel': runtime_model, 'text': 'hello'})
         events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
         return path, client, events
 
@@ -1200,3 +1200,37 @@ def test_a_rejected_login_is_stored_with_its_cause(tmp_path, monkeypatch):
     reloaded = client.get(path + '/assistant').json()['messages'][-1]
     assert reloaded['errorCode'] == 'agent_cli_login'
     assert reloaded['error'] == reply['error']
+
+
+def test_reported_model_comes_from_each_cli_public_stream():
+    assert native.reported_model('claude', {'type': 'system', 'subtype': 'init', 'model': 'claude-sonnet-5-5'}) == 'claude-sonnet-5-5'
+    assert native.reported_model('claude', {'type': 'assistant', 'model': 'x'}) is None
+    assert native.reported_model('antigravity', {'event': 'init', 'init': {'model': 'gemini-4-neon-high'}}) is None
+    session = {'jsonrpc': '2.0', 'id': 2, 'result': {'sessionId': 's', 'configOptions': [
+        {'id': 'reasoning_effort', 'currentValue': 'high'},
+        {'id': 'model', 'currentValue': '["deepseek-account","deepseek-flash"]', 'options': [
+            {'group': 'deepseek-official', 'options': [{'value': '["deepseek-official","deepseek-flash"]', 'name': 'Official Flash'}]},
+            {'group': 'deepseek-account', 'options': [{'value': '["deepseek-account","deepseek-flash"]', 'name': 'DeepSeek-V4.1-Flash'}]}]}]}}
+    assert native.reported_model('deepseek', session) == 'DeepSeek-V4.1-Flash'
+    session['result']['configOptions'][1]['currentValue'] = '["gone","model"]'
+    assert native.reported_model('deepseek', session) is None
+    assert native.reported_model('deepseek', {'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': 1}}) is None
+    assert native.reported_model('codex', {'type': 'thread.started', 'thread_id': 't'}) is None
+
+
+CLAUDE_REPORTING_CLI = '''import json, sys
+sys.stdin.read()
+print(json.dumps({'type':'system','subtype':'init','session_id':'reported','model':'claude-reported'}))
+print(json.dumps({'type':'system','subtype':'init','session_id':'reported','model':'claude-later'}))
+print(json.dumps({'type':'assistant','session_id':'reported','message':{'content':[{'type':'text','text':'done'}]}}))
+'''
+
+
+@pytest.mark.parametrize('runtime_model, stored', [(None, 'claude-reported'), ('sonnet', None)])
+def test_a_cli_default_turn_keeps_the_model_the_cli_reported(tmp_path, monkeypatch, runtime_model, stored):
+    path, client, events = broken_cli_turn(tmp_path, monkeypatch, CLAUDE_REPORTING_CLI, 'claude', runtime_model)
+    assert events[-1]['error'] is None, events
+    assert all(event['type'] != 'model' for event in events)
+    reply = client.get(path + '/assistant').json()['messages'][-1]
+    assert reply['modelIsCliDefault'] is (runtime_model is None)
+    assert reply.get('reportedModel') == stored

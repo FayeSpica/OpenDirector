@@ -199,6 +199,21 @@ EVENT_TYPES = {
 }
 
 
+def reported_model(runtime: str, raw: dict) -> str | None:
+    if runtime == 'claude' and raw.get('type') == 'system' and raw.get('subtype') == 'init':
+        model = raw.get('model')
+    elif runtime == 'deepseek' and isinstance(raw.get('result'), dict):
+        options = raw['result'].get('configOptions') or []
+        select = next((item for item in options if isinstance(item, dict) and item.get('id') == 'model'), {})
+        choices = [choice for group in select.get('options') or [] if isinstance(group, dict)
+                   for choice in group.get('options', [group]) if isinstance(choice, dict)]
+        current = select.get('currentValue')
+        model = next((choice.get('name') for choice in choices if current and choice.get('value') == current), None)
+    else:
+        model = None
+    return model if isinstance(model, str) and model else None
+
+
 def event_like(runtime: str, raw: dict) -> bool:
     kind = raw.get('event') if runtime == 'antigravity' else raw.get('type')
     if not isinstance(kind, str):
@@ -487,6 +502,8 @@ class NativeRuntime:
                         trace.write(json.dumps(event, ensure_ascii=False) + '\n')
                         trace.flush()
                         if 'native' in event:
+                            if reported := reported_model(runtime, event['native']):
+                                yield {'type': 'model', 'model': reported}
                             for item in (deepseek.events(event['native'], native_calls) if runtime == 'deepseek'
                                     else pi.events(event['native'], pi_state) if runtime == 'pi'
                                     else antigravity.events(event['native'], antigravity_state) if runtime == 'antigravity'

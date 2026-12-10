@@ -164,6 +164,8 @@ if args.assistant_fixture:
 
     async def fixture_agent(self, run):
         assistant_contexts.append(run.messages)
+        if run.runtime == 'codex' and not run.runtime_model:
+            yield {'type': 'model', 'model': 'gpt-fixture'}
         prompt = run.messages[-1]['content'].partition('\n')[0]
         if prompt == 'Result card: timeline':
             # A timeline-only delivery uses the same command and run ledger as an Agent turn.

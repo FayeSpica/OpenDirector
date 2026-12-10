@@ -138,8 +138,8 @@ try {
     await route.fulfill({ json: rows.map((row) => row.id === "codex" ? { ...row, available: true, status: "ready" } : row) });
   });
   await page.route("**/runtimes/codex/models*", (route) => route.fulfill({ json: [
-    { id: "gpt-fixture", label: "GPT Fixture", efforts: [], isDefault: true },
-    { id: "gpt-other", label: "GPT Other", efforts: [] },
+    { id: "gpt-fixture", label: "GPT Fixture", efforts: [] },
+    { id: "gpt-other", label: "GPT Other", efforts: [], isDefault: true },
   ] }));
   await page.goto(base);
   await projectName.filter({ hasText: /^未命名项目$/ }).waitFor();

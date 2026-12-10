@@ -146,6 +146,8 @@ class AgentRuntimes:
         runtime_spec(run.runtime)
         if run.runtime == 'codex' and not run.runtime_model:
             run = replace(run, runtime_model=await resolve_runtime_model(run.runtime, run.runtime_model))
+            if run.runtime_model:
+                yield {'type': 'model', 'model': run.runtime_model}
         gateway = ToolGateway(self.business, run)
         try:
             adapter = self.jiuwenswarm if run.runtime == 'jiuwenswarm' else self.adapter
