@@ -455,6 +455,7 @@ try {
       .waitFor();
     await page.locator(".cw-workspace").focus();
     await page.keyboard.press("Shift+1");
+    await page.locator(`.react-flow__node[data-id="${task.canvas.targetNodeId}"] video.cw-video-preview`).hover();
     await page.waitForFunction((id) => {
       const video = document.querySelector(
         `.react-flow__node[data-id="${id}"] video.cw-video-preview`,

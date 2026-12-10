@@ -769,7 +769,7 @@
       "file": "large_video_import.mjs",
       "lanes": ["gate"],
       "previewSafe": false,
-      "note": "Large MP4 file input, original asset bytes and stable canvas binding after reload."
+      "note": "Large MP4 import, exact original bytes, poster-only reload, and deferred original playback."
     },
     {
       "file": "example_canvas_picker.mjs",

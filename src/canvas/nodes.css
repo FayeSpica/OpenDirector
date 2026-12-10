@@ -129,6 +129,19 @@
   border-radius: 9px;
 }
 
+.cw-video-load-status {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  max-width: 90%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(16, 18, 22, 0.84);
+  color: #f4f5f7;
+  font-size: 12px;
+  text-align: center;
+}
+
 .cw-video-compat-tip {
   position: absolute;
   top: 10px;

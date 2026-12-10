@@ -23,6 +23,7 @@ export const canvasNodes = {
   "canvasNodes.upload.missing": "素材未找到，请重新选择",
   "canvasNodes.media.loading": "素材加载中",
   "canvasNodes.media.failed": "素材加载失败",
+  "canvasNodes.media.posterUnavailable": "无法显示缩略图",
   "canvasNodes.media.retry": "重试",
   "canvasNodes.upload.aria": "上传{kind}",
   "canvasNodes.upload.local": "本地上传",

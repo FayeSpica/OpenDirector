@@ -15,6 +15,7 @@ import { TooltipButton } from "./TooltipButton";
 import { GeneratingOverlay } from "./GeneratingOverlay";
 import { TimelinePendingVideo } from "./TimelineOutput";
 import { CanvasVideoPreview } from "./CanvasMediaPreview";
+import { parseAssetSource } from "../backend/assetSource.ts";
 import { MotionCardPreview } from "./motion/MotionCardPreview";
 import { hasWebMotionContent } from "./motion/motionWebDoc";
 import { useMotionNodeBackgroundStatus } from "./motion/motionRunStore";
@@ -54,14 +55,15 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
   const { t } = useI18n();
   const actions = useContext(CanvasActionsContext);
   const kind = data.kind;
-  const hasAsset = Boolean(data.src) && data.assetState !== "missing";
+  const posterFirst = kind === "video" && Boolean(parseAssetSource(data.src));
+  const hasAsset = Boolean(data.src) && (posterFirst || data.assetState !== "missing");
   const [viewportProbe, inViewport] = useInViewport<HTMLSpanElement>();
   const mediaEnabled = useContext(AssetMediaActive) && inViewport;
   const media = useAssetMedia(
-    ["image", "video", "audio"].includes(kind) ? data.src : undefined,
+    !posterFirst && ["image", "video", "audio"].includes(kind) ? data.src : undefined,
     mediaEnabled,
   );
-  const mediaPending = Boolean(data.src) && media.state !== "ready";
+  const mediaPending = !posterFirst && Boolean(data.src) && media.state !== "ready";
   const locked = Boolean(actions?.isLocked(id));
   const activity = ["text", "image", "video", "audio", "motion"].includes(kind)
     ? actions?.generationActivity(id)
@@ -190,7 +192,10 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
           {kind === "video" && (
             <CanvasVideoPreview
               className="cw-video-preview"
-              src={media.src}
+              key={data.src}
+              src={posterFirst ? data.src : media.src}
+              posterFirst={posterFirst}
+              initialDuration={data.media?.durationSeconds}
               assetSource={data.src}
               itemId={id}
               locked={locked}
@@ -216,6 +221,7 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
           {kind === "audio" && data.mimeType?.startsWith("video/") && (
             <CanvasVideoPreview
               className="cw-video-preview"
+              key={data.src}
               src={media.src}
               assetSource={data.src}
               itemId={id}
@@ -359,6 +365,31 @@ export const CanvasNodeView = memo(
     previous.selected === next.selected,
 );
 
+function CanvasVideoCover({ source, title }: { source: string; title: string }) {
+  const t = useI18n().t;
+  const poster = useAssetMedia(source, undefined, "thumbnail");
+  return poster.src ? (
+    <img src={poster.src} alt={title} draggable={false} />
+  ) : (
+    <div className="cw-domain-card-empty" role="status" aria-busy={poster.state === "loading"}>
+      <CanvasIcon name="video" size={30} />
+      <span>{t(poster.state === "loading" ? "canvasNodes.media.loading" : "canvasNodes.media.posterUnavailable")}</span>
+      {poster.state === "failed" && (
+        <button
+          type="button"
+          className="cw-placeholder-upload nodrag nopan"
+          onClick={(event) => {
+            event.stopPropagation();
+            poster.retry();
+          }}
+        >
+          {t("canvasNodes.media.retry")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function DomainCard({
   id,
   data,
@@ -398,7 +429,9 @@ function DomainCard({
           {kind === "motion" && data.motion && hasWebMotionContent(data.motion.web) ? (
             <MotionCardPreview motion={data.motion} />
           ) : resource ? (
-            <ResourcePreview resource={resource} controls={false} />
+            resource.kind === "video" && parseAssetSource(resource.src)
+              ? <CanvasVideoCover source={resource.src!} title={resource.title} />
+              : <ResourcePreview resource={resource} controls={false} />
           ) : kind === "stack" && member?.type === "text" ? (
             <pre>
               {member.data.text ||

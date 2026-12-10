@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { VideoControls } from "./CanvasVideoControls";
+import { useT } from "../i18n/I18nProvider.tsx";
 import { VideoCompatibilityTip } from "./VideoCompatibilityTip";
 import { useAssetMedia } from "./useAssetMedia.tsx";
 
@@ -19,7 +20,8 @@ const HOVER_PLAY_DELAY_MS = 300;
 const Playback = createContext<{
   blocked: boolean;
   claim: (element: HTMLMediaElement) => void;
-}>({ blocked: false, claim: () => {} });
+  owns: (element: HTMLMediaElement) => boolean;
+}>({ blocked: false, claim: () => {}, owns: () => true });
 
 export function useCanvasPlayback() {
   return useContext(Playback);
@@ -51,9 +53,10 @@ export function CanvasPlaybackProvider({
     if (owner.current && owner.current !== element) owner.current.pause();
     owner.current = element;
   }, []);
+  const owns = useCallback((element: HTMLMediaElement) => owner.current === element, []);
   const value = useMemo(
-    () => ({ blocked: blocked || !visible, claim }),
-    [blocked, visible, claim],
+    () => ({ blocked: blocked || !visible, claim, owns }),
+    [blocked, visible, claim, owns],
   );
   return <Playback.Provider value={value}>{children}</Playback.Provider>;
 }
@@ -61,7 +64,8 @@ export function CanvasPlaybackProvider({
 export type CanvasVideoPreviewProps = ComponentProps<"video"> & {
   /** Mirrors React Flow's selection flag so controls stay visible when selected. */
   selected?: boolean;
-  /** Original asset source URI (e.g. creation://...) for compatibility checks. */
+  posterFirst?: boolean;
+  initialDuration?: number;
   assetSource?: string;
   /** Owning canvas item ID, enabling one-click compatible conversion. */
   itemId?: string;
@@ -88,82 +92,80 @@ export function CanvasVideoPreview({
   itemId,
   locked = false,
   readOnly = false,
+  posterFirst = false,
+  initialDuration = 0,
   ...props
 }: CanvasVideoPreviewProps) {
+  const t = useT();
   const playback = useContext(Playback);
-  const resolved = useAssetMedia(props.src);
+  const [requested, setRequested] = useState(false);
+  const [manualPlay, setManualPlay] = useState(false);
+  const [hoverReady, setHoverReady] = useState(false);
+  const resolved = useAssetMedia(props.src, !posterFirst || requested);
+  const poster = useAssetMedia(posterFirst ? props.src : undefined, undefined, "thumbnail");
   const element = useRef<HTMLVideoElement>(null);
-  const wrapper = useRef<HTMLDivElement>(null);
+  const requestedSeek = useRef<number | undefined>(undefined);
+  const mutedRef = useRef(false);
+  const playIntent = useRef(false);
   const [hovered, setHovered] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
   // Mirrors `ended` so the effect can decide whether a hover should trigger play.
   const ended = useRef(false);
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(initialDuration);
   const [currentTime, setCurrentTime] = useState(0);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
-  const previousSrc = useRef(props.src);
-
   const controlsVisible = hovered || selected;
+  const mayHoverPlay = hovered && !playback.blocked && !userPaused;
+  const shouldPlay = !playback.blocked && (manualPlay || (mayHoverPlay && hoverReady));
 
-  // Reset per-source state so a regenerated clip starts from a clean slate.
   useEffect(() => {
-    if (previousSrc.current === props.src) return;
-    previousSrc.current = props.src;
-    ended.current = false;
-    setHovered(false);
-    setUserPaused(false);
-    setCurrentTime(0);
-    setDuration(0);
-    setPlaybackError(false);
-  }, [props.src]);
-
-  const pause = useCallback(() => {
-    element.current?.pause();
-  }, []);
-
-  // Drive hover playback. Blocked or finished media is paused; a hover always
-  // restarts playback from the beginning when the previous run ended.
-  useEffect(() => {
-    const media = element.current;
-    if (!media) return;
-    if (!hovered || playback.blocked || userPaused) {
-      pause();
+    if (!mayHoverPlay) {
+      setHoverReady(false);
       return;
     }
+    const timer = setTimeout(() => {
+      const media = element.current;
+      if (!media) return;
+      playback.claim(media);
+      setRequested(true);
+      setHoverReady(true);
+    }, HOVER_PLAY_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [mayHoverPlay, playback]);
+
+  useEffect(() => {
+    if (playback.blocked) setManualPlay(false);
+  }, [playback.blocked]);
+
+  const startPlayback = useCallback((media: HTMLVideoElement) => {
     if (ended.current) {
       ended.current = false;
       media.currentTime = 0;
       setCurrentTime(0);
     }
-    let active = true;
-    const timer = setTimeout(() => {
-      // Always play at full volume so the loudness matches the system output.
-      media.volume = 1;
-      playback.claim(media);
-      void media
-        .play()
-        .then(() => {
-          if (!active) media.pause();
-        })
-        .catch(() => {
-          // The browser refused audible autoplay because the page has no user
-          // activation yet. Retry muted so the visual preview still plays; the
-          // mute button reflects that the sound is off.
-          if (!active) return;
-          media.muted = true;
-          setMuted(true);
-          void media.play().catch(() => {});
-        });
-    }, HOVER_PLAY_DELAY_MS);
-    return () => {
-      active = false;
-      clearTimeout(timer);
+    media.volume = 1;
+    media.muted = mutedRef.current;
+    void media.play().catch(() => {
+      if (element.current !== media || !playback.owns(media) || !media.hasAttribute("src") ||
+          !playIntent.current) return;
+      media.muted = true;
+      void media.play().catch(() => {});
+    });
+  }, [playback]);
+
+  useEffect(() => {
+    const media = element.current;
+    playIntent.current = shouldPlay;
+    if (!media) return;
+    if (!shouldPlay) {
       media.pause();
-    };
-  }, [hovered, playback, userPaused, pause]);
+      return;
+    }
+    if (resolved.src && media.paused && playback.owns(media)) startPlayback(media);
+  }, [shouldPlay, resolved.src, playback, startPlayback]);
 
   // Paint the progress bar on rAF: `timeupdate` only fires around 4Hz, which
   // looks jumpy while the video plays.
@@ -193,43 +195,48 @@ export function CanvasVideoPreview({
 
   const togglePlay = () => {
     const media = element.current;
-    if (!media) return;
-    if (media.paused) {
-      if (ended.current) {
-        media.currentTime = 0;
-        ended.current = false;
-      }
-      setUserPaused(false);
-      setHovered(true);
-      playback.claim(media);
-      media.muted = muted;
-      void media.play().catch(() => {});
-    } else {
+    if (!media || playback.blocked) return;
+    if (!media.paused || (manualPlay && !resolved.src && resolved.state !== "failed")) {
+      playIntent.current = false;
+      setManualPlay(false);
       setUserPaused(true);
       media.pause();
+      return;
     }
+    if (resolved.state === "failed") resolved.retry();
+    playback.claim(media);
+    setRequested(true);
+    setUserPaused(false);
+    setManualPlay(true);
+    playIntent.current = true;
+    if (resolved.src) startPlayback(media);
   };
 
   const seek = (time: number) => {
     const media = element.current;
     if (!media) return;
+    if (media.readyState < 1) {
+      requestedSeek.current = time;
+      setRequested(true);
+      return;
+    }
     media.currentTime = time;
     setCurrentTime(time);
     if (ended.current && time < media.duration) {
       ended.current = false;
+      setManualPlay(false);
       setUserPaused(true);
     }
   };
 
   const toggleMute = () => {
     const media = element.current;
-    const next = !muted;
-    setMuted(next);
     if (!media) return;
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
     media.muted = next;
-    // Unmuting is a user gesture, so audible playback may resume right away.
-    if (next === false && media.paused && hovered && !userPaused && !playback.blocked) {
-      setUserPaused(false);
+    if (!next && media.paused && hovered && !userPaused && !playback.blocked && resolved.src) {
       playback.claim(media);
       void media.play().catch(() => {});
     }
@@ -245,17 +252,21 @@ export function CanvasVideoPreview({
     void media
       .requestFullscreen()
       .then(() => {
-        media.muted = muted;
-        void media.play().catch(() => {});
+        if (element.current !== media || playback.blocked) return;
+        playback.claim(media);
+        setRequested(true);
+        setUserPaused(false);
+        setManualPlay(true);
       })
-      .catch(() => {
-        // Fullscreen was refused; keep inline playback rather than failing.
-      });
+      .catch(() => {});
   };
+
+  const loadingOriginal = posterFirst && requested && resolved.state === "loading";
+  const failedOriginal = requested && resolved.state === "failed";
+  const failedPoster = posterFirst && poster.state === "failed" && !requested;
 
   return (
     <div
-      ref={wrapper}
       className={`cw-video-frame${controlsVisible ? " is-controls-visible" : ""}`}
       onPointerEnter={(event) => {
         if (event.pointerType !== "touch") setHovered(true);
@@ -263,16 +274,21 @@ export function CanvasVideoPreview({
       onPointerLeave={(event) => {
         // Dragging the node keeps the pointer captured, so a leave only matters
         // when the node itself is no longer hovered.
-        if (element.current?.parentElement?.contains(event.relatedTarget as Node)) {
+        if (event.pointerType === "touch" || document.fullscreenElement === element.current ||
+            element.current?.parentElement?.contains(event.relatedTarget as Node)) {
           return;
         }
+        playIntent.current = false;
         setHovered(false);
+        setHoverReady(false);
+        setManualPlay(false);
         setUserPaused(false);
       }}
     >
       <video
         {...props}
         src={resolved.src}
+        poster={posterFirst ? poster.src : props.poster}
         ref={element}
         className={`${props.className ?? ""}${fullscreen ? " is-fullscreen" : ""}`.trim()}
         muted={muted}
@@ -281,7 +297,7 @@ export function CanvasVideoPreview({
           props.onClick?.(event);
         }}
         onPlay={(event) => {
-          if (playback.blocked) {
+          if (playback.blocked || !playback.owns(event.currentTarget)) {
             event.currentTarget.pause();
             return;
           }
@@ -296,18 +312,31 @@ export function CanvasVideoPreview({
         }}
         onEnded={(event) => {
           ended.current = true;
+          setManualPlay(false);
           setPlaying(false);
           setCurrentTime(event.currentTarget.duration || 0);
           props.onEnded?.(event);
         }}
         onDurationChange={(event) => {
-          setDuration(event.currentTarget.duration || 0);
+          if (Number.isFinite(event.currentTarget.duration))
+            setDuration(event.currentTarget.duration);
           props.onDurationChange?.(event);
+        }}
+        onLoadedMetadata={(event) => {
+          const media = event.currentTarget;
+          if (requestedSeek.current !== undefined && Number.isFinite(media.duration)) {
+            const position = Math.min(media.duration, requestedSeek.current);
+            requestedSeek.current = undefined;
+            media.currentTime = position;
+            setCurrentTime(position);
+          }
+          props.onLoadedMetadata?.(event);
         }}
         onVolumeChange={(event) => {
           // Volume is never attenuated here: the clip plays at 100% and the
           // system volume decides how loud it is. Only mute is user-controlled.
           if (event.currentTarget.volume !== 1) event.currentTarget.volume = 1;
+          mutedRef.current = event.currentTarget.muted;
           setMuted(event.currentTarget.muted);
           props.onVolumeChange?.(event);
         }}
@@ -320,6 +349,26 @@ export function CanvasVideoPreview({
           props.onError?.(event);
         }}
       />
+      {(loadingOriginal || failedOriginal || failedPoster) && (
+        <div className="cw-video-load-status nodrag nopan" role="status" aria-busy={loadingOriginal}>
+          {t(loadingOriginal
+            ? "canvasNodes.media.loading"
+            : failedOriginal ? "canvasNodes.media.failed" : "canvasNodes.media.posterUnavailable")}
+          {(failedOriginal || failedPoster) && (
+            <button
+              type="button"
+              className="cw-placeholder-upload nodrag nopan"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (failedOriginal) resolved.retry();
+                else poster.retry();
+              }}
+            >
+              {t("canvasNodes.media.retry")}
+            </button>
+          )}
+        </div>
+      )}
       <VideoCompatibilityTip
         source={assetSource ?? props.src}
         itemId={itemId}
@@ -330,7 +379,7 @@ export function CanvasVideoPreview({
       {controlsVisible && (
         <VideoControls
           media={element.current}
-          playing={playing}
+          playing={playing || (manualPlay && loadingOriginal)}
           duration={duration}
           currentTime={currentTime}
           muted={muted}
