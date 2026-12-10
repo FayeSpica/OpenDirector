@@ -333,10 +333,11 @@ def test_ci_and_release_share_read_only_installer_checks():
     assert set(installers['jobs']) == {'macos', 'windows'}
 
 
-def release_job_runs(job, results, cancelled):
+def release_job_runs(job, results, cancelled, source_run_id=''):
     condition = job['if'].removeprefix('${{').removesuffix('}}').strip()
     for dependency in job['needs']:
         condition = condition.replace(f'needs.{dependency}.result', repr(results[dependency]))
+    condition = condition.replace('inputs.source-run-id', repr(source_run_id))
     condition = condition.replace('!cancelled()', repr(not cancelled)).replace('&&', 'and').replace('||', 'or')
 
     def value(node):
@@ -344,8 +345,9 @@ def release_job_runs(job, results, cancelled):
             combine = all if isinstance(node.op, ast.And) else any
             return combine(value(operand) for operand in node.values)
         if isinstance(node, ast.Compare):
-            assert len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq)
-            return ast.literal_eval(node.left) == ast.literal_eval(node.comparators[0])
+            assert len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq))
+            equal = ast.literal_eval(node.left) == ast.literal_eval(node.comparators[0])
+            return equal if isinstance(node.ops[0], ast.Eq) else not equal
         return ast.literal_eval(node)
 
     return value(ast.parse(condition, mode='eval').body)
@@ -367,3 +369,50 @@ def test_release_artifact_and_pypi_gates(installers, wheels, attachment, cancell
     results = {'installers': installers, 'wheels': wheels, 'attach-installers': attachment}
     assert release_job_runs(jobs['attach-installers'], results, cancelled) is attach
     assert release_job_runs(jobs['publish-pypi'], results, cancelled) is publish
+
+
+@pytest.mark.parametrize('wheels,attachment,cancelled,attach,publish', [
+    ('success', 'success', False, True, True),
+    ('failure', 'skipped', False, False, False),
+    ('skipped', 'skipped', False, False, False),
+    ('success', 'failure', False, True, False),
+    ('success', 'success', True, False, False),
+])
+def test_release_recovery_requires_verified_wheels(wheels, attachment, cancelled, attach, publish):
+    jobs = yaml.safe_load((ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8'))['jobs']
+    results = {'installers': 'skipped', 'wheels': wheels, 'attach-installers': attachment}
+    assert release_job_runs(jobs['attach-installers'], results, cancelled, '48565684857') is attach
+    assert release_job_runs(jobs['publish-pypi'], results, cancelled, '48565684857') is publish
+
+
+@pytest.mark.parametrize('source_run_id,release_ref,build,cancelled,check_staging', [
+    ('', 'success', 'success', False, True),
+    ('', 'success', 'failure', False, False),
+    ('', 'success', 'skipped', False, False),
+    ('48565684857', 'success', 'skipped', False, True),
+    ('48565684857', 'failure', 'skipped', False, False),
+    ('48565684857', 'success', 'skipped', True, False),
+])
+def test_release_staging_requires_a_build_or_validated_source_run(
+    source_run_id, release_ref, build, cancelled, check_staging,
+):
+    jobs = yaml.safe_load((ROOT / '.github/workflows/pypi-wheels.yml').read_text(encoding='utf-8'))['jobs']
+    results = {'release-ref': release_ref, 'build': build}
+    assert release_job_runs(jobs['testpypi'], results, cancelled, source_run_id) is check_staging
+
+
+def test_release_reuses_the_staged_hashes_for_install_attachment_and_upload():
+    wheels = yaml.safe_load((ROOT / '.github/workflows/pypi-wheels.yml').read_text(encoding='utf-8'))
+    jobs = yaml.safe_load((ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8'))['jobs']
+    verify = wheels['jobs']['verify']
+    assert verify['env']['VERIFIED_WHEEL_HASHES'] == '${{ needs.testpypi.outputs.wheel-hashes }}'
+    assert any('release_wheel_hashes index-wheels --single' in step.get('run', '') for step in verify['steps'])
+
+    attach = jobs['attach-installers']['steps']
+    verify_attachment, upload_attachment = attach[-2:]
+    assert 'release_wheel_hashes release-assets' in verify_attachment['run']
+    assert 'gh release upload' in upload_attachment['run']
+    publish = jobs['publish-pypi']['steps'][-1]
+    assert 'pypi_release pypi' in publish['run']
+    for step in (verify_attachment, publish):
+        assert step['env']['VERIFIED_WHEEL_HASHES'] == '${{ needs.wheels.outputs.wheel-hashes }}'

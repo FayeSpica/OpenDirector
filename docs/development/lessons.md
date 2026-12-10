@@ -258,6 +258,11 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Evidence:** The [Windows wheel rehearsal](https://github.com/FayeSpica/OpenDirector/actions/runs/47838923243/job/146697101502) reached a healthy API, then exited when the launcher's ready message failed to encode on the redirected stream.
 - **Check:** Keep the launch URL printable on legacy streams and verify that the installed launcher still serves requests after it reports readiness.
 
+## A wheel verification environment can resolve checkout resources
+
+- **Evidence / 证据：** The [v0.1.8 Windows wheel verification](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/48565684857/job/149242323282) ran from a temporary directory but kept its venv inside the checkout. The installed package resolved the checkout's unbuilt web directory through its parent paths. / 验证命令在临时目录运行，但 venv 仍在源码目录内。已安装的包沿父目录查找资源时读到了源码中尚未构建的网页目录。
+- **Check / 检查：** Place the venv outside the checkout as well as running the verifier outside it. Check the installed wheel's bundled resources on Windows, where the site-packages directory depth differs. / 将 venv 和验证命令的工作目录都放到源码目录之外，并在 site-packages 层级不同的 Windows 上检查 wheel 内置资源。
+
 ## Capability fixtures need a shared observation clock
 
 - **Trigger / 触发：** A recovery test expects a newly paused or unsupported capability to be rejected, but the simulated declaration becomes unknown during a host-clock adjustment. / 恢复测试应拒绝新暂停或不支持的能力，但宿主时钟调整使模拟声明变成未知。
