@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 import pytest
 import yaml
 
-from scripts.ci import pypi_release, release_ref
+from scripts.ci import pypi_release, release_ref, release_wheel_hashes
 
 
 pytestmark = [pytest.mark.cpu, pytest.mark.ready]
@@ -63,8 +63,8 @@ def test_first_upload_then_skip_identical_retry(wheels, monkeypatch, index, endp
         published.update({name: entry(name, checksums[name]) for name in filenames})
 
     monkeypatch.setattr(pypi_release.subprocess, "run", upload)
-    pypi_release.publish(index, "0.1.8", directory)
-    pypi_release.publish(index, "0.1.8", directory)
+    pypi_release.publish(index, "0.1.8", directory, verified_hashes=checksums)
+    pypi_release.publish(index, "0.1.8", directory, verified_hashes=checksums)
     assert uploads == [sorted(checksums)]
 
 
@@ -80,7 +80,7 @@ def test_partial_upload_only_retries_missing_wheels(wheels, monkeypatch):
         published.update({name: entry(name, checksums[name]) for name in names})
 
     monkeypatch.setattr(pypi_release.subprocess, "run", upload)
-    pypi_release.publish("pypi", "0.1.8", directory)
+    pypi_release.publish("pypi", "0.1.8", directory, verified_hashes=checksums)
 
 
 @pytest.mark.parametrize("problem", ["damaged", "missing", "conflict", "yanked"])
@@ -103,11 +103,11 @@ def test_stop_before_any_upload_on_conflict(wheels, monkeypatch, problem):
 
     monkeypatch.setattr(pypi_release.subprocess, "run", unexpected_upload)
     with pytest.raises(ValueError):
-        pypi_release.publish("pypi", "0.1.8", directory)
+        pypi_release.publish("pypi", "0.1.8", directory, verified_hashes=checksums)
 
 
 @pytest.mark.parametrize("missing_wheel", [False, True])
-def test_staged_wheel_verification_never_uploads(wheels, monkeypatch, missing_wheel):
+def test_staged_wheel_verification_never_uploads(wheels, monkeypatch, tmp_path, missing_wheel):
     directory, checksums = wheels
     published = {name: entry(name, digest) for name, digest in checksums.items()}
     if missing_wheel:
@@ -117,12 +117,72 @@ def test_staged_wheel_verification_never_uploads(wheels, monkeypatch, missing_wh
         pypi_release.subprocess, "run", lambda *args, **kwargs: pytest.fail("verification attempted to upload"),
     )
     script = ROOT / "scripts/ci/pypi_release.py"
-    monkeypatch.setattr(sys, "argv", [str(script), "testpypi", "0.1.8", str(directory), "--verify-only"])
+    output = tmp_path / "github-output"
+    monkeypatch.setattr(sys, "argv", [
+        str(script), "testpypi", "0.1.8", str(directory), "--verify-only", "--github-output", str(output),
+    ])
     if missing_wheel:
         with pytest.raises(SystemExit, match="2"):
             runpy.run_path(str(script), run_name="__main__")
+        assert not output.exists()
     else:
         runpy.run_path(str(script), run_name="__main__")
+        name, manifest = output.read_text().strip().split("=", 1)
+        assert name == "wheel-hashes"
+        assert json.loads(manifest) == checksums
+
+
+def test_production_rejects_replaced_wheel_and_its_new_local_checksum(wheels, monkeypatch):
+    directory, verified_hashes = wheels
+    filename = next(iter(verified_hashes))
+    replacement = b"replacement with a valid local checksum"
+    (directory / filename).write_bytes(replacement)
+    (directory / f"{filename}.sha256").write_text(f"{hashlib.sha256(replacement).hexdigest()} *{filename}\n")
+    monkeypatch.setattr(
+        pypi_release, "missing_wheels", lambda *args: pytest.fail("publication checked the index before the manifest"),
+    )
+    with pytest.raises(ValueError, match="verified TestPyPI hashes"):
+        pypi_release.publish("pypi", "0.1.8", directory, verified_hashes=verified_hashes)
+
+
+def test_production_requires_verified_hashes(wheels, monkeypatch):
+    directory, _ = wheels
+    monkeypatch.setattr(
+        pypi_release, "missing_wheels", lambda *args: pytest.fail("publication checked the index before the manifest"),
+    )
+    with pytest.raises(ValueError, match="verified TestPyPI hashes"):
+        pypi_release.publish("pypi", "0.1.8", directory)
+
+
+@pytest.mark.parametrize("change", [None, "missing", "extra", "replaced"])
+def test_attachment_requires_the_exact_verified_wheel_set(wheels, change):
+    directory, verified_hashes = wheels
+    filename = next(iter(verified_hashes))
+    if change == "missing":
+        (directory / filename).unlink()
+    elif change == "extra":
+        (directory / "extra.whl").write_bytes(b"extra")
+    elif change == "replaced":
+        (directory / filename).write_bytes(b"replaced")
+    if change:
+        with pytest.raises(ValueError, match="verified TestPyPI hashes"):
+            release_wheel_hashes.verify_wheels(directory, verified_hashes)
+    else:
+        release_wheel_hashes.verify_wheels(directory, verified_hashes)
+
+
+def test_install_smoke_accepts_one_verified_wheel(wheels):
+    directory, verified_hashes = wheels
+    filename = next(iter(verified_hashes))
+    wheel = directory / filename
+    with pytest.raises(ValueError, match="verified TestPyPI hashes"):
+        release_wheel_hashes.verify_wheels(directory, verified_hashes, single=True)
+    for other in verified_hashes.keys() - {filename}:
+        (directory / other).unlink()
+    release_wheel_hashes.verify_wheels(directory, verified_hashes, single=True)
+    wheel.write_bytes(b"replaced")
+    with pytest.raises(ValueError, match="verified TestPyPI hashes"):
+        release_wheel_hashes.verify_wheels(directory, verified_hashes, single=True)
 
 
 @pytest.fixture

@@ -399,3 +399,20 @@ def test_release_staging_requires_a_build_or_validated_source_run(
     jobs = yaml.safe_load((ROOT / '.github/workflows/pypi-wheels.yml').read_text(encoding='utf-8'))['jobs']
     results = {'release-ref': release_ref, 'build': build}
     assert release_job_runs(jobs['testpypi'], results, cancelled, source_run_id) is check_staging
+
+
+def test_release_reuses_the_staged_hashes_for_install_attachment_and_upload():
+    wheels = yaml.safe_load((ROOT / '.github/workflows/pypi-wheels.yml').read_text(encoding='utf-8'))
+    jobs = yaml.safe_load((ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8'))['jobs']
+    verify = wheels['jobs']['verify']
+    assert verify['env']['VERIFIED_WHEEL_HASHES'] == '${{ needs.testpypi.outputs.wheel-hashes }}'
+    assert any('release_wheel_hashes index-wheels --single' in step.get('run', '') for step in verify['steps'])
+
+    attach = jobs['attach-installers']['steps']
+    verify_attachment, upload_attachment = attach[-2:]
+    assert 'release_wheel_hashes release-assets' in verify_attachment['run']
+    assert 'gh release upload' in upload_attachment['run']
+    publish = jobs['publish-pypi']['steps'][-1]
+    assert 'pypi_release pypi' in publish['run']
+    for step in (verify_attachment, publish):
+        assert step['env']['VERIFIED_WHEEL_HASHES'] == '${{ needs.wheels.outputs.wheel-hashes }}'

@@ -55,6 +55,10 @@ jobs:
       actions: read
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: needs.wheels.result == 'success'
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: desktop-dmg
@@ -82,6 +86,11 @@ jobs:
             test -s "$installer.sha256"
           done
           sha256sum --check --strict ./*.sha256
+      - name: Verify the wheel set before attaching it
+        if: needs.wheels.result == 'success'
+        env:
+          VERIFIED_WHEEL_HASHES: ${{ needs.wheels.outputs.wheel-hashes }}
+        run: python3 -m scripts.ci.release_wheel_hashes release-assets
       - name: Attach the verified artifacts to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -124,4 +133,5 @@ jobs:
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-        run: python scripts/ci/pypi_release.py pypi "$VERSION" release-wheels
+          VERIFIED_WHEEL_HASHES: ${{ needs.wheels.outputs.wheel-hashes }}
+        run: python -m scripts.ci.pypi_release pypi "$VERSION" release-wheels
