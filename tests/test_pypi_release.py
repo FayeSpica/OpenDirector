@@ -1,15 +1,20 @@
 import hashlib
 import io
 import json
+import runpy
+import subprocess
+import sys
 from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
+import yaml
 
-from scripts.ci import pypi_release
+from scripts.ci import pypi_release, release_ref
 
 
 pytestmark = [pytest.mark.cpu, pytest.mark.ready]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -99,3 +104,102 @@ def test_stop_before_any_upload_on_conflict(wheels, monkeypatch, problem):
     monkeypatch.setattr(pypi_release.subprocess, "run", unexpected_upload)
     with pytest.raises(ValueError):
         pypi_release.publish("pypi", "0.1.8", directory)
+
+
+@pytest.mark.parametrize("missing_wheel", [False, True])
+def test_staged_wheel_verification_never_uploads(wheels, monkeypatch, missing_wheel):
+    directory, checksums = wheels
+    published = {name: entry(name, digest) for name, digest in checksums.items()}
+    if missing_wheel:
+        published.pop(next(iter(published)))
+    serve_index(monkeypatch, published)
+    monkeypatch.setattr(
+        pypi_release.subprocess, "run", lambda *args, **kwargs: pytest.fail("verification attempted to upload"),
+    )
+    script = ROOT / "scripts/ci/pypi_release.py"
+    monkeypatch.setattr(sys, "argv", [str(script), "testpypi", "0.1.8", str(directory), "--verify-only"])
+    if missing_wheel:
+        with pytest.raises(SystemExit, match="2"):
+            runpy.run_path(str(script), run_name="__main__")
+    else:
+        runpy.run_path(str(script), run_name="__main__")
+
+
+@pytest.fixture
+def source_run(monkeypatch):
+    run = {
+        "path": ".github/workflows/desktop-release.yml",
+        "event": "push",
+        "status": "completed",
+        "head_branch": "v0.1.8",
+        "head_sha": "1" * 40,
+        "run_attempt": 2,
+    }
+    endpoint = "repos/ThinkFlowLab/OpenDirector/actions/runs/42"
+    jobs = [
+        {"name": name, "conclusion": "success"}
+        for name in ("installers / macos", "installers / windows", "wheels / release-ref", "wheels / testpypi")
+    ]
+
+    def github(command, *, text):
+        if command == ["gh", "api", endpoint]:
+            return json.dumps(run)
+        assert command == ["gh", "api", "--paginate", "--slurp", f"{endpoint}/attempts/2/jobs"]
+        return json.dumps([{"jobs": jobs[:2]}, {"jobs": jobs[2:]}])
+
+    monkeypatch.setattr(release_ref.subprocess, "check_output", github)
+    return run, jobs
+
+
+def test_recovery_accepts_the_original_staged_tag_run(source_run):
+    release_ref.verify_source_run("42", "v0.1.8", "1" * 40)
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("path", ".github/workflows/ci.yml"),
+    ("event", "workflow_dispatch"),
+    ("status", "in_progress"),
+    ("head_branch", "v0.1.9"),
+    ("head_sha", "2" * 40),
+])
+def test_recovery_rejects_a_different_source_run(source_run, field, value):
+    run, _ = source_run
+    run[field] = value
+    with pytest.raises(ValueError, match="exact tag and commit"):
+        release_ref.verify_source_run("42", "v0.1.8", "1" * 40)
+
+
+@pytest.mark.parametrize("job_index", range(4))
+def test_recovery_requires_successful_staging_and_installers(source_run, job_index):
+    _, jobs = source_run
+    jobs[job_index]["conclusion"] = "failure"
+    with pytest.raises(ValueError, match="missing successful jobs"):
+        release_ref.verify_source_run("42", "v0.1.8", "1" * 40)
+
+
+def test_release_recovery_requires_official_main():
+    env = {
+        "GITHUB_REPOSITORY": "ThinkFlowLab/OpenDirector",
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_REF": "refs/heads/contributor-branch",
+    }
+    with pytest.raises(ValueError, match="dispatched from main"):
+        release_ref.release_version("v0.1.8", "42", env)
+
+
+@pytest.mark.parametrize(("runner_os", "runner_temp", "expected"), [
+    ("Windows", r"D:\a\runner temp", "D:/a/runner temp/wheel-venv"),
+    ("Linux", "/tmp/runner temp", "/tmp/runner temp/wheel-venv"),
+])
+def test_release_smoke_creates_venv_in_runner_temp(runner_os, runner_temp, expected):
+    workflow = yaml.safe_load((ROOT / ".github/workflows/pypi-wheels.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["verify"]["steps"]
+    step = next(step for step in steps if step.get("name") ==
+                "Install the verified TestPyPI wheel and run the isolated smoke test")
+    capture = "python() { printf '%s\\n' \"$@\"; exit; }\n"
+    result = subprocess.run(
+        ["bash", "-e", "-c", capture + step["run"]],
+        env={"RUNNER_OS": runner_os, "RUNNER_TEMP": runner_temp},
+        check=True, capture_output=True, text=True,
+    )
+    assert result.stdout.splitlines() == ["-m", "venv", expected]

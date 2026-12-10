@@ -2,6 +2,12 @@ name: PyPI wheels
 
 on:
   workflow_call:
+    inputs:
+      release-tag:
+        required: true
+        type: string
+      source-run-id:
+        type: string
     outputs:
       version:
         value: ${{ jobs.release-ref.outputs.version }}
@@ -10,6 +16,7 @@ on:
         required: true
 
 permissions:
+  actions: read
   contents: read
 
 defaults:
@@ -31,20 +38,15 @@ jobs:
           python-version: '3.12'
       - name: Verify the official release tag
         id: release
-        run: |
-          if [[ "$GITHUB_REPOSITORY" != ThinkFlowLab/OpenDirector || "$GITHUB_REF_PROTECTED" != true ||
-                "$GITHUB_REF_TYPE" != tag ]]; then
-            echo "::error::PyPI release requires a protected tag in the official repository."
-            exit 1
-          fi
-          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$GITHUB_REF_NAME" == "v$version" ]]
-          git merge-base --is-ancestor HEAD origin/main
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          SOURCE_RUN_ID: ${{ inputs.source-run-id }}
+        run: python scripts/ci/release_ref.py
 
   build:
     needs: release-ref
+    if: inputs.source-run-id == ''
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +77,8 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: '15.0'
           OPENDIRECTOR_RELEASE_WHEEL: '1'
         run: |
-          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
           python -m pip install build twine
           build_args=()
           if [[ "$RUNNER_OS" == macOS ]]; then
@@ -114,6 +117,10 @@ jobs:
 
   testpypi:
     needs: [release-ref, build]
+    if: >-
+      !cancelled() && needs.release-ref.result == 'success' &&
+      (needs.build.result == 'success' ||
+      (inputs.source-run-id != '' && needs.build.result == 'skipped'))
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
@@ -130,12 +137,19 @@ jobs:
           pattern: pypi-wheel-*
           path: release-wheels
           merge-multiple: true
+          run-id: ${{ inputs.source-run-id || github.run_id }}
+          github-token: ${{ inputs.source-run-id && github.token || '' }}
       - run: python -m pip install twine
+        if: inputs.source-run-id == ''
       - name: Upload the wheel set to TestPyPI
+        if: inputs.source-run-id == ''
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.TEST_PYPI_API_TOKEN }}
         run: python scripts/ci/pypi_release.py testpypi "$VERSION" release-wheels
+      - name: Verify the original wheel set on TestPyPI
+        if: inputs.source-run-id != ''
+        run: python scripts/ci/pypi_release.py testpypi "$VERSION" release-wheels --verify-only
 
   verify:
     needs: [release-ref, testpypi]
@@ -159,6 +173,8 @@ jobs:
         with:
           name: pypi-wheel-${{ matrix.os }}
           path: release-wheels
+          run-id: ${{ inputs.source-run-id || github.run_id }}
+          github-token: ${{ inputs.source-run-id && github.token || '' }}
       - name: Prepare FFmpeg and ffprobe for media smoke
         run: |
           mkdir media-tools
@@ -184,9 +200,10 @@ jobs:
           fi
       - name: Install the verified TestPyPI wheel and run the isolated smoke test
         run: |
-          python -m venv wheel-venv
-          installed=wheel-venv/bin/python
-          if [[ "$RUNNER_OS" == Windows ]]; then installed=wheel-venv/Scripts/python.exe; fi
+          venv="${RUNNER_TEMP//\\//}/wheel-venv"
+          python -m venv "$venv"
+          installed="$venv/bin/python"
+          if [[ "$RUNNER_OS" == Windows ]]; then installed="$venv/Scripts/python.exe"; fi
           "$installed" -m pip --isolated download --no-cache-dir --no-deps --only-binary=:all: \
             --index-url https://test.pypi.org/simple/ --dest index-wheels "opendirector==$VERSION"
           (

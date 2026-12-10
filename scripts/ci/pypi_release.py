@@ -72,5 +72,14 @@ if __name__ == "__main__":
     parser.add_argument("index", choices=INDEXES)
     parser.add_argument("version")
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
-    publish(args.index, args.version, args.directory)
+    if args.verify_only:
+        index, _ = INDEXES[args.index]
+        checksums = checked_wheels(args.directory, args.version)
+        missing = missing_wheels(index, args.version, checksums)
+        if missing:
+            parser.error(f"Missing wheels on {index}: {', '.join(missing)}")
+        print(f"Verified all {len(checksums)} wheel hashes at {index}/project/opendirector/{args.version}/")
+    else:
+        publish(args.index, args.version, args.directory)
