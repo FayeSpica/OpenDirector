@@ -14,7 +14,7 @@ from opendirector.domain.input_rules import input_rules
 from opendirector.domain.video_capabilities import validate_video_duration
 from opendirector.domain.minimax_speech import is_minimax_speech
 from opendirector.domain.projects import ProjectError
-from opendirector.integrations.reference_inputs import generation_references, references, image_type
+from opendirector.integrations.reference_inputs import generation_references, references
 from opendirector.integrations.volcengine import VolcengineGeneration, bounded, endpoint
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.minimax_video import MinimaxVideoGeneration
@@ -234,20 +234,9 @@ class GenerationProviders(VolcengineGeneration):
                             files = [('input_references', _upload(image, 'first_frame' if index == 0 else 'last_frame'))
                                      for index, image in zip(frame_indices, prepared['images'], strict=True)]
                         else:
-                            continuing = task.get('videoMode') == 'continuation'
-                            roles = {}
-                            for value in task.get('referenceRoles') or []:
-                                roles.setdefault(str(value['assetId']), set()).add(value['role'])
-                            for data, meta, source_kind in references(self.store, task['projectId'], task['referenceIds']):
-                                if continuing and source_kind == 'video':
-                                    continue
-                                if roles.get(str(meta['id'])) == {'keyframe'}:
-                                    continue
-                                if fast and str(meta['id']) == str(prepared.get('control')):
-                                    # FastH3 + ControlNet: the structure video conditions every frame, not as a reference clip.
-                                    files.append(('control_reference', (meta['name'], data, meta['type'])))
-                                elif source_kind in {'image', 'video', 'audio'}:
-                                    files.append(('input_references' if fast else 'input_reference', (meta['name'], data, image_type(data) if source_kind == 'image' else meta['type'])))
+                            for upload in prepared['uploads']:
+                                field = 'control_reference' if fast and str(upload['assetId']) == str(prepared.get('control')) else ('input_references' if fast else 'input_reference')
+                                files.append((field, (upload['name'], upload['data'], upload['mime'])))
                         parameters = task['parameters']
                         form = {'model': config['modelId'], 'prompt': prepared['prompt']}
                         if not fast and 'duration' in parameters:

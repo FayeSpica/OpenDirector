@@ -8848,6 +8848,18 @@
             "description": "Supported reference image resolution values.",
             "title": "Referenceimageresolutions"
           },
+          "referenceImageEdges": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ReferenceImageEdges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Accepted reference image edge range; images outside it are scaled down before transmission."
+          },
           "videoCapabilities": {
             "anyOf": [
               {
@@ -14809,6 +14821,32 @@
           "targetSpecId"
         ],
         "title": "ReferenceBase",
+        "type": "object"
+      },
+      "ReferenceImageEdges": {
+        "additionalProperties": false,
+        "description": "Pixel range a service accepts for each reference image edge.",
+        "properties": {
+          "min": {
+            "description": "Smallest accepted reference image edge in pixels.",
+            "maximum": 100000,
+            "minimum": 1,
+            "title": "Min",
+            "type": "integer"
+          },
+          "max": {
+            "description": "Largest accepted reference image edge in pixels.",
+            "maximum": 100000,
+            "minimum": 1,
+            "title": "Max",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "ReferenceImageEdges",
         "type": "object"
       },
       "ReferenceRemove": {
@@ -29804,6 +29842,18 @@
             "description": "Supported reference image resolution values.",
             "title": "Referenceimageresolutions"
           },
+          "referenceImageEdges": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ReferenceImageEdges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Accepted reference image edge range; images outside it are scaled down before transmission."
+          },
           "videoCapabilities": {
             "anyOf": [
               {
@@ -35955,6 +36005,32 @@
           "active"
         ],
         "title": "ReferenceBase",
+        "type": "object"
+      },
+      "ReferenceImageEdges": {
+        "additionalProperties": false,
+        "description": "Pixel range a service accepts for each reference image edge.",
+        "properties": {
+          "min": {
+            "description": "Smallest accepted reference image edge in pixels.",
+            "maximum": 100000,
+            "minimum": 1,
+            "title": "Min",
+            "type": "integer"
+          },
+          "max": {
+            "description": "Largest accepted reference image edge in pixels.",
+            "maximum": 100000,
+            "minimum": 1,
+            "title": "Max",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "ReferenceImageEdges",
         "type": "object"
       },
       "ReferenceRemove": {

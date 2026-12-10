@@ -155,7 +155,7 @@ async def test_video_auto_resolution_respects_explicit_ratio_and_duration_on_wir
         if first_frame:
             assets = CreationToolAssets(store)
             for index, color in enumerate(['red', 'green']):
-                record = assets.import_file(pid, uuid4(), color+'.png', png(color=color), project[2])
+                record = assets.import_file(pid, uuid4(), color+'.png', png((640, 480), color=color), project[2])
                 asset = assets.assets.get(pid, record['id']); source_id = uuid4()
                 assert send(store, pid, 'canvas.show', session=project[2], item=dict(id=source_id,projectId=pid,kind='image',binding=dict(role='material',objectRef=asset_ref(asset)))).status == 'applied'
                 snapshot = store.snapshot(pid); spec = snapshot.generationSpecs[-1]
@@ -182,7 +182,7 @@ async def test_video_auto_resolution_respects_explicit_ratio_and_duration_on_wir
         assert job.execution.size=='480x832' and job.execution.durationSeconds==8
         assert job.inputSnapshot.spec.parameters.resolution=='auto'
         assert snapshot.generationSpecs[-1].parameters.videoMode==('first_frame' if first_frame else 'reference')
-        assert [data for _,data in uploads]==([png(color='green')] if first_frame else [])
+        assert [data for _,data in uploads]==([png((640, 480), color='green')] if first_frame else [])
         if first_frame: assert [r.transmission for r in job.inputSnapshot.references]==['context_only','content']
         assert job.inputSnapshot.spec.parameters.videoMode==('reference' if model=='FastH3-Omni' else 'first_frame')
         assert job.adopted

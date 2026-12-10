@@ -13,6 +13,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.domain.minimax_image import validate_minimax_image_reference
 from opendirector.domain.references import project_content
 from opendirector.media import heif_type
+from opendirector.media.image_normalize import normalize_reference_image
 
 
 def reference_text(data):
@@ -224,7 +225,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     rules = input_rules({**config, 'kind': 'agent' if kind == 'text' else kind})
     mode = task.get('videoMode', 'first_frame')
     prompt = project_content(task['promptContent'], speech=kind == 'audio')[0] if task.get('promptContent') is not None else task['prompt']
-    result = {'prompt': prompt, 'images': [], 'imageRoles': [], 'audios': [], 'videos': [], 'manifest': [], 'subtitle': None, 'rules': rules, 'continueFrom': None, 'continueSize': None, 'control': None, 'guides': [], 'videoDurationMs': None}
+    result = {'prompt': prompt, 'images': [], 'imageRoles': [], 'audios': [], 'videos': [], 'manifest': [], 'subtitle': None, 'rules': rules, 'adjustments': [], 'uploads': [], 'continueFrom': None, 'continueSize': None, 'control': None, 'guides': [], 'videoDurationMs': None}
     if kind == 'text':
         result['content'] = reference_content(store, task['projectId'], {'text': task['prompt'], 'content': task.get('promptContent'), 'assets': [{'id': asset_id} for asset_id in task['referenceIds']]}, manifest=result['manifest'], overrides=overrides)
         request_size(result['content'], rules['requestBytes'])
@@ -278,6 +279,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             result['control'] = meta['id']
             entry['role'] = 'control_video'
             result['manifest'].append(entry)
+            result['uploads'].append({'assetId': str(meta['id']), 'name': meta['name'], 'kind': 'video',
+                                      'mime': meta['type'], 'data': data})
             continue
         source_metadata.append((meta, source_kind))
         if source_kind == 'video' and not (kind == 'video' and mode == 'reference' and rules.get('maxVideos')):
@@ -306,6 +309,16 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                 guide_mime = image_type(data)
                 if guide_mime not in {'image/png', 'image/jpeg', 'image/webp'} or len(data) > rules['imageBytes']:
                     raise ProjectError(f'“{meta["name"]}”不能作为关键帧：需为不超过大小限制的 PNG、JPEG 或 WEBP 图片。', 422, code='keyframe_image')
+                guide = normalize_reference_image(
+                    data, guide_mime, meta.get('width'), meta.get('height'),
+                    rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
+                if guide is not None:
+                    media_bytes += len(guide.data) - len(data)
+                    data, guide_mime = guide.data, guide.mime
+                    result['adjustments'].append({
+                        'assetId': meta['id'], 'name': meta['name'],
+                        'from': f'{meta.get("width")}×{meta.get("height")}',
+                        'to': f'{guide.width}×{guide.height}', 'reason': 'reference_image_edges'})
                 for milliseconds in pinned:
                     result['guides'].append({'assetId': str(meta['id']), 'name': meta['name'], 'data': data, 'mime': guide_mime,
                                              'frame': keyframe_frame(milliseconds)})
@@ -320,9 +333,19 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                 mime = mime or heif_type(data)
             if mime is None:
                 raise ProjectError(f'“{meta["name"]}”不是已支持的参考图片格式。')
+            width, height = meta.get('width'), meta.get('height')
+            normalised = normalize_reference_image(
+                data, mime, width, height, rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
+            if normalised is not None:
+                media_bytes += len(normalised.data) - len(data)
+                result['adjustments'].append({
+                    'assetId': meta['id'], 'name': meta['name'],
+                    'from': f'{width}×{height}', 'to': f'{normalised.width}×{normalised.height}',
+                    'reason': 'reference_image_edges'})
+                entry['adjustment'] = f'{width}×{height} → {normalised.width}×{normalised.height}'
+                data, mime, width, height = normalised.data, normalised.mime, normalised.width, normalised.height
             if len(data) > rules['imageBytes']:
                 raise ProjectError(f'“{meta["name"]}”超过当前接口参考图片大小限制。', 413)
-            width, height = meta.get('width'), meta.get('height')
             if rules['profile'] == 'seedance-2.0' and (width is None or height is None or not 300 <= width <= 6000 or not 300 <= height <= 6000 or not .4 <= width / height <= 2.5):
                 raise ProjectError(f'“{meta["name"]}”不符合视频参考图片尺寸要求：边长 300—6000 像素，宽高比 0.4—2.5。')
             if rules['profile'] == 'seedream-5.0-pro' and (width is None or height is None or min(width, height) <= 14 or not 196 <= width * height <= 36000000 or not 1 / 16 <= width / height <= 16):
@@ -340,6 +363,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                 requested = [role for role in roles_by_asset.get(str(meta['id']), ())
                              if role in {'first_frame', 'last_frame'}]
                 roles = requested or ['first_frame']
+            result['uploads'].append({'assetId': str(meta['id']), 'name': meta['name'], 'kind': 'image',
+                                      'mime': mime, 'data': data})
             uri = data_uri(data, mime)
             for role in roles:
                 if kind == 'video' and mode == 'first_frame':
@@ -362,6 +387,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                 raise ProjectError(f'参考视频需为不超过 {REFERENCE_MEDIA_SECONDS} 秒的有效视频。')
             total_video_ms += duration
             result['videos'].append(data_uri(data, meta['type']))
+            result['uploads'].append({'assetId': str(meta['id']), 'name': meta['name'], 'kind': 'video',
+                                      'mime': meta['type'], 'data': data})
             number = len(result['videos'])
             result['prompt'] += f'\n参考{index}：{meta["name"]}，对应 <Video {number}>。'
             entry.update(role='reference_video', number=number)
@@ -373,6 +400,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                 raise ProjectError(f'参考音频需为 2—{REFERENCE_MEDIA_SECONDS} 秒，请先检查文件时长。')
             total_audio_ms += duration
             result['audios'].append(data_uri(data, 'audio/wav' if meta['type'] == 'audio/x-wav' else meta['type']))
+            result['uploads'].append({'assetId': str(meta['id']), 'name': meta['name'], 'kind': 'audio',
+                                      'mime': meta['type'], 'data': data})
             number = len(result['audios'])
             result['prompt'] += f'\n参考{index}：{meta["name"]}，对应音频{number}（<Audio {number}>）。'
             entry.update(role='reference_audio', number=number)

@@ -25,7 +25,7 @@ pytestmark = pytest.mark.cpu
 
 def frame_command(project, config, *, same_asset=False, mode='first_frame'):
     store, pid, session = project
-    pictures = [png(color='red'), png(color='red' if same_asset else 'blue')]
+    pictures = [png((640, 480), color='red'), png((640, 480), color='red' if same_asset else 'blue')]
     first = upload(store, str(pid), session, 'first.png', pictures[0])
     last = first if same_asset else upload(store, str(pid), session, 'last.png', pictures[1])
     request = command(project, config, parameters={'videoMode': mode, 'durationSeconds': 5})

@@ -46,6 +46,18 @@ class VoiceLibraryCapabilities(Contract):
     maxSeconds: float | None = Field(description='Maximum recording duration, if documented.')
 
 
+class ReferenceImageEdges(Contract):
+    """Pixel range a service accepts for each reference image edge."""
+    min: Annotated[int, Field(strict=True, ge=1, le=100000)] = Field(description='Smallest accepted reference image edge in pixels.')
+    max: Annotated[int, Field(strict=True, ge=1, le=100000)] = Field(description='Largest accepted reference image edge in pixels.')
+
+    @model_validator(mode='after')
+    def ordered(self):
+        if self.min > self.max:
+            raise ValueError('Reference image edge range is inverted')
+        return self
+
+
 class InputRules(Contract):
     fractionalDuration: bool = Field(default=False, exclude_if=lambda value: not value, description="Accept fractional video seconds within each output duration range.")
     profile: str = Field(min_length=1, max_length=100, description='Model capability profile.')
@@ -80,6 +92,8 @@ class InputRules(Contract):
         description='Supported image rendering qualities; omitted for models without quality control.')
     outputResolutions: tuple[str, ...] = Field(default=(), description='Supported output resolution values.')
     referenceImageResolutions: tuple[str, ...] | None = Field(default=None, description='Supported reference image resolution values.')
+    referenceImageEdges: ReferenceImageEdges | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Accepted reference image edge range; images outside it are scaled down before transmission.')
     videoCapabilities: VideoCapabilities | None = Field(default=None, description='Supported video generation capabilities.')
 
     aspectRatios: tuple[str, ...] | None = Field(default=None, exclude_if=lambda value: value is None,

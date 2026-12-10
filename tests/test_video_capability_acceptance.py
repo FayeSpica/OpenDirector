@@ -173,7 +173,7 @@ def test_dynamic_poster_checks_124_frames_before_acceptance_and_preserves_execut
         configs = ModelConfigs(store.local.repository)
         config = configs.save('video', url, 'MiniMaxAI/MiniMax-H3', '', connection_type='self_hosted',
                               protocol='vllm_omni', auth_mode='none')
-        picture = png((64, 48))
+        picture = png((640, 480))
         source = upload(store, pid, session, 'poster.png', picture)
         value = {'id': str(uuid4()), 'tool': 'dynamic-poster', 'sourceAssetIds': [source],
                  'parameters': {'prompt': 'Animate the light'}, 'modelConfigIds': {'video.first_frame': config['id']}}
@@ -236,7 +236,7 @@ def test_first_frame_minimum_rejects_before_task_or_http_generation(project, cli
         configs = ModelConfigs(store.local.repository)
         config = configs.save('video', url, 'MiniMaxAI/MiniMax-H3', '', connection_type='self_hosted',
                               protocol='vllm_omni', auth_mode='none')
-        source = upload(store, pid, session, 'poster.png', png())
+        source = upload(store, pid, session, 'poster.png', png((640, 480)))
         before = store.snapshot(pid)
         probe = CapabilityProbe(transport=httpx.HTTPTransport())
         with TestClient(create_app(store.local, capability_probe=probe), headers={
@@ -408,7 +408,7 @@ def test_generation_entries_distinguish_references_from_fixed_or_editing_inputs(
     runner = CreationGeneration(store, configs, availability=ModelAvailability(configs, probe))
     runner.provider = GenerationProviders(runner.store, httpx.MockTransport(generate), poll_interval=0)
     source = upload(store, str(pid), session, 'source.png' if kind == 'image' else 'source.mp4',
-                    png() if kind == 'image' else clip)
+                    png((640, 480)) if kind == 'image' else clip)
     try:
         request = command(generation_project, config, references=[source],
                           parameters={'videoMode': mode, 'durationSeconds': 5})

@@ -58,7 +58,7 @@ def test_fasth3_multipart_carries_video_and_image_and_resumes_without_reupload(t
     configs=ModelConfigs(store.repository)
     public=configs.save('video','http://localhost:18091/v1','FastH3-Omni','',connection_type='self_hosted')
     config=configs.resolve(public['id'],'video')
-    image=io.BytesIO(); Image.new('RGB',(32,32),'red').save(image,'PNG')
+    image=io.BytesIO(); Image.new('RGB',(320,320),'red').save(image,'PNG')
     video={'id':str(uuid4()),'name':'原视频.mp4','kind':'video','type':'video/mp4','fingerprint':'fixture','durationMs':3000}
     photo={'id':str(uuid4()),'name':'角色.png','kind':'image','type':'image/png','fingerprint':'fixture'}
     assets={video['id']:(b'actual-video-payload',video),photo['id']:(image.getvalue(),photo)}
@@ -141,7 +141,7 @@ def test_self_hosted_image_and_audio_use_compatible_routes_without_auth(tmp_path
     asyncio.run(run())
 
 
-@pytest.mark.parametrize('dimensions,expected', [((32,64),'480x832'),((64,32),'832x480')])
+@pytest.mark.parametrize('dimensions,expected', [((320,640),'480x832'),((640,320),'832x480')])
 def test_fasth3_480p_follows_reference_orientation(tmp_path, dimensions, expected):
     project = new_project(tmp_path)
     store, owner, session = project

@@ -17,6 +17,7 @@ from .zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_SPEECH_CHARACTERS, is_zhipu
 
 VideoMode = Literal['first_frame', 'reference', 'continuation', 'edit', 'extend']
 H3_KEYFRAMES = 8
+H3_REFERENCE_IMAGE_EDGES = {'min': 256, 'max': 5760}
 
 
 def _adapter_rules(config):
@@ -146,13 +147,15 @@ def _adapter_rules(config):
         # references) stays zero.
         rules.update(profile='vllm-omni-h3', allowedKinds=['text', 'image', 'video', 'audio'], maxImages=9, maxAudios=3,
                      imageBytes=30 * 1024 * 1024, requestBytes=64 * 1024 * 1024, videoModes=['first_frame', 'reference', 'continuation'],
-                     outputResolutions=['480P', '768P'], maxKeyframes=H3_KEYFRAMES)
+                     outputResolutions=['480P', '768P'], maxKeyframes=H3_KEYFRAMES,
+                     referenceImageEdges=H3_REFERENCE_IMAGE_EDGES)
         return rules
     if kind == 'video' and config.get('protocol') == 'vllm_omni' and adapter in {'fasth3', 'fasth3_dual'}:
         rules.update(profile='fasth3-omni', allowedKinds=['text', 'image', 'video', 'audio'],
                      maxImages=9, maxVideos=3, maxAudios=3, imageBytes=30 * 1024 * 1024,
                      requestBytes=160 * 1024 * 1024, videoModes=['reference', 'control', 'continuation'],
-                     outputResolutions=['480P', '768P'], maxKeyframes=H3_KEYFRAMES)
+                     outputResolutions=['480P', '768P'], maxKeyframes=H3_KEYFRAMES,
+                     referenceImageEdges=H3_REFERENCE_IMAGE_EDGES)
         if adapter == 'fasth3_dual':
             rules.update(videoModes=['reference', 'first_frame', 'control', 'continuation'], frameRoles=['first_frame', 'last_frame'])
         return rules
