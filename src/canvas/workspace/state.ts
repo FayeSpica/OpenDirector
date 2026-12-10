@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { ModelSelections } from "../../backend/chat.ts";
 import type { Asset } from "../../contracts/generated.ts";
+import { readAssistantLayoutPreference } from "../assistantLayoutPreference.ts";
 import type { ActiveGeneration } from "../generationActivity.ts";
 import { createHistory, type CanvasHistory } from "../history.ts";
 import type { ResultSource } from "../linkedResults.ts";
@@ -257,7 +258,7 @@ export function createWorkspaceState(): WorkspaceState {
     welcomeOpen: false,
     activeGenerations: [],
     arrivingNodes: new Set(),
-    assistantOpen: true,
+    assistantOpen: readAssistantLayoutPreference().open,
     assistantSelectionRequest: 0,
     presentationFocus: 0,
     zoom: 1,

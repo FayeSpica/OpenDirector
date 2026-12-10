@@ -326,3 +326,29 @@ test("workspace reducer keeps selection independent of history undo", () => {
   assert.deepEqual(undone.selected, [node.id]);
   assert.equal(undone.ready, false);
 });
+
+test("a collapsed assistant stays collapsed when the workspace is recreated", () => {
+  const values = new Map([
+    ["opendirector.assistant-layout.v1", JSON.stringify({ open: false })],
+  ]);
+  const previous = globalThis.window;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    },
+  });
+  try {
+    assert.equal(createWorkspaceState().assistantOpen, false);
+  } finally {
+    if (previous === undefined) Reflect.deleteProperty(globalThis, "window");
+    else
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: previous,
+      });
+  }
+});

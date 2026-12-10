@@ -8,31 +8,27 @@ import {
   type RefObject,
 } from "react";
 import {
+  ASSISTANT_COLLAPSE_WIDTH,
+  readAssistantLayoutPreference,
+  saveAssistantLayoutPreference,
+} from "./assistantLayoutPreference";
+import {
   useFloatingAssistant,
   type AssistantSurface,
   type DockSide,
 } from "./useFloatingAssistant";
 import type { WorkspaceMode } from "./workspaceMode";
 
-const KEY = "opendirector.assistant-layout.v1";
 const DESKTOP_MIN_WIDTH = 320;
 const MAX_WIDTH = 720;
-const COLLAPSE_AT = 200;
+const COLLAPSE_AT = ASSISTANT_COLLAPSE_WIDTH;
 const GUTTER = 28;
 
 type DockPreference = { width: number | null; side: DockSide };
 
 function readDockPreference(): DockPreference {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    const width = saved?.width;
-    return {
-      width: typeof width === "number" && Number.isFinite(width) && width > COLLAPSE_AT ? width : null,
-      side: saved?.side === "left" ? "left" : "right",
-    };
-  } catch {
-    return { width: null, side: "right" };
-  }
+  const { width, side } = readAssistantLayoutPreference();
+  return { width, side };
 }
 
 export function useAssistantLayout(
@@ -40,6 +36,7 @@ export function useAssistantLayout(
   open: boolean,
   onCollapse: () => void,
   mode: WorkspaceMode,
+  onRestoreOpen: (open: boolean) => void,
 ) {
   const [dock, setDock] = useState(readDockPreference);
   const { width: preferredWidth, side } = dock;
@@ -108,14 +105,20 @@ export function useAssistantLayout(
     measure();
     return () => observer.disconnect();
   }, [root]);
+  const desktopOpen = useRef(open);
+  const wasMobile = useRef(mobile);
   useEffect(() => {
-    if (dragging) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(dock));
-    } catch {
-      /* The active layout remains usable without storage. */
+    const leftMobile = wasMobile.current && !mobile;
+    wasMobile.current = mobile;
+    if (mobile) return;
+    if (leftMobile) {
+      if (desktopOpen.current !== open) onRestoreOpen(desktopOpen.current);
+      return;
     }
-  }, [dock, dragging]);
+    if (dragging) return;
+    desktopOpen.current = open;
+    saveAssistantLayoutPreference({ width: dock.width, side: dock.side, open });
+  }, [dock, open, mobile, dragging, onRestoreOpen]);
   useEffect(() => {
     document.body.classList.toggle("cw-resizing-assistant", dragging);
     return () => document.body.classList.remove("cw-resizing-assistant");
