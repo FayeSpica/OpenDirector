@@ -66,7 +66,7 @@ OpenDirector is a local-first, open-source AI video harness for multimodal creat
 
 Connect a self-hosted vLLM-Omni service or use commercial cloud APIs for Seedance 2.5, HappyWan, Kling 4.0, MAGI-2, and MiniMax-H3.
 
-Deploy [MiniMax H3 Lite locally](docs/development/local-h3-runtime.md) from **Settings → Model connections → Local models** on Windows x64 with an NVIDIA GPU and at least 8 GB of VRAM.
+Deploy [MiniMax H3 Lite locally](https://thinkflowlab.github.io/OpenDirector/en/guides/local-minimax-h3/) from **Settings → Model connections → Local models** on Windows x64 with an NVIDIA GPU and at least 8 GB of VRAM.
 
 You and your agent work on the same editable project. Switch between **Chat** and **Canvas**, or let any local agent that can run shell commands use the [`opendirector` CLI](docs/guides/cli.md) to work on that project.
 
@@ -104,6 +104,8 @@ The demo shows Chat and Canvas, model connections, and local MP4 export.
 - Arrange clips and captions on the timeline and export an MP4 locally.
 
 ## Example film: We Can Still Win
+
+[See how we made the film and try the creative harness workflow.](https://thinkflowlab.github.io/OpenDirector/en/guides/creative-harness/)
 
 *We Can Still Win* (《我们还能赢》) is a 60-second short about a middle-aged Dota 2 player. The OpenDirector project contains the script, six generated shots, and the timeline used to export the film. The shots came from FastH3 running on [vLLM-Omni](https://github.com/vllm-project/vllm-omni).
 
