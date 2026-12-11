@@ -28,6 +28,7 @@ try {
     await context.addInitScript((value) => {
       localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
       localStorage.setItem("opendirector.locale.v1", value);
+      localStorage.setItem("opendirector.theme.v1", value === "en-US" ? "light" : "dark");
     }, locale);
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
@@ -91,10 +92,21 @@ try {
     assert.equal(other.url(), url);
     assert.equal(await preview.getByText(copy.removed, { exact: true }).count(), 0);
     const requestButton = preview.getByRole("button", { name: copy.request });
-    assert.deepEqual(await requestButton.evaluate((button) => {
+    const requestColors = () => requestButton.evaluate(async (button) => {
+      getComputedStyle(button).backgroundColor;
+      await Promise.allSettled(button.getAnimations().map((animation) => animation.finished));
       const style = getComputedStyle(button);
       return [style.backgroundColor, style.color];
-    }), ["rgb(37, 99, 235)", "rgb(255, 255, 255)"]);
+    });
+    assert.deepEqual(await requestColors(), ["rgb(37, 99, 235)", "rgb(255, 255, 255)"]);
+    await requestButton.hover();
+    assert.deepEqual(await requestColors(), ["rgb(29, 78, 216)", "rgb(255, 255, 255)"]);
+    await other.keyboard.press("Tab");
+    await requestButton.focus();
+    assert.deepEqual(await requestButton.evaluate((button) => {
+      const style = getComputedStyle(button);
+      return [button.matches(":focus-visible"), style.outlineWidth, style.outlineColor];
+    }), [true, "2px", "rgb(96, 165, 250)"]);
 
     const oldSession = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
     const itemId = crypto.randomUUID(), specId = crypto.randomUUID();
@@ -124,11 +136,26 @@ try {
     await title.press("Enter");
     await preview.getByText("Renamed in A", { exact: true }).waitFor();
 
-    await preview.getByRole("button", { name: copy.request }).click();
+    const editSessionPath = `**/api/creation/projects/${id}/edit-session`;
+    const finishTakeover = Promise.withResolvers();
+    const holdTakeover = async (route) => {
+      if (route.request().method() === "POST") await finishTakeover.promise;
+      await route.continue();
+    };
+    await other.route(editSessionPath, holdTakeover);
+    try {
+      await requestButton.click();
+      await requestButton.and(other.locator(":disabled")).waitFor();
+      assert.deepEqual(await requestColors(), ["rgb(37, 99, 235)", "rgb(255, 255, 255)"]);
+      assert.equal(await requestButton.evaluate((button) => getComputedStyle(button).cursor), "wait");
+    } finally {
+      finishTakeover.resolve();
+    }
     const oldPreview = page.locator('[data-testid="canvas-workspace"][data-edit-mode="preview"]');
     await oldPreview.getByText(copy.mode, { exact: true }).waitFor();
     const newEditor = other.locator('[data-testid="canvas-workspace"][data-edit-mode="edit"]');
     await newEditor.waitFor();
+    await other.unroute(editSessionPath, holdTakeover);
     assert.equal(await newEditor.getAttribute("data-handoff-probe"), "same-workspace");
 
     const newSession = await other.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));

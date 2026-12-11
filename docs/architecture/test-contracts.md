@@ -6,9 +6,7 @@
 
 增量采用以下布局，新测试按业务领域归类；现有根目录用例和 helper 暂留原位，移动时同步修改测试发现命令、导入、watchlist 与脚本路径，不一次性重排整棵目录。
 
-Adopt this target layout incrementally, grouping tests by business area. Existing root-level tests and helpers stay in place until a move updates discovery commands, imports, watchlists and script paths together; avoid a whole-tree rewrite. Until discovery supports a new directory, add tests beside their existing peers. In particular, the current frontend command only discovers root-level `tests/*.test.ts`.
-
-该目录树是增量迁移的目标布局。测试发现尚未支持新目录时，新用例继续放在现有同类用例旁；尤其当前前端命令只发现根目录 `tests/*.test.ts`，首次迁入 `tests/frontend/` 必须同时修改该命令。
+Adopt this target layout incrementally, grouping tests by business area. Existing root-level tests and helpers stay in place until a move updates discovery commands, imports, watchlists and script paths together; avoid a whole-tree rewrite.
 
 ```text
 tests/

@@ -34,8 +34,8 @@ upload the file or give a public page of a single video.
   private network.
 - `url_import_playlist`, `url_import_live`, `url_import_too_long`,
   `url_import_too_large`, `url_import_unsupported`: ask for a single video
-  page of at most 15 minutes and 512 MB that is offered as a file, not only as
-  a stream.
+  page that meets the limits in the import error and is offered as a file,
+  not only as a stream.
 - `url_import_failed`: the site refused or failed, often because it blocks
   server downloads; ask the user to download the file and upload it.
 

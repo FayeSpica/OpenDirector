@@ -67,8 +67,7 @@ Historical material and temporary artifacts do not automatically become official
 3. **Add focused records when needed.** Document the context, decision, alternatives, and impact of important design choices. Standalone validation records should include the code version, environment, commands, results, and limitations. Create them when there is substantive content, not as empty templates or placeholder lists.
 4. **Make explanations self-contained.** Describe designs and capabilities directly, without using another product's name as a substitute for business rules or relying on chat context, neighboring directories, or untracked files.
 5. **Update documentation with capability changes.** Changes to objects, APIs, model parameters, or save and recovery semantics should update the relevant documents in the same change. Do not leave outdated conclusions presented as current behavior.
-6. **Ship link targets with the repository.** Local targets should already be tracked or included in the same commit. Include needed images and examples; do not link to temporary files on a developer's machine.
-7. **Keep records precise.** Distinguish test doubles from real services and intended designs from verified behavior. A historical regression result does not guarantee later versions.
-8. **Stage explicit files.** Review the actual diff and stage the required documents rather than adding whole directories that may contain local history.
+6. **Keep records precise.** Distinguish test doubles from real services and intended designs from verified behavior. A historical regression result does not guarantee later versions.
+7. **Stage explicit files.** Review the actual diff and stage the required documents rather than adding whole directories that may contain local history.
 
-For documentation changes, check relative links, code and command paths, formatting, and tracking scope. Documentation-only changes do not require unrelated model, media, or browser tests.
+For documentation changes, check code and command paths, formatting, and tracking scope. Documentation-only changes do not require unrelated model, media, or browser tests.

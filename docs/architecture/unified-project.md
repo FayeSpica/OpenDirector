@@ -32,7 +32,7 @@ UI / HTTP / Agent 工具 / 后台编排
 
 入口层转换参数和展示结果；应用层协调事务和执行；领域层约束业务对象；存储与适配器处理文件、模型和媒体。共用能力不依赖某个组件、窗口或面板存活。
 
-依赖只指向内侧。`domain` 不依赖应用、端口或基础设施。`ports` 定义应用服务调用的抽象（协议、提交文件契约和命令分发接口），可以依赖 `domain`，不依赖 `application` 或 `infrastructure`。`application` 依赖 `domain` 与 `ports`，不导入具体基础设施。`infrastructure` 实现这些抽象，可以依赖 `domain` 与 `ports`，不导入应用服务。`wiring` 是组合根：进程入口在执行命令前把基础设施实现注册到端口，并把命令分发交给应用层。
+[导入契约](../../pyproject.toml)约束依赖方向。端口定义应用服务依赖的抽象，`wiring` 在进程启动时绑定具体实现和应用命令分发。
 
 命令类型到应用服务的路由属于应用层。工程存储只提交已经决定的变更，不反向导入应用服务。
 
@@ -92,7 +92,7 @@ Skill 提供规划方法与领域知识，由 harness 按需加载；技能内�
 
 ### 浏览器里保留的即时校验
 
-共享限额和菜单推导只有一份来源：`opendirector.domain.rule_facts`。`scripts/generate_contracts.py` 把它写成 `src/contracts/ruleFacts.generated.ts`。浏览器导入该文件，用来决定画幅、分辨率、有效视频模式、参考字节、音乐时长、歌词长度、提示词长度、参考数量和首尾帧图片上限。这些数值不再在前端另写一份。
+共享限额和菜单推导只有一份来源：`opendirector.domain.rule_facts`。`scripts/generate_contracts.py` 把它写成 `src/contracts/ruleFacts.generated.ts`。前端读取生成的规则和限额，提交时仍由服务端执行领域校验。
 
 下列检查留在浏览器，因为它们只服务即时反馈，或依赖尚未提交的界面状态。正式提交仍由领域规则拒绝：
 

@@ -31,3 +31,13 @@ repos:
         files: ^\.github/workflows/.*\.ya?ml$
         # Keep this hook portable: shellcheck/pyflakes are separate toolchains.
         args: [-shellcheck=, -pyflakes=]
+
+  - repo: local
+    hooks:
+      - id: tracked-documentation-links
+        name: Check tracked documentation link targets
+        entry: python scripts/check_doc_links.py
+        language: python
+        additional_dependencies: [markdown-it-py==4.2.0]
+        pass_filenames: false
+        always_run: true
