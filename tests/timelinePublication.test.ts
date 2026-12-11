@@ -6,14 +6,68 @@ import {
   CreationClient,
   CreationCommandError,
 } from "../src/backend/creationClient.ts";
-import { timelinePublication } from "../src/backend/timelinePublication.ts";
+import { timelineOutputItem, timelinePublication } from "../src/backend/timelinePublication.ts";
 import type {
   CommandReceipt,
   ProjectSnapshot,
 } from "../src/contracts/generated.ts";
 
-for (const outcome of ["unknown", "conflict"] as const) {
-  test(`timeline publication preserves its accepted render basis after ${outcome} and a concurrent edit`, async () => {
+test("timeline output selects the last visible render belonging to its source", () => {
+  const snapshot = JSON.parse(
+    readFileSync(new URL("./fixtures/creation-project.json", import.meta.url), "utf8"),
+  ) as ProjectSnapshot;
+  const source = snapshot.canvasItems.find((item) => item.kind === "timeline")!;
+  const video = snapshot.canvasItems.find((item) => item.kind === "video")!;
+  const uploaded = snapshot.assets.find((asset) => asset.kind === "video")!;
+  assert.ok(source.binding.role === "editor" && video.binding.role === "material");
+  const editorId = source.binding.objectRef.id;
+  const cases = [
+    { name: "same source", matches: true },
+    { name: "legacy without source item", sourceItemId: null, matches: true },
+    { name: "another source item", sourceItemId: video.id, matches: false },
+    { name: "another editor", editorDocumentId: video.id, matches: false },
+    { name: "hidden", visible: false, matches: false },
+    { name: "uploaded", provenanceSource: "upload" as const, matches: false },
+    { name: "missing asset", missing: true, matches: false },
+  ];
+  for (const first of cases) {
+    for (const last of cases) {
+      const candidates = [first, last].map((entry) => {
+        const asset = {
+          ...uploaded,
+          id: crypto.randomUUID(),
+          provenance: {
+            ...uploaded.provenance,
+            source: entry.provenanceSource ?? "rendered" as const,
+            editorDocumentId: entry.editorDocumentId ?? editorId,
+            sourceItemId: entry.sourceItemId === undefined ? source.id : entry.sourceItemId,
+          },
+        };
+        const item = {
+          ...video,
+          id: crypto.randomUUID(),
+          visible: entry.visible ?? true,
+          binding: { role: "material" as const, objectRef: assetReference(asset) },
+        };
+        return { item, asset: entry.missing ? [] : [asset] };
+      });
+      const expected = last.matches ? candidates[1]!.item : first.matches ? candidates[0]!.item : undefined;
+      assert.equal(timelineOutputItem({
+        ...snapshot,
+        canvasItems: [source, ...candidates.map(({ item }) => item)],
+        assets: candidates.flatMap(({ asset }) => asset),
+      }, source.id), expected, `${first.name} then ${last.name}`);
+    }
+  }
+});
+
+for (const { outcome, explicitOutput } of [
+  { outcome: "unknown", explicitOutput: false },
+  { outcome: "conflict", explicitOutput: false },
+  { outcome: "unknown", explicitOutput: true },
+  { outcome: "conflict", explicitOutput: true },
+] as const) {
+  test(`timeline publication preserves its render basis after ${outcome} with ${explicitOutput ? "an explicit" : "an automatic"} output`, async () => {
     const snapshot = JSON.parse(
       readFileSync(
         new URL("./fixtures/creation-project.json", import.meta.url),
@@ -46,7 +100,8 @@ for (const outcome of ["unknown", "conflict"] as const) {
       imports++;
       return assetReference(imported);
     };
-    const publish = timelinePublication(client, snapshot, item.id);
+    const target = explicitOutput ? snapshot.canvasItems.find((entry) => entry.kind === "video")! : undefined;
+    const publish = timelinePublication(client, snapshot, item.id, undefined, target?.id);
     const commands: Parameters<CreationClient["command"]>[] = [];
     client.command = async (...args) => {
       commands.push(structuredClone(args));
@@ -113,6 +168,12 @@ for (const outcome of ["unknown", "conflict"] as const) {
       versions!.find((entry) => entry.objectType === "canvas_item")!.revision,
       item.revision,
     );
+    if (target) {
+      assert.ok("outputId" in payload && payload.outputId === target.id);
+      assert.ok("expectedOutputRevision" in payload && payload.expectedOutputRevision === target.revision);
+      assert.ok(versions!.some((entry) =>
+        entry.objectType === "canvas_item" && entry.id === target.id && entry.revision === target.revision));
+    }
     assert.equal(typeof commandId, "string");
   });
 }
