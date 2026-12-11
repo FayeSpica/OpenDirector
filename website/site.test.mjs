@@ -103,13 +103,13 @@ async function assertPageLanguage(page, locale, expectedUrl = locale.url) {
   assert.match(await page.locator(".hero .tagline").innerText(), locale.tagline);
 }
 
-async function assertPageMetadata(page, canonical) {
+async function assertPageMetadata(page, canonical, expectedAlternates = alternateUrls) {
   assert.equal(await page.locator('head link[rel="canonical"]').getAttribute("href"), canonical);
   const alternates = await page.locator('head link[rel="alternate"][hreflang]').evaluateAll(links =>
     links.map(link => [link.hreflang, link.getAttribute("href")]),
   );
-  assert.equal(alternates.length, Object.keys(alternateUrls).length);
-  assert.deepEqual(Object.fromEntries(alternates), alternateUrls);
+  assert.equal(alternates.length, Object.keys(expectedAlternates).length);
+  assert.deepEqual(Object.fromEntries(alternates), expectedAlternates);
 }
 
 function languageLink(page, locale) {
@@ -300,7 +300,43 @@ try {
     }
     return Array.from(document.getElementsByTagNameNS(namespace, "loc"), element => element.textContent);
   }, await sitemap.text());
-  assert.deepEqual(listedUrls.sort(), locales.map(locale => locale.canonical).sort());
+  const guideCases = [
+    { slug: "creative-harness", english: /make an ai short film/i, chinese: /制作 AI 短片/, video: true },
+    { slug: "local-minimax-h3", english: /run minimax h3 lite locally on windows/i, chinese: /在 Windows 上本地运行/, video: false },
+  ];
+  const expectedUrls = locales.map(locale => locale.canonical);
+  await staticPage.setViewportSize({ width: 390, height: 844 });
+  for (const guide of guideCases) {
+    const path = `${guide.slug}/`;
+    const alternates = {
+      en: new URL(path, english.canonical).href,
+      "zh-CN": new URL(path, chinese.canonical).href,
+      "x-default": new URL(path, english.canonical).href,
+    };
+    for (const locale of locales) {
+      const other = locale === english ? chinese : english;
+      const url = new URL(path, locale.url).href;
+      const canonical = new URL(path, locale.canonical).href;
+      expectedUrls.push(canonical);
+      await staticPage.goto(locale.url);
+      await staticPage.locator(`#features a[href="./${path}"]`).click();
+      assert.equal(staticPage.url(), url);
+      assert.equal(await staticPage.locator("html").getAttribute("lang"), locale.lang);
+      assert.match(await staticPage.locator("h1").innerText(), locale === english ? guide.english : guide.chinese);
+      assert.match(await staticPage.title(), /OpenDirector by ThinkFlowLab$/);
+      await assertPageMetadata(staticPage, canonical, alternates);
+      assert.equal(await staticPage.locator("main section").count(), 3);
+      assert.equal(await staticPage.locator('main a[href="../#download"]').count(), 1);
+      if (guide.video) {
+        assert.equal(await staticPage.locator("main video").evaluate(video => video.src), filmUrl);
+      }
+      assert.ok(await staticPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await languageLink(staticPage, other).click();
+      assert.equal(staticPage.url(), new URL(path, other.url).href);
+      assert.equal(await staticPage.locator("html").getAttribute("lang"), other.lang);
+    }
+  }
+  assert.deepEqual(listedUrls.sort(), expectedUrls.sort());
   await staticPage.close();
 
   const routingCases = [

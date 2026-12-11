@@ -63,7 +63,7 @@ export const messages = {
     promoSpec: "Product overview · 58 seconds · 1920 × 1080 · 30 fps",
     workflowIntro: "Share a project with your agent. Ask the agent to generate assets. You can then edit them on the canvas or timeline.",
     featuresEyebrow: "Features",
-    featuresTitle: "Projects, models, and editing tools",
+    featuresTitle: "A creative harness for AI video",
     featuresIntro: "OpenDirector’s creative harness gives Chat, Canvas, and the CLI access to the same editable project, including its assets and timeline.",
     features: [
       { icon: "canvas", span: 6, title: "Infinite canvas", body: "Switch between Chat and the infinite canvas while tasks run. Both modes share your conversation and drafts." },
@@ -201,7 +201,7 @@ export const messages = {
     promoSpec: "产品宣传片 · 58 秒 · 1920 × 1080 · 30 fps",
     workflowIntro: "和 Agent 共用一个工程。让 Agent 生成素材后，你可以在画布和时间线上继续编辑。",
     featuresEyebrow: "核心能力",
-    featuresTitle: "工程、模型与编辑工具",
+    featuresTitle: "AI 视频创作框架（Creative Harness）",
     featuresIntro: "OpenDirector 的创作框架（Creative Harness）让对话、画布和 CLI 共用一个可编辑的工程，访问同一份素材和时间线。",
     features: [
       { icon: "canvas", span: 6, title: "无限画布", body: "在对话和无限画布之间切换时，正在运行的任务会继续。两种模式共用对话记录和草稿。" },
