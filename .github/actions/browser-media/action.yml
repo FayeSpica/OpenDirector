@@ -1,34 +1,8 @@
 name: Browser media tools
-description: Install Ubuntu 22.04 FFmpeg and cache its package archives
+description: Install a checksum-pinned Linux x64 FFmpeg and FFprobe build
 runs:
   using: composite
   steps:
-    - name: Locate FFmpeg package cache
-      id: packages
-      shell: bash
-      run: |
-        image="${ImageVersion:-$(date -u +%G%V)}"
-        echo "key=browser-ffmpeg-jammy-$RUNNER_ARCH-v1-$image" >> "$GITHUB_OUTPUT"
-    - name: Restore FFmpeg package archives
-      id: restore
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-      with:
-        path: ${{ runner.temp }}/opendirector-apt-archives/*.deb
-        key: ${{ steps.packages.outputs.key }}
-        restore-keys: browser-ffmpeg-jammy-${{ runner.arch }}-v1-
     - name: Ensure FFmpeg and FFprobe
-      id: install
       shell: bash
-      env:
-        BROWSER_APT_ARCHIVES: ${{ runner.temp }}/opendirector-apt-archives
-      run: |
-        bash scripts/ci/ensure-browser-media.sh
-        if compgen -G "$BROWSER_APT_ARCHIVES/*.deb" > /dev/null; then
-          echo "has-packages=true" >> "$GITHUB_OUTPUT"
-        fi
-    - name: Save FFmpeg package archives
-      if: steps.restore.outputs.cache-hit != 'true' && steps.install.outputs.has-packages == 'true'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
-      with:
-        path: ${{ runner.temp }}/opendirector-apt-archives/*.deb
-        key: ${{ steps.packages.outputs.key }}
+      run: bash scripts/ci/ensure-browser-media.sh

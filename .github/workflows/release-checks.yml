@@ -279,14 +279,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        journey: [voice, assistant]
+        journey: [fixtures]
         include:
-          - { journey: isolated, shard: '1/6' }
-          - { journey: isolated, shard: '2/6' }
-          - { journey: isolated, shard: '3/6' }
-          - { journey: isolated, shard: '4/6' }
-          - { journey: isolated, shard: '5/6' }
-          - { journey: isolated, shard: '6/6' }
+          - { journey: isolated, shard: '1/3' }
+          - { journey: isolated, shard: '2/3' }
+          - { journey: isolated, shard: '3/3' }
     env:
       CREATION_WEB_URL: http://127.0.0.1:5179
       CREATION_API_URL: http://127.0.0.1:8019
@@ -339,7 +336,7 @@ jobs:
           curl --silent --fail "$CREATION_WEB_URL/" >/dev/null
           node scripts/run-browser-suite.mjs --shard "$BROWSER_SHARD"
       - name: Voice library workflows
-        if: always() && steps.install.outcome == 'success' && matrix.journey == 'voice'
+        if: always() && steps.install.outcome == 'success' && matrix.journey == 'fixtures'
         timeout-minutes: 5
         env:
           CREATION_WEB_URL: http://127.0.0.1:5190
@@ -361,7 +358,7 @@ jobs:
           curl --silent --fail "$CREATION_WEB_URL/" >/dev/null
           node tests/browser/voice_library.mjs
       - name: Assistant bilingual defaults and auxiliary panels
-        if: always() && steps.install.outcome == 'success' && matrix.journey == 'assistant'
+        if: always() && steps.install.outcome == 'success' && matrix.journey == 'fixtures'
         timeout-minutes: 10
         env:
           CREATION_WEB_URL: http://127.0.0.1:5180

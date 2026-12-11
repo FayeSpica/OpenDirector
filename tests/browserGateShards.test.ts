@@ -20,7 +20,7 @@ test("browser shards cover the lane exactly once and preserve order within each 
   for (const args of [[], ["--lane", "extended"]]) {
     const complete = list(args);
     assert.equal(new Set(complete).size, complete.length);
-    const count = args.length ? 4 : 6;
+    const count = args.length ? 4 : 3;
     const shards = Array.from({ length: count }, (_, index) =>
       list([...args, "--shard", `${index + 1}/${count}`]),
     );
@@ -30,7 +30,7 @@ test("browser shards cover the lane exactly once and preserve order within each 
       assert.deepEqual(shard, complete.filter((script) => members.has(script)));
     }
   }
-  for (const shard of ["0/6", "7/6", "1/0", "nope"]) {
+  for (const shard of ["0/3", "4/3", "1/0", "nope"]) {
     assert.equal(run(["--shard", shard, "--list"]).status, 2, shard);
   }
 });

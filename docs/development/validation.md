@@ -354,17 +354,17 @@ History preview regression ([#393](https://github.com/ThinkFlowLab/OpenDirector/
 
 每个浏览器脚本都用 `browser.newPage({ locale: "en-US" | "zh-CN" })` 固定页面语言：界面在没有保存偏好时跟随浏览器语言，不固定就会在英文 CI 环境里等中文文案。`npm run check:browser-locale` 检查这条约定，CI 在启动浏览器任务前执行。`npm run test:browser` 按固定顺序运行整套浏览器清单，单个脚本失败也会继续执行其余脚本，最后集中报告失败项。
 
-Release checks 将隔离浏览器用例分为 6 片，每片启动独立的 API、项目存储和 Vite。Nightly 的普通 extended 用例分为 4 片，助手和 HTTP 生成替身分别运行。用 `npm run test:browser -- --shard 2/6` 复现指定分片，加 `--list` 只查看分片清单。Nightly 可额外指定 `--lane extended`、`--lane extendedFixture`、`--lane extendedHttpFixture` 或 `--lane production`，使用对应的服务。
+Release checks 将隔离浏览器用例分为 3 片，每片启动独立的 API、项目存储和 Vite。Nightly 的普通 extended 用例分为 4 片，助手和 HTTP 生成替身分别运行。Release 的语音和助手检查共用一次依赖安装，两项检查各自启动服务。用 `npm run test:browser -- --shard 2/3` 复现指定分片，加 `--list` 只查看分片清单。Nightly 可额外指定 `--lane extended`、`--lane extendedFixture`、`--lane extendedHttpFixture` 或 `--lane production`，使用对应的服务。
 
-Release checks runs the isolated browser workflows in six shards, each with its own API, project storage and Vite. Nightly divides the regular extended lane into four shards and runs the assistant and HTTP generation fixtures in separate jobs. Use `npm run test:browser -- --shard 2/6` to reproduce a shard, or add `--list` to print its workflows. For Nightly, specify `--lane extended`, `--lane extendedFixture`, `--lane extendedHttpFixture` or `--lane production` and use the matching services.
+Release checks runs the isolated browser workflows in three shards, each with its own API, project storage and Vite. Nightly divides the regular extended lane into four shards and runs the assistant and HTTP generation fixtures in separate jobs. The Release voice and assistant checks share dependency installation and start their own services. Use `npm run test:browser -- --shard 2/3` to reproduce a shard, or add `--list` to print its workflows. For Nightly, specify `--lane extended`, `--lane extendedFixture`, `--lane extendedHttpFixture` or `--lane production` and use the matching services.
 
 每个用例按清单中的零基位置 `p` 分到第 `(p mod n) + 1` 片。对固定的正整数分片数 `n`，余数唯一且落在 `[0, n-1]`，因此完整分片集合中每个位置恰好运行一次。比较性能时记录同一清单的串行墙钟时间和最慢分片时间，另计安装、服务启动及排队时间。
 
 A workflow at zero-based position `p` belongs to shard `(p mod n) + 1`. For any fixed positive shard count `n`, the remainder is unique and lies in `[0, n-1]`, so a complete set of shards runs each position exactly once. Compare serial wall time with the slowest shard for the same list, and measure dependency installation, service startup and queue time separately.
 
-Ubuntu 浏览器任务共享 FFmpeg 及其依赖的 APT 包缓存。安装前按本机 APT 的 SHA-256 元数据校验缓存包，缺失或校验失败的包由 APT 下载。安装后检查 `ffmpeg`、`ffprobe` 和 `libx264`。冷缓存与热缓存分别计时。
+Ubuntu 浏览器任务使用固定版本的 Linux x64 FFmpeg 和 FFprobe 预编译归档。下载后按固定的 SHA-256 校验，只解压所需的两个程序，再检查 `libx264`。统计浏览器阶段墙钟时间和 runner 累计用时，并分开记录媒体工具下载和实际测试耗时。
 
-Ubuntu browser jobs share a cache of FFmpeg and its dependency archives. The installer checks cached packages against local APT SHA-256 metadata and lets APT download missing or invalid packages. It verifies `ffmpeg`, `ffprobe` and `libx264` after installation. Measure cold and warm caches separately.
+Ubuntu browser jobs install FFmpeg and FFprobe from a pinned Linux x64 archive. The installer checks the SHA-256 digest, extracts the two tools, and verifies `libx264`. Compare the browser phase wall time and summed runner time, recording media setup and test execution separately.
 
 页面语言也可以用 `addInitScript` 写入 `opendirector.locale.v1` 偏好：应用优先使用已保存的偏好，语言同样确定，`check:browser-locale` 认可这种写法。
 
