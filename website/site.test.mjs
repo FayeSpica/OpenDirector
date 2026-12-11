@@ -220,8 +220,8 @@ try {
     assert.equal(await staticPage.locator(`.hero-cta > a[href="${repository}"]`).count(), 1);
     assert.equal(await staticPage.locator("#workflow-heading, .steps").count(), 0);
     assert.equal(await staticPage.locator(".card").count(), 8);
-    assert.equal(await staticPage.locator(".news-card").count(), 3);
-    assert.equal(await staticPage.locator(".doc-list a").count(), 6);
+    assert.equal(await staticPage.locator(".news-card").count(), messages[locale.lang].news.length);
+    assert.equal(await staticPage.locator(".doc-list a").count(), messages[locale.lang].docs.length);
     const documents = await staticPage.locator(".doc-list a").evaluateAll(links => links.map(link => ({
       href: link.getAttribute("href"),
       hreflang: link.getAttribute("hreflang"),

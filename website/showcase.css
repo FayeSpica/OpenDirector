@@ -223,7 +223,7 @@
 .shot-caption time { display: block; font: .74rem/1.4 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
 .film-note { margin-top: 28px; text-align: center; color: var(--dim); font-size: .88rem; }
 
-.news { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.news { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .news-card {
   display: flex;
   flex-direction: column;

@@ -16,8 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7">
-    <img src="https://img.shields.io/badge/Release-v0.1.7-111111?style=flat-square" alt="Latest release v0.1.7" />
+  <a href="https://github.com/ThinkFlowLab/OpenDirector/releases/latest">
+    <img src="https://img.shields.io/github/v/release/ThinkFlowLab/OpenDirector?style=flat-square&amp;color=111111&amp;label=Release" alt="Latest release" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-4B5563?style=flat-square" alt="Apache 2.0 License" />
@@ -66,6 +66,8 @@ OpenDirector is a local-first, open-source AI video harness for multimodal creat
 
 Connect a self-hosted vLLM-Omni service or use commercial cloud APIs for Seedance 2.5, HappyWan, Kling 4.0, MAGI-2, and MiniMax-H3.
 
+Deploy [MiniMax H3 Lite locally](docs/development/local-h3-runtime.md) from **Settings → Model connections → Local models** on Windows x64 with an NVIDIA GPU and at least 8 GB of VRAM.
+
 You and your agent work on the same editable project. Switch between **Chat** and **Canvas**, or let any local agent that can run shell commands use the [`opendirector` CLI](docs/guides/cli.md) to work on that project.
 
 ## Architecture
@@ -81,6 +83,7 @@ OpenDirector’s creative harness connects the app and CLI to a local Project Ho
 
 ## News
 
+- **[2026/12/11] [v0.1.8](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.8)** adds structure references and video blockouts to guide the motion and camera of a regenerated clip. It also adds local MiniMax H3 Lite deployment, targeted edits in Motion Studio, and Seed Audio 1.5 text-to-audio generation.
 - **[2026/12/04] [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7)** adds **Motion Studio**, a declarative web motion graphics editor with headless MP4 rendering and a CLI. It also adds Chat and Canvas modes, video import from links, version comparison and export, and local video compression.
 - **[2026/11/21] [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5)** adds desktop installers for macOS (Apple Silicon) and Windows (x64), plus downloadable example canvases.
 - **[2026/11/06] [v0.1.0](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.0)** is the first release. It includes AI generation, asset management on the canvas, media editing, and export from the timeline.
