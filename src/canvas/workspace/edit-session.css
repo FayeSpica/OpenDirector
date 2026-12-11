@@ -1,12 +1,27 @@
 .cw-edit-request {
   cursor: pointer;
-  color: inherit;
+  color: #fff;
   font-size: 12px;
   white-space: nowrap;
-  background: transparent;
-  border: 1px solid var(--cw-border);
+  background: #2563eb;
+  border: 1px solid #2563eb;
   border-radius: 6px;
   padding: 4px 8px;
+}
+
+.cw-edit-request:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.cw-edit-request:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.cw-edit-request:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 
 .cw-preview-selection-controls {

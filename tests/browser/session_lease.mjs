@@ -90,6 +90,11 @@ try {
     await preview.getByText(copy.mode, { exact: true }).waitFor();
     assert.equal(other.url(), url);
     assert.equal(await preview.getByText(copy.removed, { exact: true }).count(), 0);
+    const requestButton = preview.getByRole("button", { name: copy.request });
+    assert.deepEqual(await requestButton.evaluate((button) => {
+      const style = getComputedStyle(button);
+      return [style.backgroundColor, style.color];
+    }), ["rgb(37, 99, 235)", "rgb(255, 255, 255)"]);
 
     const oldSession = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
     const itemId = crypto.randomUUID(), specId = crypto.randomUUID();
