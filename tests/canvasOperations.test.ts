@@ -289,22 +289,42 @@ test("duplicate retains incoming, internal and outgoing connections with fresh i
     { id: "internal", source: first.id, target: second.id },
     { id: "out", source: second.id, target: downstream.id },
   ];
-  const document = { ...createDocument(), nodes: [upstream, first, second, downstream], edges };
-  const fragment = copySelection(document, [first.id, second.id]);
-  const pasted = pasteFragment(document, fragment);
-  assert.equal(pasted.document.edges.length, 4);
-
-  const duplicate = pasteFragment(document, fragment, undefined, "duplicate");
-  const [firstCopy, secondCopy] = duplicate.ids;
-  assert.deepEqual(duplicate.document.edges.slice(0, 3), edges);
-  const added = duplicate.document.edges.slice(3);
-  assert.deepEqual(added.map(({ source, target }) => [source, target]), [
-    [upstream.id, secondCopy],
-    [firstCopy, secondCopy],
-    [secondCopy, downstream.id],
-  ]);
-  assert.equal(added[0]?.targetHandle, "in");
-  assert.equal(new Set(duplicate.document.edges.map(({ id }) => id)).size, 6);
+  const nodes = [upstream, first, second, downstream];
+  for (let edgeMask = 0; edgeMask < 2 ** edges.length; edgeMask++) {
+    const originalEdges = edges.filter((_, index) => edgeMask & (1 << index));
+    const document = { ...createDocument(), nodes, edges: originalEdges };
+    const original = structuredClone(document);
+    for (let nodeMask = 0; nodeMask < 2 ** nodes.length; nodeMask++) {
+      const selected = nodes.filter((_, index) => nodeMask & (1 << index));
+      const selectedIds = new Set(selected.map(({ id }) => id));
+      const fragment = copySelection(document, [...selectedIds]);
+      for (const mode of ["paste", "duplicate"] as const) {
+        const label = `edges=${edgeMask} nodes=${nodeMask} mode=${mode}`;
+        const result = pasteFragment(document, fragment, undefined, mode);
+        assert.equal(result.ids.length, selected.length, label);
+        const copies = new Map(selected.map(({ id }, index) => [id, result.ids[index]!]));
+        const expected = originalEdges.flatMap(({ id: _id, source, target, ...attributes }) => {
+          const sourceCopy = copies.get(source);
+          const targetCopy = copies.get(target);
+          if (mode === "paste" ? !sourceCopy || !targetCopy : !sourceCopy && !targetCopy) {
+            return [];
+          }
+          return [{ source: sourceCopy ?? source, target: targetCopy ?? target, ...attributes }];
+        });
+        const allEdges = result.document.edges;
+        assert.deepEqual(allEdges.slice(0, originalEdges.length), originalEdges, label);
+        assert.deepEqual(
+          allEdges.slice(originalEdges.length).map(({ id: _id, ...edge }) => edge)
+            .sort((left, right) => left.source.localeCompare(right.source) || left.target.localeCompare(right.target)),
+          expected.sort((left, right) => left.source.localeCompare(right.source) || left.target.localeCompare(right.target)),
+          label,
+        );
+        const identities = [...nodes.map(({ id }) => id), ...result.ids, ...allEdges.map(({ id }) => id)];
+        assert.equal(new Set(identities).size, identities.length, label);
+        assert.deepEqual(document, original, label);
+      }
+    }
+  }
 });
 
 test("paste orders parents first and rejects incomplete or cyclic fragments without mutating the destination", () => {

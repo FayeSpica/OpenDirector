@@ -264,14 +264,16 @@ try {
     value => value.canvasItems.length === 1 && value.assets.length === 1, "HEIF cross-project paste");
   const pastedBytes = await fetch(`${api}/api/creation/projects/${targetId}/assets/${pasted.assets[0].id}/content`, { headers });
   assert.deepEqual(Buffer.from(await pastedBytes.arrayBuffer()), heic);
-  const copiedImage = page.locator(".react-flow__node img.cw-image-preview");
+  const pastedNode = await reveal(pasted.canvasItems[0].id);
+  const copiedImage = pastedNode.locator("img.cw-image-preview");
   assert.deepEqual(await copiedImage.evaluate(async image => {
     await image.decode(); return [image.naturalWidth, image.naturalHeight];
   }), [192, 320]);
   await page.locator('input[type="file"][accept=".canvas,application/zip"]').setInputFiles(archiveFile);
   await page.waitForFunction(() => document.querySelectorAll(".react-flow__node").length === 5);
   for (const node of imported.canvasItems.slice(0, 2)) {
-    const image = page.locator(`.react-flow__node[data-id="${node.id}"] img.cw-image-preview`);
+    const revealed = await reveal(node.id);
+    const image = revealed.locator("img.cw-image-preview");
     assert.deepEqual(await image.evaluate(async image => {
       await image.decode(); return [image.naturalWidth, image.naturalHeight];
     }), [192, 320]);

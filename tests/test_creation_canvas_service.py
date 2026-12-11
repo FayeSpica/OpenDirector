@@ -139,23 +139,24 @@ def test_projection_reuses_read_basis_checks_each_asset_once_and_rechecks_change
     assert canvas.projection(pid)['edges'][0]['state'] == 'unavailable'
 
 
-def test_a_material_item_shown_without_a_title_is_named_after_its_asset(project):
+@pytest.mark.parametrize('asset_name', ['opening-shot.md', '开场 场景.md', 'épisode 01.md'])
+def test_material_title_defaults_only_when_omitted(project, asset_name):
     store, project_id, session = project
-    assert send(store, project_id, 'asset.writeText', session=session, name='opening-shot.md', text='Dawn').status == 'applied'
+    assert send(store, project_id, 'asset.writeText', session=session, name=asset_name, text='Dawn').status == 'applied'
     asset = store.snapshot(project_id).assets[-1]
-    untitled, titled, blank = uuid4(), uuid4(), uuid4()
-    receipt = send(store, project_id, 'creation.batch', session=session, operations=[
-        dict(type='canvas.show', payload=dict(item=dict(id=untitled, projectId=project_id, kind='text',
-            binding=dict(role='material', objectRef=asset_ref(asset))))),
-        dict(type='canvas.show', payload=dict(item=dict(id=titled, projectId=project_id, kind='text', title='Opening',
-            binding=dict(role='material', objectRef=asset_ref(asset))))),
-        dict(type='canvas.show', payload=dict(item=dict(id=blank, projectId=project_id, kind='text', title='',
-            binding=dict(role='material', objectRef=asset_ref(asset)))))])
+    variants = [({}, asset.name), ({'title': ''}, ''), ({'title': '改名 Opening'}, '改名 Opening')]
+    expected = {}
+    operations = []
+    for title_fields, title in variants:
+        item_id = uuid4()
+        expected[item_id] = title
+        operations.append(dict(type='canvas.show', payload=dict(item=dict(
+            id=item_id, projectId=project_id, kind='text',
+            binding=dict(role='material', objectRef=asset_ref(asset)), **title_fields))))
+    receipt = send(store, project_id, 'creation.batch', session=session, operations=operations)
     assert receipt.status == 'applied', receipt
-    titles = {item.id: item.title for item in store.snapshot(project_id).canvasItems}
-    assert titles[untitled] == 'opening-shot.md'
-    assert titles[titled] == 'Opening'
-    assert titles[blank] == ''
+    reopened = CreationProjects(LocalProjects(store.local.repository))
+    assert {item.id: item.title for item in reopened.snapshot(project_id).canvasItems} == expected
 
 
 def test_blank_rejected_and_batch_rolls_back_all_earlier_operations(project):

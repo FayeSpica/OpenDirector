@@ -274,12 +274,17 @@ def test_frozen_execution_identity_excludes_presentation_and_ui_state():
         ProjectSnapshot.model_validate(data)
 
 
-@pytest.mark.parametrize('codecs', [
-    pytest.param({}, id='before-codec-fields'),
-    pytest.param({'videoCodec': None, 'audioCodecs': None}, id='explicit-null-codecs'),
-    pytest.param({'videoCodec': 'h264', 'audioCodecs': ['aac']}, id='verified-codecs'),
+@pytest.mark.parametrize('video_fields', [
+    pytest.param({}, id='video-absent'),
+    pytest.param({'videoCodec': None}, id='video-null'),
+    pytest.param({'videoCodec': 'h264'}, id='video-value'),
 ])
-def test_saved_job_and_checkpoint_fingerprints_preserve_codec_field_presence(codecs):
+@pytest.mark.parametrize('audio_fields', [
+    pytest.param({}, id='audio-absent'),
+    pytest.param({'audioCodecs': None}, id='audio-null'),
+    pytest.param({'audioCodecs': ['aac', 'opus']}, id='audio-value'),
+])
+def test_saved_job_and_checkpoint_fingerprints_preserve_codec_field_presence(video_fields, audio_fields):
     from opendirector.infrastructure.creation_records import CommitRecord
 
     def stored_digest(data):
@@ -298,8 +303,12 @@ def test_saved_job_and_checkpoint_fingerprints_preserve_codec_field_presence(cod
     metadata = raw['references'][0]['metadata']
     metadata.pop('videoCodec', None)
     metadata.pop('audioCodecs', None)
+    codecs = {**video_fields, **audio_fields}
     metadata.update(codecs)
-    next(a for a in saved['assets'] if a['kind'] == 'video')['metadata'].update(codecs)
+    saved_metadata = next(a for a in saved['assets'] if a['kind'] == 'video')['metadata']
+    saved_metadata.pop('videoCodec', None)
+    saved_metadata.pop('audioCodecs', None)
+    saved_metadata.update(codecs)
     canonical = snapshot.model_dump(mode='json', exclude={
         'spec': {'revision', 'currentResultId'},
         'references': {'__all__': {'name': True, 'sourceTitle': True, 'asset': {'revision'},
@@ -319,10 +328,17 @@ def test_saved_job_and_checkpoint_fingerprints_preserve_codec_field_presence(cod
 
     restored = CommitRecord.model_validate_json(json.dumps(original))
     assert restored.snapshot.jobs[0].inputFingerprint == fingerprint
-    assert restored.model_dump(mode='json')['command']['payload']['job']['inputSnapshot'] == raw
+    restored_data = restored.model_dump(mode='json')
+    assert restored_data['command']['payload']['job']['inputSnapshot'] == raw
+    assert next(a for a in restored_data['snapshot']['assets'] if a['kind'] == 'video')['metadata'] == saved_metadata
     assert CommitRecord.model_validate_json(restored.model_dump_json()) == restored
 
     metadata['videoCodec'] = 'vp9'
+    with pytest.raises(ValidationError, match='Job input fingerprint differs'):
+        CommitRecord.model_validate_json(json.dumps(original))
+    metadata.pop('videoCodec')
+    metadata.update(video_fields)
+    metadata['audioCodecs'] = ['opus', 'aac']
     with pytest.raises(ValidationError, match='Job input fingerprint differs'):
         CommitRecord.model_validate_json(json.dumps(original))
 

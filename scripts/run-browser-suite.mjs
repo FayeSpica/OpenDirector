@@ -1,19 +1,11 @@
 #!/usr/bin/env node
-/**
- * Runs the isolated browser workflows in order and reports every result.
- *
- * One failing workflow must not hide the ones after it (issue #160), so each
- * script runs to completion and the job fails only after the summary. The
- * caller starts the isolated API and Vite first; see
- * docs/development/validation.md.
- *
- * Usage:
- *   node scripts/run-browser-suite.mjs
- */
 import { spawnSync } from "node:child_process";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 
-const firstShard = [
+const workflows = [
   { name: "large video import", script: "tests/browser/large_video_import.mjs" },
   { name: "timeline node output", script: "tests/browser/timeline_node_output.mjs" },
   {
@@ -58,9 +50,7 @@ const firstShard = [
   { name: "session lease", script: "tests/browser/session_lease.mjs" },
   { name: "mp4 export", script: "tests/browser/mp4_export.mjs" },
   { name: "editor save", script: "tests/browser/editor_save.mjs" },
-];
 
-const secondShard = [
   { name: "canvas crop", script: "tests/browser/canvas_crop.mjs" },
   { name: "canvas text Markdown", script: "tests/browser/canvas_text_markdown.mjs" },
   {
@@ -101,49 +91,74 @@ const secondShard = [
   { name: "motion studio", script: "tests/browser/motion_studio.mjs" },
 ];
 
-const shards = new Map([
-  ["isolated-a", firstShard],
-  ["isolated-b", secondShard],
-]);
-const { values: { shard, list } } = parseArgs({
-  options: { shard: { type: "string" }, list: { type: "boolean" } },
+const { values } = parseArgs({
+  options: {
+    lane: { type: "string" },
+    shard: { type: "string", default: "1/1" },
+    list: { type: "boolean" },
+    logs: { type: "string" },
+    report: { type: "string" },
+  },
 });
-const workflows = shard === undefined ? [...firstShard, ...secondShard] : shards.get(shard);
-if (!workflows?.length) {
-  console.error(`Unknown or empty browser shard: ${shard}`);
-  process.exit(1);
+const nightlyLanes = ["extended", "extendedFixture", "extendedHttpFixture", "production"];
+if (values.lane && !nightlyLanes.includes(values.lane)) {
+  console.error(`Unknown browser lane: ${values.lane}`);
+  process.exit(2);
 }
-if (list) {
-  console.log(JSON.stringify(workflows));
+const entries = values.lane
+  ? JSON.parse(readFileSync(new URL("../tests/browser/manifest.json", import.meta.url), "utf8"))
+      .scripts.filter(({ lanes }) => lanes?.includes(values.lane))
+      .map(({ file, args }) => ({ name: file, script: `tests/browser/${file}`, args }))
+  : workflows;
+const shard = /^([1-9]\d*)\/([1-9]\d*)$/.exec(values.shard);
+const index = Number(shard?.[1]);
+const count = Number(shard?.[2]);
+if (!shard || index > count || count > entries.length) {
+  console.error(`Expected --shard INDEX/COUNT with 1 <= INDEX <= COUNT <= ${entries.length}`);
+  process.exit(2);
+}
+const selected = entries.filter((_, position) => position % count === index - 1);
+if (values.list) {
+  console.log(JSON.stringify(selected));
   process.exit(0);
 }
 
+console.log(`Browser shard ${index}/${count} (${selected.length} workflows)`);
+if (values.logs) mkdirSync(values.logs, { recursive: true });
 const failures = [];
-const started = Date.now();
-for (const workflow of workflows) {
+const started = performance.now();
+for (const workflow of selected) {
   console.log(`\n=== ${workflow.name}: ${workflow.script} ===`);
-  const begin = Date.now();
-  const result = spawnSync(
-    process.execPath,
-    [workflow.script, ...(workflow.args ?? [])],
-    {
-      stdio: "inherit",
+  const begin = performance.now();
+  const log = values.logs && join(values.logs, `${basename(workflow.script, ".mjs")}.log`);
+  const fd = log ? openSync(log, "w") : undefined;
+  let result;
+  try {
+    result = spawnSync(process.execPath, [workflow.script, ...(workflow.args ?? [])], {
+      stdio: fd === undefined ? "inherit" : ["inherit", fd, fd],
       env: { ...process.env, ...(workflow.env ?? {}) },
-    },
-  );
-  const seconds = ((Date.now() - begin) / 1000).toFixed(1);
+    });
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  const seconds = ((performance.now() - begin) / 1000).toFixed(1);
+  if (values.report) {
+    const entry = [basename(workflow.script), ...(workflow.args ?? [])].join(" ");
+    appendFileSync(values.report, `${result.status === 0 ? "pass" : "fail"} ${entry}\n`);
+  }
   if (result.status === 0) {
     console.log(`PASS ${workflow.name} (${seconds}s)`);
   } else {
-    const exit = result.signal ?? `exit ${result.status}`;
+    const exit = result.error?.message ?? result.signal ?? `exit ${result.status}`;
     failures.push(`${workflow.name} (${exit})`);
     console.error(`FAIL ${workflow.name} (${exit}, ${seconds}s)`);
+    if (log) console.error(readFileSync(log, "utf8").trimEnd().split("\n").slice(-40).join("\n"));
   }
 }
 
-const total = ((Date.now() - started) / 1000).toFixed(1);
+const total = ((performance.now() - started) / 1000).toFixed(1);
 console.log(
-  `\n${workflows.length - failures.length}/${workflows.length} browser workflows passed in ${total}s`,
+  `\n${selected.length - failures.length}/${selected.length} browser workflows passed in ${total}s`,
 );
 if (failures.length > 0) {
   console.error(`failed: ${failures.join(", ")}`);
