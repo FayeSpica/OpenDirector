@@ -68,8 +68,8 @@ export const messages = {
     features: [
       { icon: "canvas", span: 6, title: "Infinite canvas", body: "Switch between Chat and the infinite canvas while tasks run. Both modes share your conversation and drafts." },
       { icon: "agents", span: 6, title: "Agents and the CLI", body: "Use the built-in assistant or connect Codex, Claude Code, OpenCode, Pi, DeepSeek Harness, Antigravity, or JiuwenSwarm. Any local agent with shell access can use the opendirector CLI to work on the same project." },
-      { icon: "sparkle", span: 4, title: "Text, image, audio, video", body: "Connect a hosted model API or a self-hosted service such as vLLM-Omni. Generate assets in Chat or from a canvas node." },
-      { icon: "link", span: 4, title: "References, presets, history", body: "Use project assets as references and reuse image presets. The generation history keeps each prompt, its settings, and the resulting versions." },
+      { icon: "sparkle", span: 4, title: "Text, image, audio, video", body: "Generate in Chat or on the canvas with hosted or self-hosted models. In Settings → Model connections → Local models, deploy MiniMax H3 Lite on Windows x64 with an NVIDIA GPU and 8 GB or more of VRAM." },
+      { icon: "link", span: 4, title: "References, presets, history", body: "Turn a clip of up to 30 seconds into a structure reference or 3D blockout to guide motion and camera in a new clip. Reuse image presets and compare versions in generation history." },
       { icon: "crop", span: 4, title: "Edit the media", body: "Crop images or add layers and text. Trim videos, extract frames or audio, or import a video from a link. AI tools can extend, erase, or upscale media." },
       { icon: "film", span: 6, title: "Timeline and export", body: "Arrange clips, captions, and audio on the timeline. Preview and export an MP4, or export an editable project package for someone else to work on." },
       { icon: "laptop", span: 3, title: "Local-first", body: "Projects are saved on your machine. Only the prompts and references you use are sent to the model service you configured." },
@@ -79,7 +79,7 @@ export const messages = {
     motionTitle: "Edit motion graphics in Chat",
     motionIntro: "Motion Studio is a web editor for declarative motion graphics. Write a composition in HTML, CSS, SVG, Canvas, or Three.js.",
     motionPoints: [
-      "Ask your agent to create or revise a composition in Chat.",
+      "Ask your agent to create a composition in Chat or edit a specific part of it.",
       "Preview the composition frame by frame. Edit clips and audio on the timeline.",
       "Render MP4 headlessly with Chromium and FFmpeg, then publish it to the canvas.",
       "You can also run Motion Studio commands through the opendirector CLI.",
@@ -101,6 +101,7 @@ export const messages = {
     newsTitle: "Releases",
     releaseNotes: "Release notes",
     news: [
+      { version: "v0.1.8", date: "2026/12/11", iso: "2026-12-11", body: "Video structure references and blockouts, local MiniMax H3 Lite on Windows, targeted Motion Studio edits, and Seed Audio 1.5 text-to-audio." },
       { version: "v0.1.7", date: "2026/12/04", iso: "2026-12-04", body: "Motion Studio with its headless MP4 renderer and CLI, video import from a web link, video version comparison and export, local video compression, and Chat / Canvas creation modes." },
       { version: "v0.1.5", date: "2026/11/21", iso: "2026-11-21", body: "Native installers for macOS (Apple silicon) and Windows (x64), plus downloadable example canvases." },
       { version: "v0.1.0", date: "2026/11/06", iso: "2026-11-06", body: "The first release: AI-assisted generation, canvas asset management, media editing and timeline export in one local workspace." },
@@ -126,6 +127,7 @@ export const messages = {
     docs: [
       { title: "Installation and updates", body: "Prerequisites, platform instructions, startup and updates.", path: "docs/guides/installation.md", lang: "en-US" },
       { title: "User guide", body: "Creation modes, model connections, AI collaboration, canvas, media editing and export.", path: "docs/guides/user-guide.md", lang: "en-US" },
+      { title: "Local MiniMax H3", body: "Check hardware and driver requirements, then install and run MiniMax H3 Lite on Windows.", path: "docs/development/local-h3-runtime.md", lang: "en-US" },
       { title: "Troubleshooting", body: "Installation, network, generation, saving and export issues.", path: "docs/guides/user-guide.md#troubleshooting", lang: "en-US" },
       { title: "Business CLI (Chinese)", body: "Drive projects and Motion Studio from a terminal or an agent shell.", path: "docs/guides/cli.md", lang: "zh-CN" },
       { title: "DeepSeek Harness plugin", body: "Generate media from DSH, track jobs, and continue editing in OpenDirector.", path: "plugins/deepseek-harness/README.md", lang: "en-US" },
@@ -204,8 +206,8 @@ export const messages = {
     features: [
       { icon: "canvas", span: 6, title: "无限画布", body: "在对话和无限画布之间切换时，正在运行的任务会继续。两种模式共用对话记录和草稿。" },
       { icon: "agents", span: 6, title: "Agent 与 CLI", body: "你可以使用内置助手，也可以接入 Codex、Claude Code、OpenCode、Pi、DeepSeek Harness、Antigravity 和 JiuwenSwarm。任何能运行本机命令的 Agent 都可以调用 opendirector CLI 来操作同一个工程。" },
-      { icon: "sparkle", span: 4, title: "文字、图片、音频、视频", body: "接入托管模型 API 或 vLLM-Omni 等自部署服务，再从对话或画布节点发起生成。" },
-      { icon: "link", span: 4, title: "参考、预设与历史", body: "可以把工程里的素材用作参考，也可以复用图片预设。生成历史会保留每次使用的提示词、参数和生成版本。" },
+      { icon: "sparkle", span: 4, title: "文字、图片、音频、视频", body: "接入托管或自部署模型后，可以在对话和画布里生成素材。在配有 NVIDIA 显卡（至少 8 GB 显存）的 Windows x64 设备上，可从「设置 → 模型接入 → 本地模型」部署 MiniMax H3 轻量版。" },
+      { icon: "link", span: 4, title: "参考、预设与历史", body: "把最长 30 秒的片段处理成结构参考或三维白模，重新生成时就可以参考原片的动作和机位。还可以复用图片预设，在生成历史里对比版本。" },
       { icon: "crop", span: 4, title: "编辑媒体", body: "可以裁剪图片、添加图层和文字，也可以裁剪视频、抽帧或提取音频。支持从网页链接导入视频，并提供延展、擦除和放大等 AI 工具。" },
       { icon: "film", span: 6, title: "时间线与导出", body: "在时间线上编排片段、字幕和音频，预览后导出 MP4。也可以导出工程包，交给别人继续编辑。" },
       { icon: "laptop", span: 3, title: "本地优先", body: "工程保存在本机。只有用到的提示词和参考素材会发给你配置的模型服务。" },
@@ -215,7 +217,7 @@ export const messages = {
     motionTitle: "在对话中制作动效",
     motionIntro: "Motion Studio 是网页动效编辑器。它支持用 HTML、CSS、SVG、Canvas 或 Three.js 编写声明式动效。",
     motionPoints: [
-      "在对话里让 Agent 创建或修改动效。",
+      "在对话里让 Agent 创建动效，也可以指定要修改的部分。",
       "逐帧预览动效，在时间线上编辑片段和音频。",
       "用 Chromium 和 FFmpeg 无头渲染 MP4，再发布到画布。",
       "也可以通过 opendirector CLI 运行 Motion Studio 命令。",
@@ -237,6 +239,7 @@ export const messages = {
     newsTitle: "版本发布",
     releaseNotes: "发布说明",
     news: [
+      { version: "v0.1.8", date: "2026/12/11", iso: "2026-12-11", body: "新增视频结构参考和脱模、Windows 本地 MiniMax H3 轻量版、Motion Studio 局部编辑，以及 Seed Audio 1.5 文生音频。" },
       { version: "v0.1.7", date: "2026/12/04", iso: "2026-12-04", body: "推出 Motion Studio（声明式 Web 动效工作台、无头渲染与 CLI），并新增网页链接导入视频、视频版本对比与导出、本地视频压缩，以及对话 / 画布双创作模式。" },
       { version: "v0.1.5", date: "2026/11/21", iso: "2026-11-21", body: "发布 macOS（Apple 芯片）与 Windows（x64）桌面端安装包，以及可一键导入的官方示例画布。" },
       { version: "v0.1.0", date: "2026/11/06", iso: "2026-11-06", body: "首个版本发布，将 AI 辅助生成、画布素材管理、媒体编辑与时间线导出整合在一个本地工作台中。" },
@@ -262,6 +265,7 @@ export const messages = {
     docs: [
       { title: "安装与更新", body: "环境准备、各平台安装、启动与更新。", path: "docs/guides/installation.zh-CN.md", lang: "zh-CN" },
       { title: "使用指南", body: "创作模式、模型接入、AI 协作、画布、媒体编辑与导出。", path: "docs/guides/user-guide.zh-CN.md", lang: "zh-CN" },
+      { title: "本地 MiniMax H3", body: "核对硬件和驱动要求，在 Windows 上安装和运行 MiniMax H3 轻量版。", path: "docs/development/local-h3-runtime.zh-CN.md", lang: "zh-CN" },
       { title: "故障排查", body: "安装、网络与代理直连、生成、保存与导出问题。", path: "docs/guides/user-guide.zh-CN.md#故障排查", lang: "zh-CN" },
       { title: "业务 CLI", body: "通过终端或 Agent Shell 操作工程与 Motion Studio。", path: "docs/guides/cli.md", lang: "zh-CN" },
       { title: "DeepSeek Harness 插件", body: "从 DSH 生成素材、跟踪任务，再回到 OpenDirector 继续编辑。", path: "plugins/deepseek-harness/README.zh-CN.md", lang: "zh-CN" },
