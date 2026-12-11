@@ -54,7 +54,7 @@ export const guides = {
           paragraphs: [
             "安装 OpenDirector。想先看一个可编辑工程，选「打开示例画布」里的「视频创作示例画布」。该示例自带视频片段和时间线。",
             "要制作新镜头，先在「设置 → 模型接入」连接视频模型，再新建视频节点并选择模型。可以从这个提示词开始：「玩家在重新打开一款老游戏前犹豫了一下，镜头停在他搭在鼠标上的手。」如果模型支持首帧，可以接一张参考图来固定起始构图。",
-            "在生成历史里对比结果，选用合适的版本。把片段加到时间线，裁掉多余的部分，预览后渲染 MP4。用浏览器导出时，使用 Chrome 或 Edge，并保持页面打开直到渲染完成。",
+            "在生成历史里对比结果，选用合适的版本。把片段加到时间线，裁掉多余的部分，预览后点击「合成 MP4」。用浏览器导出时，使用 Chrome 或 Edge，并保持页面打开直到渲染完成。",
           ],
         },
         {
@@ -84,14 +84,14 @@ export const guides = {
         {
           title: "Install and start the model",
           paragraphs: [
-            "Open Settings → Model connections → Local models. Select MiniMax H3 Lite, choose Text to video for your first clip, and review the license terms. Install the capability and wait for the downloads to finish.",
+            "Open Settings → Model connections → Local models. On the MiniMax H3 Lite card, choose Deploy model. Select Text to video for your first clip, review the license terms, and accept them if you agree. Then choose Download selected.",
             "On the model card, select Start environment. OpenDirector registers the model connection during installation. The model becomes selectable once the environment is running.",
           ],
         },
         {
           title: "Generate and edit a first clip",
           paragraphs: [
-            "Create a video node on the canvas, choose MiniMax H3 Lite, and select Text to video. For a first generation, try 480p and a short duration with a prompt such as “A fox crossing a quiet snowy path, wide shot, fixed camera.”",
+            "Create a video node on the canvas, choose MiniMax H3 Lite, and enter a prompt without attaching references. For a first generation, try 480p and a short duration with a prompt such as “A fox crossing a quiet snowy path, wide shot, fixed camera.” Select Generate.",
             "Open Generation history to check the result. Add the selected clip to a timeline, trim it, and render MP4. If you later need full reference generation, install the Full reference capability from Local models. It downloads additional weights.",
           ],
         },
@@ -108,21 +108,21 @@ export const guides = {
           title: "检查 Windows 电脑",
           paragraphs: [
             "MiniMax H3 Lite 本地运行环境需要 Windows x64、至少 8 GB 显存的 NVIDIA 显卡，以及兼容 CUDA 13 的 NVIDIA 驱动。首次安装需要联网，标准安装建议预留约 50 GB 磁盘空间。",
-            "OpenDirector 会安装本地 ComfyUI 环境和你选用的模型权重。安装后，这个模型在本机生成。已有自部署 vLLM-Omni 服务的话，也可以在「API 服务」下单独接入。",
+            "OpenDirector 会安装本地 ComfyUI 环境和你选用的模型权重。安装后，这个模型在本机生成。已有自部署 vLLM-Omni 服务的话，也可以在「接口服务」下单独接入。",
           ],
         },
         {
           title: "安装并启动模型",
           paragraphs: [
-            "打开「设置 → 模型接入 → 本地模型」，选择 MiniMax H3 Lite。第一次可以先选「文生视频」，阅读许可条款后安装，等下载完成。",
-            "回到模型卡片，选择「启动环境」。安装时会自动创建本地模型连接，环境运行后就能在生成面板选择它。",
+            "打开「设置 → 模型接入 → 本地模型」，在「MiniMax H3 轻量版」卡片上选择「部署模型」。第一次可以先选「文生视频」，阅读许可条款，同意后勾选接受，再点击「下载所选能力」。",
+            "回到模型卡片，选择「一键拉起环境」。安装时会自动创建本地模型连接，环境运行后就能在生成面板选择它。",
           ],
         },
         {
           title: "生成并剪辑第一个镜头",
           paragraphs: [
-            "在画布里新建视频节点，选择 MiniMax H3 Lite 和「文生视频」。第一次可以选 480p 和较短的时长，试试「一只狐狸穿过安静的雪地小径，固定机位，全景」。",
-            "在生成历史中查看结果，把选中的片段加到时间线，裁剪后渲染 MP4。后续要用全参考生成，可以在「本地模型」中安装全参考能力，它会额外下载对应的权重。",
+            "在画布里新建视频节点，选择「MiniMax H3 轻量版」，先直接填写提示词。第一次可以选 480p 和较短的时长，试试「一只狐狸穿过安静的雪地小径，固定机位，全景」。填好后点击「提交生成」。",
+            "在生成历史中查看结果，把选中的片段加到时间线，裁剪后点击「合成 MP4」。后续要用全参考生成，可以在「本地模型」中安装「全能参考」，它会额外下载对应的权重。",
           ],
         },
       ],
