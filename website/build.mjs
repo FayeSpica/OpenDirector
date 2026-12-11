@@ -6,6 +6,7 @@ import { guides } from "./guides.mjs";
 
 const siteUrl = "https://thinkflowlab.github.io/OpenDirector/";
 const repository = "https://github.com/ThinkFlowLab/OpenDirector";
+const guidesPath = "guides/";
 const pages = {
   "en-US": { path: "en/", hreflang: "en" },
   "zh-CN": { path: "zh-cn/", hreflang: "zh-CN" },
@@ -123,6 +124,7 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     canonical: siteUrl + page.path,
     ogLocale: locale.replace("-", "_"),
     shareImage: `${siteUrl}canvas.jpg`,
+    guidesHref: `./${guidesPath}`,
     installHref: `${repository}/blob/main/docs/guides/installation${chinese ? ".zh-CN" : ""}.md`,
     aiInstallHref: chinese ? `${repository}/blob/main/README.zh-CN.md#一句话安装` : `${repository}#install-with-ai`,
     dshHref: `${repository}/blob/main/plugins/deepseek-harness/README${chinese ? ".zh-CN" : ""}.md`,
@@ -134,7 +136,7 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
   const html = {
     alternates: alternateLinks(),
     guideLinks: Object.entries(guides).map(([slug, guide]) =>
-      `<a href="./${slug}/">${escapeHtml(guide[locale].link)}</a>`).join(""),
+      `<a href="${values.guidesHref}${slug}/">${escapeHtml(guide[locale].link)}</a>`).join(""),
     englishCurrent: chinese ? "" : ' aria-current="page"',
     chineseCurrent: chinese ? ' aria-current="page"' : "",
     primaryHidden: notes.size ? " hidden" : "",
@@ -156,38 +158,85 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
   return renderPage(template, values, html);
 }
 
-function renderGuide(template, slug, guide, locale) {
-  const copy = guide[locale];
-  const suffix = `${slug}/`;
+function renderGuidePage(template, locale, { suffix, heading, description, shareImage, ogType, content }) {
+  const siteRoot = "../".repeat(suffix.split("/").length);
   const chinese = locale === "zh-CN";
   return renderPage(template, {
     ...messages[locale],
-    ...copy,
     locale,
-    title: `${copy.heading} | OpenDirector by ThinkFlowLab`,
+    siteRoot,
+    title: `${heading} | OpenDirector by ThinkFlowLab`,
+    description,
     canonical: siteUrl + pages[locale].path + suffix,
     ogLocale: locale.replace("-", "_"),
-    shareImage: `${siteUrl}${guide.film ? "film/poster.jpg" : "poster.jpg"}`,
-    englishHref: `../../${pages["en-US"].path}${suffix}`,
-    chineseHref: `../../${pages["zh-CN"].path}${suffix}`,
-    referenceHref: `${repository}/blob/main/${copy.referencePath}`,
+    shareImage: siteUrl + shareImage,
+    ogType,
+    homeHref: siteRoot + pages[locale].path,
+    englishHref: siteRoot + pages["en-US"].path + suffix,
+    chineseHref: siteRoot + pages["zh-CN"].path + suffix,
   }, {
     alternates: alternateLinks(suffix),
     englishCurrent: chinese ? "" : ' aria-current="page"',
     chineseCurrent: chinese ? ' aria-current="page"' : "",
-    media: guide.film ? `
+    content,
+  });
+}
+
+function renderGuideIndex(template, locale) {
+  const { navGuides: heading, guidesDescription: description } = messages[locale];
+  const links = Object.entries(guides).map(([slug, guide]) => {
+    const copy = guide[locale];
+    return `<li><a href="./${slug}/"><strong>${escapeHtml(copy.link)}</strong><span>${escapeHtml(copy.description)}</span></a></li>`;
+  }).join("");
+  return renderGuidePage(template, locale, {
+    suffix: guidesPath,
+    heading,
+    description,
+    shareImage: "poster.jpg",
+    ogType: "website",
+    content: `
+      <h1>${escapeHtml(heading)}</h1>
+      <p class="guide-lead">${escapeHtml(description)}</p>
+      <ul class="doc-list guide-list">${links}</ul>`,
+  });
+}
+
+function renderGuide(template, slug, guide, locale) {
+  const { downloads, allGuides } = messages[locale];
+  const copy = guide[locale];
+  const media = guide.film ? `
       <figure class="guide-film">
-        <video controls playsinline preload="none" width="1280" height="720" poster="../../film/poster.jpg" src="../../film/we-can-still-win.mp4" aria-labelledby="film-caption"></video>
+        <video controls playsinline preload="none" width="1280" height="720" poster="../../../film/poster.jpg" src="../../../film/we-can-still-win.mp4" aria-labelledby="film-caption"></video>
         <figcaption id="film-caption">${escapeHtml(copy.videoCaption)}</figcaption>
       </figure>
       <figure class="guide-film">
-        <a href="../../canvas.jpg"><img src="../../canvas.jpg" width="1280" height="720" loading="lazy" alt="${escapeHtml(copy.imageAlt)}"></a>
-      </figure>` : "",
-    sections: copy.sections.map(({ title, paragraphs }) => `
+        <a href="../../../canvas.jpg"><img src="../../../canvas.jpg" width="1280" height="720" loading="lazy" alt="${escapeHtml(copy.imageAlt)}"></a>
+      </figure>` : "";
+  const sections = copy.sections.map(({ title, paragraphs }) => `
       <section>
         <h2>${escapeHtml(title)}</h2>
         ${paragraphs.map(text => `<p>${escapeHtml(text)}</p>`).join("")}
-      </section>`).join(""),
+      </section>`).join("");
+  return renderGuidePage(template, locale, {
+    suffix: `${guidesPath}${slug}/`,
+    heading: copy.heading,
+    description: copy.description,
+    shareImage: guide.film ? "film/poster.jpg" : "poster.jpg",
+    ogType: "article",
+    content: `
+      <article aria-labelledby="guide-title">
+        <header>
+          <a class="guide-back" href="../">${escapeHtml(allGuides)}</a>
+          <h1 id="guide-title">${escapeHtml(copy.heading)}</h1>
+          <p class="guide-lead">${escapeHtml(copy.description)}</p>
+        </header>
+        ${media}
+        ${sections}
+        <div class="guide-actions">
+          <a class="primary" href="../../#download">${escapeHtml(downloads)}</a>
+          <a class="ghost" href="${repository}/blob/main/${escapeHtml(copy.referencePath)}">${escapeHtml(copy.referenceLabel)}</a>
+        </div>
+      </article>`,
   });
 }
 
@@ -202,12 +251,15 @@ if (import.meta.main) {
     const pageDirectory = join(output, path);
     await mkdir(pageDirectory, { recursive: true });
     await writeFile(join(pageDirectory, "index.html"), renderDownloadPage(template, installers, locale));
-    paths.push(path);
+    const guidesDirectory = join(pageDirectory, guidesPath);
+    await mkdir(guidesDirectory, { recursive: true });
+    await writeFile(join(guidesDirectory, "index.html"), renderGuideIndex(guideTemplate, locale));
+    paths.push(path, path + guidesPath);
     for (const [slug, guide] of Object.entries(guides)) {
-      const guideDirectory = join(pageDirectory, slug);
+      const guideDirectory = join(guidesDirectory, slug);
       await mkdir(guideDirectory, { recursive: true });
       await writeFile(join(guideDirectory, "index.html"), renderGuide(guideTemplate, slug, guide, locale));
-      paths.push(`${path}${slug}/`);
+      paths.push(`${path}${guidesPath}${slug}/`);
     }
   }
   await writeFile(join(output, "index.html"), renderPage(entry, {

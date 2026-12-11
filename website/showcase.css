@@ -396,6 +396,8 @@
 .guide-content section, .guide-film { margin-top: 36px; }
 .guide-content p { color: var(--muted); line-height: 1.7; margin-top: 12px; }
 .guide-content .guide-lead { font-size: 1.1rem; margin-top: 18px; }
+.guide-list { margin-top: 28px; }
+.guide-back { display: inline-block; margin-bottom: 16px; color: var(--muted); }
 .guide-film :is(video, img) { display: block; width: 100%; height: auto; border-radius: 14px; }
 .guide-film figcaption { margin-top: 8px; color: var(--muted); font-size: .9rem; }
 .guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 28px; }
