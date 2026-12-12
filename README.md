@@ -114,8 +114,6 @@ Dashed arrows show runtime calls. Solid arrows point to imported Python modules.
 
 The desktop app and browser share a [local Python service (Project Host)](docs/architecture/desktop.md). For the lighthouse shot, clicking **Generate** on the canvas and asking the assistant to generate the clip both lead to `generation.submit`. Both paths apply the same version and lock checks.
 
-[![HTTP requests and agent tools call the same generation service. The caller gets job IDs while a background job calls the video model and saves the result to the local project.](docs/guides/assets/architecture.en.png)](docs/guides/assets/architecture.en.png)
-
 | Question | Where to look |
 | --- | --- |
 | Where does the command originate? | The [canvas client](apps/web/src/backend/creationClient.ts) and terminal CLI use the [HTTP API](apps/api/src/opendirector_api/creation.py). The assistant submits through [agent tools](packages/core/src/opendirector/agent/tools.py). |

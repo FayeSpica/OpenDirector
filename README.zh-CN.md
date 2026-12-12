@@ -114,8 +114,6 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 桌面应用和浏览器共用[本地 Python 服务（Project Host）](docs/architecture/desktop.zh-CN.md)。以生成灯塔视频为例，画布上的「生成」和助手的工具调用都提交 `generation.submit`。两条路径共用版本和锁校验。
 
-[![HTTP 和 Agent 工具调用同一个生成服务。调用方收到任务 ID，后台任务调用视频模型并将结果写回本地工程。](docs/guides/assets/architecture.zh-CN.png)](docs/guides/assets/architecture.zh-CN.png)
-
 | 要追踪的问题 | 源码入口 |
 | --- | --- |
 | 命令从哪里来？ | [画布客户端](apps/web/src/backend/creationClient.ts)和普通终端 CLI 走 [HTTP 接口](apps/api/src/opendirector_api/creation.py)。助手通过 [Agent 工具](packages/core/src/opendirector/agent/tools.py)提交。 |
