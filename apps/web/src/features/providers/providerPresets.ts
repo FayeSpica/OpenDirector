@@ -465,22 +465,27 @@ export function providerLabel(model: ModelConfig) {
   );
 }
 
+export function reusableServices(
+  models: readonly ModelConfig[],
+  allowedSources: readonly { kind: string; protocol: string }[],
+): ModelConfig[] {
+  const seen = new Set<string>();
+  return models.filter((model) => {
+    if (!allowedSources.some(({ kind, protocol }) =>
+      model.kind === kind && model.protocol === protocol)) return false;
+    const key = JSON.stringify([model.providerId ?? model.id, model.kind, model.protocol, model.url]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function matchingConnections(
   models: ModelConfig[],
   kind: ModelKind,
   value: ModelConfigInput,
 ): ModelConfig[] {
-  const seen = new Set<string>();
-  return models.filter((model) => {
-    const id = model.providerId ?? model.id;
-    if (
-      model.kind !== kind ||
-      model.protocol !== value.protocol ||
-      model.url.replace(/\/+$/, "") !== value.url.replace(/\/+$/, "") ||
-      seen.has(id)
-    )
-      return false;
-    seen.add(id);
-    return true;
-  });
+  const address = value.url.replace(/\/+$/, "");
+  return reusableServices(models, [{ kind, protocol: value.protocol }])
+    .filter((model) => model.url.replace(/\/+$/, "") === address);
 }

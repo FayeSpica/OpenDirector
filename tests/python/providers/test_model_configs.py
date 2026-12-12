@@ -701,6 +701,11 @@ def test_magi_migration_preserves_private_upload_token_and_source(tmp_path, exis
     ('video.motion_capture', 'depth-anything/Video-Depth-Anything-Small', 'vllm_omni_depth'),
     ('video.body_capture', 'jetjodh/sam-3d-body-dinov3', 'vllm_omni_bodies'),
     ('video.edit', 'MiniMaxAI/MiniMax-H3', 'vllm_omni'),
+    ('video.first_frame', 'MiniMaxAI/MiniMax-H3', 'vllm_omni'),
+    ('image.segment', 'facebook/sam3', 'vllm_omni_segmentation'),
+    ('image.edit', 'Qwen/Qwen-Image-2.1', 'openai'),
+    ('image.generate', 'Qwen/Qwen-Image-2.1', 'openai'),
+    ('video.generate', 'MiniMaxAI/MiniMax-H3', 'vllm_omni'),
 ])
 def test_connect_tool_checks_then_adds_once(api, monkeypatch, capability, model_id, protocol):
     client, _ = api
@@ -710,13 +715,22 @@ def test_connect_tool_checks_then_adds_once(api, monkeypatch, capability, model_
         return [{'id': model_id}]
 
     monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
-    data = dict(capability=capability, modelId=model_id, url='http://localhost:9011/v1')
+    setup = client.get('/api/tools').json()['modelSetup']
+    preset = next(item for item in setup if item['capability'] == capability)
+    assert not preset['available']
+    assert (preset['modelId'], preset['protocol']) == (model_id, protocol)
+    assert {'kind': preset['kind'], 'protocol': protocol} in preset['allowedSources']
+    data = dict(capability=capability, modelId=preset['modelId'], url='http://localhost:9011/v1')
     first = client.post('/api/model-configs/connect-tool', json=data)
     assert first.status_code == 200, first.text
     assert client.post('/api/model-configs/connect-tool', json=data).json() == first.json()
     assert len(client.get('/api/model-configs').json()) == 1
-    tools = client.get('/api/tools').json()['tools']
-    assert any(first.json()['id'] in [m['id'] for m in tool['models'].get(capability, [])] for tool in tools)
+    catalog = client.get('/api/tools').json()
+    assert first.json()['kind'] == preset['kind']
+    assert next(item['available'] for item in catalog['modelSetup'] if item['capability'] == capability)
+    assert [item['id'] for item in catalog['capabilities'][capability]] == [first.json()['id']]
+    if capability not in {'image.generate', 'video.generate'}:
+        assert any(first.json()['id'] in [m['id'] for m in tool['models'].get(capability, [])] for tool in catalog['tools'])
 
 
 def test_connect_tool_reuses_only_original_endpoint_and_preserves_peers(api, monkeypatch):
@@ -738,6 +752,7 @@ def test_connect_tool_reuses_only_original_endpoint_and_preserves_peers(api, mon
     response = client.post(path, json=data)
     assert response.status_code == 200 and 'test-secret' not in response.text
     assert calls == [('https://models.example/v1', 'test-secret')]
+    assert response.json()['providerId'] == saved[0]['providerId']
     assert {entry['modelId'] for entry in client.get('/api/model-configs').json()} == {'vda', 'other', 'DA3-LARGE'}
 
 
@@ -763,3 +778,74 @@ def test_connect_tool_rejects_unlisted_model_and_changed_source(api, monkeypatch
     monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', deleted)
     assert client.post(path, json=data).json()['code'] == 'tool_connection_changed'
     assert client.get('/api/model-configs').json() == []
+
+
+def test_append_only_preserves_the_service_and_retry_is_a_noop(api):
+    client, store = api
+    path = '/api/model-configs/batch'
+    original = payload(modelIds=['one', 'two'], modelOptions={'one': {'inputModalities': ['text', 'image']}},
+                       capabilityAutoCheck=False)
+    saved = client.post(path, json=original).json()
+    request = payload(appendOnly=True, configId=saved[0]['id'], modelIds=['one', 'three'], apiKey='',
+                      modelOptions={'one': {'inputModalities': ['text']}})
+    response = client.post(path, json=request)
+    assert response.status_code == 200
+    first, added = response.json()
+    assert first == saved[0]
+    assert added['providerId'] == first['providerId']
+    assert added['capabilityAutoCheck'] is False
+    assert ModelConfigs(store.repository).list() == [*saved, added]
+    file = store.state_dir / 'models.json'
+    before = file.read_bytes()
+    assert client.post(path, json=request).json() == [first, added]
+    assert file.read_bytes() == before
+    for patch in (dict(url='https://other.example/v1'), dict(apiKey='rotated'),
+                  dict(authMode='none'), dict(proxyMode='direct'), dict(modelIds=['four', ''])):
+        assert client.post(path, json={**request, **patch}).status_code in {400, 409}
+        assert file.read_bytes() == before
+    assert client.post(path, json={**request, 'appendOnly': False, 'modelIds': ['three'], 'modelOptions': {}}).status_code == 200
+    assert [item['id'] for item in ModelConfigs(store.repository).list()] == [added['id']]
+
+
+def test_append_only_single_service_cannot_rename_an_existing_model(api):
+    client, store = api
+    saved = client.post('/api/model-configs', json=payload('image', protocol='openai')).json()
+    request = payload('image', protocol='openai', appendOnly=True, configId=saved['id'],
+                      modelIds=['Qwen/Qwen-Image-2.1'], apiKey='')
+    added = client.post('/api/model-configs/batch', json=request).json()[0]
+    assert added['id'] != saved['id']
+    assert [item['modelId'] for item in ModelConfigs(store.repository).list()] == ['demo-model', 'Qwen/Qwen-Image-2.1']
+    result = client.patch('/api/model-configs/' + saved['id'], json=payload(
+        'image', protocol='openai', url='https://other.example/v1', apiKey=''))
+    assert result.status_code == 400
+    assert ModelConfigs(store.repository).resolve(added['id'], 'image')['url'] == saved['url']
+
+
+def test_tool_setup_rejects_unadvertised_service_before_discovery(api, monkeypatch):
+    client, _ = api
+    source = client.post('/api/model-configs', json=payload('image', protocol='volcengine')).json()
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models',
+                        lambda _: pytest.fail('unexpected provider call'))
+    data = dict(capability='image.edit', modelId='Qwen/Qwen-Image-2.1', configId=source['id'])
+    rejected = client.post('/api/model-configs/connect-tool', json=data)
+    assert rejected.json()['code'] == 'tool_connection_invalid'
+    assert len(client.get('/api/model-configs').json()) == 1
+
+
+def test_connect_tool_respects_a_saved_adapter_instead_of_claiming_success(api, monkeypatch):
+    client, store = api
+    model = 'MiniMaxAI/MiniMax-H3'
+    saved = client.post('/api/model-configs', json=payload(
+        'video', protocol='vllm_omni', modelId=model, videoAdapter='fasth3')).json()
+
+    async def models(config):
+        return [{'id': model}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    file = store.state_dir / 'models.json'
+    before = file.read_bytes()
+    response = client.post('/api/model-configs/connect-tool', json=dict(
+        capability='video.first_frame', modelId=model, configId=saved['id']))
+    assert response.status_code == 409
+    assert response.json()['code'] == 'tool_adapter_conflict'
+    assert file.read_bytes() == before

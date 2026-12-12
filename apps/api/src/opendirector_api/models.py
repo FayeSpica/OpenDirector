@@ -60,6 +60,7 @@ class ModelOptions(Model):
 
 
 class ModelBatchInput(ModelConfigInput):
+    appendOnly: bool = Field(default=False, strict=True)
     modelId: str = ""
     modelIds: list[str] = Field(min_length=1, max_length=200)
     modelOptions: dict[str, ModelOptions] = Field(default_factory=dict, max_length=200)

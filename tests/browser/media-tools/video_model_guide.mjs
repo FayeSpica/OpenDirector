@@ -179,9 +179,20 @@ try {
   assert.equal(await modelId(page).inputValue(), "facebook/sam3");
   await newService(page);
   const key = page.getByLabel("API key (optional)", { exact: true });
+  await page.route("**/api/model-configs/discover", (route) =>
+    route.fulfill({ json: { models: ["facebook/sam3", "sam-alias"] } }),
+  );
   await key.fill("draft-key");
+  await button("Fetch models").click();
+  const choices = page.getByRole("combobox", {
+    name: "Service models",
+    exact: true,
+  });
+  await choices.selectOption("sam-alias");
+  assert.equal(await modelId(page).inputValue(), "sam-alias");
   await page.getByLabel("Service URL", { exact: true }).fill(url + "/other");
   assert.equal(await key.inputValue(), "");
+  assert.equal(await choices.count(), 0);
   await check.click();
   await ready();
   assert.equal(await subject.inputValue(), "runner");
@@ -220,6 +231,7 @@ try {
   assert.equal(await key.inputValue(), "shared-key");
   await body.getByLabel("Service URL", { exact: true }).fill(url + "/retry");
   assert.equal(await key.inputValue(), "");
+  assert.equal(await choices.count(), 0);
   await modelId(body).fill(bodyId);
   await check.click();
   await ready();

@@ -1,3 +1,4 @@
+import { ToolModelSetup, type ToolSetup } from "../providers/ToolModelSetup";
 import { availabilitySummary } from "../providers/availabilityPresentation.ts";
 import { VoiceLibrary } from "../library/VoiceLibrary";
 import { MagiReferenceLinks } from "./MagiReferenceLinks";
@@ -125,12 +126,13 @@ export interface NodeComposerProps {
   removeWatermark?: boolean;
   referenceControls?: GenerationReferenceControls;
   /** Opens model settings on the category the node needs when none is configured. */
+  modelSetupFor?: (capability: string) => ToolSetup | undefined;
   onConfigureModel?: (kind: "image" | "video" | "audio") => void;
 }
 
 export type ComposerSettings = GenerationSettings;
 const ratios = GENERATION_RATIOS;
-type Panel = "parameters" | "duration" | "voices" | null;
+type Panel = "setup" | "parameters" | "duration" | "voices" | null;
 /** 239 s → "3:59", for reference lengths. */
 function clockTime(seconds: number) {
   const whole = Math.round(seconds);
@@ -171,6 +173,7 @@ export function NodeComposer({
   removeWatermark = false,
   referenceControls,
   onConfigureModel,
+  modelSetupFor,
 }: NodeComposerProps) {
   const { t, locale } = useI18n();
   const [openPanel, setPanel] = useState<Panel>(null);
@@ -371,6 +374,13 @@ export function NodeComposer({
   const serviceModels = backendModels.filter(
     (item) => item.kind === mode && isGenerationModel(item),
   );
+  const setup = !serviceModels.length && mode !== "audio"
+    ? modelSetupFor?.(mode === "image" ? "image.generate" : "video.generate")
+    : undefined;
+  const configuring = panel === "setup" && setup && (setup.missing.length > 0 || !!setup.refreshError);
+  useEffect(() => {
+    if (panel === "setup" && !configuring) setPanel(null);
+  }, [panel, configuring]);
   const resolution = resolveGenerationModel(settings, mode, backendModels);
   const unconfigured = resolution.status === "unconfigured";
   const referenceIssue = (node: CanvasNode) =>
@@ -634,6 +644,7 @@ export function NodeComposer({
         pendingOptimization.current?.abort();
       }}
     >
+      {configuring && <ToolModelSetup {...setup} onBack={() => setPanel(null)} />}
       <div className="cw-composer-body">
         {firstLast && (
           <div
@@ -1064,7 +1075,7 @@ export function NodeComposer({
               type="button"
               className="cw-parameter-trigger cw-model-setup-trigger"
               disabled={running || optimizing}
-              onClick={() => onConfigureModel(mode)}
+              onClick={() => setup?.missing.length ? setPanel("setup") : onConfigureModel(mode)}
             >
               <CanvasIcon name="model" size={15} />
               <span>

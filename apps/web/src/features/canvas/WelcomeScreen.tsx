@@ -354,6 +354,7 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
 
   function modelForm(editor: ModelEditor) {
     return <ModelServiceForm
+      mode="setup"
       key={editor.existing?.id ?? editor.capability}
       kind={firstRunCapabilities[editor.capability]}
       capability={editor.capability}

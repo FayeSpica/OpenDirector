@@ -14,6 +14,7 @@ from uuid import UUID, uuid5
 from PIL import Image
 
 from opendirector.application.media_tools.tool_operations import TOOLS, Source, ToolContext, select_image_objects
+from opendirector.application.providers.tool_models import tool_model_setup
 from opendirector.application.providers.model_availability import ModelAvailability, tool_request
 from opendirector.application.media_tools.tool_image_inputs import image_execution, image_request_parameters, local_image_resize, validate_image_sources
 from opendirector.domain.providers.capabilities import LABELS
@@ -107,7 +108,8 @@ class ToolTasks(ToolTaskLifecycle):
         selection = {'available': 'image.segment' in served}
         if not selection['available']:
             selection['reason'] = '接入图像分割模型后可自动识别选区；仍可手动画选区。'
-        return {'capabilities': {item: [{'id': config['id'], 'label': _model_label(config)} for config in configs]
+        return {'modelSetup': tool_model_setup(served),
+                'capabilities': {item: [{'id': config['id'], 'label': _model_label(config)} for config in configs]
                                  for item, configs in served.items()}, 'tools': tools, 'selectionPreview': selection,
                 'availabilityRevision': self.availability.list()['revision']}
 

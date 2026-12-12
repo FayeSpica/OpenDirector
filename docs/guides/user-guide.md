@@ -83,9 +83,11 @@ For detailed video settings, see [Video model capability configuration](video-mo
 
 Automatic region selection in images and video matting require a model with segmentation capabilities. Image generation and editing still require the corresponding generation or editing model.
 
+First-run setup, model settings and creative panels share service connections and model discovery. For image or video generation, automatic image selection and smart editing, connect missing models in place. Choose a compatible saved service and select **Fetch models** to pick the advertised model ID. Manual selection works without a segmentation model. Creative panels only add missing configurations. Use **Advanced settings** to edit existing services.
+
 For video matting, depth motion capture, structure reference, video blockout, partial reshoot, video edit and subtitle erasure, choose **Connect video model** in the tool panel. Only missing capabilities appear. OpenDirector suggests a protocol and model ID for each. Choose a saved video service or **New service**, then enter the base URL and an API key if required. Match the ID to the one your server advertises. Depth Anything 3 estimates the camera for blockout. Video Depth Anything Small handles depth motion capture.
 
-If a single endpoint serves all missing models, select **Use one service for all models**. Choose **Check and connect** to check all rows, or connect one row at a time. The check reads the service’s `/models` list without uploading your clip or running inference. Successful connections are saved in application settings. If a check fails, correct the remaining row and retry. For a service without model listing, open **Advanced settings**.
+If a single endpoint serves all missing models, select **Use one service for all models**. Choose **Check and connect** to check all rows, or connect one row at a time. The check reads the service’s `/models` list and available capability metadata without uploading your clip or running inference. Successful connections are saved in application settings. If a check fails, correct the remaining row and retry. For a service without model listing, open **Advanced settings**.
 
 When all required models are connected, the panel returns to your original inputs. Review them and choose **Generate** when ready.
 

@@ -118,7 +118,7 @@ import { ToolEditor } from "../../media-tools/ToolEditor";
 import { MotionEditor } from "../../motion/MotionEditor";
 import { TooltipButton } from "../TooltipButton";
 
-import { videoModelSetup } from "../../media-tools/VideoModelSetup";
+import { toolModelSetup } from "../../providers/ToolModelSetup";
 import { VideoActionEditor } from "../../media-tools/VideoActionEditor";
 import { captureVideoEndpoint, extractVideoAudio } from "../../media-tools/videoActionRuntime";
 import "../workspace.css";
@@ -372,6 +372,11 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     setSettingsModelKind(kind);
     setSettingsOpen(true);
   }
+
+  const modelSetupFor = (requirement: string | typeof actionCapability) =>
+    toolModelSetup(toolCatalog.modelSetup, requirement, backendCatalog, openModelSettings,
+      backendCatalog.error || toolCatalog.error);
+  const actionSetup = activeAction ? modelSetupFor(actionCapability) : undefined;
 
   function resolveCanvasEntry(ready: boolean) {
     canvasEntry.current?.(ready);
@@ -1830,6 +1835,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           >
             {isImageActionTool(activeAction.tool) ? (
               <ImageActionEditor
+                modelSetup={actionSetup}
+                modelSetupFor={modelSetupFor}
                 key={activeAction.token}
                 node={actionNode}
                 tool={activeAction.tool}
@@ -1849,9 +1856,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 }
                 unavailableReason={actionCapability?.reason}
                 models={
-                  toolCatalog.tools.find(
-                    (item) => item.id === activeAction.tool,
-                  )?.models["image.edit"]
+                  actionCapability?.models?.["image.edit"] ?? toolCatalog.models["image.edit"]
                 }
                 selectionUnavailableReason={toolCatalog.selectionPreview.reason}
                 onPreviewSelection={
@@ -1913,16 +1918,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                     : undefined
                 }
                 unavailableReason={actionCapability?.reason}
-                videoModelSetup={videoModelSetup(
-                  actionCapability?.models,
-                  backendCatalog,
-                  () => openModelSettings("video"),
-                  backendCatalog.error || toolCatalog.error,
-                )}
+                modelSetup={actionSetup}
                 onClose={closeAction}
               />
             ) : (
               <NodeTaskPanel
+                modelSetup={actionSetup}
                 key={activeAction.token}
                 node={actionNode}
                 nodes={doc.nodes}
@@ -2180,6 +2181,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 backendModels={backendCatalog.models}
                 onCheckModels={backendCatalog.refreshAvailability}
                 removeWatermark={backendCatalog.settings?.removeWatermark}
+                modelSetupFor={modelSetupFor}
                 onConfigureModel={openModelSettings}
               />
             )}

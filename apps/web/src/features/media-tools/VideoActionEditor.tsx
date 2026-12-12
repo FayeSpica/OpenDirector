@@ -38,7 +38,7 @@ import {
   videoActionInputError,
   type VideoTimeRange,
 } from "./videoActionRuntime";
-import { VideoModelSetup, type VideoSetup } from "./VideoModelSetup";
+import { ToolModelSetup, type ToolSetup } from "../providers/ToolModelSetup";
 import "./video-action-editor.css";
 import { AssetMedia } from "../library/useAssetMedia.tsx";
 
@@ -57,7 +57,7 @@ export interface VideoActionEditorProps {
   onGenerate?: (task: CanvasToolTask) => void;
   /** Why the connected services cannot run this tool, from the tool catalog. */
   unavailableReason?: string;
-  videoModelSetup?: VideoSetup;
+  modelSetup?: ToolSetup;
   /** Canvas nodes offered as the second source of two-source tools. */
   nodes?: readonly CanvasNode[];
   fields?: readonly ToolField[];
@@ -109,7 +109,7 @@ function VideoActionSession({
   onClose,
   onGenerate,
   unavailableReason,
-  videoModelSetup,
+  modelSetup,
   nodes = [],
   fields = [],
 }: VideoActionEditorProps) {
@@ -750,10 +750,10 @@ function VideoActionSession({
     (needsMask && !maskSource ? t("errors.videoAction.maskSource") : undefined);
   const canSubmit = !!onGenerate && !!node.data.src && !inputError;
   const [setupOpen, setSetupOpen] = useState(false);
-  const setup = !local && !onGenerate && videoModelSetup?.missing.length
-    ? videoModelSetup
+  const setup = !local && !onGenerate && modelSetup?.missing.length
+    ? modelSetup
     : undefined;
-  const configuring = setupOpen && !onGenerate && !!videoModelSetup;
+  const configuring = setupOpen && !onGenerate && !!modelSetup;
   useEffect(() => {
     if (onGenerate) setSetupOpen(false);
   }, [onGenerate]);
@@ -949,7 +949,7 @@ function VideoActionSession({
       <header>
         <div>
           <strong>{definition.title}</strong>
-          {videoModelSetup && (setup || onGenerate || !videoModelSetup.refreshError) && !busy && (
+          {modelSetup && (setup || onGenerate || !modelSetup.refreshError) && !busy && (
             <span className="cw-va-submit-status" role="status" data-ready={canSubmit}>
               {canSubmit
                 ? t("tools.videoEditor.readyToSubmit")
@@ -971,7 +971,7 @@ function VideoActionSession({
         </TooltipButton>
       </header>
       {configuring && (
-        <VideoModelSetup {...videoModelSetup} onBack={() => setSetupOpen(false)} />
+        <ToolModelSetup {...modelSetup} onBack={() => setSetupOpen(false)} />
       )}
       <div className="cw-va-body" hidden={configuring}>
         {promptField && (
@@ -1413,7 +1413,7 @@ function VideoActionSession({
               {unavailableReason ?? t("tools.videoEditor.unavailableFallback")}{" "}
               {t("tools.videoEditor.protocolHint", {
                 protocols: new Intl.ListFormat(locale).format(
-                  setup.missing.map((item) => t(item.protocol)),
+                  setup.missing.map((item) => item.name),
                 ),
               })}
             </span>

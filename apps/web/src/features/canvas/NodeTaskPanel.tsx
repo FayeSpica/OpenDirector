@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { ToolModelSetup, type ToolSetup } from "../providers/ToolModelSetup";
 import { CanvasIcon } from "./CanvasIcon";
 import { TooltipButton } from "./TooltipButton";
 import { SelectionToolbarMenu } from "./SelectionToolbarMenu";
@@ -32,6 +33,7 @@ export function NodeTaskPanel({
   onClose,
   onEditSelection,
   capability,
+  modelSetup,
   onGenerate,
 }: {
   node: CanvasNode;
@@ -45,6 +47,7 @@ export function NodeTaskPanel({
   onEditSelection: () => void;
   /** Service availability and options from the local API's tool catalog. */
   capability?: ToolCapability;
+  modelSetup?: ToolSetup;
   onGenerate?: (task: CanvasToolTask) => void;
 }) {
   const { t, locale } = useI18n();
@@ -87,6 +90,36 @@ export function NodeTaskPanel({
     })),
     capability,
   ).map((error) => translateToolText(locale, error));
+  const [configuring, setConfiguring] = useState(false);
+  const needsModel = !!modelSetup?.missing.length;
+  useEffect(() => {
+    if (!needsModel && !modelSetup?.refreshError) setConfiguring(false);
+  }, [needsModel, modelSetup?.refreshError]);
+  if (configuring && modelSetup && (needsModel || modelSetup.refreshError)) {
+    return (
+      <section
+        className="cw-node-task-panel"
+        aria-label={t("tools.nodeTask.panelAria", { title: spec.title })}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            setConfiguring(false);
+          }
+        }}
+      >
+        <header><strong>{spec.title}</strong></header>
+        <ToolModelSetup {...modelSetup} onBack={() => setConfiguring(false)} />
+      </section>
+    );
+  }
+  const connectModel = needsModel && (
+    <button type="button" onClick={() => setConfiguring(true)}>
+      {modelSetup.missing[0]?.kind === "video"
+        ? t("tools.videoEditor.connectVideoModel")
+        : t("tools.imageEditor.connectImageModel")}
+    </button>
+  );
   const runnable = Boolean(onGenerate && capability?.available);
   const change = (key: string, value: string | number | boolean) => {
     setParameters((current) => ({ ...current, [key]: value }));
@@ -164,6 +197,7 @@ export function NodeTaskPanel({
               {translateToolText(locale, faceEmphasis.label)}
             </label>
           )}
+          {connectModel}
           <span className="cw-preset-task-note" role="status">
             {note}
           </span>
@@ -356,6 +390,7 @@ export function NodeTaskPanel({
               : t("tools.nodeTask.editSelection")}
           </button>
         )}
+        {connectModel}
         {notice && (
           <span className="cw-node-task-status" role="status">
             {notice}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import type { ToolModelPreset } from "./models.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GenerationJob } from "../features/canvas/generationHistory.ts";
 import type { LinkedMediaResult } from "../features/canvas/linkedResults.ts";
 import type {
@@ -172,34 +173,36 @@ export interface ToolRequest {
 
 /** Availability and service-supplied options for every tool, refreshed with the model list. */
 export function useToolCatalog(connected: boolean, revision: unknown, t: Translate = defaultTranslate) {
-  const [tools, setTools] = useState<ToolCatalogEntry[]>([]);
+  const revisionRef = useRef(0);
+  const [catalog, setCatalog] = useState<{
+    tools: ToolCatalogEntry[];
+    modelSetup: ToolModelPreset[];
+    capabilities: ToolCatalogEntry["models"];
+    selectionPreview?: { available: boolean; reason?: string };
+  }>();
   const [error, setError] = useState("");
-  const [selectionPreview, setSelectionPreview] = useState<{
-    available: boolean;
-    reason?: string;
-  }>({ available: false });
   const refresh = useCallback(async () => {
+    const query = ++revisionRef.current;
     try {
-      const value = await request<{
-        tools: ToolCatalogEntry[];
-        selectionPreview?: { available: boolean; reason?: string };
-      }>("/tools");
-      setTools(value.tools);
-      setSelectionPreview(value.selectionPreview ?? { available: false });
+      const next = await request<NonNullable<typeof catalog>>("/tools");
+      if (query !== revisionRef.current) return;
+      setCatalog(next);
       setError("");
     } catch (failure) {
-      setTools([]);
-      setSelectionPreview({ available: false });
+      if (query !== revisionRef.current) return;
+      setCatalog(undefined);
       setError(errorMessage(failure));
     }
   }, []);
   useEffect(() => {
     if (connected) void refresh();
     else {
-      setTools([]);
-      setSelectionPreview({ available: false });
+      revisionRef.current++;
+      setCatalog(undefined);
     }
   }, [connected, revision, refresh]);
+  const tools = catalog?.tools ?? [];
+  const selectionPreview = catalog?.selectionPreview ?? { available: false };
   const displayedTools = tools.map((entry) => ({ ...entry, reason: toolReasonText(entry.reason, t, entry.reasonCode) }));
   const capabilities: ToolCapabilities = Object.fromEntries(
     displayedTools.map((entry) => [
@@ -214,7 +217,7 @@ export function useToolCatalog(connected: boolean, revision: unknown, t: Transla
       },
     ]),
   );
-  return { tools: displayedTools, capabilities,
+  return { tools: displayedTools, capabilities, modelSetup: catalog?.modelSetup ?? [], models: catalog?.capabilities ?? {},
     selectionPreview: { ...selectionPreview, reason: toolReasonText(selectionPreview.reason, t) }, error, refresh };
 }
 
