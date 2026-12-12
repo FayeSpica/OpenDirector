@@ -134,11 +134,29 @@ jobs:
         run: |
           $name = "OpenDirector-v$env:DESKTOP_VERSION-win-x64-unsigned.exe"
           $installer = Get-Item "apps/desktop/build/$name"
+          Write-Host "Windows installer bytes: $($installer.Length)"
           $install = Join-Path $env:RUNNER_TEMP 'OpenDirector'
           $setup = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$install" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
           node apps/desktop/scripts/smoke.mjs (Join-Path $install 'OpenDirector.exe')
-          if ($LASTEXITCODE -ne 0) { throw 'Installed application smoke test failed' }
+          if ($LASTEXITCODE -ne 0) {
+            $rt = Join-Path $install 'resources/runtime'
+            $env:OPENDIRECTOR_DESKTOP_EXECUTABLE = Join-Path $install 'OpenDirector.exe'
+            $python = Join-Path $rt (Get-Content "$rt/manifest.json" | ConvertFrom-Json).python
+            @'
+          import asyncio, time
+          from opendirector.agent import runtime, native
+          async def check():
+              print("default readiness", await runtime.runtime_readiness("default"))
+              args, env = native.version_command(native.executable("default"))
+              start = time.monotonic()
+              p = await asyncio.create_subprocess_exec(*args, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
+              data, err = await asyncio.wait_for(p.communicate(), 25)
+              print("probe seconds", time.monotonic()-start, "exit", p.returncode, "version", data[:80], "error", err[:300])
+          asyncio.run(check())
+          '@ | & $python -I -B -
+            throw 'Installed application smoke test failed'
+          }
           $uninstaller = Get-Item (Join-Path $install 'Uninstall OpenDirector.exe')
           $removal = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
           if ($removal.ExitCode -ne 0 -or (Test-Path (Join-Path $install 'OpenDirector.exe'))) {
