@@ -105,7 +105,9 @@ try {
   const dialog = page.locator("dialog#settings-dialog");
   const setup = page.locator(".cw-tool-model-setup");
   await setup.waitFor();
-  assert.equal(await setup.getByLabel("模型 ID", { exact: true }).inputValue(), "MiniMaxAI/MiniMax-H3");
+  const recommended = setup.getByRole("group", { name: "MiniMax H3", exact: true });
+  await recommended.getByRole("button", { name: "接入模型", exact: true }).waitFor();
+  assert.equal(await setup.getByLabel("模型 ID", { exact: true }).count(), 0);
   await setup.getByRole("button", { name: "高级设置" }).click();
   await dialog.waitFor();
   assert.equal(
