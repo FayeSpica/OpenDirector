@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="884" viewBox="0 0 1160 884">
+<title>OpenDirector modules and dependencies</title>
+<rect x="0" y="0" width="1160" height="884" rx="20" fill="#eef3fc" stroke="none" stroke-width="1.6"/>
+<text x="30" y="44" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#112641">Clients and API</text>
+<path d="M856 36L912 36" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M920 36l-12 6l0 -12Z" fill="#4363da"/>
+<text x="935" y="43" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#344fcc">Runtime calls</text>
+<rect x="30" y="66" width="300" height="94" rx="13" fill="white" stroke="#c8d7ef" stroke-width="1.6"/>
+<text x="180.0" y="103" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">apps/desktop + apps/web</text>
+<text x="180.0" y="135" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">Desktop and browser</text>
+<rect x="452" y="66" width="256" height="94" rx="13" fill="white" stroke="#c8d7ef" stroke-width="1.6"/>
+<text x="580.0" y="103" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">apps/api</text>
+<text x="580.0" y="135" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">FastAPI · Project Host</text>
+<rect x="830" y="66" width="300" height="94" rx="13" fill="white" stroke="#c8d7ef" stroke-width="1.6"/>
+<text x="980.0" y="103" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">cli.py</text>
+<text x="980.0" y="135" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">Terminal CLI</text>
+<path d="M330 117L444 117" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M452 117l-12 6l0 -12Z" fill="#4363da"/>
+<path d="M830 117L716 117" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M708 117l12 -6l0 12Z" fill="#4363da"/>
+<text x="391" y="104" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#344fcc">HTTP</text>
+<text x="769" y="104" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#344fcc">HTTP</text>
+<path d="M580 160L580 195" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M580 203l6 -12l-12 0Z" fill="#4363da"/>
+<rect x="14" y="203" width="1132" height="665" rx="22" fill="#112641" stroke="none" stroke-width="1.6"/>
+<text x="40" y="247" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="white">Python core</text>
+<text x="241" y="246" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="20" font-weight="400" fill="#c1d6f3">packages/core/src/opendirector/</text>
+<path d="M861 239L912 239" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M920 239l-12 6l0 -12Z" fill="#98b3d6"/>
+<text x="935" y="246" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#d5e6ff">Imports</text>
+<rect x="40" y="278" width="340" height="169" rx="14" fill="#e4ecff" stroke="none" stroke-width="1.6"/>
+<text x="210.0" y="316" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#344fcc">agent/</text>
+<text x="210.0" y="347" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Assistant runtime</text>
+<text x="210" y="383" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">Sessions and tool calls</text>
+<text x="210" y="419" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">tools.py</text>
+<rect x="442" y="278" width="276" height="169" rx="14" fill="#e4ecff" stroke="none" stroke-width="1.6"/>
+<text x="580.0" y="316" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#344fcc">wiring.py</text>
+<text x="580.0" y="347" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Startup configuration</text>
+<text x="580" y="383" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">Bind ports and register</text>
+<text x="580" y="411" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">command dispatch</text>
+<rect x="780" y="278" width="340" height="169" rx="14" fill="#eee8ff" stroke="none" stroke-width="1.6"/>
+<text x="950.0" y="316" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#6844b3">infrastructure/</text>
+<text x="950.0" y="347" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Project persistence</text>
+<text x="950" y="383" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">Files, locks and commit log</text>
+<text x="950" y="419" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#6844b3">creation_projects.py</text>
+<rect x="40" y="502" width="340" height="338" rx="14" fill="#d9f6ef" stroke="none" stroke-width="1.6"/>
+<text x="210.0" y="540" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#007467">application/</text>
+<text x="210.0" y="571" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Shared creative services</text>
+<text x="60" y="613" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">creation</text>
+<text x="359" y="613" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Generation</text>
+<rect x="60" y="624" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
+<text x="60" y="652" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">library</text>
+<text x="359" y="652" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Assets</text>
+<rect x="60" y="663" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
+<text x="60" y="691" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">media_tools</text>
+<text x="359" y="691" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Media tools</text>
+<rect x="60" y="702" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
+<text x="60" y="730" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">motion</text>
+<text x="359" y="730" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Motion</text>
+<rect x="60" y="741" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
+<text x="60" y="769" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">timeline</text>
+<text x="359" y="769" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Timeline</text>
+<rect x="60" y="780" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
+<text x="60" y="808" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">providers</text>
+<text x="359" y="808" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Catalog</text>
+<rect x="442" y="502" width="276" height="133" rx="14" fill="#e4ecff" stroke="none" stroke-width="1.6"/>
+<text x="580.0" y="540" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#344fcc">ports/</text>
+<text x="580.0" y="571" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Shared interfaces</text>
+<text x="580" y="605" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Files and dispatch</text>
+<rect x="780" y="502" width="340" height="133" rx="14" fill="#eee8ff" stroke="none" stroke-width="1.6"/>
+<text x="950.0" y="540" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#6844b3">domain/</text>
+<text x="950.0" y="571" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Business rules</text>
+<text x="950" y="605" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Commands and validation</text>
+<rect x="442" y="702" width="276" height="138" rx="14" fill="#d9f6ef" stroke="none" stroke-width="1.6"/>
+<text x="580.0" y="740" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#007467">media/</text>
+<text x="580.0" y="771" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Media processing</text>
+<text x="580" y="810" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Probe files · FFmpeg</text>
+<rect x="780" y="702" width="340" height="138" rx="14" fill="#d9f6ef" stroke="none" stroke-width="1.6"/>
+<text x="950.0" y="740" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#007467">integrations/</text>
+<text x="950.0" y="771" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">Model adapters</text>
+<text x="950" y="810" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">Provider protocols</text>
+<path d="M210 447L210 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M210 502l6 -12l-12 0Z" fill="#98b3d6"/>
+<path d="M718 354L772 354" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M780 354l-12 6l0 -12Z" fill="#98b3d6"/>
+<path d="M580 447L580 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M580 502l6 -12l-12 0Z" fill="#98b3d6"/>
+<path d="M950 447L950 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M950 502l6 -12l-12 0Z" fill="#98b3d6"/>
+<path d="M410 566L434 566" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M442 566l-12 6l0 -12Z" fill="#98b3d6"/>
+<path d="M718 566L772 566" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M780 566l-12 6l0 -12Z" fill="#98b3d6"/>
+<path d="M410 766L434 766" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M442 766l-12 6l0 -12Z" fill="#98b3d6"/>
+<path d="M380 623H410M410 566V766" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<circle cx="410" cy="623" r="4" fill="#c0d6f4"/>
+<circle cx="410" cy="656" r="4" fill="#c0d6f4"/>
+<circle cx="410" cy="679" r="4" fill="#c0d6f4"/>
+<path d="M815 447V471H680" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M680 471L680 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M680 502l6 -12l-12 0Z" fill="#98b3d6"/>
+<path d="M472 447V471H339" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M339 471L339 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M339 502l6 -12l-12 0Z" fill="#98b3d6"/>
+<path d="M410 656H908" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M908 656L908 643" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M908 635l-6 12l12 0Z" fill="#98b3d6"/>
+<path d="M410 679H990" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M990 679L990 694" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M990 702l6 -12l-12 0Z" fill="#98b3d6"/>
+</svg>

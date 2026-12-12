@@ -72,14 +72,59 @@ You and your agent work on the same editable project. Switch between **Chat** an
 
 ## Architecture
 
-[![OpenDirector architecture: endpoints, the local Project Host, model services, and the data boundary](docs/guides/assets/architecture.en.png)](docs/guides/assets/architecture.en.png)
+### For creators · The workspace
 
-OpenDirector’s creative harness connects the app and CLI to a local Project Host. The Host manages project state and runs jobs.
+The desktop app, browser, and CLI share a local Project Host. Whether you edit on the canvas or delegate to the assistant in Chat, you can pick up the work in the same project.
 
-- **Endpoints.** The desktop app, browser, and CLI connect to the same local Host. External agents use their own credentials. OpenDirector keeps its model credentials separate.
-- **Local Host.** Users and agents share project state and call the same commands. The Host validates those commands and returns operation receipts. Closing the desktop window leaves the Host and its running jobs active.
-- **Model services.** Configure hosted APIs and self-hosted services such as vLLM-Omni in Model connections. The Host checks both against the same model capability rules. vLLM-Omni is an optional integration.
-- **Data boundary.** Projects, assets, edit history, and credentials stay on your machine. For each generation, OpenDirector sends only the prompt and reference media to your configured model service. A submitted job can keep running and incur charges after you quit the app.
+[![Desktop and web, the AI assistant, and the CLI share a local Host. It groups the library, canvas and generation, media tools, Motion Studio, timeline, and model catalog above project storage, media processing, and model adapters.](docs/guides/assets/modules.en.svg)](docs/guides/assets/modules.en.svg)
+
+In the lighthouse example, the assistant turns a photo into a clip. You pick a take on the canvas and add it to the timeline. All three entry points share permission, lock, and version checks. Project files and edit history stay on your machine. Model adapters connect to hosted or self-hosted services.
+
+<details>
+<summary>How do I edit a shot the assistant made?</summary>
+
+Attach a lighthouse photo in **Chat** and ask for a slow zoom into the scene. Switch to the **Canvas** to preview the video in the same project. You can add your preferred take directly to the **Timeline**, trim it, and export an MP4 without downloading and reimporting the clip.
+
+[![From a lighthouse photo to an opening shot. Ask in Chat, preview on the canvas, then edit on the timeline.](docs/guides/assets/workflow.en.png)](docs/guides/assets/workflow.en.png)
+
+**Where does the photo go?** The project and edit history stay on your machine. If you select a remote service in **Model connections**, it receives the reference photo, prompt, and generation parameters. A self-hosted service can also run on another machine.
+
+</details>
+
+### For developers · Modules and dependencies
+
+[![Clients reach the API over HTTP. Agent tools call application services. Application and persistence modules both depend on ports and domain rules.](docs/guides/assets/developer.en.svg)](docs/guides/assets/developer.en.svg)
+
+Dashed arrows show runtime calls. Solid arrows point to imported Python modules. The map shows selected dependencies and lists the six feature packages under `application/` at bottom left.
+
+`application/` and `infrastructure/` cannot import each other. At startup, [wiring.py](packages/core/src/opendirector/wiring.py) registers the storage gateway and command dispatcher through `ports/`. Import Linter enforces four [dependency contracts](pyproject.toml).
+
+**Find the code by module**
+
+| What you want to change | Where to start |
+| --- | --- |
+| Windows, canvas, and chat | The [desktop app](apps/desktop) manages windows and starts the Host. Desktop and browser share the [web UI](apps/web/src/features). |
+| Commands and the assistant | The [HTTP API](apps/api), [CLI](packages/core/src/opendirector/cli.py), and [agent tools](packages/core/src/opendirector/agent) connect to shared services. [Skills](packages/agent/skills) guide creative work. |
+| Creative features | [Asset library](packages/core/src/opendirector/application/library) · [Canvas and generation](packages/core/src/opendirector/application/creation) · [Media tools](packages/core/src/opendirector/application/media_tools) · [Motion Studio](packages/core/src/opendirector/application/motion) · [Timeline](packages/core/src/opendirector/application/timeline) · [Model catalog](packages/core/src/opendirector/application/providers) |
+| Business rules and persistence | The [domain model](packages/core/src/opendirector/domain) defines rules. Application services use [ports](packages/core/src/opendirector/ports) to access [storage implementations](packages/core/src/opendirector/infrastructure). [wiring.py](packages/core/src/opendirector/wiring.py) connects them at startup. |
+| File processing and model calls | [Media processing](packages/core/src/opendirector/media) probes files and runs FFmpeg. [Model adapters](packages/core/src/opendirector/integrations) handle hosted and self-hosted service protocols. |
+
+<details>
+<summary>For developers: How do the canvas and assistant submit the same command?</summary>
+
+The desktop app and browser share a [local Python service (Project Host)](docs/architecture/desktop.md). For the lighthouse shot, clicking **Generate** on the canvas and asking the assistant to generate the clip both lead to `generation.submit`. Both paths apply the same version and lock checks.
+
+[![HTTP requests and agent tools call the same generation service. The caller gets job IDs while a background job calls the video model and saves the result to the local project.](docs/guides/assets/architecture.en.png)](docs/guides/assets/architecture.en.png)
+
+| Question | Where to look |
+| --- | --- |
+| Where does the command originate? | The [canvas client](apps/web/src/backend/creationClient.ts) and terminal CLI use the [HTTP API](apps/api/src/opendirector_api/creation.py). The assistant submits through [agent tools](packages/core/src/opendirector/agent/tools.py). |
+| Does a job ID mean the video is ready? | [CreationGeneration.execute](packages/core/src/opendirector/application/creation/creation_generation.py) freezes the inputs and returns job IDs. Check the status of the [background job](packages/core/src/opendirector/application/creation/generation_runtime.py) that calls the model. |
+| What if I edit the prompt while waiting? | [Project storage](packages/core/src/opendirector/infrastructure/creation_projects.py) retains the candidate. The generation service checks the version before adoption and [preserves newer edits](tests/python/creation/test_creation_generation_service.py). |
+
+Closing the desktop window leaves the Host running. Remote jobs can continue to run and incur charges even after you quit the app. OpenDirector stores model credentials separately from projects. External agent CLIs use their own credentials.
+
+</details>
 
 <a name="news"></a>
 

@@ -72,14 +72,59 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 ## 架构
 
-[![OpenDirector 架构：使用入口、本地 Project Host、模型服务与数据边界](docs/guides/assets/architecture.zh-CN.png)](docs/guides/assets/architecture.zh-CN.png)
+### 用户视角 · 创作工作区
 
-OpenDirector 的创作框架（Creative Harness）通过本地 Project Host 连接应用和 CLI。Host 管理工程状态，也负责运行任务。
+桌面应用、浏览器和命令行共用本地工程服务（Project Host）。你在画布上操作，或在对话里让助手代办，都可以在同一个工程里继续编辑。
 
-- **使用入口。** 桌面应用、浏览器和 CLI 都连接同一个本地 Host。外部 Agent 使用各自的凭证。OpenDirector 的模型凭证单独保存。
-- **本地 Host。** 用户和 Agent 共用命令和工程状态。Host 对两者使用同一套校验，并返回操作回执。关闭桌面窗口后，Host 仍会继续处理已提交的任务。
-- **模型服务。** 你可以在「模型接入」中配置托管 API，或接入 vLLM-Omni 等自部署服务。Host 按同一套模型能力规则校验这些服务。vLLM-Omni 是可选接入。
-- **数据边界。** 工程、素材、编辑历史与凭证留在本机。每次生成只会把提示词和参考素材发送到你配置的模型服务。退出应用后，已提交的任务可能继续执行和计费。
+[![桌面与浏览器、AI 助手和命令行共用本地工程服务。服务内有素材库、画布与生成、媒体工具、动效工作室、时间线和模型目录，底部是工程存储、媒体处理和模型适配。](docs/guides/assets/modules.zh-CN.svg)](docs/guides/assets/modules.zh-CN.svg)
+
+以图中的灯塔为例，助手用照片生成视频，你在画布上选好版本，再把镜头加入时间线。三个入口共用权限、锁和版本校验。工程文件与编辑历史保存在本机，模型适配器负责连接托管或自部署的模型服务。
+
+<details>
+<summary>助手生成的镜头，怎么接着剪？</summary>
+
+在对话里附上灯塔照片，让助手生成一个缓慢推进的开场镜头。切到**画布**就能预览同一工程里的视频，无需下载再导入。选好版本后，把它加入**时间线**，裁剪并导出 MP4。
+
+[![从灯塔照片到开场镜头。对话里提出要求，画布上预览，时间线上剪辑。](docs/guides/assets/workflow.zh-CN.png)](docs/guides/assets/workflow.zh-CN.png)
+
+**照片会发到哪里？** 工程和编辑历史保存在本机。生成时，如果你在「模型接入」里选的是远程服务，它会收到这张照片、提示词和生成参数。自部署服务也可能运行在另一台机器上。
+
+</details>
+
+### 开发者视角 · 模块与依赖
+
+[![客户端经 HTTP 连接 API。核心包内，Agent 工具调用应用服务，应用服务和持久化模块分别依赖接口与领域规则。](docs/guides/assets/developer.zh-CN.svg)](docs/guides/assets/developer.zh-CN.svg)
+
+虚线表示运行时调用，实线指向被导入的 Python 模块。图中选取主要依赖，左下角列出 `application/` 的六个业务子包。
+
+`application/` 和 `infrastructure/` 不能互相导入。启动时，[wiring.py](packages/core/src/opendirector/wiring.py) 将存储实现和命令分发器注册到 `ports/`。四条[导入约束](pyproject.toml)由 Import Linter 检查。
+
+**按模块查找源码**
+
+| 要改什么 | 从哪里开始 |
+| --- | --- |
+| 桌面窗口、画布和对话界面 | [桌面端](apps/desktop)负责窗口与启动服务。[Web 界面](apps/web/src/features)供桌面端和浏览器共用。 |
+| 命令与助手 | [HTTP 接口](apps/api)、[命令行](packages/core/src/opendirector/cli.py)和 [Agent 工具](packages/core/src/opendirector/agent)连接共享服务。[技能](packages/agent/skills)提供创作指导。 |
+| 创作能力 | [素材库](packages/core/src/opendirector/application/library) · [画布与生成](packages/core/src/opendirector/application/creation) · [媒体工具](packages/core/src/opendirector/application/media_tools) · [动效工作室](packages/core/src/opendirector/application/motion) · [时间线](packages/core/src/opendirector/application/timeline) · [模型目录](packages/core/src/opendirector/application/providers) |
+| 业务规则与持久化 | [领域模型](packages/core/src/opendirector/domain)定义规则。应用服务通过[接口契约](packages/core/src/opendirector/ports)访问[存储实现](packages/core/src/opendirector/infrastructure)，由 [wiring.py](packages/core/src/opendirector/wiring.py) 在启动时装配。 |
+| 文件处理与模型调用 | [媒体处理](packages/core/src/opendirector/media)负责文件探测和 FFmpeg 操作。[模型适配](packages/core/src/opendirector/integrations)处理托管和自部署服务的协议。 |
+
+<details>
+<summary>开发者视角：画布和助手如何提交同一个生成命令？</summary>
+
+桌面应用和浏览器共用[本地 Python 服务（Project Host）](docs/architecture/desktop.zh-CN.md)。以生成灯塔视频为例，画布上的「生成」和助手的工具调用都提交 `generation.submit`。两条路径共用版本和锁校验。
+
+[![HTTP 和 Agent 工具调用同一个生成服务。调用方收到任务 ID，后台任务调用视频模型并将结果写回本地工程。](docs/guides/assets/architecture.zh-CN.png)](docs/guides/assets/architecture.zh-CN.png)
+
+| 要追踪的问题 | 源码入口 |
+| --- | --- |
+| 命令从哪里来？ | [画布客户端](apps/web/src/backend/creationClient.ts)和普通终端 CLI 走 [HTTP 接口](apps/api/src/opendirector_api/creation.py)。助手通过 [Agent 工具](packages/core/src/opendirector/agent/tools.py)提交。 |
+| 拿到任务 ID 时，视频生成好了吗？ | [CreationGeneration.execute](packages/core/src/opendirector/application/creation/creation_generation.py) 固定输入并返回任务 ID。[后台任务](packages/core/src/opendirector/application/creation/generation_runtime.py)负责调用模型，生成进度要看任务状态。 |
+| 等待时改了提示词，旧结果会覆盖新编辑吗？ | [工程存储](packages/core/src/opendirector/infrastructure/creation_projects.py)保留候选。生成服务在采纳前检查版本，[配置已改变时保留新编辑](tests/python/creation/test_creation_generation_service.py)。 |
+
+关闭桌面窗口后，Host 仍在运行。即使退出应用，已提交的远端任务也可能继续执行和计费。OpenDirector 将模型凭证与工程分开保存，外部 Agent CLI 使用各自的凭证。
+
+</details>
 
 <a name="最新动态"></a>
 
