@@ -319,6 +319,8 @@ export const tools = {
     "No AI service is connected for this action yet.",
   "tools.videoEditor.unavailableHint":
     "You can save settings or import a processed result.",
+  "tools.videoEditor.protocolHint": "In Add service, select {protocols}.",
+  "tools.videoEditor.connectVideoModel": "Connect video model",
   "tools.videoEditor.processing": "Processing {time}…",
   "tools.videoEditor.cancelProcessing": "Cancel processing",
   "tools.videoEditor.addFrames": {

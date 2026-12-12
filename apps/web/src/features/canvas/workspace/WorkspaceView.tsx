@@ -93,6 +93,7 @@ import { layoutGroup, orderNodesForCanvas, unstackSelection, type GroupLayout } 
 
 import { ProjectSelector } from "../ProjectSelector";
 import "../settings.css";
+import type { SettingsModelKind } from "../../providers/ModelServiceForm";
 import { dismissModelSetup, needsFirstCanvasSetup } from "../../providers/ModelSetup";
 import type { WorkspaceMode } from "../workspaceMode";
 
@@ -364,6 +365,18 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   } = rt;
 
   const canvasEntry = useRef<((ready: boolean) => void) | null>(null);
+  const actionCapability = activeAction ? toolCatalog.capabilities[activeAction.tool] : undefined;
+  const actionModels = actionCapability?.models;
+  const missingVideoProtocols = [
+    ...(actionModels?.["video.matting"]?.length === 0 ? [t("models.protocolOption.segmentation")] : []),
+    ...(actionModels?.["video.motion_capture"]?.length === 0 ? [t("models.protocolOption.depth")] : []),
+  ];
+  function openModelSettings(kind: SettingsModelKind | null = null) {
+    setSettingsCategory("models");
+    setSettingsModelKind(kind);
+    setSettingsOpen(true);
+  }
+
   function resolveCanvasEntry(ready: boolean) {
     canvasEntry.current?.(ready);
     canvasEntry.current = null;
@@ -373,9 +386,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   function requestCanvasEntry(): boolean | Promise<boolean> {
     if (readOnly || !needsFirstCanvasSetup() || canvasModelReady()) return true;
     if (canvasEntry.current) return false;
-    setSettingsCategory("models");
-    setSettingsModelKind("image");
-    setSettingsOpen(true);
+    openModelSettings("image");
     return new Promise(resolve => { canvasEntry.current = resolve; });
   }
   const viewChatResult = useChatResultLocation(rt, requestCanvasEntry);
@@ -1836,13 +1847,11 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   addLinkedOutputs(activeAction, outputs, task)
                 }
                 onGenerate={
-                  toolCatalog.capabilities[activeAction.tool]?.available
+                  actionCapability?.available
                     ? (task) => void runToolTask(activeAction, task)
                     : undefined
                 }
-                unavailableReason={
-                  toolCatalog.capabilities[activeAction.tool]?.reason
-                }
+                unavailableReason={actionCapability?.reason}
                 models={
                   toolCatalog.tools.find(
                     (item) => item.id === activeAction.tool,
@@ -1891,7 +1900,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 key={activeAction.token}
                 node={actionNode}
                 tool={activeAction.tool}
-                fields={toolCatalog.capabilities[activeAction.tool]?.fields}
+                fields={actionCapability?.fields}
                 nodes={doc.nodes}
                 draft={actionNode.data.taskDraft}
                 mediaContainer={actionMedia}
@@ -1903,13 +1912,18 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   addLinkedOutputs(activeAction, outputs, task)
                 }
                 onGenerate={
-                  toolCatalog.capabilities[activeAction.tool]?.available
+                  actionCapability?.available
                     ? (task) => void runToolTask(activeAction, task)
                     : undefined
                 }
-                unavailableReason={
-                  toolCatalog.capabilities[activeAction.tool]?.reason
-                }
+                unavailableReason={actionCapability?.reason}
+                videoModelSetup={missingVideoProtocols.length ? {
+                  protocols: missingVideoProtocols,
+                  open: () => {
+                    openModelSettings("video");
+                    void backendCatalog.refresh();
+                  },
+                } : undefined}
                 onClose={closeAction}
               />
             ) : (
@@ -1929,7 +1943,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   setMaskTool(activeAction.tool);
                   openEditor(actionNode, "mask");
                 }}
-                capability={toolCatalog.capabilities[activeAction.tool]}
+                capability={actionCapability}
                 onGenerate={(task) => void runToolTask(activeAction, task)}
               />
             )}
@@ -2171,11 +2185,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 backendModels={backendCatalog.models}
                 onCheckModels={backendCatalog.refreshAvailability}
                 removeWatermark={backendCatalog.settings?.removeWatermark}
-                onConfigureModel={(kind) => {
-                  setSettingsCategory("models");
-                  setSettingsModelKind(kind);
-                  setSettingsOpen(true);
-                }}
+                onConfigureModel={openModelSettings}
               />
             )}
           </div>
@@ -2775,11 +2785,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           onModelSelections={setAssistantModels}
           onAgentModel={onAgentModel}
           onPrepareReferences={() => persist(historyRef.current.present)}
-          onOpenSettings={(kind) => {
-            setSettingsCategory("models");
-            setSettingsModelKind(kind ?? null);
-            setSettingsOpen(true);
-          }}
+          onOpenSettings={openModelSettings}
         />
       )}
 

@@ -368,6 +368,16 @@
   background: #ffffff06;
   color: #b4b4bf;
 }
+footer > .cw-va-unavailable {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.cw-va-unavailable > span {
+  flex: 1 1 240px;
+}
 .cw-va-error {
   color: #ffa7a7;
 }

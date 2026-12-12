@@ -56,6 +56,7 @@ export interface VideoActionEditorProps {
   onGenerate?: (task: CanvasToolTask) => void;
   /** Why the connected services cannot run this tool, from the tool catalog. */
   unavailableReason?: string;
+  videoModelSetup?: { protocols: readonly string[]; open: () => void };
   /** Canvas nodes offered as the second source of two-source tools. */
   nodes?: readonly CanvasNode[];
   fields?: readonly ToolField[];
@@ -107,6 +108,7 @@ function VideoActionSession({
   onClose,
   onGenerate,
   unavailableReason,
+  videoModelSetup,
   nodes = [],
   fields = [],
 }: VideoActionEditorProps) {
@@ -1361,9 +1363,9 @@ function VideoActionSession({
             {t("tools.videoEditor.probing")}
           </p>
         )}
-        {!local && !onGenerate && (
+        {!local && !onGenerate && !videoModelSetup && (
           <p className="cw-va-unavailable">
-            {unavailableReason ?? t("tools.videoEditor.unavailableFallback")}
+            {unavailableReason ?? t("tools.videoEditor.unavailableFallback")}{" "}
             {t("tools.videoEditor.unavailableHint")}
           </p>
         )}
@@ -1380,6 +1382,19 @@ function VideoActionSession({
         )}
       </div>
       <footer>
+        {!local && !onGenerate && videoModelSetup && (
+          <p className="cw-va-unavailable">
+            <span>
+              {unavailableReason ?? t("tools.videoEditor.unavailableFallback")}{" "}
+              {t("tools.videoEditor.protocolHint", {
+                protocols: new Intl.ListFormat(locale).format(videoModelSetup.protocols),
+              })}
+            </span>
+            <button type="button" onClick={videoModelSetup.open}>
+              {t("tools.videoEditor.connectVideoModel")}
+            </button>
+          </p>
+        )}
         {busy ? (
           <>
             <span role="status">

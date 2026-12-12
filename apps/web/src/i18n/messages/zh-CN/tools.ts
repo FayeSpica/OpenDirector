@@ -297,6 +297,8 @@ export const tools = {
   "tools.videoEditor.probing": "正在读取实际视频时长…",
   "tools.videoEditor.unavailableFallback": "当前未连接此操作的 AI 服务。",
   "tools.videoEditor.unavailableHint": "可保存设置或导入处理结果。",
+  "tools.videoEditor.protocolHint": "在「添加服务」中选择{protocols}。",
+  "tools.videoEditor.connectVideoModel": "接入视频模型",
   "tools.videoEditor.processing": "正在处理 {time}…",
   "tools.videoEditor.cancelProcessing": "取消处理",
   "tools.videoEditor.addFrames": {
