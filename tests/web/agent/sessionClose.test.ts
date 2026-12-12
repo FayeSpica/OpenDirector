@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import type { Conversation } from "../../../src/backend/chat.ts";
+import type { Conversation } from "../../../apps/web/src/backend/chat.ts";
 import {
   currentChat,
   flushChatDraft,
   rememberChat,
-} from "../../../src/backend/chatDrafts.ts";
-import { request } from "../../../src/backend/api.ts";
+} from "../../../apps/web/src/backend/chatDrafts.ts";
+import { request } from "../../../apps/web/src/backend/api.ts";
 import {
   openBackendProject,
   releaseBackendProject,
   requireActiveBackendProject,
-} from "../../../src/backend/projects.ts";
+} from "../../../apps/web/src/backend/projects.ts";
 
 let heartbeat: () => void;
 const draft = (text: string): Conversation => ({

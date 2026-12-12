@@ -71,7 +71,7 @@ def test_only_allowlisted_nonempty_documentation_can_skip(repository, names, doc
 
 
 @pytest.mark.parametrize('name,run_desktop', [
-    ('src/features/canvas/WelcomeScreen.tsx', 'true'),
+    ('apps/web/src/features/canvas/WelcomeScreen.tsx', 'true'),
     ('apps/desktop/scripts/smoke-window.mjs', 'true'),
     ('packages/core/src/opendirector/installation.py', 'true'),
     ('tests/fixtures/timeline-text/audio-b.wav', 'true'),

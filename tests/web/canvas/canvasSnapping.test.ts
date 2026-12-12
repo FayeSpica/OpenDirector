@@ -4,9 +4,9 @@ import {
   createNode,
   createDocument,
   type CanvasNode,
-} from "../../../src/features/providers/model.ts";
-import { absolutePosition } from "../../../src/features/canvas/geometry.ts";
-import { alignNodes, snapNodePositions } from "../../../src/features/canvas/snapping.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
+import { absolutePosition } from "../../../apps/web/src/features/canvas/geometry.ts";
+import { alignNodes, snapNodePositions } from "../../../apps/web/src/features/canvas/snapping.ts";
 import {
   createHistory,
   beginTransaction,
@@ -14,7 +14,7 @@ import {
   executeCommand,
   undo,
   redo,
-} from "../../../src/features/canvas/history.ts";
+} from "../../../apps/web/src/features/canvas/history.ts";
 
 const node = (
   x: number,

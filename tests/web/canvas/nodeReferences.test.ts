@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   loadNodeReferences,
   NODE_REFERENCE_BATCH,
-} from "../../../src/backend/referenceCatalog.ts";
+} from "../../../apps/web/src/backend/referenceCatalog.ts";
 
 test("a large canvas selection reads its node references in server-sized batches", async () => {
   const original = globalThis.fetch;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sameJsonValue } from "../../../src/backend/sameJsonValue.ts";
+import { sameJsonValue } from "../../../apps/web/src/backend/sameJsonValue.ts";
 
 /** What the previous implementation compared: the serialized text. */
 function serialized(value: unknown): string {

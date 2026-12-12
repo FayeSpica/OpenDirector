@@ -54,4 +54,4 @@ def builtin_skills() -> Path:
 
 
 def default_timeline_font() -> Path:
-    return (SOURCE_ROOT / 'public/fonts' if SOURCE_ROOT else web_root() / 'fonts') / 'NotoSansCJKsc-Regular.otf'
+    return (SOURCE_ROOT / 'apps/web/public/fonts' if SOURCE_ROOT else web_root() / 'fonts') / 'NotoSansCJKsc-Regular.otf'

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getActiveLocale, setActiveLocale } from "../../../src/i18n/messages.ts";
-import { assistantFailureText } from "../../../src/features/assistant/assistantFailure.ts";
-import { defaultTranslate as tNow } from "../../../src/features/assistant/assistantTranslate.ts";
+import { getActiveLocale, setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
+import { assistantFailureText } from "../../../apps/web/src/features/assistant/assistantFailure.ts";
+import { defaultTranslate as tNow } from "../../../apps/web/src/features/assistant/assistantTranslate.ts";
 
 const original = getActiveLocale();
 

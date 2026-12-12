@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Conversation } from "../../../src/backend/chat.ts";
-import { flushChatDraft, rememberChat } from "../../../src/backend/chatDrafts.ts";
+import type { Conversation } from "../../../apps/web/src/backend/chat.ts";
+import { flushChatDraft, rememberChat } from "../../../apps/web/src/backend/chatDrafts.ts";
 
 const conversation = (extra: Record<string, unknown>): Conversation =>
   ({

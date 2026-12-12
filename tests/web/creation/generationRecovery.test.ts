@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { recoverGeneration } from "../../../src/backend/generation.ts";
+import { recoverGeneration } from "../../../apps/web/src/backend/generation.ts";
 import {
   generationTaskActions,
   parseGenerationJob,
   reconcileGenerationJobs,
   type GenerationJob,
-} from "../../../src/features/canvas/generationHistory.ts";
+} from "../../../apps/web/src/features/canvas/generationHistory.ts";
 
 const job: GenerationJob = {
   id: "history",

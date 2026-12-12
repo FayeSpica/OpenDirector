@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { GenerationFailure } from "../../../src/contracts/generated.ts";
-import { generationFailureMessage } from "../../../src/features/canvas/generationFailureText.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+import type { GenerationFailure } from "../../../apps/web/src/contracts/generated.ts";
+import { generationFailureMessage } from "../../../apps/web/src/features/canvas/generationFailureText.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 function failure(patch: Partial<GenerationFailure>): GenerationFailure {
   return {

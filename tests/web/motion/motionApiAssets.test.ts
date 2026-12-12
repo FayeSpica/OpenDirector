@@ -7,8 +7,8 @@ import {
   extractMotionApiAssetUrls,
   rewriteMotionBindingsApiUrls,
   rewriteMotionWebApiUrls,
-} from "../../../src/features/motion/motionWebApiAssets.ts";
-import type { MotionWebDoc, MotionWebMediaBinding } from "../../../src/features/motion/motionWebDoc.ts";
+} from "../../../apps/web/src/features/motion/motionWebApiAssets.ts";
+import type { MotionWebDoc, MotionWebMediaBinding } from "../../../apps/web/src/features/motion/motionWebDoc.ts";
 
 test("extractMotionApiAssetUrls discovers deduplicated sandbox-blocked asset URLs across html, css, script, and bindings", () => {
   const projUrl =

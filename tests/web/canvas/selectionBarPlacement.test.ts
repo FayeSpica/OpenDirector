@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectionBarPlacement } from "../../../src/features/canvas/selectionPresentation.ts";
+import { selectionBarPlacement } from "../../../apps/web/src/features/canvas/selectionPresentation.ts";
 
 const safe = { x: 80, y: 72, width: 1000, height: 800 };
 const view = { x: 0, y: 0, zoom: 1 };

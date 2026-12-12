@@ -9,7 +9,7 @@ import {
   paintImageInk,
   writeImageInk,
   type ImageInkStroke,
-} from "../../../src/features/media-tools/imageActionGeometry.ts";
+} from "../../../apps/web/src/features/media-tools/imageActionGeometry.ts";
 
 test("expansion is source-sized and every aspect retains the entire source", () => {
   for (const source of [

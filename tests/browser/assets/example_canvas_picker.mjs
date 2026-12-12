@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import catalog from "../../../apps/api/src/opendirector_api/example-canvases.json" with { type: "json" };
-import { buildCanvasArchive } from "../../../src/features/library/canvasArchive.ts";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
-import { createZip } from "../../../src/features/library/zipArchive.ts";
+import { buildCanvasArchive } from "../../../apps/web/src/features/library/canvasArchive.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { createZip } from "../../../apps/web/src/features/library/zipArchive.ts";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright-core");
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
@@ -89,7 +89,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.route(
-    (url) => url.pathname === "/apps/api/src/opendirector_api/example-canvases.json",
+    (url) => url.pathname.endsWith("/apps/api/src/opendirector_api/example-canvases.json"),
     (route) => route.fulfill({
       contentType: "application/javascript",
       body: `export default ${JSON.stringify(fixtureCatalog)};`,

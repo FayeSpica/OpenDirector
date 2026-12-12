@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCodexTraceProjection } from "../../../src/features/assistant/codexTrace.ts";
+import { createCodexTraceProjection } from "../../../apps/web/src/features/assistant/codexTrace.ts";
 function parse(records: unknown[]) {
   const projection = createCodexTraceProjection();
   for (const record of records) projection.append([JSON.stringify(record)]);

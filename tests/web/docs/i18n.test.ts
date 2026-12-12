@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { translate } from "../../../src/i18n/messages.ts";
-import { zhCN } from "../../../src/i18n/messages/zh-CN/index.ts";
-import { enUS } from "../../../src/i18n/messages/en-US/index.ts";
-import { isLocale } from "../../../src/i18n/locale.ts";
+import { translate } from "../../../apps/web/src/i18n/messages.ts";
+import { zhCN } from "../../../apps/web/src/i18n/messages/zh-CN/index.ts";
+import { enUS } from "../../../apps/web/src/i18n/messages/en-US/index.ts";
+import { isLocale } from "../../../apps/web/src/i18n/locale.ts";
 
 test("both catalogs expose exactly the same keys", () => {
   assert.deepEqual(Object.keys(enUS).sort(), Object.keys(zhCN).sort());

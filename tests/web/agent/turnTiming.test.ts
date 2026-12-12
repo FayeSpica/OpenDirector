@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatTurnTiming, formatElapsed, formatTurnDuration, turnTiming, turnTimingLabel, type TurnStatus } from "../../../src/features/assistant/turnTiming.ts";
-import { traceRuntime, type ConversationTurn } from "../../../src/features/assistant/traceTurns.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
-import { translateNow } from "../../../src/features/assistant/assistantTranslate.ts";
+import { chatTurnTiming, formatElapsed, formatTurnDuration, turnTiming, turnTimingLabel, type TurnStatus } from "../../../apps/web/src/features/assistant/turnTiming.ts";
+import { traceRuntime, type ConversationTurn } from "../../../apps/web/src/features/assistant/traceTurns.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
+import { translateNow } from "../../../apps/web/src/features/assistant/assistantTranslate.ts";
 
 test("durations use ms below a second, seconds below a minute, then minutes and hours", () => {
   assert.equal(formatTurnDuration(0), "0 ms");

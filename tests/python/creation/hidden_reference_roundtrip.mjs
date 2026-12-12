@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { CreationClient } from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
+import { CreationClient } from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
 
 const snapshot = JSON.parse(readFileSync(process.argv[2], "utf8"));
 class FixtureClient extends CreationClient {

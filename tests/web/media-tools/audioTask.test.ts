@@ -5,9 +5,9 @@ import {
   chosenAudioTask,
   declaredAudioTasks,
   subtitleChoices,
-} from "../../../src/features/media-tools/audioTask.ts";
-import { serviceAudioSettings, backendBlocker, type ModelConfig } from "../../../src/backend/rules.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+} from "../../../apps/web/src/features/media-tools/audioTask.ts";
+import { serviceAudioSettings, backendBlocker, type ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 const seedAudio = (
   tasks: (

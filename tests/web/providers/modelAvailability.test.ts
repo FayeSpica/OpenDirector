@@ -11,13 +11,13 @@ import {
   nextAvailabilityExpiry,
   receiveAvailability,
   type AvailabilityClock,
-} from "../../../src/backend/availability.ts";
+} from "../../../apps/web/src/backend/availability.ts";
 import type {
   ModelAvailability,
   OperationAvailability,
-} from "../../../src/contracts/generated.ts";
-import type { ModelConfig } from "../../../src/backend/rules.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
+import type { ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 const clockAt = (now: number): AvailabilityClock => ({
   wallNow: () => now,

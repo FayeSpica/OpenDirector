@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withMediaSuffix } from "../../../src/features/library/libraryClient.ts";
-import { EXTENSIONS, fileName } from "../../../src/backend/generation.ts";
+import { withMediaSuffix } from "../../../apps/web/src/features/library/libraryClient.ts";
+import { EXTENSIONS, fileName } from "../../../apps/web/src/backend/generation.ts";
 
 /*
  * Regression: canvas node titles ("图片 1") have no extension, and the backend

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assistantCitationFormatter } from "../../../src/features/assistant/assistantCitations.ts";
-import { replyParts } from "../../../src/features/assistant/assistantActivity.ts";
+import { assistantCitationFormatter } from "../../../apps/web/src/features/assistant/assistantCitations.ts";
+import { replyParts } from "../../../apps/web/src/features/assistant/assistantActivity.ts";
 
 const a = { id: "turn1search0", url: "https://example.test/a", title: 'A "quoted" source' };
 const b = { id: "turn2view0", url: "https://example.test/b?q=(x)", title: "Source B" };

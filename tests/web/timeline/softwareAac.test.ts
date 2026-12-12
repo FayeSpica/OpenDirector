@@ -11,7 +11,7 @@ import {
   Output,
   canEncodeAudio,
 } from "mediabunny";
-import { prepareSoftwareAac } from "../../../src/features/timeline/softwareAac.ts";
+import { prepareSoftwareAac } from "../../../apps/web/src/features/timeline/softwareAac.ts";
 
 test("software AAC encodes consecutive stereo chunks without a browser AudioEncoder", async () => {
   await Promise.all([prepareSoftwareAac(), prepareSoftwareAac()]);

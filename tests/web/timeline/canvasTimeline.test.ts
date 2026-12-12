@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode } from "../../../src/features/providers/model.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
 import {
   addTimelineClip,
   exportTimeline,
@@ -13,7 +13,7 @@ import {
   timelineSegments,
   trimTimelineClip,
   updateTimelineClip,
-} from "../../../src/features/timeline/timeline.ts";
+} from "../../../apps/web/src/features/timeline/timeline.ts";
 
 test("dragging visuals uses original midpoints, preserves trims, and ignores a drop in place", () => {
   const original = sequence();

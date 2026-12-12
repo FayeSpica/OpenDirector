@@ -37,7 +37,7 @@ try {
  const fixtures = [
   ['desktop-drop.mp4', '../../../tests/fixtures/timeline-text/visual-a.mp4'],
   ['desktop-drop.wav', '../../../tests/fixtures/timeline-text/audio-a.wav'],
-  ['desktop-drop.png', '../../../src/assets/open_director_logo.png'],
+  ['desktop-drop.png', '../../../apps/web/src/assets/open_director_logo.png'],
   ['desktop-welcome.wav', '../../../tests/fixtures/timeline-text/audio-b.wav'],
  ];
  for (const [name, source] of fixtures) {

@@ -1,17 +1,17 @@
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { backendBlocker, backendDurations, backendResolutions, serviceAudioSettings, serviceGenerationSettings, serviceVoice } from "../../../src/backend/rules.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { backendBlocker, backendDurations, backendResolutions, serviceAudioSettings, serviceGenerationSettings, serviceVoice } from "../../../apps/web/src/backend/rules.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ModelConfig } from "../../../src/backend/rules.ts";
-import { getActiveLocale, setActiveLocale, translate } from "../../../src/i18n/messages.ts";
+import type { ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { getActiveLocale, setActiveLocale, translate } from "../../../apps/web/src/i18n/messages.ts";
 import {
   applyModelResolution,
   newNodeGenerationSettings,
   resolveGenerationModel,
-} from "../../../src/features/providers/modelResolution.ts";
-import { backendAspectRatios } from "../../../src/backend/rules.ts";
-import { hasFirstCanvasModel } from "../../../src/features/providers/firstRunModels.ts";
+} from "../../../apps/web/src/features/providers/modelResolution.ts";
+import { backendAspectRatios } from "../../../apps/web/src/backend/rules.ts";
+import { hasFirstCanvasModel } from "../../../apps/web/src/features/providers/firstRunModels.ts";
 
 const config = (
   kind: ModelConfig["kind"],

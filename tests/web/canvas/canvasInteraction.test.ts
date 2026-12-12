@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 import {
   buildCanvasArchive,
   readCanvasArchive,
-} from "../../../src/features/library/canvasArchive.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+} from "../../../apps/web/src/features/library/canvasArchive.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
 import {
   beginTransaction,
   commitTransaction,
@@ -13,14 +13,14 @@ import {
   executeCommand,
   undo,
   updateTransaction,
-} from "../../../src/features/canvas/history.ts";
+} from "../../../apps/web/src/features/canvas/history.ts";
 import {
   applyCommand,
   createDocument,
   createNode,
-} from "../../../src/features/providers/model.ts";
-import type { ModelConfig } from "../../../src/backend/rules.ts";
-import { presetImageTitles } from "../../../src/features/assistant/promptSkill.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
+import type { ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { presetImageTitles } from "../../../apps/web/src/features/assistant/promptSkill.ts";
 import {
   authorFlowChanges,
   canvasKeyAction,
@@ -32,7 +32,7 @@ import {
   presetReferenceSources,
   serviceGenerationPlan,
   textGenerationPlan,
-} from "../../../src/features/canvas/workspaceInteraction.ts";
+} from "../../../apps/web/src/features/canvas/workspaceInteraction.ts";
 
 setActiveLocale("zh-CN");
 

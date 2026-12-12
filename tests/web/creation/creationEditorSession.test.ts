@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
-import { prepareProjectEditorItem } from "../../../src/features/assistant/assistantResultEditors.ts";
+import { prepareProjectEditorItem } from "../../../apps/web/src/features/assistant/assistantResultEditors.ts";
 import {
   CreationClient,
   CreationCommandError,
-} from "../../../src/backend/creationClient.ts";
-import { assetSource } from "../../../src/backend/assetSource.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { CreationEditorSession } from "../../../src/backend/creationEditorSession.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { assetSource } from "../../../apps/web/src/backend/assetSource.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
+import { CreationEditorSession } from "../../../apps/web/src/backend/creationEditorSession.ts";
 import type {
   ProjectSnapshot,
   CommandReceipt,
-} from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
 
 async function fixture() {
   const snapshot = JSON.parse(

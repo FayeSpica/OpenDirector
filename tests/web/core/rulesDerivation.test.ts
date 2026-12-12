@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import type { CanvasNode, GenerationSettings } from "../../../src/features/providers/model.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import type { CanvasNode, GenerationSettings } from "../../../apps/web/src/features/providers/model.ts";
 import {
   MUSIC_SECONDS,
   backendAspectRatios,
@@ -19,7 +19,7 @@ import {
   serviceGenerationSettings,
   serviceVoice,
   type ModelConfig,
-} from "../../../src/backend/rules.ts";
+} from "../../../apps/web/src/backend/rules.ts";
 
 setActiveLocale("zh-CN");
 

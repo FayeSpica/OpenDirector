@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { initialTurn, runtimeName, traceRuntime, traceSources, type ConversationTurn } from "../../../src/features/assistant/traceTurns.ts";
+import { initialTurn, runtimeName, traceRuntime, traceSources, type ConversationTurn } from "../../../apps/web/src/features/assistant/traceTurns.ts";
 
 const turn = (id: string, number: number, runtime = "default"): ConversationTurn =>
   ({ id, number, text: id, runtime, model: null, status: "complete" });

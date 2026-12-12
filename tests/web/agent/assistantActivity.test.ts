@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ChatMessage, ChatTool } from "../../../src/backend/chat.ts";
+import type { ChatMessage, ChatTool } from "../../../apps/web/src/backend/chat.ts";
 import {
   activityProgress, activitySegments, narrationTitle, replyParts, replySections, segmentProgress, toolCounts,
   toolDisplayStatus, toolKind,
-} from "../../../src/features/assistant/assistantActivity.ts";
+} from "../../../apps/web/src/features/assistant/assistantActivity.ts";
 
 const tool = (id: string, offset: number, status: ChatTool["status"] = "complete"): ChatTool => ({
   id, textOffset: offset, name: "web_fetch", status,

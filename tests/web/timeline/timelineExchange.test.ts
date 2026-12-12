@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode, type TimelineData } from "../../../src/features/providers/model.ts";
-import { exportTimeline, importTimeline } from "../../../src/features/timeline/timeline.ts";
+import { createNode, type TimelineData } from "../../../apps/web/src/features/providers/model.ts";
+import { exportTimeline, importTimeline } from "../../../apps/web/src/features/timeline/timeline.ts";
 import {
   exportTimelineFcpxml,
   exportTimelinePackage,
-} from "../../../src/features/timeline/timelineExport.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+} from "../../../apps/web/src/features/timeline/timelineExport.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 function textTimeline(): TimelineData {
   const data = createNode("timeline").data.timeline!;

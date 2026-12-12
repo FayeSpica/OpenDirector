@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
 import {
   projectAssets,
   resourceNodeData,
-} from "../../../src/features/library/projectAssets.ts";
-import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
-import { parseNodeData, sameNodeData } from "../../../src/features/canvas/dataBoundary.ts";
+} from "../../../apps/web/src/features/library/projectAssets.ts";
+import { parseDocument, serializeDocument } from "../../../apps/web/src/features/canvas/storage.ts";
+import { parseNodeData, sameNodeData } from "../../../apps/web/src/features/canvas/dataBoundary.ts";
 
 test("cross-project copies include nested media, deduplicate sources and detach foreign node IDs", () => {
   const document = createDocument("source");

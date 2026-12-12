@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { crc32 } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { addTimelineClip, updateTimelineClip } from "../../../src/features/timeline/timeline.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { addTimelineClip, updateTimelineClip } from "../../../apps/web/src/features/timeline/timeline.ts";
 import {
   createTimelineZip,
   exportTimelineFcpxml,
   exportTimelinePackage,
   fcpxmlTime,
   timelineExportAssets,
-} from "../../../src/features/timeline/timelineExport.ts";
+} from "../../../apps/web/src/features/timeline/timelineExport.ts";
 
 function timeline() {
   let data = createNode("timeline").data.timeline!;

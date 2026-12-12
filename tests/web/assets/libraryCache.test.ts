@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { invalidateCached } from "../../../src/backend/requestCache.ts";
-import { canvasSources } from "../../../src/backend/canvasSources.ts";
-import { listWorkspaceProjects } from "../../../src/backend/workspace.ts";
-import { listItems, renameItem } from "../../../src/features/library/libraryClient.ts";
+import { invalidateCached } from "../../../apps/web/src/backend/requestCache.ts";
+import { canvasSources } from "../../../apps/web/src/backend/canvasSources.ts";
+import { listWorkspaceProjects } from "../../../apps/web/src/backend/workspace.ts";
+import { listItems, renameItem } from "../../../apps/web/src/features/library/libraryClient.ts";
 
 /** The cache wraps these clients; every test starts from an empty page cache. */
 function stub(t: test.TestContext, body: unknown = []) {

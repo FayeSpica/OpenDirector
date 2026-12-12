@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { creationClient } from "../../../src/backend/creationClient.ts";
-import { fingerprint } from "../../../src/backend/generation.ts";
-import { previewImageSelection } from "../../../src/backend/imageSelections.ts";
+import { creationClient } from "../../../apps/web/src/backend/creationClient.ts";
+import { fingerprint } from "../../../apps/web/src/backend/generation.ts";
+import { previewImageSelection } from "../../../apps/web/src/backend/imageSelections.ts";
 import {
   openBackendProject,
   releaseBackendProject,
-} from "../../../src/backend/projects.ts";
-import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/backend/projects.ts";
+import type { ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
 
 async function fixture(t: TestContext, unified: boolean) {
   const original = globalThis.fetch;

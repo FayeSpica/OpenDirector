@@ -1,5 +1,5 @@
-import motionRuntimeBaseCss from "../../../packages/core/src/opendirector/application/motion_runtime/motion-runtime-base.css?raw";
-import motionRuntimeCoreJs from "../../../packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js?raw";
+import motionRuntimeBaseCss from "../../../../../packages/core/src/opendirector/application/motion_runtime/motion-runtime-base.css?raw";
+import motionRuntimeCoreJs from "../../../../../packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js?raw";
 import {
   copyMotionWebDoc,
   stripOuterStageWrapper,

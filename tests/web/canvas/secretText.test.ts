@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { maskSecrets } from "../../../src/features/canvas/secretText.ts";
+import { maskSecrets } from "../../../apps/web/src/features/canvas/secretText.ts";
 
 const masked = (text: string, secret: string) => {
   const shown = maskSecrets(text);

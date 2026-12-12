@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { desktopExportStarted, type DesktopBridge } from "../../../src/desktop.ts";
+import { desktopExportStarted, type DesktopBridge } from "../../../apps/web/src/desktop.ts";
 
 test("overlapping exports keep desktop shutdown protection until the last export finishes", () => {
   const states: boolean[] = [];

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeLoadedStorage } from "../../../src/features/providers/modelStorage.ts";
+import { mergeLoadedStorage } from "../../../apps/web/src/features/providers/modelStorage.ts";
 
 test("a late storage read does not overwrite values the user already typed", () => {
   const typed = {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {rememberAgentSelection, restoreAgentSelection, builtinThinking, preferredMediaModel, rememberMediaSelection} from "../../../src/features/assistant/agentPreferences.ts";
-import type {Conversation} from "../../../src/backend/chat.ts";
+import {rememberAgentSelection, restoreAgentSelection, builtinThinking, preferredMediaModel, rememberMediaSelection} from "../../../apps/web/src/features/assistant/agentPreferences.ts";
+import type {Conversation} from "../../../apps/web/src/backend/chat.ts";
 
 function storage() {
   const values = new Map<string, string>();

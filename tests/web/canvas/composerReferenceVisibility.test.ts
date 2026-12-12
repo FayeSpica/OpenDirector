@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composerReferenceVisibility } from "../../../src/features/canvas/composerReferenceVisibility.ts";
+import { composerReferenceVisibility } from "../../../apps/web/src/features/canvas/composerReferenceVisibility.ts";
 
 test("reading mode shows connected references and hides the empty add control", () => {
   const withRef = composerReferenceVisibility({

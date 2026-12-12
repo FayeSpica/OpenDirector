@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { prepareTimelineFonts } from "../../../src/features/timeline/timelineTextRenderer.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { RULE_FACTS } from "../../../src/contracts/ruleFacts.generated.ts";
+import { prepareTimelineFonts } from "../../../apps/web/src/features/timeline/timelineTextRenderer.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { RULE_FACTS } from "../../../apps/web/src/contracts/ruleFacts.generated.ts";
 
 for (const [name, sizes, identical, rejected] of [
   ["exactly at the aggregate limit", [32, 32], false, false],

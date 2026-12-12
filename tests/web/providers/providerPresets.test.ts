@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PROVIDER_PRESETS, matchingConnections, providerLabel, providerOptions, providerPresetFor } from "../../../src/features/providers/providerPresets.ts";
-import { bailianWorkspace, bailianWorkspaceUrl } from "../../../src/features/canvas/bailianWorkspace.ts";
-import type { ModelConfig } from "../../../src/backend/rules.ts";
-import { modelDescription } from "../../../src/features/providers/modelDescriptions.ts";
-import { getActiveLocale, setActiveLocale } from "../../../src/i18n/messages.ts";
+import { PROVIDER_PRESETS, matchingConnections, providerLabel, providerOptions, providerPresetFor } from "../../../apps/web/src/features/providers/providerPresets.ts";
+import { bailianWorkspace, bailianWorkspaceUrl } from "../../../apps/web/src/features/canvas/bailianWorkspace.ts";
+import type { ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { modelDescription } from "../../../apps/web/src/features/providers/modelDescriptions.ts";
+import { getActiveLocale, setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 test("BigModel video uses its native endpoint and preserves its identity in both locales", () => {
   const preset = PROVIDER_PRESETS.find((item) => item.id === "bigmodel-video")!;

@@ -5,12 +5,12 @@ import {
   assetReference,
   CreationClient,
   CreationCommandError,
-} from "../../../src/backend/creationClient.ts";
-import { timelineOutputItem, timelinePublication } from "../../../src/backend/timelinePublication.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { timelineOutputItem, timelinePublication } from "../../../apps/web/src/backend/timelinePublication.ts";
 import type {
   CommandReceipt,
   ProjectSnapshot,
-} from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
 
 test("timeline output selects the last visible render belonging to its source", () => {
   const snapshot = JSON.parse(

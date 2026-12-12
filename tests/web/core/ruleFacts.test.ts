@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canvasReferenceRole, MUSIC_SECONDS } from "../../../src/backend/rules.ts";
-import { CONTENT_LIMIT, validContent } from "../../../src/features/assistant/chatReferenceContent.ts";
-import { copyGenerationSettings, isGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
-import { DEFAULT_SETTINGS } from "../../../src/features/providers/model.ts";
-import { FRAME_IMAGE_LIMIT } from "../../../src/features/canvas/frameReferences.ts";
-import { GENERATION_RATIOS } from "../../../src/features/canvas/generationCatalog.ts";
+import { canvasReferenceRole, MUSIC_SECONDS } from "../../../apps/web/src/backend/rules.ts";
+import { CONTENT_LIMIT, validContent } from "../../../apps/web/src/features/assistant/chatReferenceContent.ts";
+import { copyGenerationSettings, isGenerationSettings } from "../../../apps/web/src/features/canvas/dataBoundary.ts";
+import { DEFAULT_SETTINGS } from "../../../apps/web/src/features/providers/model.ts";
+import { FRAME_IMAGE_LIMIT } from "../../../apps/web/src/features/canvas/frameReferences.ts";
+import { GENERATION_RATIOS } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
 import {
   RULE_DERIVATION_VECTORS,
   RULE_FACTS,
@@ -16,11 +16,11 @@ import {
   referenceByteLimit,
   promptOptionalWithMedia,
   resolutionChoices,
-} from "../../../src/contracts/ruleFacts.generated.ts";
-import { assistant as enAssistant } from "../../../src/i18n/messages/en-US/assistant.ts";
-import { errors as enErrors } from "../../../src/i18n/messages/en-US/errors.ts";
-import { assistant as zhAssistant } from "../../../src/i18n/messages/zh-CN/assistant.ts";
-import { errors as zhErrors } from "../../../src/i18n/messages/zh-CN/errors.ts";
+} from "../../../apps/web/src/contracts/ruleFacts.generated.ts";
+import { assistant as enAssistant } from "../../../apps/web/src/i18n/messages/en-US/assistant.ts";
+import { errors as enErrors } from "../../../apps/web/src/i18n/messages/en-US/errors.ts";
+import { assistant as zhAssistant } from "../../../apps/web/src/i18n/messages/zh-CN/assistant.ts";
+import { errors as zhErrors } from "../../../apps/web/src/i18n/messages/zh-CN/errors.ts";
 
 const derivations = {
   aspectRatioChoices,

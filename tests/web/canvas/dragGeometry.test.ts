@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { prepareDragGeometry } from "../../../src/features/canvas/dragGeometry.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { prepareDragGeometry } from "../../../apps/web/src/features/canvas/dragGeometry.ts";
 import {
   prepareNodeSnapping,
   snapNodePositions,
-} from "../../../src/features/canvas/snapping.ts";
+} from "../../../apps/web/src/features/canvas/snapping.ts";
 
 const options = { zoom: 1, objects: true, grid: false };
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDeepseekTraceProjection } from "../../../src/features/assistant/deepseekTrace.ts";
+import { createDeepseekTraceProjection } from "../../../apps/web/src/features/assistant/deepseekTrace.ts";
 
 function update(value: object) {
   return { native: { jsonrpc: "2.0", method: "session/update", params: { update: value } } };

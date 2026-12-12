@@ -31,7 +31,7 @@ def test_default_timeline_font_is_readonly_installation_resource(monkeypatch, tm
     from opendirector.media.fonts import inspect_font, require_font_characters
     monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'workspace'))
     path = installation.default_timeline_font()
-    resources = (installation.SOURCE_ROOT / 'public' if installation.SOURCE_ROOT is not None
+    resources = (installation.SOURCE_ROOT / 'apps/web/public' if installation.SOURCE_ROOT is not None
                  else installation.BUNDLED / 'web')
     assert path.parent == resources / 'fonts'
     manifest = json.loads((path.parent / 'manifest.json').read_text(encoding='utf-8'))
@@ -46,7 +46,7 @@ def test_default_timeline_font_is_readonly_installation_resource(monkeypatch, tm
 def test_default_timeline_font_uses_wheel_web_resources(monkeypatch, tmp_path):
     from pathlib import Path
     import shutil
-    source = Path(__file__).resolve().parents[3] / 'public/fonts'
+    source = Path(__file__).resolve().parents[3] / 'apps/web/public/fonts'
     shutil.copytree(source, tmp_path / 'web/fonts')
     monkeypatch.setattr(installation, 'SOURCE_ROOT', None)
     monkeypatch.setattr(installation, 'BUNDLED', tmp_path)
@@ -68,7 +68,7 @@ def test_production_server_serves_packaged_fonts_without_exposing_other_files(mo
     from opendirector_api.main import create_app
     bundled = tmp_path / '_bundled'
     web = bundled / 'web'
-    shutil.copytree(Path(__file__).resolve().parents[3] / 'public/fonts', web / 'fonts')
+    shutil.copytree(Path(__file__).resolve().parents[3] / 'apps/web/public/fonts', web / 'fonts')
     (web / 'assets').mkdir()
     (web / 'assets/app.js').write_text('export {};', encoding='utf-8')
     (web / 'index.html').write_text('<html>App</html>', encoding='utf-8')
@@ -111,7 +111,7 @@ def test_packaged_web_and_motion_render_routes_serve_upstream_threejs_license(mo
 
     bundled = tmp_path / '_bundled'
     web = bundled / 'web'
-    shutil.copytree(repo_root / 'public/fonts', web / 'fonts')
+    shutil.copytree(repo_root / 'apps/web/public/fonts', web / 'fonts')
     motion_dir = web / 'assets/motion-templates'
     motion_dir.mkdir(parents=True)
     (motion_dir / 'three.min.js').write_text('/*! For license information please see LICENSE */\nwindow.THREE={};', encoding='utf-8')

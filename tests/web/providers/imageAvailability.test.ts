@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { backendBlocker, type ModelConfig } from "../../../src/backend/rules.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { pinnedPrecheckNodes } from "../../../src/features/canvas/workspaceInteraction.ts";
-import { createNode, type CanvasNode } from "../../../src/features/providers/model.ts";
-import type { OperationAvailability } from "../../../src/contracts/generated.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+import { backendBlocker, type ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { pinnedPrecheckNodes } from "../../../apps/web/src/features/canvas/workspaceInteraction.ts";
+import { createNode, type CanvasNode } from "../../../apps/web/src/features/providers/model.ts";
+import type { OperationAvailability } from "../../../apps/web/src/contracts/generated.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 for (const locale of ["en-US", "zh-CN"] as const) {
   for (const binding of ["follow", "pinned", "mixed"] as const) {

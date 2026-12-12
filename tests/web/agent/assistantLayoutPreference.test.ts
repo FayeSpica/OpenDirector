@@ -4,7 +4,7 @@ import {
   ASSISTANT_LAYOUT_KEY,
   readAssistantLayoutPreference,
   saveAssistantLayoutPreference,
-} from "../../../src/features/assistant/assistantLayoutPreference.ts";
+} from "../../../apps/web/src/features/assistant/assistantLayoutPreference.ts";
 
 function storage(values: Map<string, string>) {
   return {

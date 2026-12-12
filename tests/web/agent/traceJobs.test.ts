@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTurnJobs, turnJobView, type TurnJob } from "../../../src/features/assistant/traceJobs.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
-import { defaultTranslate } from "../../../src/features/assistant/assistantTranslate.ts";
+import { readTurnJobs, turnJobView, type TurnJob } from "../../../apps/web/src/features/assistant/traceJobs.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
+import { defaultTranslate } from "../../../apps/web/src/features/assistant/assistantTranslate.ts";
 
 const t = defaultTranslate;
 setActiveLocale("en-US");

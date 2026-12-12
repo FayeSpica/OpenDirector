@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { MessageKey } from "../../../src/i18n/types.ts";
+import type { MessageKey } from "../../../apps/web/src/i18n/types.ts";
 import {
   adoptableVersion,
   artifactDetail,
   artifactDetailKey,
   artifactNote,
   artifactRoleKey,
-} from "../../../src/features/canvas/artifactLabel.ts";
+} from "../../../apps/web/src/features/canvas/artifactLabel.ts";
 
 test("a side artifact of one job is named, and only the primary is adopted", () => {
   assert.equal(adoptableVersion({}), true);

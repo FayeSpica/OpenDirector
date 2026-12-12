@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toggleSelection } from "../../../src/features/library/libraryClient.ts";
+import { toggleSelection } from "../../../apps/web/src/features/library/libraryClient.ts";
 
 test("a second pick adds to the selection instead of replacing it", () => {
   const first = toggleSelection(new Set<string>(), "asset-1");

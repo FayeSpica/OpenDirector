@@ -5,9 +5,9 @@ import {
   transferClipboardMedia,
   type MediaSource,
   type RegisteredMedia,
-} from "../../../src/features/canvas/clipboardMedia.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import type { CanvasFragment } from "../../../src/features/canvas/operations.ts";
+} from "../../../apps/web/src/features/canvas/clipboardMedia.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import type { CanvasFragment } from "../../../apps/web/src/features/canvas/operations.ts";
 
 test("clipboard reads carry the original MIME type instead of the preview's type", async () => {
   const node = createNode("image", undefined, { src: "blob:preview", mimeType: "image/heic" });

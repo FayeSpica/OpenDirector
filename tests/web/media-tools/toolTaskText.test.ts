@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {
   toolTaskError,
   toolTaskPhase,
-} from "../../../src/features/media-tools/toolTaskText.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+} from "../../../apps/web/src/features/media-tools/toolTaskText.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 test("tool progress messages are localized, including counters", () => {
   setActiveLocale("en-US");

@@ -1,25 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 import {
   beginTransaction,
   commitTransaction,
   executeCommand,
   undo,
-} from "../../../src/features/canvas/history.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { generationEditIdentity } from "../../../src/features/canvas/generationSettings.ts";
+} from "../../../apps/web/src/features/canvas/history.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { generationEditIdentity } from "../../../apps/web/src/features/canvas/generationSettings.ts";
 import {
   generationPrepareBlock,
   importedNodeIds,
   uploadPickerPlan,
   uploadTargetUnchanged,
-} from "../../../src/features/canvas/workspace/entryPoints.ts";
+} from "../../../apps/web/src/features/canvas/workspace/entryPoints.ts";
 import {
   createWorkspaceState,
   workspaceReducer,
-} from "../../../src/features/canvas/workspace/state.ts";
+} from "../../../apps/web/src/features/canvas/workspace/state.ts";
 
 setActiveLocale("zh-CN");
 

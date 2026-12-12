@@ -4,8 +4,8 @@ import test from "node:test";
 import {
   CreationClient,
   type CreationOperation,
-} from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
 import {
   backendAspectRatios,
   backendBlocker,
@@ -14,14 +14,14 @@ import {
   isGenerationModel,
   serviceGenerationSettings,
   type ModelConfig,
-} from "../../../src/backend/rules.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
+} from "../../../apps/web/src/backend/rules.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
 import type {
   ProjectSnapshot,
   GenerationSpec,
   CanvasItem,
-} from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
 
 const cases = [
   {

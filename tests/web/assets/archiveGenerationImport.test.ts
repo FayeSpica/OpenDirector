@@ -4,15 +4,15 @@ import test from "node:test";
 import {
   CreationClient,
   type CreationOperation,
-} from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
-import { assembleNode } from "../../../src/features/media-tools/editorAssembly.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { assembleNode } from "../../../apps/web/src/features/media-tools/editorAssembly.ts";
 import type {
   ObjectVersion,
   ProjectSnapshot,
-} from "../../../src/contracts/generated.ts";
-import type { CanvasDocument } from "../../../src/features/providers/model.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
+import type { CanvasDocument } from "../../../apps/web/src/features/providers/model.ts";
 
 /** An empty project that an archive is about to be imported into. */
 function emptyProject() {

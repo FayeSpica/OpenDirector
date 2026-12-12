@@ -7,7 +7,7 @@ import {
   selectionViewport,
   visibleSelectionArea,
   type SelectionChrome,
-} from "../../../src/features/canvas/selectionPresentation.ts";
+} from "../../../apps/web/src/features/canvas/selectionPresentation.ts";
 
 test("a floating chat only changes the usable area when it covers the selection or its controls", () => {
   const chrome = {

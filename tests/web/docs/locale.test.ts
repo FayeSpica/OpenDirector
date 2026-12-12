@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectLocale, LOCALE_KEY } from "../../../src/i18n/locale.ts";
+import { detectLocale, LOCALE_KEY } from "../../../apps/web/src/i18n/locale.ts";
 
 function withBrowser(languages: string[], saved?: string) {
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(
