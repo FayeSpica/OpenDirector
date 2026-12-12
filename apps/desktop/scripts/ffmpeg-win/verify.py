@@ -30,7 +30,9 @@ def capabilities(tool, category):
     else:
         for line in lines:
             fields = line.split()
-            if len(fields) >= 2 and fields[1] != "=" and line.startswith(" "):
+            if category == "pix_fmts" and len(fields) >= 3 and fields[2].isdigit():
+                yield fields[0], fields[1]
+            elif len(fields) >= 2 and fields[1] != "=" and line.startswith(" "):
                 yield fields[0], fields[1]
 
 
