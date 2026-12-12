@@ -1,6 +1,8 @@
 name: Desktop installer checks
 
 on:
+  push:
+    tags: ['win-size-*']
   workflow_call:
     inputs:
       release-tag:
@@ -16,6 +18,7 @@ env:
 
 jobs:
   macos:
+    if: ${{ !startsWith(github.ref, 'refs/tags/win-size-') }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
