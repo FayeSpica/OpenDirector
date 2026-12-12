@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from opendirector.application.model_availability import requests_for
+from opendirector.application.providers.model_availability import requests_for
 from test_model_availability import NOW, private, service
 
 

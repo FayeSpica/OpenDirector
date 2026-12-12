@@ -51,7 +51,7 @@ def _seed_multi_shot_project(tmp_path):
 
     from io import BytesIO
     from PIL import Image
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
 
     buf = BytesIO()
     Image.new('RGB', (320, 320), (40, 80, 120)).save(buf, format='PNG')
@@ -497,7 +497,7 @@ async def test_generation_precheck_has_zero_side_effects_and_localizes_errors(tm
 
 def test_summary_includes_models_and_precheck_matches_submission_output_rules(tmp_path, monkeypatch):
     import shutil
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.domain.creation.validation import ContractError
     from opendirector.domain.projects import ProjectError
     from opendirector.media import probe as media_probe
@@ -612,9 +612,9 @@ def test_summary_includes_models_and_precheck_matches_submission_output_rules(tm
 
 def test_precheck_shares_voice_selection_and_cached_capability_checks(tmp_path, monkeypatch):
     import shutil
-    from opendirector.application.creation_generation import CreationGeneration
-    from opendirector.application.model_availability import ModelAvailability
-    from opendirector.application.voice_library import VoiceLibrary
+    from opendirector.application.creation.creation_generation import CreationGeneration
+    from opendirector.application.providers.model_availability import ModelAvailability
+    from opendirector.application.library.voice_library import VoiceLibrary
     from opendirector.domain.creation.validation import ContractError
     from opendirector.domain.input_rules import input_rules
     from opendirector.domain.projects import ProjectError
@@ -776,7 +776,7 @@ def test_live_cli_project_show_view_and_item_id_preserves_turn_references(capsys
 
 def test_precheck_promotes_empty_node_draft_spec_matching_submission(tmp_path, monkeypatch):
     import shutil
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.media import probe as media_probe
 
     monkeypatch.setattr(

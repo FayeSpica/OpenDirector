@@ -5,8 +5,8 @@ from uuid import uuid4
 
 import pytest
 
-from opendirector.application.creation_canvas import asset_ref, resolved_inputs
-from opendirector.application.creation_history import CreationHistory
+from opendirector.application.creation.creation_canvas import asset_ref, resolved_inputs
+from opendirector.application.creation.creation_history import CreationHistory
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.generation import GenerationError, GenerationFailure
 from opendirector.infrastructure.creation_projects import object_index
@@ -199,7 +199,7 @@ async def test_active_job_blocks_version_application_and_pin_subject_expansion_k
     from io import BytesIO
     from PIL import Image
     from uuid import UUID
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     from opendirector.infrastructure.model_configs import ModelConfigs
     store, pid, session = project
     provider = Provider()
@@ -246,7 +246,7 @@ async def test_active_job_blocks_version_application_and_pin_subject_expansion_k
     state = store.snapshot(pid)
     active = [r for r in state.references if r.active]
     assert {r.subjectRole for r in active} == {'main', 'auxiliary'}
-    from opendirector.application.creation_canvas import reference_evidence
+    from opendirector.application.creation.creation_canvas import reference_evidence
     assert all(r.sourceVersion.id == source_id for r in active)
     assert all(reference_evidence(state, state.generationSpecs[-1], r) == 'used' for r in active)
     assert len(state.generationSpecs[-1].promptContent) == 5  # Both occurrences expand.
@@ -268,7 +268,7 @@ async def test_active_job_blocks_version_application_and_pin_subject_expansion_k
 
 @pytest.mark.anyio
 async def test_pinned_history_retains_source_edges_and_does_not_rewrite_neighbors(project):
-    from opendirector.application.creation_canvas import CreationCanvas, reference_evidence
+    from opendirector.application.creation.creation_canvas import CreationCanvas, reference_evidence
     store, pid, session = project
     source, original, target, spec, ref_id, output, _ = await generated(project)
     assert send(store, pid, 'asset.writeText', session=session, versions=versions(store.snapshot(pid)), name='new.md', text='changed', previousAsset=asset_ref(original)).status == 'applied'
@@ -303,7 +303,7 @@ def test_version_counts_include_manual_history_but_not_layout_or_reapplication(p
     assert apply(store, pid, session, node, first)[1].status == 'applied'
     assert send(store, pid, 'canvas.hide', session=session, versions=versions(store.snapshot(pid)), itemId=node.id).status == 'applied'
     history = CreationHistory(store)
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     monkeypatch.setattr(CreationAssets, 'open_media', lambda *args: pytest.fail('counts must not read media'))
     counts = history.version_counts(pid)
     assert counts['counts'][str(node.id)] == 2
@@ -312,7 +312,7 @@ def test_version_counts_include_manual_history_but_not_layout_or_reapplication(p
 
 @pytest.mark.anyio
 async def test_restore_changes_outgoing_evidence_without_mutating_downstream(project):
-    from opendirector.application.creation_canvas import reference_evidence
+    from opendirector.application.creation.creation_canvas import reference_evidence
     store, pid, session = project
     _, _, target, _, _, output, config = await generated(project)
     provider = Provider()
@@ -351,9 +351,9 @@ async def test_restore_changes_outgoing_evidence_without_mutating_downstream(pro
 
 @pytest.mark.anyio
 async def test_follow_history_next_execution_uses_current_source_and_keeps_old_execution(project):
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
-    from opendirector.application.creation_node_versions import current_references_differ
+    from opendirector.application.creation.creation_node_versions import current_references_differ
     store, pid, session = project
     source, original, target, spec, _, output, _ = await generated(project)
     old_job = store.snapshot(pid).jobs[0]

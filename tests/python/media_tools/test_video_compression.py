@@ -8,8 +8,8 @@ from uuid import UUID, uuid4
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.media import processing as media

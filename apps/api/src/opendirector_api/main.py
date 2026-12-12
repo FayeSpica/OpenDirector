@@ -13,19 +13,19 @@ from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, co
 from opendirector.installation import data_root, web_root
 from opendirector.wiring import configure_runtime
 from opendirector.domain.projects import ProjectError, identifier
-from opendirector.domain.capability_messages import MissingToolModelError
+from opendirector.domain.providers.capability_messages import MissingToolModelError
 from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.settings import GeneralSettings, GeneralSettingsPatch
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_pipeline import PipelineExecutor
-from opendirector.application.model_catalog import ModelCatalog
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_pipeline import PipelineExecutor
+from opendirector.application.providers.model_catalog import ModelCatalog
+from opendirector.application.providers.model_availability import ModelAvailability
 from opendirector.application.preferences import Preferences
 from opendirector.application.prompt_optimization import PromptOptimization
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_web_render import motion_web_render_manager
-from opendirector.application.tool_tasks import ToolTasks
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_web_render import motion_web_render_manager
+from opendirector.application.media_tools.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.model_configs import ModelConfigs

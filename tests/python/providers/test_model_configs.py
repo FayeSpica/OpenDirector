@@ -239,7 +239,7 @@ def test_score_protocol_transcribes_for_music_without_generating(api):
 @pytest.mark.parametrize('kind', ['image', 'video'])
 def test_generation_boundary_rejects_sam_before_creating_a_task(tmp_path, kind):
     from generation_helpers import new_project, prepared
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)
     generation = CreationGeneration(project[0], configs)
@@ -303,7 +303,7 @@ def test_discover_models_without_model_id_and_preserve_key(api, monkeypatch):
         calls.append(config)
         return [{'id': 'model-a'}, {'id': 'model-b'}, {'id': 'model-a'}]
 
-    monkeypatch.setattr('opendirector.application.model_catalog.read_service_models', models)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
     response = client.post('/api/model-configs/discover', json=payload(
         modelId='', apiKey='', configId=saved['id']))
     assert response.status_code == 200

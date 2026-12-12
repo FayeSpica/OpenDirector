@@ -14,14 +14,14 @@ import httpx
 from PIL import Image, ImageDraw, ImageFilter
 import pytest
 
-from opendirector.application import motion_director_agent as agent_mod
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.motion_director_agent import (
+from opendirector.application.motion import motion_director_agent as agent_mod
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.motion.motion_director_agent import (
     _build_director_system_prompt,
     stream_motion_director_chat,
 )
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_reference_assets import (
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_reference_assets import (
     decode_image_data_url,
     is_svg_bytes,
     persist_reference_image_bytes,
@@ -29,8 +29,8 @@ from opendirector.application.motion_reference_assets import (
     probe_reference_image,
     sanitize_source_svg,
 )
-from opendirector.application.motion_skills import discover_motion_skills, read_motion_skill
-from opendirector.application.motion_web_render import build_web_motion_render_html
+from opendirector.application.motion.motion_skills import discover_motion_skills, read_motion_skill
+from opendirector.application.motion.motion_web_render import build_web_motion_render_html
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -821,8 +821,8 @@ async def _collect_events(agen):
 
 
 def test_editability_contract_prompt_budget_and_structural_lint_rules():
-    from opendirector.application.motion_director_agent import WEB_MOTION_CRAFT_CONTRACT
-    from opendirector.application.motion_web_edit import (
+    from opendirector.application.motion.motion_director_agent import WEB_MOTION_CRAFT_CONTRACT
+    from opendirector.application.motion.motion_web_edit import (
         _ClipInventoryParser,
         _lint_motion_composition,
     )
@@ -928,7 +928,7 @@ def test_editability_contract_prompt_budget_and_structural_lint_rules():
 
 
 def test_local_edit_lock_enforcement_override_diff_and_video_lint_and_prompt_language():
-    from opendirector.application.motion_web_edit import (
+    from opendirector.application.motion.motion_web_edit import (
         _lint_motion_composition,
         execute_motion_edit as _execute_director_tool,
     )
@@ -1140,7 +1140,7 @@ def test_multi_reference_images_request_validation_and_director_routing(
         }
 
     monkeypatch.setattr(
-        "opendirector.application.motion_director_agent.generate_motion_image",
+        "opendirector.application.motion.motion_director_agent.generate_motion_image",
         _fake_generate_motion_image,
     )
 

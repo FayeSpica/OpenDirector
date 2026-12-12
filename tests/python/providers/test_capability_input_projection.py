@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from opendirector.application.model_availability import generation_request, requests_for
-from opendirector.domain.omni_capabilities import ParameterConstraint, RequestConstraints
-from opendirector.domain.request_constraints import constraint_failure, input_details
+from opendirector.application.providers.model_availability import generation_request, requests_for
+from opendirector.domain.providers.omni_capabilities import ParameterConstraint, RequestConstraints
+from opendirector.domain.providers.request_constraints import constraint_failure, input_details
 from test_model_availability import document, private, service
 
 

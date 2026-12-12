@@ -32,9 +32,9 @@ from typing import get_args
 
 import pytest
 
-from opendirector.domain.capabilities import Capability
-from opendirector.domain import capability_contract as contract
-from opendirector.domain.capability_contract import (ABSENT, AVAILABLE, BY_PAIR, EMPTY, ENDPOINT, MALFORMED_ROUTE,
+from opendirector.domain.providers.capabilities import Capability
+from opendirector.domain.providers import capability_contract as contract
+from opendirector.domain.providers.capability_contract import (ABSENT, AVAILABLE, BY_PAIR, EMPTY, ENDPOINT, MALFORMED_ROUTE,
                                                      MALFORMED_MODEL, MALFORMED_OPERATION, MALFORMED_PROFILE, MISSING,
                                                      MISSING_REASONS, ENDPOINT_DISABLED_REASON,
                                                      NO_LOCAL_CAPABILITY, NO_ROUTE_DECLARED, EXPOSURE_UNKNOWN,

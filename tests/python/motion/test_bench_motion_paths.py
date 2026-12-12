@@ -412,7 +412,7 @@ def _create_motion_node(projects, project_id: UUID, session: str, editor_id: UUI
 
 
 def test_verify_project_deliverables_checks_motion_document_and_published_video(tmp_path, monkeypatch):
-    from opendirector.application.creation_media_publication import publish_rendered_motion_mp4
+    from opendirector.application.creation.creation_media_publication import publish_rendered_motion_mp4
     from opendirector.domain.creation.commands import parse_command
     from opendirector.infrastructure.creation_projects import CreationProjects
     from opendirector.infrastructure.local_projects import LocalProjects

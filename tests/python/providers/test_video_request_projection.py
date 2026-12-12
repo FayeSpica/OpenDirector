@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from opendirector.application.model_availability import generation_request, tool_request
+from opendirector.application.providers.model_availability import generation_request, tool_request
 from test_model_availability import private, service
 
 
@@ -81,7 +81,7 @@ def test_node_checked_parameters_equal_the_prepared_multipart_form(service, mode
 
 @pytest.mark.parametrize('editing', [False, True])
 def test_tool_parameters_are_shared_with_actual_uploads(editing, monkeypatch):
-    from opendirector.domain.capabilities import VideoEditRequest, VideoRequest
+    from opendirector.domain.providers.capabilities import VideoEditRequest, VideoRequest
     from opendirector.integrations.model_adapters import VllmOmniVideo
     from opendirector.integrations.vllm_omni import capability_parameters
     adapter = VllmOmniVideo()

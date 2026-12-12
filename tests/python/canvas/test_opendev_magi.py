@@ -9,8 +9,8 @@ import pytest
 
 from generation_helpers import command, new_project, settled
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.domain.opendev_magi import BASE, MODEL, PROTOCOL
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.domain.providers.opendev_magi import BASE, MODEL, PROTOCOL
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.providers import GenerationProviders
 
@@ -203,7 +203,7 @@ async def test_opendev_seedance_preset_reuses_ark_wire(tmp_path, mp4):
 async def test_local_image_upload_bytes_snapshot_and_adoption(tmp_path, mp4, source):
     from io import BytesIO
     from PIL import Image
-    from opendirector.application.creation_tool_assets import CreationToolAssets
+    from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
     from opendirector.infrastructure.generation_results import GenerationResults
     project, model, runner = configured(tmp_path)
     projects, pid, session = project
@@ -263,7 +263,7 @@ async def test_local_image_upload_bytes_snapshot_and_adoption(tmp_path, mp4, sou
         assert job.status == 'succeeded' and job.adopted, job
         assert str(job.inputSnapshot.references[0].asset.assetId) == asset['id']
         assert 'nlab_fixture_upload' not in snapshot.model_dump_json()
-        from opendirector.application.creation_node_versions import available_model
+        from opendirector.application.creation.creation_node_versions import available_model
         assert available_model(projects, job.inputSnapshot.model) is not None
         cached = cache_records[0]
         assert cached['uploads'][asset['id']]['status'] == 'ready'
@@ -286,7 +286,7 @@ async def test_local_image_upload_bytes_snapshot_and_adoption(tmp_path, mp4, sou
 def test_local_and_remote_image_limit_rejected_before_job(tmp_path):
     from io import BytesIO
     from PIL import Image
-    from opendirector.application.creation_tool_assets import CreationToolAssets
+    from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
     project, model, runner = configured(tmp_path)
     projects, pid, session = project
     model = runner.configs.save('video', BASE, MODEL, '', model['id'], protocol=PROTOCOL, next_labs_token='nlab_fixture')

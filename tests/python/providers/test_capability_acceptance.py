@@ -17,10 +17,10 @@ import uvicorn
 
 from opendirector import cli
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.model_availability import ModelAvailability, requests_for
-from opendirector.application.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.providers.model_availability import ModelAvailability, requests_for
+from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_projects import LocalProjects

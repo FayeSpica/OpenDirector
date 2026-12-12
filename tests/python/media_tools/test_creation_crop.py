@@ -4,9 +4,9 @@ from uuid import uuid4
 
 import pytest
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import asset_ref, current_asset
-from opendirector.application.creation_history import CreationHistory
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import asset_ref, current_asset
+from opendirector.application.creation.creation_history import CreationHistory
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.editors import ImageCropOptions
 from opendirector.infrastructure.creation_projects import CreationProjects

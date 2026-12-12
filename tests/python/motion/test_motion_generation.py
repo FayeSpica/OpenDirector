@@ -12,13 +12,13 @@ pytestmark = pytest.mark.cpu
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from opendirector.application import motion_skills
-from opendirector.application.motion_web_edit import (
+from opendirector.application.motion import motion_skills
+from opendirector.application.motion.motion_web_edit import (
     _sanitize_html_fragment,
     sanitize_web_doc,
 )
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_web_render import (
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_web_render import (
     build_web_motion_render_html,
     find_chrome_binary,
     find_ffmpeg_binary,
@@ -554,7 +554,7 @@ def test_chat_completions_tool_call_delta_and_generation_error_sse_no_crash(tmp_
 
 
 def test_deepseek_motion_max_tokens_and_truncated_tool_call_cleanup(tmp_path: Path):
-    from opendirector.application.motion_generation import _motion_max_tokens
+    from opendirector.application.motion.motion_generation import _motion_max_tokens
 
     ds_flash = {"modelId": "deepseek-flash", "url": "https://api.deepseek.com/v1"}
     assert _motion_max_tokens(ds_flash, "off") == 32768
@@ -595,9 +595,9 @@ def test_deepseek_motion_max_tokens_and_truncated_tool_call_cleanup(tmp_path: Pa
 
 
 def test_director_patch_clips_and_system_prompt_capabilities(tmp_path: Path):
-    from opendirector.application.motion_director_agent import _build_director_system_prompt
-    from opendirector.application.motion_web_edit import execute_motion_edit as _execute_director_tool
-    from opendirector.application.motion_skills import discover_motion_skills
+    from opendirector.application.motion.motion_director_agent import _build_director_system_prompt
+    from opendirector.application.motion.motion_web_edit import execute_motion_edit as _execute_director_tool
+    from opendirector.application.motion.motion_skills import discover_motion_skills
 
     base_web = {
         "version": 1,
@@ -634,7 +634,7 @@ def test_director_patch_clips_and_system_prompt_capabilities(tmp_path: Path):
 def test_web_search_and_generate_image_tools(tmp_path: Path):
     import base64
     from uuid import UUID, uuid4
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     from opendirector.domain.creation.commands import parse_command
     from opendirector.infrastructure.creation_projects import CreationProjects
     from opendirector.infrastructure.local_projects import LocalProjects
@@ -818,8 +818,8 @@ def test_web_search_and_generate_image_tools(tmp_path: Path):
 
 
 def test_duplicate_outer_stage_wrapper_unwrapped_and_scoped():
-    from opendirector.application.motion_web_edit import sanitize_web_doc
-    from opendirector.application.motion_web_render import build_web_motion_render_html
+    from opendirector.application.motion.motion_web_edit import sanitize_web_doc
+    from opendirector.application.motion.motion_web_render import build_web_motion_render_html
 
     nested = '<div id="stage">\n  <h1 data-clip-id="t1" data-track="text">所见，即所连。</h1>\n  <div data-clip-id="box">ok</div>\n</div>'
     clean = sanitize_web_doc({"html": nested, "css": "#stage { background: #06070A; }"})
@@ -842,9 +842,9 @@ def test_duplicate_outer_stage_wrapper_unwrapped_and_scoped():
 
 
 def test_connected_prompt_texts_preserve_full_length_beyond_600_chars(tmp_path):
-    from opendirector.application.motion_director_agent import stream_motion_director_chat
-    from opendirector.application.motion_web_edit import execute_motion_edit as _execute_director_tool
-    from opendirector.application.motion_generation import MotionGeneration
+    from opendirector.application.motion.motion_director_agent import stream_motion_director_chat
+    from opendirector.application.motion.motion_web_edit import execute_motion_edit as _execute_director_tool
+    from opendirector.application.motion.motion_generation import MotionGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
 
     long_tail = "TAIL_MARKER_PART_TWO_TIMELINE_REVEAL_1080P"
@@ -912,9 +912,9 @@ def test_connected_prompt_texts_preserve_full_length_beyond_600_chars(tmp_path):
 
 
 def test_director_inspect_scene_full_source_scoped_css_replace_and_patch_script(tmp_path):
-    from opendirector.application.motion_director_agent import stream_motion_director_chat
-    from opendirector.application.motion_web_edit import execute_motion_edit as _execute_director_tool
-    from opendirector.application.motion_generation import MotionGeneration
+    from opendirector.application.motion.motion_director_agent import stream_motion_director_chat
+    from opendirector.application.motion.motion_web_edit import execute_motion_edit as _execute_director_tool
+    from opendirector.application.motion.motion_generation import MotionGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
 
     base_css = (
@@ -1189,10 +1189,10 @@ def test_director_inspect_scene_full_source_scoped_css_replace_and_patch_script(
 
 
 def test_director_batch1_lean_inspect_patch_css_script_validation_override_guards_and_render_parity(tmp_path):
-    from opendirector.application.motion_director_agent import stream_motion_director_chat
-    from opendirector.application.motion_web_edit import execute_motion_edit as _execute_director_tool
-    from opendirector.application.motion_generation import MotionGeneration
-    from opendirector.application.motion_web_render import build_web_motion_render_html
+    from opendirector.application.motion.motion_director_agent import stream_motion_director_chat
+    from opendirector.application.motion.motion_web_edit import execute_motion_edit as _execute_director_tool
+    from opendirector.application.motion.motion_generation import MotionGeneration
+    from opendirector.application.motion.motion_web_render import build_web_motion_render_html
     from opendirector.infrastructure.model_configs import ModelConfigs
 
     big_b64 = "A" * 600
@@ -1508,8 +1508,8 @@ def test_director_batch1_lean_inspect_patch_css_script_validation_override_guard
 
 
 def test_director_inspect_frames_tool_routing_for_text_and_vision_models(tmp_path, monkeypatch):
-    from opendirector.application import motion_director_agent as agent_mod
-    from opendirector.application.motion_generation import MotionGeneration
+    from opendirector.application.motion import motion_director_agent as agent_mod
+    from opendirector.application.motion.motion_generation import MotionGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
 
     fake_calls: list[dict] = []
@@ -1653,7 +1653,7 @@ async def _collect_async(agen):
 
 
 def test_web_motion_headless_chrome_inspect_frames_reproduces_sb3_good_bad_and_stationary():
-    from opendirector.application.motion_web_render import inspect_web_motion_frames
+    from opendirector.application.motion.motion_web_render import inspect_web_motion_frames
 
     try:
         find_chrome_binary()
@@ -1769,12 +1769,12 @@ def test_web_motion_headless_chrome_inspect_frames_reproduces_sb3_good_bad_and_s
 
 
 def test_css_unitless_time_calc_lint_and_patch_css_warnings():
-    from opendirector.application.motion_director_agent import _build_director_system_prompt
-    from opendirector.application.motion_web_edit import (
+    from opendirector.application.motion.motion_director_agent import _build_director_system_prompt
+    from opendirector.application.motion.motion_web_edit import (
         _lint_motion_composition,
         execute_motion_edit as _execute_director_tool,
     )
-    from opendirector.application.motion_skills import discover_motion_skills
+    from opendirector.application.motion.motion_skills import discover_motion_skills
 
     base_html = (
         '<div class="yr-block" data-clip-id="b1-year" data-track="motion" '
@@ -1836,7 +1836,7 @@ def test_css_unitless_time_calc_lint_and_patch_css_warnings():
 
 
 def test_deepseek_thinking_cap_and_parallel_tool_call_limit():
-    from opendirector.application.motion_generation import _motion_max_tokens, _motion_thinking
+    from opendirector.application.motion.motion_generation import _motion_max_tokens, _motion_thinking
     from opendirector.integrations.chat_completions import ChatCompletions, chat_payload
 
     ds_flash = {"modelId": "deepseek-flash", "url": "https://api.deepseek.com/v1"}

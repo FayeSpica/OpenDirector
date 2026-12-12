@@ -7,9 +7,9 @@ import httpx
 import pytest
 
 from generation_helpers import command, settled
-from opendirector.application.creation_canvas import asset_ref
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.model_availability import ModelAvailability, generation_request
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.providers.model_availability import ModelAvailability, generation_request
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.capability_probe import CapabilityProbe

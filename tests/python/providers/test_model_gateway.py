@@ -239,7 +239,7 @@ def test_openai_gpt5_replaces_incoming_max_tokens_and_deepseek_matches_admission
 
 
 def test_motion_max_tokens_preserves_self_hosted_and_openai_ceilings():
-    from opendirector.application.motion_generation import _motion_max_tokens
+    from opendirector.application.motion.motion_generation import _motion_max_tokens
     from opendirector.integrations.chat_completions import CHAT_MAX_TOKENS, gateway_max_tokens
 
     self_hosted_gpt5 = {'url': 'http://localhost:8000/v1', 'modelId': 'gpt-5'}

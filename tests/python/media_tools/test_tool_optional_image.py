@@ -6,9 +6,9 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.model_availability import ModelAvailability
-from opendirector.application.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.providers.model_availability import ModelAvailability
+from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.capability_probe import CapabilityProbe
 from test_model_availability import document

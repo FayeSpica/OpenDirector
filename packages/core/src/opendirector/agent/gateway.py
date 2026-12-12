@@ -233,7 +233,7 @@ class ToolGateway:
                         still_active=lambda: not self.closed,
                     )
                 if name == 'motion_inspect' and self.motion_inspect_session is None:
-                    from opendirector.application.motion_web_render import MotionInspectSession
+                    from opendirector.application.motion.motion_web_render import MotionInspectSession
                     self.motion_inspect_session = MotionInspectSession()
                 value = await self.business.execute(self.run.project_id, self.run.turn_id, self.run.session,
                     call_id, name, forwarded, self.roots, self.run.config,

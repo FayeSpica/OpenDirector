@@ -13,9 +13,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.providers.model_availability import ModelAvailability
 from generation_helpers import new_project, command as generation_command, prepared as prepare_command, tasks
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError

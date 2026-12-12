@@ -113,7 +113,7 @@
 # ======================================================================
 
 # creation 应用服务
-/packages/core/src/opendirector/application/      @FayeSpica
+/packages/core/src/opendirector/application/creation/  @FayeSpica
 /packages/core/src/opendirector/domain/creation/  @FayeSpica
 
 # core 领域、契约与存储
@@ -127,40 +127,26 @@
 /packages/core/src/opendirector/application/prompt_optimization.py  @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 
 # motion 动效导演
-/packages/core/src/opendirector/application/motion_*              @wuli666
-/packages/core/src/opendirector/application/motion_runtime/       @wuli666
+/packages/core/src/opendirector/application/motion/               @wuli666
 /packages/core/src/opendirector/integrations/motion_image_gen.py  @wuli666
 /apps/api/src/opendirector_api/motion.py                          @wuli666
 
 # providers 模型接入
-/packages/core/src/opendirector/application/model_*              @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/*capabilit*               @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/bigmodel_*                @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/higgsfield*               @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/kling_*                   @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/minimax_*                 @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/moss_*                    @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/zhipu_*                   @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/model_connection.py       @wuzhf9 @kunkunblueberry
-/packages/core/src/opendirector/domain/request_constraints.py    @wuzhf9 @kunkunblueberry
+/packages/core/src/opendirector/application/providers/           @wuzhf9 @kunkunblueberry
+/packages/core/src/opendirector/domain/providers/                @wuzhf9 @kunkunblueberry
 /packages/core/src/opendirector/domain/creation/models.py        @wuzhf9 @kunkunblueberry
 /packages/core/src/opendirector/infrastructure/model_configs.py  @wuzhf9 @kunkunblueberry
 /packages/core/src/opendirector/video_gateway.py                 @wuzhf9 @kunkunblueberry
 
 # media-tools 媒体编辑
-/packages/core/src/opendirector/application/tool_*            @princepride @david6666666 @Probiotics5333 @wuli666
-/packages/core/src/opendirector/application/creation_tool_*   @princepride @david6666666 @Probiotics5333 @wuli666
-/packages/core/src/opendirector/application/creation_video_*  @princepride @david6666666 @Probiotics5333 @wuli666
+/packages/core/src/opendirector/application/media_tools/      @princepride @david6666666 @Probiotics5333 @wuli666
+/packages/core/src/opendirector/domain/media/                 @princepride @david6666666 @Probiotics5333 @wuli666
 /packages/core/src/opendirector/domain/creation/editors.py    @princepride @david6666666 @Probiotics5333 @wuli666
-/packages/core/src/opendirector/domain/image_*                @princepride @david6666666 @Probiotics5333 @wuli666
-/packages/core/src/opendirector/domain/video_output.py        @princepride @david6666666 @Probiotics5333 @wuli666
 
 # assets 素材库
-/packages/core/src/opendirector/application/*library*               @allendyu
-/packages/core/src/opendirector/application/creation_assets.py      @allendyu
-/packages/core/src/opendirector/domain/assets.py                    @allendyu
+/packages/core/src/opendirector/application/library/                @allendyu
+/packages/core/src/opendirector/domain/library/                     @allendyu
 /packages/core/src/opendirector/domain/voices.py                    @allendyu
-/packages/core/src/opendirector/domain/url_import.py                @allendyu
 /packages/core/src/opendirector/domain/creation/assets.py           @allendyu
 /packages/core/src/opendirector/domain/creation/library.py          @allendyu
 /packages/core/src/opendirector/infrastructure/library_store.py     @allendyu
@@ -170,7 +156,7 @@
 /apps/api/src/opendirector_api/voices.py                            @allendyu
 
 # timeline 时间线与导出
-/packages/core/src/opendirector/application/creation_timeline*              @princepride @congw729
+/packages/core/src/opendirector/application/timeline/                       @princepride @congw729
 /packages/core/src/opendirector/domain/timeline_errors.py                   @princepride @congw729
 /packages/core/src/opendirector/domain/creation/timeline_packages.py        @princepride @congw729
 /packages/core/src/opendirector/infrastructure/timeline_package_imports.py  @princepride @congw729

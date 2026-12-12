@@ -4,10 +4,10 @@ from uuid import uuid4
 
 import pytest
 
-from opendirector.application.model_catalog import ModelCatalog
+from opendirector.application.providers.model_catalog import ModelCatalog
 from opendirector.application.preferences import Preferences
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.model_connection import connection_fields, model_fields
+from opendirector.domain.providers.model_connection import connection_fields, model_fields
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 
@@ -70,7 +70,7 @@ def test_discover_reuses_saved_key_for_the_same_address_and_does_not_write(tmp_p
     saved = configs.save('agent', 'https://models.example/v1', 'demo', 'test-secret')
     before = (tmp_path / '.opendirector' / 'models.json').read_bytes()
     calls, read = _reader([{'id': 'model-a'}, {'id': 'model-b'}, {'id': 'model-a'}])
-    monkeypatch.setattr('opendirector.application.model_catalog.read_service_models', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', read)
     found = asyncio.run(ModelCatalog(configs).discover('agent', 'https://models.example/v1', '', '', saved['id']))
     assert found == ['model-a', 'model-b']
     assert calls[0]['apiKey'] == 'test-secret'
@@ -84,7 +84,7 @@ def test_discover_reuses_saved_key_for_the_same_address_and_does_not_write(tmp_p
 
 def test_discover_uses_typed_key_without_reading_saved_configuration(monkeypatch):
     calls, read = _reader([{'id': 'only'}])
-    monkeypatch.setattr('opendirector.application.model_catalog.read_service_models', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', read)
     store = Store(AssertionError('saved configuration was read'))
     found = asyncio.run(ModelCatalog(store).discover(
         'agent', 'https://models.example/v1', 'draft', 'typed-secret', str(uuid4())))
@@ -95,7 +95,7 @@ def test_discover_uses_typed_key_without_reading_saved_configuration(monkeypatch
 
 def test_discover_without_a_saved_key_does_not_probe(monkeypatch):
     calls, read = _reader([{'id': 'only'}])
-    monkeypatch.setattr('opendirector.application.model_catalog.read_service_models', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', read)
     store = Store({'url': 'https://models.example/v1', 'apiKey': ''})
     with pytest.raises(ProjectError, match='不能复用'):
         asyncio.run(ModelCatalog(store).discover('agent', 'https://models.example/v1', '', '', 'config'))
@@ -108,7 +108,7 @@ def test_discover_without_a_saved_key_does_not_probe(monkeypatch):
 
 def test_discover_without_auth_does_not_read_a_saved_key(monkeypatch):
     calls, read = _reader([{'id': 'sam'}])
-    monkeypatch.setattr('opendirector.application.model_catalog.read_service_models', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', read)
     store = Store(AssertionError('saved configuration was read'))
     found = asyncio.run(ModelCatalog(store).discover(
         'image', 'http://gpu.example/v1', 'sam', '', 'ignored', connection_type='self_hosted',
@@ -120,7 +120,7 @@ def test_discover_without_auth_does_not_read_a_saved_key(monkeypatch):
 
 def test_missing_saved_model_is_rejected_before_a_probe(tmp_path, monkeypatch):
     calls, read = _reader([{'id': 'only'}])
-    monkeypatch.setattr('opendirector.application.model_catalog.read_service_models', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', read)
     with pytest.raises(ProjectError, match='所选模型不存在') as caught:
         asyncio.run(ModelCatalog(ModelConfigs(tmp_path)).discover(
             'agent', 'https://models.example/v1', '', '', str(uuid4())))
@@ -178,7 +178,7 @@ def test_agent_connection_test_limits_minimax_thinking(tmp_path, region, model_i
 
 def test_capability_preset_does_not_probe_or_require_a_key(monkeypatch):
     calls, read = _reader({'outputs': []})
-    monkeypatch.setattr('opendirector.application.model_catalog.read_video_capabilities', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_video_capabilities', read)
     store = Store(AssertionError('saved configuration was read'))
     result = asyncio.run(ModelCatalog(store).capabilities(
         'video', 'http://model.test/v1', 'custom-video', '', source='preset', connection_type='self_hosted',
@@ -199,7 +199,7 @@ def test_capability_probe_reuses_key_only_for_the_same_address(tmp_path, monkeyp
                          video_adapter='standard')
     before = (tmp_path / '.opendirector' / 'models.json').read_bytes()
     calls, read = _reader({'outputs': []})
-    monkeypatch.setattr('opendirector.application.model_catalog.read_video_capabilities', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_video_capabilities', read)
     result = asyncio.run(ModelCatalog(configs).capabilities(
         'video', 'http://model.test/v1', 'custom-video', '', source='service', config_id=saved['id'],
         connection_type='self_hosted', protocol='vllm_omni', auth_mode='bearer', video_adapter='standard'))
@@ -215,7 +215,7 @@ def test_capability_probe_reuses_key_only_for_the_same_address(tmp_path, monkeyp
 
 def test_capability_probe_accepts_a_saved_blank_key_that_discovery_rejects(monkeypatch):
     calls, read = _reader({'outputs': []})
-    monkeypatch.setattr('opendirector.application.model_catalog.read_video_capabilities', read)
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_video_capabilities', read)
     store = Store({'url': 'http://model.test/v1', 'apiKey': ''})
     result = asyncio.run(ModelCatalog(store).capabilities(
         'video', 'http://model.test/v1', 'custom-video', '', source='service', config_id='config',

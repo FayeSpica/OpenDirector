@@ -2,7 +2,7 @@
 import asyncio
 from uuid import UUID, uuid4
 
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects

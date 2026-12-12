@@ -6,8 +6,8 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
-from opendirector.application.creation_canvas import resolved_inputs
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_canvas import resolved_inputs
+from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.input_rules import input_rules

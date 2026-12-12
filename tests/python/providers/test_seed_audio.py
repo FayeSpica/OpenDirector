@@ -164,8 +164,8 @@ def reference_store(tmp_path):
     import io
     import wave
     from generation_helpers import new_project
-    from opendirector.application.creation_generation import CreationGeneration
-    from opendirector.application.creation_tool_assets import CreationToolAssets
+    from opendirector.application.creation.creation_generation import CreationGeneration
+    from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
     from opendirector.infrastructure.local_projects import LocalProjects
     from opendirector.infrastructure.model_configs import ModelConfigs
 

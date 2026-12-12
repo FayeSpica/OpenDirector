@@ -13,10 +13,10 @@ import pytest
 from PIL import Image
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.tool_tasks import ToolTasks
-from opendirector.domain.capabilities import TrackRequest
+from opendirector.application.media_tools.tool_tasks import ToolTasks
+from opendirector.domain.providers.capabilities import TrackRequest
 from opendirector.domain.projects import ProjectError
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from generation_helpers import new_project
 from opendirector.infrastructure.local_projects import LocalProjects, child
 from opendirector.infrastructure.model_configs import ModelConfigs
@@ -95,7 +95,7 @@ def output_image(store, project_id, task, index=0):
 
 
 def test_run_helper_surfaces_unexpected_background_recipe_exception(project, monkeypatch):
-    from opendirector.application import tool_image_edits
+    from opendirector.application.media_tools import tool_image_edits
     store, project_id, session = project
     source = upload(store, project_id, session, 'poster.png', png((64, 36)))
     failure = RuntimeError('unexpected local media failure')
@@ -428,7 +428,7 @@ def mask_part(body, name):
 
 
 def test_h3_edit_masks_follow_its_frame_and_audio_grids():
-    from opendirector.domain.capabilities import EditMask
+    from opendirector.domain.providers.capabilities import EditMask
     from opendirector.integrations.model_adapters import VllmOmniVideo
     frames = VllmOmniVideo.frames(5)
     assert frames == 124 and VllmOmniVideo.canvas(1920, 1080) == (1344, 736)
@@ -487,7 +487,7 @@ def test_long_video_edit_runs_piecewise_and_subtitles_default_to_the_bottom_band
 
 
 def test_video_prompts_are_translated_only_when_a_chat_model_is_connected():
-    from opendirector.application.tool_operations import ToolContext
+    from opendirector.application.media_tools.tool_operations import ToolContext
 
     async def chat(request):
         return 'The girl turns toward the sea'
@@ -535,7 +535,7 @@ def test_interrupted_tasks_are_reported_after_restart(project):
 
 
 def test_qwen_image_edits_with_condition_images_on_its_grid_without_strength():
-    from opendirector.domain.capabilities import ImageRequest
+    from opendirector.domain.providers.capabilities import ImageRequest
     from opendirector.domain.input_rules import input_rules
     config = {'kind': 'image', 'url': 'http://gpu:8210/v1', 'modelId': 'Qwen/Qwen-Image-2.1', 'protocol': 'openai', 'connectionType': 'self_hosted'}
     rules = input_rules(config)
@@ -802,7 +802,7 @@ def test_smart_edit_reads_editor_text_strokes_and_honours_selected_model(project
 
 def test_selection_api_uses_owned_source_and_accepts_only_supported_prompts(project, monkeypatch):
     from fastapi.testclient import TestClient
-    from opendirector.domain.capabilities import Segment
+    from opendirector.domain.providers.capabilities import Segment
     from opendirector.integrations.model_adapters import VllmOmniSegmentation
     from opendirector_api.main import create_app
 

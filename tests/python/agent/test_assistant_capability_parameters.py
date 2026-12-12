@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from opendirector.agent.model_gateway import ModelGateway
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.providers.model_availability import ModelAvailability
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.capability_probe import CapabilityProbe

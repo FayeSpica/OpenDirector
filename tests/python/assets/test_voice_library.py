@@ -27,7 +27,7 @@ class Configs:
 
 
 def library(value, handler):
-    from opendirector.application.voice_library import VoiceLibrary
+    from opendirector.application.library.voice_library import VoiceLibrary
     return VoiceLibrary(Configs(value), transport=httpx.MockTransport(handler))
 
 
@@ -271,7 +271,7 @@ def test_upload_rejects_real_duration_and_actual_container_mismatch():
 @pytest.fixture
 def voice_api(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from opendirector.application.voice_library import VoiceLibrary
+    from opendirector.application.library.voice_library import VoiceLibrary
     from opendirector.infrastructure.local_projects import LocalProjects
     from opendirector.infrastructure.model_configs import ModelConfigs
     from opendirector_api.main import create_app
@@ -308,7 +308,7 @@ def test_http_routes_use_shared_service_and_localize_errors(voice_api):
 
 @pytest.mark.parametrize('scope_field', [{}, {'connectionId': ''}])
 def test_http_create_requires_the_connection_from_the_form(voice_api, scope_field, monkeypatch):
-    from opendirector.application.voice_library import VoiceLibrary
+    from opendirector.application.library.voice_library import VoiceLibrary
     monkeypatch.setattr(VoiceLibrary, '_request', lambda *a, **kw: pytest.fail('unscoped upload reached the provider'))
     client, public = voice_api
     scope = public['inputRules']['voiceLibrary']['connectionId']
@@ -363,7 +363,7 @@ def test_multipart_limits_bound_file_and_chunked_request():
 
 def test_generation_rejects_forged_or_deleted_scope_before_job_acceptance(tmp_path):
     from generation_helpers import new_project, command
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)
@@ -464,8 +464,8 @@ def test_qwen_customvoice_keeps_builtin_voice_compatible():
 
 def test_generation_voice_lookup_runs_outside_global_storage_lock(tmp_path):
     from generation_helpers import new_project, command
-    from opendirector.application.creation_generation import CreationGeneration
-    from opendirector.application.voice_library import VoiceLibrary
+    from opendirector.application.creation.creation_generation import CreationGeneration
+    from opendirector.application.library.voice_library import VoiceLibrary
     from opendirector.infrastructure.model_configs import ModelConfigs
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)
@@ -511,8 +511,8 @@ def test_unknown_embedding_metadata_does_not_claim_compatibility():
 
 def test_generation_rechecks_configuration_after_voice_preflight(tmp_path):
     from generation_helpers import new_project, command
-    from opendirector.application.creation_generation import CreationGeneration
-    from opendirector.application.voice_library import VoiceLibrary
+    from opendirector.application.creation.creation_generation import CreationGeneration
+    from opendirector.application.library.voice_library import VoiceLibrary
     from opendirector.infrastructure.model_configs import ModelConfigs
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)
@@ -699,7 +699,7 @@ def test_paginated_response_rechecks_account_after_request():
 
 
 def test_incomplete_scan_times_out_without_returning_partial_catalog(monkeypatch):
-    from opendirector.application import voice_library
+    from opendirector.application.library import voice_library
     clock = iter([0, 10, 301])
     monkeypatch.setattr(voice_library, 'monotonic', lambda: next(clock))
     value = moss_config()

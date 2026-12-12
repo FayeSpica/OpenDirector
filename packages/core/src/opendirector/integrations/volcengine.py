@@ -13,7 +13,7 @@ import httpx
 from opendirector.integrations.ark_parameters import normalize_ark_parameters
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, public_target, trust_environment
 
-from opendirector.domain.assets import MAX_ASSET_BYTES
+from opendirector.domain.library.assets import MAX_ASSET_BYTES
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.generation import GenerationError
 from opendirector.integrations.chat_completions import ChatCompletions, chat_payload

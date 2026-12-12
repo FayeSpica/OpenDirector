@@ -18,7 +18,7 @@ import httpx
 import pytest
 from process_helpers import assert_process_exited, python_cli
 
-from opendirector.application.creation_assets import CreationAssets
+from opendirector.application.library.creation_assets import CreationAssets
 from opendirector.agent import native
 from opendirector.agent.skills import skills
 from opendirector.agent.runtime import AgentRuntimes

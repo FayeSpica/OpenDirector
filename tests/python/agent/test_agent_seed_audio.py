@@ -13,8 +13,8 @@ import httpx
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_canvas import asset_ref
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.integrations import volcengine as module
 from opendirector.infrastructure.creation_projects import object_index
 from opendirector.infrastructure.model_configs import ModelConfigs

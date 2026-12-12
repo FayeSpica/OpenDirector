@@ -6,9 +6,9 @@ from uuid import UUID, uuid4
 import pytest
 from PIL import Image
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import asset_ref, current_asset
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import asset_ref, current_asset
+from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects

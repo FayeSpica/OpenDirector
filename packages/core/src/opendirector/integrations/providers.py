@@ -9,10 +9,10 @@ import httpx
 
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
 
-from opendirector.domain.assets import MAX_ASSET_BYTES
+from opendirector.domain.library.assets import MAX_ASSET_BYTES
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.video_capabilities import validate_video_duration
-from opendirector.domain.minimax_speech import is_minimax_speech
+from opendirector.domain.providers.video_capabilities import validate_video_duration
+from opendirector.domain.providers.minimax_speech import is_minimax_speech
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.reference_inputs import generation_references, references
 from opendirector.integrations.volcengine import VolcengineGeneration, bounded, endpoint
@@ -29,7 +29,7 @@ from opendirector.integrations.comfyui import ComfyLocalGeneration
 from opendirector.integrations.vllm_omni_image import VllmOmniImageGeneration
 from opendirector.integrations.model_adapters import (BigModelImages, MinimaxH3Images, MinimaxSpeech, MossImages, MossSpeech, OpenAISpeech,
                                                     VllmOmniMusic, VllmOmniScore, ZhipuSpeech, image_parts)
-from opendirector.domain.capabilities import ImageRequest, MusicRequest, ScoreRequest, SpeechRequest
+from opendirector.domain.providers.capabilities import ImageRequest, MusicRequest, ScoreRequest, SpeechRequest
 from opendirector.media.probe import require_ffprobe
 
 

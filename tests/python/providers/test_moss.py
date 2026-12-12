@@ -9,18 +9,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from generation_helpers import command, prepared, settled
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import CreationCanvas, asset_ref
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.voice_library import VoiceLibrary
-from opendirector.domain.capabilities import ImageRequest, SpeechRequest
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import CreationCanvas, asset_ref
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.library.voice_library import VoiceLibrary
+from opendirector.domain.providers.capabilities import ImageRequest, SpeechRequest
 from opendirector.domain.creation.generation import ResolvedReference, validate_generation
 from opendirector.domain.creation.models import ModelConfigPublic
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.moss_image import is_moss_image, validate_moss_image_prompt, validate_moss_image_size
-from opendirector.domain.moss_speech import is_moss_speech, validate_moss_speech_input
+from opendirector.domain.providers.moss_image import is_moss_image, validate_moss_image_prompt, validate_moss_image_size
+from opendirector.domain.providers.moss_speech import is_moss_speech, validate_moss_speech_input
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects

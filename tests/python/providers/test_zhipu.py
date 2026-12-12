@@ -10,12 +10,12 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from opendirector.application.voice_library import VoiceLibrary
-from opendirector.domain.capabilities import SpeechRequest
+from opendirector.application.library.voice_library import VoiceLibrary
+from opendirector.domain.providers.capabilities import SpeechRequest
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_PRESET_VOICES, is_zhipu_speech
+from opendirector.domain.providers.zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_PRESET_VOICES, is_zhipu_speech
 from opendirector.integrations.chat_completions import chat_payload
 from opendirector.integrations.model_adapters import OpenAISpeech, ZhipuSpeech, adapter_for
 from opendirector.integrations.generation_errors import provider_failure
@@ -272,7 +272,7 @@ def test_cleanup_failure_is_logged_and_never_hides_the_created_voice(caplog):
         if request.url.path.endswith('/voice/clone'):
             return httpx.Response(200, json={'voice': CLONED})
         return listing((CLONED, 'Alice'))
-    with caplog.at_level('WARNING', logger='opendirector.application.voice_library'):
+    with caplog.at_level('WARNING', logger='opendirector.application.library.voice_library'):
         record = library(value, handle).create(value['id'], wav(), filename='sample.wav', name='Alice')
     assert record['voiceId'] == CLONED and record['source'] == 'uploaded'
     warnings = [r for r in caplog.records if r.levelname == 'WARNING']
@@ -365,7 +365,7 @@ def test_preview_rejects_non_wave_and_private_destinations():
             return httpx.Response(200, json={'voice_list': [{'voice': CLONED, 'voice_name': 'A', 'voice_type': 'PRIVATE',
                                                              'download_url': 'https://127.0.0.1/x.wav'}]})
         pytest.fail('private preview destination was contacted')
-    from opendirector.application.voice_library import _public_https
+    from opendirector.application.library.voice_library import _public_https
     with pytest.raises(ProjectError) as error:
         library(value, private, resolve_public=_public_https).preview(value['id'], CLONED, scope)
     assert error.value.code == 'voice_provider_error'
@@ -373,7 +373,7 @@ def test_preview_rejects_non_wave_and_private_destinations():
 
 def test_generation_snapshot_and_preflight(tmp_path):
     from generation_helpers import command, new_project
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)

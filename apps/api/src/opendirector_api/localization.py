@@ -10,12 +10,12 @@ from fastapi import Request
 
 
 from opendirector.domain.timeline_errors import timeline_error_message
-from opendirector.domain.url_import import url_import_message
+from opendirector.domain.library.url_import import url_import_message
 
 from opendirector.domain.creation.commands import CommandReceipt
 from opendirector.domain.creation.contract_messages import contract_message
-from opendirector.domain.capabilities import Capability
-from opendirector.domain.capability_messages import english_capability_message, missing_tool_model_message
+from opendirector.domain.providers.capabilities import Capability
+from opendirector.domain.providers.capability_messages import english_capability_message, missing_tool_model_message
 
 from opendirector.domain.creation.assets import ASSET_DOWNLOAD_ENGLISH
 

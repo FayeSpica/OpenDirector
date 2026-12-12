@@ -9,11 +9,11 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from filelock import FileLock
 
 from opendirector.domain.projects import ProjectError, identifier
-from opendirector.domain.happywan import validate_connection as validate_happywan_connection
+from opendirector.domain.providers.happywan import validate_connection as validate_happywan_connection
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.capabilities import agent_input_modalities
-from opendirector.domain.model_connection import connection_fields, model_fields
-from opendirector.domain.video_capabilities import check_video_config
+from opendirector.domain.providers.capabilities import agent_input_modalities
+from opendirector.domain.providers.model_connection import connection_fields, model_fields
+from opendirector.domain.providers.video_capabilities import check_video_config
 from opendirector.infrastructure.local_projects import child, read_json, write_json
 from opendirector.installation import legacy_state_file
 

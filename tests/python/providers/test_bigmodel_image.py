@@ -9,11 +9,11 @@ from PIL import Image
 
 from generation_helpers import command, new_project, settled
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.domain.bigmodel_image import BIGMODEL_IMAGE_OUTPUTS, validate_bigmodel_image
-from opendirector.domain.capabilities import ImageRequest
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.domain.providers.bigmodel_image import BIGMODEL_IMAGE_OUTPUTS, validate_bigmodel_image
+from opendirector.domain.providers.capabilities import ImageRequest
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError

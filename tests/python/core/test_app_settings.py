@@ -6,7 +6,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.infrastructure.model_configs import ModelConfigs
 from generation_helpers import new_project, command, prepared, tasks
 from test_tool_tasks import png

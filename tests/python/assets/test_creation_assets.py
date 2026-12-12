@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_assets import CreationAssets
+from opendirector.application.library.creation_assets import CreationAssets
 from opendirector.domain.creation.assets import AssetProvenance, AssetRef
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.project import ProjectSnapshot
@@ -658,7 +658,7 @@ def test_cold_large_video_thumbnail_seeks_without_a_temporary_copy(storage, tmp_
     def no_temporary_copy(*args, **kwargs):
         pytest.fail('first poster must not create a temporary video copy')
 
-    monkeypatch.setattr('opendirector.application.creation_assets.TemporaryDirectory', no_temporary_copy)
+    monkeypatch.setattr('opendirector.application.library.creation_assets.TemporaryDirectory', no_temporary_copy)
     preview, returned = CreationAssets(projects).thumbnail(pid, asset.id)
     assert returned == asset
     with Image.open(BytesIO(preview)) as image:

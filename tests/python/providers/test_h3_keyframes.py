@@ -292,8 +292,8 @@ from test_creation_canvas_service import media, project, send, ver  # noqa: E402
 def pinned_reference(project, **fields):
     from io import BytesIO
     from PIL import Image
-    from opendirector.application.creation_assets import CreationAssets
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.library.creation_assets import CreationAssets
+    from opendirector.application.creation.creation_canvas import asset_ref
     store, pid, session = project
     image, handle, picture = BytesIO(), uuid4(), uuid4()
     Image.new('RGB', (8, 8), (40, 50, 80)).save(image, 'PNG')

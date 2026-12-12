@@ -7,8 +7,8 @@ from PIL import Image
 import pytest
 from pydantic import ValidationError
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import CreationCanvas, asset_ref, resolved_inputs
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import CreationCanvas, asset_ref, resolved_inputs
 from opendirector.domain.creation.base import digest
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.projects import ProjectError
@@ -190,7 +190,7 @@ def test_concurrent_move_and_locked_parent_do_not_overwrite_newer_state(project)
 def test_frame_mode_limits_current_image_sources_and_rejects_over_limit_mode_switch(project, binding):
     from io import BytesIO
     from PIL import Image
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     store, pid, session = project
     assets = CreationAssets(store)
     sources = []
@@ -243,7 +243,7 @@ def test_subject_reference_freezes_document_and_expands_assets(project):
     # Subject main images are real inspected uploads, not a synthetic subject asset.
     from PIL import Image
     from io import BytesIO
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     assets = CreationAssets(store)
     image = BytesIO()
     Image.new('RGB', (32, 32), 'blue').save(image, 'PNG')

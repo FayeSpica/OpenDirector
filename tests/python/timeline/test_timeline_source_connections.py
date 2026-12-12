@@ -3,7 +3,7 @@
 import pytest
 from uuid import uuid4
 
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from test_creation_assembly import upload_source

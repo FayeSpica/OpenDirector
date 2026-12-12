@@ -3,8 +3,8 @@ from copy import deepcopy
 
 import pytest
 
-from opendirector.application.model_availability import tool_request
-from opendirector.domain import capability_contract as contract
+from opendirector.application.providers.model_availability import tool_request
+from opendirector.domain.providers import capability_contract as contract
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.model_adapters import capabilities_of
 from test_model_availability import document, service

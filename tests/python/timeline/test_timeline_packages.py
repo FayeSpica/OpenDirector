@@ -15,12 +15,12 @@ pytestmark = pytest.mark.cpu
 
 
 def service(store):
-    from opendirector.application.creation_timeline_packages import CreationTimelinePackages
+    from opendirector.application.timeline.creation_timeline_packages import CreationTimelinePackages
     return CreationTimelinePackages(store)
 
 
 def stage(store, pid, session, path):
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     handle = uuid4()
     writer = CreationAssets(store).uploads.begin(pid, handle, session, 'example.timeline.zip', expected_kind='file')
     with path.open('rb') as stream:
@@ -32,8 +32,8 @@ def stage(store, pid, session, path):
 
 @pytest.mark.parametrize('suffix', ['heic', 'heif'])
 def test_package_keeps_heif_extensions_and_original_bytes(project, suffix):
-    from opendirector.application.creation_assets import CreationAssets
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.library.creation_assets import CreationAssets
+    from opendirector.application.creation.creation_canvas import asset_ref
     store, pid, session = project
     data = (Path(__file__).resolve().parents[2] / 'fixtures' / 'heif' / f'oriented.{suffix}').read_bytes()
     asset, _, _ = import_asset(project, f'photo.{suffix}', data)
@@ -144,7 +144,7 @@ def test_package_exports_exact_revision_readonly_and_imports_real_resources(proj
     assert restored.data.overlays[0].sourceAsset.assetId != source.id
     assert restored.inputConnections == ()
     # Terminal replay precedes opening the already-consumed/cancelled upload.
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     CreationAssets(store).uploads.cancel(target, request['uploadHandle'], session2)
     assert service(store).import_package(target, request, session=session2) == result
     assert len(store.snapshot(target).assets) == 2
@@ -182,8 +182,8 @@ def test_package_rejects_entire_invalid_archive_before_registration(project, tmp
 
 
 def test_package_logical_identity_dedup_and_recovery_after_registration(project, tmp_path, monkeypatch):
-    from opendirector.application.creation_assets import CreationAssets
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.library.creation_assets import CreationAssets
+    from opendirector.application.creation.creation_canvas import asset_ref
     store, pid, session = project
     document, _, first = timeline_document(project, tmp_path)
     assert send(store, pid, 'asset.writeText', session=session, name='another.txt', text='AB中').status == 'applied'
@@ -458,9 +458,9 @@ def test_package_rejects_excessive_declared_entry_count_before_directory_parsing
 def test_package_keeps_unused_library_media_and_validates_real_audio_before_registering(project, tmp_path):
     from io import BytesIO
     import wave
-    from opendirector.application.creation_tool_assets import CreationToolAssets
-    from opendirector.application.creation_assets import CreationAssets
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+    from opendirector.application.library.creation_assets import CreationAssets
+    from opendirector.application.creation.creation_canvas import asset_ref
     from opendirector.domain.creation.assets import AssetProvenance
     store, pid, session = project
     document, _, _ = timeline_document(project, tmp_path)

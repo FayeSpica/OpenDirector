@@ -3,8 +3,8 @@ from uuid import UUID
 
 from pydantic import model_validator, BaseModel, ConfigDict, Field, SecretStr
 from opendirector.domain.creation.editors import ToolDraftBinding
-from opendirector.domain.capabilities import AgentInputModality
-from opendirector.domain.video_capabilities import VideoAdapter, VideoCapabilities
+from opendirector.domain.providers.capabilities import AgentInputModality
+from opendirector.domain.providers.video_capabilities import VideoAdapter, VideoCapabilities
 from opendirector.domain.creation.models import ModelAvailability, AvailabilityCatalog, ModelStorage, ModelStoragePublic
 
 

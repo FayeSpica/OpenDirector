@@ -6,11 +6,11 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_generation import CreationGeneration
 from generation_helpers import new_project, prepared
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.video_output import apply_video_resolution, h3_output_size
+from opendirector.domain.media.video_output import apply_video_resolution, h3_output_size
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.providers import GenerationProviders

@@ -15,10 +15,10 @@ from opendirector.domain.creation.assets import MediaMetadata
 from opendirector.domain.creation.generation import ResolvedReference, VideoGenerationSpec, validate_generation
 from opendirector.domain.creation.models import ModelConfigPublic
 from opendirector.domain.input_rules import input_rules
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.generation import GenerationError
-from opendirector.domain.happywan import parameters
+from opendirector.domain.providers.happywan import parameters
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.happywan_video import HappyWanVideoGeneration

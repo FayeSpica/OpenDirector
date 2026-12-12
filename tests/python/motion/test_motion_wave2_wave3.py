@@ -13,20 +13,20 @@ import pytest
 pytestmark = pytest.mark.cpu
 from pydantic import ValidationError
 
-from opendirector.application.motion_director_agent import (
+from opendirector.application.motion.motion_director_agent import (
     _build_director_system_prompt,
     _parse_tool_args_lenient,
     stream_motion_director_chat,
 )
-from opendirector.application.motion_web_edit import (
+from opendirector.application.motion.motion_web_edit import (
     _extract_clip_html,
     _lint_motion_composition,
     _parse_web_clips_summary,
     execute_motion_edit as _execute_director_tool,
 )
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_skills import discover_motion_skills, read_motion_skill
-from opendirector.application.motion_web_render import (
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_skills import discover_motion_skills, read_motion_skill
+from opendirector.application.motion.motion_web_render import (
     _ChromePipeSession,
     build_web_motion_render_html,
     find_chrome_binary,
@@ -41,13 +41,13 @@ from opendirector.integrations.chat_completions import ChatCompletions, chat_pay
 
 def test_wave2_single_source_runtime_and_packaging():
     repo = Path(__file__).resolve().parents[3]
-    css_path = repo / "packages/core/src/opendirector/application/motion_runtime/motion-runtime-base.css"
-    js_path = repo / "packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js"
+    css_path = repo / "packages/core/src/opendirector/application/motion/motion_runtime/motion-runtime-base.css"
+    js_path = repo / "packages/core/src/opendirector/application/motion/motion_runtime/motion-runtime-core.js"
     assert css_path.is_file()
     assert js_path.is_file()
 
     setup_py = (repo / "setup.py").read_text(encoding="utf-8")
-    assert "application/motion_runtime/*" in setup_py
+    assert "application/motion/motion_runtime/*" in setup_py
     build_py = (repo / "build_backend.py").read_text(encoding="utf-8")
     assert "motion-skills" in build_py
 
@@ -185,7 +185,7 @@ def test_wave3_prompt_budget_recipes_lint_and_lenient_json():
         assert "IS configured" in prompt
         assert "ANTI-PPT" not in prompt
 
-    from opendirector.application.motion_web_edit import _validate_frame_script
+    from opendirector.application.motion.motion_web_edit import _validate_frame_script
     assert _validate_frame_script("(ctx) => { const t = ctx.t; }") is not None
     assert _validate_frame_script("ctx => { ctx.clip('a'); }") is not None
     assert _validate_frame_script("function(ctx) { ctx.clip('a'); }") is not None
@@ -289,7 +289,7 @@ def test_wave3_parallel_io_tools_and_context_digest(tmp_path: Path, monkeypatch:
         await asyncio.sleep(0.18)
         return {"ok": True, "provider": "mock", "results": [{"title": query}]}
 
-    monkeypatch.setattr("opendirector.application.motion_director_agent.run_web_search", _slow_search)
+    monkeypatch.setattr("opendirector.application.motion.motion_director_agent.run_web_search", _slow_search)
 
     mg = MotionGeneration(configs, _FakeChat())  # type: ignore[arg-type]
     web = {
@@ -505,7 +505,7 @@ def test_wave2_wave3_real_headless_chrome(tmp_path: Path):
 
 
 def test_motion_offline_three_bundle_and_web_root_resolution(tmp_path: Path, monkeypatch):
-    from opendirector.application import motion_web_render as mwr
+    from opendirector.application.motion import motion_web_render as mwr
 
     fake_web_root = tmp_path / "bundled_web"
     fake_three = fake_web_root / "assets" / "motion-templates" / "three.min.js"

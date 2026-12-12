@@ -12,12 +12,12 @@ import httpx
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.model_availability import ModelAvailability
-from opendirector.application.tool_tasks import ToolTasks
-from opendirector.domain.capabilities import ImageRequest
-from opendirector.domain.capability_messages import constraint_rejection, english_capability_message
-from opendirector.domain.image_inputs import image_input_policy
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.providers.model_availability import ModelAvailability
+from opendirector.application.media_tools.tool_tasks import ToolTasks
+from opendirector.domain.providers.capabilities import ImageRequest
+from opendirector.domain.providers.capability_messages import constraint_rejection, english_capability_message
+from opendirector.domain.media.image_inputs import image_input_policy
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.capability_probe import CapabilityProbe
 from opendirector.integrations.model_adapters import adapter_for

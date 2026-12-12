@@ -1,7 +1,7 @@
 """Capability adapters: the only place operations reach a model API.
 
 Each adapter declares the capabilities it serves for a configuration and turns
-capability requests (opendirector.domain.capabilities) into that API's calls.
+capability requests (opendirector.domain.providers.capabilities) into that API's calls.
 Adding a model means adding or extending an adapter; operations stay unchanged.
 """
 
@@ -19,23 +19,23 @@ import httpx
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from opendirector.domain.assets import MAX_ASSET_BYTES
-from opendirector.domain.capability_messages import constraint_rejection
-from opendirector.domain.capabilities import (BodyCapture, BodyRequest, CameraRequest, CameraTrack, ChatRequest, CutoutRequest,
+from opendirector.domain.library.assets import MAX_ASSET_BYTES
+from opendirector.domain.providers.capability_messages import constraint_rejection
+from opendirector.domain.providers.capabilities import (BodyCapture, BodyRequest, CameraRequest, CameraTrack, ChatRequest, CutoutRequest,
                                           DepthRequest, EditMask, ImageRequest, MediaResult, MusicRequest, ScoreRequest, Segment,
                                           SegmentRequest, SpeechRequest, TrackRequest, Tracks, VideoEditRequest, VideoRequest)
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.image_inputs import image_input_policy, validate_image_request
-from opendirector.domain.bigmodel_image import validate_bigmodel_image
-from opendirector.domain.minimax_image import validate_minimax_image_reference
-from opendirector.domain.minimax_speech import validate_minimax_speech_input
+from opendirector.domain.media.image_inputs import image_input_policy, validate_image_request
+from opendirector.domain.providers.bigmodel_image import validate_bigmodel_image
+from opendirector.domain.providers.minimax_image import validate_minimax_image_reference
+from opendirector.domain.providers.minimax_speech import validate_minimax_speech_input
 from opendirector.media import heif_type
-from opendirector.domain.moss_image import validate_moss_image_prompt, validate_moss_image_size
-from opendirector.domain.moss_speech import validate_moss_speech_input
-from opendirector.domain.omni_capabilities import RequestConstraints
-from opendirector.domain.zhipu_speech import validate_zhipu_speech_input
+from opendirector.domain.providers.moss_image import validate_moss_image_prompt, validate_moss_image_size
+from opendirector.domain.providers.moss_speech import validate_moss_speech_input
+from opendirector.domain.providers.omni_capabilities import RequestConstraints
+from opendirector.domain.providers.zhipu_speech import validate_zhipu_speech_input
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.request_constraints import constraint_failure
+from opendirector.domain.providers.request_constraints import constraint_failure
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
 from opendirector.integrations.reference_inputs import data_uri, image_type, request_size

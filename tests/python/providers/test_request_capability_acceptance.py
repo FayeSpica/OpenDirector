@@ -10,8 +10,8 @@ import httpx
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.providers.model_availability import ModelAvailability
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.capability_probe import CapabilityProbe
 from opendirector.integrations.providers import GenerationProviders

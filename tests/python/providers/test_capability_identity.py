@@ -9,7 +9,7 @@ import threading
 import httpx
 import pytest
 
-from opendirector.application.model_availability import ModelAvailability, requests_for
+from opendirector.application.providers.model_availability import ModelAvailability, requests_for
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations import capability_probe

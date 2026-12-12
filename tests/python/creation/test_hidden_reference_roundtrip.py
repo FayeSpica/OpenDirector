@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from test_creation_canvas_service import project, send, ver, text_material, media
-from opendirector.application.creation_canvas import current_generation_inputs, asset_ref
+from opendirector.application.creation.creation_canvas import current_generation_inputs, asset_ref
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 

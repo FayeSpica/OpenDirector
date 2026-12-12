@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.generation_runtime import _execution_timeout
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.creation.generation_runtime import _execution_timeout
 from generation_helpers import new_project, prepared, tasks, cancel
 from test_tool_tasks import mp4
 from opendirector.domain.generation import GenerationError
@@ -77,7 +77,7 @@ def test_timeout_keeps_remote_id_and_explains_cloud_execution_continues(context,
     store, _, project, configs, _ = context
     assert _execution_timeout({'kind': 'video', 'protocol': 'vllm_omni'}) == 14400
     assert _execution_timeout({'kind': 'image'}) == 1800
-    monkeypatch.setattr('opendirector.application.generation_runtime._execution_timeout', lambda task: 1)
+    monkeypatch.setattr('opendirector.application.creation.generation_runtime._execution_timeout', lambda task: 1)
 
     class Provider:
         calls = 0
@@ -245,7 +245,7 @@ def test_queue_wait_is_not_part_of_execution_timeout(context, monkeypatch):
     def execution_timeout(seconds):
         timed.append(seconds)
         return real_timeout(seconds)
-    monkeypatch.setattr('opendirector.application.generation_runtime.asyncio.timeout', execution_timeout)
+    monkeypatch.setattr('opendirector.application.creation.generation_runtime.asyncio.timeout', execution_timeout)
 
     async def run():
         started, release = asyncio.Event(), asyncio.Event()

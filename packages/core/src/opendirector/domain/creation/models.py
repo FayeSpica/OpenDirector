@@ -5,9 +5,9 @@ from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
-from opendirector.domain.capabilities import AgentInputModality, agent_input_modalities
-from opendirector.domain.video_capabilities import VideoCapabilities as ExistingVideoCapabilities
-from opendirector.domain.video_capabilities import VideoAdapter, check_video_config
+from opendirector.domain.providers.capabilities import AgentInputModality, agent_input_modalities
+from opendirector.domain.providers.video_capabilities import VideoCapabilities as ExistingVideoCapabilities
+from opendirector.domain.providers.video_capabilities import VideoAdapter, check_video_config
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import SERVICE_VOICE_PATTERN
 from .base import Contract

@@ -2,7 +2,7 @@
 import pytest
 
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.video_capabilities import seedance_20_variant, seedance_25_variant
+from opendirector.domain.providers.video_capabilities import seedance_20_variant, seedance_25_variant
 
 pytestmark = pytest.mark.cpu
 

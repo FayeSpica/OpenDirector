@@ -232,7 +232,7 @@ test("motion-runtime-core enforces data-user-edited and overrides.text precedenc
   const path = await import("node:path");
   const vm = await import("node:vm");
   const runtimeSrc = fs.readFileSync(
-    path.resolve("packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js"),
+    path.resolve("packages/core/src/opendirector/application/motion/motion_runtime/motion-runtime-core.js"),
     "utf8",
   );
 
@@ -395,7 +395,7 @@ test("motion runtime stores base media src in WeakMap without writing data-base-
   const path = await import("node:path");
   const vm = await import("node:vm");
   const runtimeSrc = fs.readFileSync(
-    path.resolve("packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js"),
+    path.resolve("packages/core/src/opendirector/application/motion/motion_runtime/motion-runtime-core.js"),
     "utf8",
   );
   assert.ok(!runtimeSrc.includes("data-base-media-src"));
@@ -501,7 +501,7 @@ test("motion runtime mints iframe-local object URLs on od:blobs from parent and 
   const path = await import("node:path");
   const vm = await import("node:vm");
   const runtimeSrc = fs.readFileSync(
-    path.resolve("packages/core/src/opendirector/application/motion_runtime/motion-runtime-core.js"),
+    path.resolve("packages/core/src/opendirector/application/motion/motion_runtime/motion-runtime-core.js"),
     "utf8",
   );
 

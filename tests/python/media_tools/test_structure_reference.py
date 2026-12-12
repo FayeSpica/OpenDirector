@@ -1,7 +1,7 @@
 import pytest
 from PIL import Image
 
-from opendirector.domain.capabilities import Tracks
+from opendirector.domain.providers.capabilities import Tracks
 from opendirector.domain.projects import ProjectError
 from opendirector.media.structure_reference import SCENE, SUBJECTS, structure_frame, subject_colors, write_structure_reference
 

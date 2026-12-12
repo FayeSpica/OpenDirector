@@ -147,7 +147,7 @@ def test_first_frame_image_cap_uses_the_shared_limit():
 
 def test_fractional_duration_is_published_only_for_vllm_omni_h3_profiles():
     from opendirector.domain.input_rules import input_rules
-    from opendirector.domain.video_capabilities import validate_video_duration
+    from opendirector.domain.providers.video_capabilities import validate_video_duration
     from opendirector.domain.projects import ProjectError
 
     config = dict(kind='video', url='http://model.test/v1', modelId='MiniMaxAI/MiniMax-H3', protocol='vllm_omni')
