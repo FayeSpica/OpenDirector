@@ -5,9 +5,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from opendirector.application.model_availability import ModelAvailability, tool_request
-from opendirector.domain.capability_contract import candidates_for, required_roles_for, resolve
-from opendirector.domain.omni_capabilities import timestamp
+from opendirector.application.providers.model_availability import ModelAvailability, tool_request
+from opendirector.domain.providers.capability_contract import candidates_for, required_roles_for, resolve
+from opendirector.domain.providers.omni_capabilities import timestamp
 from opendirector.integrations.capability_probe import CapabilityProbe
 
 

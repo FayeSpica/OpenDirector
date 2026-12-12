@@ -5,8 +5,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_pipeline import PipelineExecutor
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_pipeline import PipelineExecutor
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.pipeline import (
     FromNodePipelineScope,

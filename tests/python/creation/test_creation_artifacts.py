@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_artifacts import publish_artifact
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.creation_artifacts import publish_artifact
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.domain.creation.assets import AssetProvenance
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.models import ModelSnapshot

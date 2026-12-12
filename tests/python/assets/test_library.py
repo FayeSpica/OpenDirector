@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_assets import CreationAssets
+from opendirector.application.library.creation_assets import CreationAssets
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects

@@ -6,12 +6,12 @@ from uuid import uuid4
 
 from PIL import Image
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_history import CreationHistory
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_history import CreationHistory
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from test_creation_canvas_service import project, media, send, ver
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.creation_canvas import asset_ref
 
 
 pytestmark = pytest.mark.cpu

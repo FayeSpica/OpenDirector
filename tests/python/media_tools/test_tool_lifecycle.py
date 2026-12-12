@@ -7,9 +7,9 @@ from uuid import UUID, uuid4, uuid5
 import httpx
 import pytest
 
-from opendirector.application.tool_operations import TOOLS, Output
-from opendirector.application.tool_tasks import ToolTasks
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.tool_operations import TOOLS, Output
+from opendirector.application.media_tools.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.integrations.model_adapters import ModelAdapter, VllmOmniVideo
 from opendirector.domain.projects import ProjectError
 from opendirector.media.async_work import blocking
@@ -402,7 +402,7 @@ def test_unknown_submission_is_preserved_across_recovery_and_replay(project):
 
 
 def test_multistep_recipe_keeps_each_remote_call_and_only_cancels_the_outstanding_one(project, monkeypatch):
-    from opendirector.domain.capabilities import VideoRequest
+    from opendirector.domain.providers.capabilities import VideoRequest
     requests = []
     submitted = 0
     def server(request):
@@ -438,7 +438,7 @@ def test_multistep_recipe_keeps_each_remote_call_and_only_cancels_the_outstandin
 
 
 def test_two_pass_edit_records_each_remote_job_and_leaves_a_lost_second_submission_unknown(project, monkeypatch):
-    from opendirector.domain.capabilities import EditMask, VideoEditRequest
+    from opendirector.domain.providers.capabilities import EditMask, VideoEditRequest
     from opendirector.integrations.model_adapters import FastH3VideoEdit
     posts = 0
     def server(request):

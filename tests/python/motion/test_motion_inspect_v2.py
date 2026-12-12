@@ -15,17 +15,17 @@ import pytest
 
 pytestmark = pytest.mark.cpu
 
-from opendirector.application import motion_director_agent as agent_mod
-from opendirector.application.motion_director_agent import (
+from opendirector.application.motion import motion_director_agent as agent_mod
+from opendirector.application.motion.motion_director_agent import (
     MOTION_DIRECTOR_TOOLS,
     _build_director_system_prompt,
     _extract_inspect_defect_keys,
     stream_motion_director_chat,
 )
-from opendirector.application.motion_reference_assets import decode_image_data_url, probe_reference_image
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_skills import discover_motion_skills, read_motion_skill
-from opendirector.application.motion_web_render import (
+from opendirector.application.motion.motion_reference_assets import decode_image_data_url, probe_reference_image
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_skills import discover_motion_skills, read_motion_skill
+from opendirector.application.motion.motion_web_render import (
     MotionInspectSession,
     _build_labeled_filmstrip_data_url,
     _compute_frame_pixel_metrics,
@@ -571,7 +571,7 @@ def test_style_reference_image_dimensions_and_filmstrip_comparison_prompt(
 
 
 def test_warm_session_closes_browser_when_start_fails(monkeypatch: pytest.MonkeyPatch):
-    from opendirector.application import motion_web_render as mwr
+    from opendirector.application.motion import motion_web_render as mwr
 
     closed_instances: list[Any] = []
 
@@ -614,7 +614,7 @@ def _require_chrome() -> None:
 
 def test_chrome_clip_opacity_uses_overrides_and_inner_css_after_seek():
     _require_chrome()
-    from opendirector.application.motion_web_edit import execute_motion_edit
+    from opendirector.application.motion.motion_web_edit import execute_motion_edit
 
     web = {
         "baseWidth": 320, "baseHeight": 180,
@@ -961,7 +961,7 @@ def test_chrome_warm_inspect_session_reuse_and_cleanup():
 
 
 def test_validate_frame_script_catches_reference_error_and_preserves_working_script():
-    from opendirector.application.motion_web_edit import (
+    from opendirector.application.motion.motion_web_edit import (
         _validate_frame_script,
         execute_motion_edit as _execute_director_tool,
     )

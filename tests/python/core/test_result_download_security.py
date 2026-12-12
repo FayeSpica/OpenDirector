@@ -5,7 +5,7 @@ import socket
 import httpx
 import pytest
 
-from opendirector.domain.capabilities import ImageRequest
+from opendirector.domain.providers.capabilities import ImageRequest
 from opendirector.domain.generation import GenerationError
 from opendirector.integrations.model_adapters import OpenAIImages
 from opendirector.integrations.providers import GenerationProviders

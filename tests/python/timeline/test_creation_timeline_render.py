@@ -4,10 +4,10 @@ from uuid import uuid4
 
 import pytest
 
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.assets import AssetProvenance
 from opendirector.domain.projects import ProjectError
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from test_creation_canvas_service import project, send, ver
@@ -139,7 +139,7 @@ def test_timeline_skips_the_duration_check_when_the_asset_was_never_measured(pro
     document boundary and the aggregate validation already skip the comparison
     in that case, so the timeline gate must agree instead of rejecting a
     document the client accepted."""
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
 
     store, pid, session = project
     _, _, versions, _ = prepared(project)
@@ -191,7 +191,7 @@ def prepared_text(project, tmp_path, *, pure_text=False, output_seconds=3):
 @pytest.mark.parametrize('actor', ['ui', 'agent'])
 @pytest.mark.parametrize('pure_text', [False, True])
 def test_text_tail_publication_keeps_exact_input_revision_and_immutable_outputs(project, tmp_path, actor, pure_text):
-    from opendirector.application.creation_canvas import CreationCanvas
+    from opendirector.application.creation.creation_canvas import CreationCanvas
     from opendirector.domain.creation.commands import ObjectQuery, parse_command
     store, pid, session = project
     media_source, font, text_source, output, versions, payload = prepared_text(project, tmp_path, pure_text=pure_text)
@@ -302,7 +302,7 @@ def test_atomic_text_save_and_publication_is_rejected_before_it_can_change_rende
 
 @pytest.mark.parametrize('actor', ['ui', 'agent'])
 def test_repeat_render_keeps_output_identity_and_versions(project, actor):
-    from opendirector.application.creation_history import CreationHistory
+    from opendirector.application.creation.creation_history import CreationHistory
     from opendirector.domain.creation.commands import parse_command
     store, pid, session = project
     _, first, versions, payload = prepared(project)

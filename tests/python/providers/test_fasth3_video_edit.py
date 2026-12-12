@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from opendirector.domain.capabilities import EditMask, MediaResult, VideoEditRequest
+from opendirector.domain.providers.capabilities import EditMask, MediaResult, VideoEditRequest
 from opendirector.integrations.model_adapters import FastH3VideoEdit, VllmOmniVideo, adapter_for, capabilities_of
 from opendirector.integrations.vllm_omni import capability_parameters
 
@@ -24,9 +24,9 @@ def test_fasth3_shaped_models_provide_local_redraw_only(adapter):
 
 
 def test_edit_admission_declares_the_reference_picture_the_request_uploads():
-    from opendirector.application.model_availability import tool_request
-    from opendirector.domain.omni_capabilities import RequestConstraints
-    from opendirector.domain.request_constraints import constraint_failure
+    from opendirector.application.providers.model_availability import tool_request
+    from opendirector.domain.providers.omni_capabilities import RequestConstraints
+    from opendirector.domain.providers.request_constraints import constraint_failure
     edit = tool_request(CONFIG, 'video.edit', actual=True)
     assert {'image', 'reference_image', 'source_video', 'video_noise_mask', 'audio_noise_mask'} <= edit.inputs
     assert 'reference_image' in edit.required_roles and dict(edit.input_counts)['reference_image'] == 1
@@ -167,7 +167,7 @@ def test_the_final_picture_is_found_when_the_sound_runs_longer(tmp_path):
 
 
 def test_vllm_omni_video_poll_retries_transient_500_without_resubmitting():
-    from opendirector.domain.capabilities import VideoRequest
+    from opendirector.domain.providers.capabilities import VideoRequest
     from opendirector.domain.generation import GenerationError
 
     calls, accepted = [], []

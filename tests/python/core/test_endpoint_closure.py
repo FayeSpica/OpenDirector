@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.model_availability import ModelAvailability, requests_for
+from opendirector.application.providers.model_availability import ModelAvailability, requests_for
 from opendirector.integrations.capability_probe import CapabilityProbe
 from opendirector.integrations.providers import GenerationProviders
 from opendirector_api.main import create_app

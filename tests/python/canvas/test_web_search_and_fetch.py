@@ -8,12 +8,12 @@ from typing import Any
 import httpx
 import pytest
 
-from opendirector.application import motion_director_agent as mda
-from opendirector.application.motion_director_agent import (
+from opendirector.application.motion import motion_director_agent as mda
+from opendirector.application.motion.motion_director_agent import (
     MOTION_DIRECTOR_TOOLS,
     stream_motion_director_chat,
 )
-from opendirector.application.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_generation import MotionGeneration
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.web_search import (

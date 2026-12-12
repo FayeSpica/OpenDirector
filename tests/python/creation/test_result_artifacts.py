@@ -8,11 +8,11 @@ import wave
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import CreationCanvas, asset_ref
-from opendirector.application.creation_history import CreationHistory
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.domain.assets import MAX_ASSET_BYTES
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import CreationCanvas, asset_ref
+from opendirector.application.creation.creation_history import CreationHistory
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.domain.library.assets import MAX_ASSET_BYTES
 from opendirector.domain.creation.commands import JobStatusQuery, parse_command
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.projects import ProjectError

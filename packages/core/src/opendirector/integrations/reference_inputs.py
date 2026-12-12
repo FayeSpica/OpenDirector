@@ -10,7 +10,7 @@ from opendirector.domain.rule_facts import (
     SEED_AUDIO_REFERENCE_TOTAL_MS, TEXT_REFERENCE_BYTES, keyframe_frame,
 )
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.minimax_image import validate_minimax_image_reference
+from opendirector.domain.providers.minimax_image import validate_minimax_image_reference
 from opendirector.domain.references import project_content
 from opendirector.media import heif_type
 from opendirector.media.image_normalize import normalize_reference_image
@@ -448,7 +448,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         # A blank prompt is implicitly the connected text reference itself.
         result['prompt'] = result['prompt'].lstrip()
     if rules['profile'] == 'moss-image':
-        from opendirector.domain.moss_image import validate_moss_image_prompt
+        from opendirector.domain.providers.moss_image import validate_moss_image_prompt
         validate_moss_image_prompt(result['prompt'])
     if len(result['prompt']) > 20000:
         raise ProjectError('正文及文本参考超过当前生成长度限制，请缩短后重试。')

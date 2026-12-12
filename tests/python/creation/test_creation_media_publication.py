@@ -4,9 +4,9 @@ import subprocess
 from uuid import uuid4
 
 import pytest
-from opendirector.application.creation_canvas import asset_ref
-from opendirector.application.creation_history import CreationHistory
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.application.creation.creation_history import CreationHistory
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.assets import AssetProvenance
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
@@ -60,7 +60,7 @@ def test_publication_is_atomic_replayable_and_survives_undo_and_restart(project,
 
 
 def test_agent_video_trim_publishes_one_visible_fixed_source_clip(project, tmp_path, monkeypatch):
-    from opendirector.application import creation_video_trim
+    from opendirector.application.media_tools import creation_video_trim
 
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         pytest.skip('Video trim requires FFmpeg and ffprobe')
@@ -116,7 +116,7 @@ def test_agent_video_trim_publishes_one_visible_fixed_source_clip(project, tmp_p
         itemId=source_id, asset=asset_ref(output)).status == 'applied'
     def unexpected_render(*_args, **_kwargs):
         pytest.fail('Replay or stale plans must not invoke FFmpeg')
-    monkeypatch.setattr('opendirector.application.creation_video_trim.trim', unexpected_render)
+    monkeypatch.setattr('opendirector.application.media_tools.creation_video_trim.trim', unexpected_render)
     assert store.execute(command, session=session, source='agent') == receipt
     stale_request = command.model_copy(update={'commandId': uuid4()})
     rejected = store.execute(stale_request, session=session, source='agent')

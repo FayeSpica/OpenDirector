@@ -12,10 +12,10 @@ from PIL import Image
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.domain.bigmodel_video import COGVIDEO_SIZES, cogvideo_parameters
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.domain.providers.bigmodel_video import COGVIDEO_SIZES, cogvideo_parameters
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.projects import ProjectError

@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from generation_helpers import new_project, prepared
 from opendirector.integrations.providers import GenerationProviders
 from opendirector.integrations.reference_inputs import generation_references

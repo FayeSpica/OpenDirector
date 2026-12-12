@@ -11,8 +11,8 @@ import time
 import httpx
 import pytest
 
-from opendirector.application.model_availability import ModelAvailability, generation_request, requests_for, tool_request
-from opendirector.application.model_catalog import ModelCatalog
+from opendirector.application.providers.model_availability import ModelAvailability, generation_request, requests_for, tool_request
+from opendirector.application.providers.model_catalog import ModelCatalog
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.capability_probe import CapabilityProbe
@@ -167,7 +167,7 @@ def test_explicit_role_constraints_are_shared_across_operations(service, operati
     item = state['document']['models'][0]['operations'][operation]['profiles'][0]
     item['routes'][0]['request'] = {'inputs': {role: {'support': 'unsupported'}}}
     availability.refresh()
-    from opendirector.application.model_availability import RequestOperation
+    from opendirector.application.providers.model_availability import RequestOperation
     request = RequestOperation(operation, profile, path, output, input_counts=(('text', 1), (role, 1)))
     assert availability.decision(private(configs, saved), request)['reasonCode'] == 'input_unsupported'
 

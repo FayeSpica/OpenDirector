@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from opendirector.application.model_availability import ModelAvailability, generation_request, requests_for, tool_request
+from opendirector.application.providers.model_availability import ModelAvailability, generation_request, requests_for, tool_request
 from opendirector.integrations.generation_capability_parameters import generation_capability_parameters
 from test_model_availability import document, service
 

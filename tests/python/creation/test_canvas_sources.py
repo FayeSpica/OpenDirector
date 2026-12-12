@@ -11,10 +11,10 @@ from uuid import uuid4
 import pytest
 from test_library import app, client, store, png, upload
 from test_creation_canvas_service import project, send
-from opendirector.application.canvas_sources import CanvasSources
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.canvas_sources import CanvasSources
+from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.domain.projects import ProjectError
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from test_creation_canvas_service import ver
 from generation_helpers import new_project
 from opendirector.infrastructure.creation_projects import CreationProjects

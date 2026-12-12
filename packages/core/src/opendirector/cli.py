@@ -40,7 +40,7 @@ from opendirector.domain.creation.commands import COMMAND_MODELS, command_finger
 from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message, kebab
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
-from opendirector.domain.url_import import url_import_error, url_import_message
+from opendirector.domain.library.url_import import url_import_error, url_import_message
 from opendirector.infrastructure.rename import rename_path
 from opendirector.ports.files import CHUNK_BYTES, copy_verified_asset
 
@@ -235,7 +235,7 @@ def motion_skills(ctx: typer.Context):
     except ProjectError as exc:
         if exc.code != "motion_api_unavailable":
             raise
-        from opendirector.application.motion_skills import motion_skills_catalog
+        from opendirector.application.motion.motion_skills import motion_skills_catalog
 
         emit(motion_skills_catalog())
 
@@ -263,7 +263,7 @@ def motion_skill_read(
     except ProjectError as exc:
         if exc.code != "motion_api_unavailable":
             raise
-        from opendirector.application.motion_skills import get_motion_skill_or_raise
+        from opendirector.application.motion.motion_skills import get_motion_skill_or_raise
 
         emit(get_motion_skill_or_raise(name, file))
 
@@ -375,7 +375,7 @@ def motion_scene(
             args["sections"] = clean_sections
         emit(client.call("motion_scene", args))
         return
-    from opendirector.application.motion_composition import inspect_motion_document_scene
+    from opendirector.application.motion.motion_composition import inspect_motion_document_scene
 
     doc = client.query("object.get", objectId=str(editor_id), **({"revision": revision} if revision is not None else {}))
     emit(
@@ -823,7 +823,7 @@ def motion_inspect(
     body["includeImage"] = include_image or (output_dir is not None)
     res = _motion_api_request(client, "POST", "/api/creation/motion/inspect-frames", json=body)
     if output_dir is not None and isinstance(res, dict) and res.get("ok"):
-        from opendirector.application.motion_composition import write_motion_inspect_sheets
+        from opendirector.application.motion.motion_composition import write_motion_inspect_sheets
 
         output_dir.mkdir(parents=True, exist_ok=True)
 

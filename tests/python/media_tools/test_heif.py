@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageCms
 import pytest
 
-from opendirector.application.creation_assets import CreationAssets
+from opendirector.application.library.creation_assets import CreationAssets
 from opendirector.agent.gateway import ToolGateway
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -153,7 +153,7 @@ def test_browser_image_revalidation_skips_decode_but_checks_original(storage, mo
         assert changed.headers['etag'] != old_etag
         def forbidden_decode(*args):
             raise AssertionError('An unchanged image must not be decoded again')
-        monkeypatch.setattr('opendirector.application.creation_assets.open_image', forbidden_decode, raising=False)
+        monkeypatch.setattr('opendirector.application.library.creation_assets.open_image', forbidden_decode, raising=False)
         headers['If-None-Match'] = display.headers['etag']
         unchanged = client.get(path, headers=headers)
         assert unchanged.status_code == 304 and unchanged.content == b''
@@ -186,7 +186,7 @@ def test_standalone_asset_thumbnail_registers_heif_decoder():
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from opendirector.application.creation_assets import CreationAssets
+from opendirector.application.library.creation_assets import CreationAssets
 from opendirector.ports.gateway import register_gateway
 from PIL import Image
 register_gateway(SimpleNamespace(uploads=lambda projects: None))

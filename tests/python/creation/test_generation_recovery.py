@@ -13,7 +13,7 @@ from PIL import Image
 import pytest
 from fastapi.testclient import TestClient
 
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_generation import CreationGeneration
 from generation_helpers import new_project, prepared as prepare_command, settled, tasks
 from opendirector.infrastructure.generation_results import GenerationResults
 from opendirector.infrastructure.local_projects import LocalProjects, write_json

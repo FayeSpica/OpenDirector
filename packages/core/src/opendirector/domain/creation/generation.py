@@ -7,9 +7,9 @@ from uuid import UUID
 
 from pydantic import Field, JsonValue, model_validator
 
-from opendirector.domain.minimax_models import MINIMAX_MODELS
-from opendirector.domain import opendev_magi
-from opendirector.domain.image_presets import PRESETS
+from opendirector.domain.providers.minimax_models import MINIMAX_MODELS
+from opendirector.domain.providers import opendev_magi
+from opendirector.domain.media.image_presets import PRESETS
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.generation import GenerationFailure, ResultCheck
 from opendirector.domain.projects import ProjectError
@@ -542,13 +542,13 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
     if rules.referencesAllowed is False and references:
         raise ValueError('当前模型不支持参考素材，请移除参考后重试。')
     if rules.profile in {'moss-speech', 'minimax-speech'}:
-        from opendirector.domain.minimax_speech import validate_minimax_speech_input
-        from opendirector.domain.moss_speech import validate_moss_speech_input
+        from opendirector.domain.providers.minimax_speech import validate_minimax_speech_input
+        from opendirector.domain.providers.moss_speech import validate_moss_speech_input
         text = spec.prompt if spec.promptContent is None else ''.join(part.text for part in spec.promptContent if part.type == 'text')
         validate = validate_moss_speech_input if rules.profile == 'moss-speech' else validate_minimax_speech_input
         validate(text, spec.parameters.voice)
     elif rules.profile == 'zhipu-speech':
-        from opendirector.domain.zhipu_speech import validate_zhipu_speech_input
+        from opendirector.domain.providers.zhipu_speech import validate_zhipu_speech_input
         text = spec.prompt if spec.promptContent is None else ''.join(part.text for part in spec.promptContent if part.type == 'text')
         validate_zhipu_speech_input(text, spec.parameters.voice)
     elif spec.kind == 'audio' and rules.voiceRequired and not spec.parameters.voice:
@@ -585,7 +585,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
                 raise ProjectError(f'最多支持 {limit} 张图片，当前为 {count} 张。', code='image_input_count')
             raise ValueError(f'{label}参考素材数量超过上限。')
     if spec.kind == 'image':
-        from opendirector.domain.image_output import resolve_image_output
+        from opendirector.domain.media.image_output import resolve_image_output
         if spec.parameters.quality != 'auto' and spec.parameters.quality not in (rules.imageQualities or ()):
             raise ProjectError('当前模型不支持所选图片质量，请选择自动或切换模型。', 422, code='image_quality_unsupported')
         # Only the legacy service-side preset is unsupported here.
@@ -614,7 +614,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         validate_keyframes(spec, rules, keyframes, has_reference=any(ref.asset.kind in {'image', 'video'} for ref in transmitted))
     params = spec.parameters
     if rules.profile == 'happywan':
-        from opendirector.domain.happywan import validate_intent
+        from opendirector.domain.providers.happywan import validate_intent
         validate_intent(params.model_dump(), [ref.asset.kind for ref in transmitted], submitting=submitting)
     elif params.autoDuration or params.outputFormat is not None or params.returnLastFrame:
         raise ProjectError('当前模型不支持所选的智能时长或产物选项。', 422, code='happywan_options')

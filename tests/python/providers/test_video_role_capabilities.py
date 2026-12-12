@@ -1,7 +1,7 @@
 """Selected video routes must prove the purpose of each transmitted input."""
 import pytest
 
-from opendirector.application.model_availability import generation_request, tool_request
+from opendirector.application.providers.model_availability import generation_request, tool_request
 from test_model_availability import document, service
 from test_video_request_projection import reference, spec, video_config
 

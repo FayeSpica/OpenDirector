@@ -19,11 +19,11 @@ from filelock import Timeout
 from starlette.background import BackgroundTask, BackgroundTasks
 from starlette.concurrency import run_in_threadpool
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import CreationCanvas
-from opendirector.application.creation_history import CreationHistory
-from opendirector.application.creation_timeline_packages import CreationTimelinePackages
-from opendirector.application.creation_video_compatibility import CreationVideoCompatibility, VideoConversionTask
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import CreationCanvas
+from opendirector.application.creation.creation_history import CreationHistory
+from opendirector.application.timeline.creation_timeline_packages import CreationTimelinePackages
+from opendirector.application.media_tools.creation_video_compatibility import CreationVideoCompatibility, VideoConversionTask
 from opendirector.domain.creation.timeline_packages import TimelinePackageImportRequest, TimelinePackageImportReceipt
 from opendirector.domain.creation.assets import ASSET_REVISION_HEADER, Asset, UploadInfo
 from opendirector.domain.creation.base import MediaKind

@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 from opendirector import cli
 from opendirector.domain.projects import ProjectError
 
-from opendirector.application.voice_library import VoiceLibrary
+from opendirector.application.library.voice_library import VoiceLibrary
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector_api.main import create_app
@@ -458,7 +458,7 @@ def test_accepted_cli_receipt_provides_wait_commands(monkeypatch, transport):
 
 def previous_delivery(snapshot, job):
     """The delivery job show built from a full project read before it asked job.status."""
-    from opendirector.application.creation_canvas import DELIVERY_GUIDANCE
+    from opendirector.application.creation.creation_canvas import DELIVERY_GUIDANCE
     asset_id = job["asset"]["assetId"]
     results = [value for value in snapshot["results"] if value["asset"]["assetId"] == asset_id]
     adopted_specs = {spec["id"] for spec in snapshot["generationSpecs"]
@@ -502,7 +502,7 @@ def test_completed_job_inspection_takes_delivery_from_job_status(monkeypatch, va
     """job show reports the same delivery as before without reading the whole project."""
     from copy import deepcopy
     from types import SimpleNamespace
-    from opendirector.application.creation_canvas import CreationCanvas
+    from opendirector.application.creation.creation_canvas import CreationCanvas
     snapshot, job = delivery_variant(variant)
     canvas = CreationCanvas(SimpleNamespace(snapshot=lambda _: snapshot))
     record = job.model_dump(mode='json')
@@ -834,7 +834,7 @@ def test_agent_cli_discovers_one_command_for_a_visible_timeline(help_color):
 def test_revision_scoped_object_queries_use_head_snapshot_before_shared_records(tmp_path, monkeypatch, live):
     import asyncio
     from opendirector.agent.tools import AgentTools
-    from opendirector.application.creation_canvas import CreationCanvas
+    from opendirector.application.creation.creation_canvas import CreationCanvas
     from opendirector.domain.creation.commands import ObjectQuery
     from opendirector.domain.creation.validation import ContractError
     from opendirector.infrastructure.creation_projects import CreationProjects
@@ -956,7 +956,7 @@ from opendirector import cli
 
 after_import_schemas = list(schemas)
 loaded_modules = [
-    name for name in ("opendirector.agent.tools", "opendirector.application.creation_canvas")
+    name for name in ("opendirector.agent.tools", "opendirector.application.creation.creation_canvas")
     if name in sys.modules
 ]
 

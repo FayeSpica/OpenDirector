@@ -11,12 +11,12 @@ import httpx
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.kling_models import kling_parameters, validate_kling_prompt
+from opendirector.domain.providers.kling_models import kling_parameters, validate_kling_prompt
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.kling_video import KlingVideoGeneration

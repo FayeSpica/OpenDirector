@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from opendirector.application.voice_library import _public_https
+from opendirector.application.library.voice_library import _public_https
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations import http_settings

@@ -16,10 +16,10 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.tool_tasks import ToolTasks
-from opendirector.application.tool_video_recipes import BLOCKOUT_MAX_PEOPLE_FRAMES
-from opendirector.domain.capabilities import BodyRequest, CameraRequest, Tracks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.tool_tasks import ToolTasks
+from opendirector.application.media_tools.tool_video_recipes import BLOCKOUT_MAX_PEOPLE_FRAMES
+from opendirector.domain.providers.capabilities import BodyRequest, CameraRequest, Tracks
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.generation import GenerationError
 from opendirector.infrastructure.model_configs import ModelConfigs
@@ -410,7 +410,7 @@ def test_blockout_refuses_tracks_that_do_not_cover_every_frame_of_the_clip(proje
 
 def test_blockout_refuses_more_person_frames_than_it_holds_before_the_camera_call(project, monkeypatch):
     store, project_id, session = project
-    monkeypatch.setattr('opendirector.application.tool_video_recipes.BLOCKOUT_MAX_PEOPLE_FRAMES', FRAMES - 1)
+    monkeypatch.setattr('opendirector.application.media_tools.tool_video_recipes.BLOCKOUT_MAX_PEOPLE_FRAMES', FRAMES - 1)
     source = upload(store, project_id, session, 'clip.mp4', sound_mp4(1, size=f'{WIDTH}x{HEIGHT}'))
     log = []
     task = run(store, configure_blockout(store), httpx.MockTransport(services(log)), project_id, session,
@@ -760,7 +760,7 @@ def test_blockout_cancels_through_the_agent_task_tool(project):
 def test_blockout_of_a_source_above_the_working_size_keeps_the_source_size_and_lays_out_at_the_working_size(
         project, tmp_path, monkeypatch):
     store, project_id, session = project
-    monkeypatch.setattr('opendirector.application.tool_video_recipes.BLOCKOUT_SHORT_EDGE', HEIGHT)
+    monkeypatch.setattr('opendirector.application.media_tools.tool_video_recipes.BLOCKOUT_SHORT_EDGE', HEIGHT)
     source = upload(store, project_id, session, 'clip.mp4', sound_mp4(1, size=f'{WIDTH * 2}x{HEIGHT * 2}'))
     log = []
     task = run(store, configure_blockout(store), httpx.MockTransport(services(log)), project_id, session,

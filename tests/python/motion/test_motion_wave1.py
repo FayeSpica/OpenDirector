@@ -18,14 +18,14 @@ import pytest
 
 pytestmark = pytest.mark.cpu
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.motion_director_agent import (
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.motion.motion_director_agent import (
     MAX_AGENT_STEPS,
     stream_motion_director_chat,
 )
-from opendirector.application.motion_web_edit import execute_motion_edit as _execute_director_tool
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_web_render import (
+from opendirector.application.motion.motion_web_edit import execute_motion_edit as _execute_director_tool
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_web_render import (
     compile_motion_audio_plan,
     find_chrome_binary,
     find_ffmpeg_binary,
@@ -718,7 +718,7 @@ def test_motion_resolve_media_bindings_rejects_unsafe_urls_and_file_uris():
 
 
 def test_motion_wheel_allowed_file_roots_handles_none_source_root_and_loopback_parsing(monkeypatch, tmp_path):
-    from opendirector.application import motion_web_render as mwr
+    from opendirector.application.motion import motion_web_render as mwr
     from opendirector_api.motion import _is_loopback_base_url
 
     monkeypatch.setattr(mwr, "SOURCE_ROOT", None)
@@ -745,7 +745,7 @@ def test_motion_chrome_fetch_isolation_never_leaks_desktop_token(tmp_path):
     import time
     import httpx
     import uvicorn
-    from opendirector.application.motion_web_render import inspect_web_motion_frames
+    from opendirector.application.motion.motion_web_render import inspect_web_motion_frames
     from opendirector_api.main import create_app
 
     untrusted_hits: list[tuple[str, dict[str, str]]] = []
@@ -1056,8 +1056,8 @@ def test_motion_bilingual_errors_and_desktop_activity_and_cli_commands(tmp_path,
 
 
 def test_motion_script_validator_never_executes_host_code_and_static_file_blocks_traversal(tmp_path, monkeypatch):
-    from opendirector.application import motion_web_edit as agent_mod
-    from opendirector.application import motion_web_render as mwr
+    from opendirector.application.motion import motion_web_edit as agent_mod
+    from opendirector.application.motion import motion_web_render as mwr
 
     sentinel = tmp_path / "rce_sentinel.txt"
     payload = (
@@ -1196,10 +1196,10 @@ def test_motion_chat_sse_bilingual_error_localization_and_sanitization(tmp_path)
 def test_render_job_status_propagates_error_code_and_localizes_specific_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import opendirector.application.motion_web_render as mwr
+    import opendirector.application.motion.motion_web_render as mwr
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from opendirector.application.motion_generation import MotionGeneration
+    from opendirector.application.motion.motion_generation import MotionGeneration
     from opendirector.infrastructure.model_configs import ModelConfigs
     from opendirector_api.motion import motion_routes
 
@@ -1250,10 +1250,10 @@ def test_render_job_status_propagates_error_code_and_localizes_specific_errors(
 def test_inspect_frames_route_sanitizes_unexpected_errors_and_localizes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import opendirector.application.motion_web_render as mwr
+    import opendirector.application.motion.motion_web_render as mwr
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from opendirector.application.motion_generation import MotionGeneration
+    from opendirector.application.motion.motion_generation import MotionGeneration
     from opendirector.domain.projects import ProjectError
     from opendirector.infrastructure.model_configs import ModelConfigs
     from opendirector_api.motion import motion_routes
@@ -1429,7 +1429,7 @@ def test_stream_responses_done_events_enforce_tool_arg_bounds() -> None:
 
 
 def test_render_html_csp_reconstructs_validated_loopback_origin() -> None:
-    from opendirector.application.motion_web_render import build_web_motion_render_html
+    from opendirector.application.motion.motion_web_render import build_web_motion_render_html
 
     html = build_web_motion_render_html(
         web={"html": '<div data-clip-id="a">Hi</div>', "css": ""},
@@ -1444,8 +1444,8 @@ def test_render_html_csp_reconstructs_validated_loopback_origin() -> None:
 
 
 def test_openai_search_url_matching_and_html_script_stripping() -> None:
-    from opendirector.application.motion_director_agent import _is_openai_api_url
-    from opendirector.application.motion_web_render import _strip_script_elements
+    from opendirector.application.motion.motion_director_agent import _is_openai_api_url
+    from opendirector.application.motion.motion_web_render import _strip_script_elements
 
     assert _is_openai_api_url("https://api.openai.com/v1") is True
     assert _is_openai_api_url("https://evil.example/api.openai.com/v1") is False
@@ -1487,8 +1487,8 @@ def test_openai_search_url_matching_and_html_script_stripping() -> None:
 
 def test_motion_chat_requires_edit_lease_for_asset_writes_and_emits_asset_registered(tmp_path: Path, monkeypatch) -> None:
     from opendirector.agent.tools import AgentTools
-    from opendirector.application import motion_director_agent as mda
-    from opendirector.application.motion_web_render import motion_web_render_manager
+    from opendirector.application.motion import motion_director_agent as mda
+    from opendirector.application.motion.motion_web_render import motion_web_render_manager
 
     store = LocalProjects(tmp_path)
     projects, assets, pid, owner_session = _create_project_and_session(store)
@@ -1658,8 +1658,8 @@ def test_motion_chat_requires_edit_lease_for_asset_writes_and_emits_asset_regist
 
 
 def test_motion_director_search_language_and_honest_non_rollback_warning(tmp_path: Path, monkeypatch) -> None:
-    from opendirector.application import motion_director_agent as mda
-    from opendirector.application.motion_generation import MotionGeneration
+    from opendirector.application.motion import motion_director_agent as mda
+    from opendirector.application.motion.motion_generation import MotionGeneration
 
     store = LocalProjects(tmp_path)
     configs = ModelConfigs(store.repository)
@@ -2176,8 +2176,8 @@ def test_cli_motion_render_publishes_linked_result_to_source_motion_node(
 def test_publish_rendered_motion_mp4_partial_retry_validates_asset_identity(tmp_path: Path):
     from uuid import uuid5
 
-    from opendirector.application.creation_canvas import CreationCanvas
-    from opendirector.application.creation_media_publication import publish_rendered_motion_mp4
+    from opendirector.application.creation.creation_canvas import CreationCanvas
+    from opendirector.application.creation.creation_media_publication import publish_rendered_motion_mp4
 
     ffmpeg_bin = find_ffmpeg_binary()
     if not ffmpeg_bin:

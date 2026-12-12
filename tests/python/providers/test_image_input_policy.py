@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 
-from opendirector.domain.image_inputs import image_input_policy, native_mask_applicable, validate_image_request
+from opendirector.domain.media.image_inputs import image_input_policy, native_mask_applicable, validate_image_request
 from opendirector.domain.projects import ProjectError
 
 

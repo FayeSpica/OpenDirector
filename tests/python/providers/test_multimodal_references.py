@@ -14,8 +14,8 @@ import httpx
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from generation_helpers import new_project
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError

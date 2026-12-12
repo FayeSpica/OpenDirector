@@ -1,6 +1,6 @@
 """Business commands shared by every agent runtime."""
 import asyncio
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.providers.model_availability import ModelAvailability
 import difflib
 import errno
 from hashlib import sha256
@@ -14,14 +14,14 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 from opendirector.agent.command_help import COMMANDS, EXCLUDED, command_help
 from opendirector.domain.creation.base import agent_command_id
-from opendirector.application.creation_artifacts import publish_artifact
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_timeline_packages import CreationTimelinePackages
+from opendirector.application.creation.creation_artifacts import publish_artifact
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.timeline.creation_timeline_packages import CreationTimelinePackages
 from opendirector.domain.creation.timeline_packages import TimelinePackageExportFile, TimelinePackageImportFile
-from opendirector.application.creation_canvas import CreationCanvas
+from opendirector.application.creation.creation_canvas import CreationCanvas
 from opendirector.application.prompt_optimization import AssistantModel, PromptOptimization, PromptOptimizationInput
 from opendirector.integrations.chat_completions import ChatCompletions
-from opendirector.application.voice_library import VoiceLibrary
+from opendirector.application.library.voice_library import VoiceLibrary
 from opendirector.domain.creation.assets import AssetDownloadFile, AssetProvenance
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import Query, COMMAND_MODELS, parse_command
@@ -235,7 +235,7 @@ def tools() -> list[dict]:
     result.append(tool_schema('timeline_package_export', 'Export an exact saved timeline revision to a new .timeline.zip file in the active execution directory. No editing session or open editor UI is required.', TimelinePackageExportFile.model_json_schema()))
     result.append(tool_schema('timeline_package_import', 'Import a .timeline.zip file from this execution directory. Reuse operationId and archiveFingerprint on retry. Omit replacement fields to create a new editable timeline.', TimelinePackageImportFile.model_json_schema()))
 
-    from opendirector.application.motion_composition import MotionEditInput
+    from opendirector.application.motion.motion_composition import MotionEditInput
     edit_schema = MotionEditInput.model_json_schema()
     edit_schema['properties'].update({
         'operationId': {'type': 'string', 'format': 'uuid'},
@@ -364,18 +364,18 @@ class AgentTools:
         if name in {'motion_skills', 'motion_skill_read', 'motion_scene', 'motion_edit', 'motion_inspect', 'motion_render'}:
             import json as _json
             import time as _time
-            from opendirector.application.creation_media_publication import (
+            from opendirector.application.creation.creation_media_publication import (
                 prepare_motion_publication,
                 publish_rendered_motion_mp4,
             )
-            from opendirector.application.motion_composition import (
+            from opendirector.application.motion.motion_composition import (
                 MotionEditInput,
                 edit_motion_document,
                 inspect_motion_document_scene,
                 write_motion_inspect_sheets,
             )
-            from opendirector.application.motion_skills import get_motion_skill_or_raise, motion_skills_catalog
-            from opendirector.application.motion_web_render import inspect_web_motion_frames, motion_web_render_manager
+            from opendirector.application.motion.motion_skills import get_motion_skill_or_raise, motion_skills_catalog
+            from opendirector.application.motion.motion_web_render import inspect_web_motion_frames, motion_web_render_manager
 
             def _resolve_work_dir() -> Path:
                 with self.projects.local.transaction() as db:
@@ -758,7 +758,7 @@ class AgentTools:
                 return await executor.status(project_id, query.objectId)
             generation = self.generation
             if generation is None and query.type == 'generation.precheck':
-                from opendirector.application.creation_generation import CreationGeneration
+                from opendirector.application.creation.creation_generation import CreationGeneration
                 generation = CreationGeneration(self.projects, self.configs, availability=self.availability)
                 generation.voices = self.voices
             result = await CreationCanvas(self.projects).query(query, generation=generation, availability=self.availability)

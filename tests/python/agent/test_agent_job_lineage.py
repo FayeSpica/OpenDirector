@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.domain.creation.base import agent_command_id
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.generation import Job

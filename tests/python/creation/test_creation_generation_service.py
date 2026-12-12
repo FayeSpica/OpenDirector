@@ -7,12 +7,12 @@ from uuid import UUID, uuid4
 import pytest
 from PIL import Image
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import asset_ref, resolved_inputs
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import asset_ref, resolved_inputs
+from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.generation import PromptText
-from opendirector.domain.image_presets import FOUR_VIEW_FACE_EMPHASIS, FOUR_VIEW_FACE_TEXT, FOUR_VIEW_TEXT, PRESETS
+from opendirector.domain.media.image_presets import FOUR_VIEW_FACE_EMPHASIS, FOUR_VIEW_FACE_TEXT, FOUR_VIEW_TEXT, PRESETS
 from opendirector.infrastructure.model_configs import ModelConfigs
 from test_creation_canvas_service import project, media, send, text_material, ver
 
@@ -256,7 +256,7 @@ async def test_hidden_source_generation_frozen_history_restart_and_idempotent_co
     # Restore the original acceptance scenario: the source remains hidden
     # when the job is accepted, and its active reference is a real input.
     assert resolved_inputs(snapshot, spec.id)[0].asset.assetId == asset.id
-    from opendirector.application.creation_canvas import current_generation_inputs
+    from opendirector.application.creation.creation_canvas import current_generation_inputs
     assert current_generation_inputs(snapshot, snapshot.generationSpecs[-1], None)[1][0].asset.assetId == asset.id
     assert not snapshot.canvasItems[0].visible
     target, spec = snapshot.canvasItems[-1], snapshot.generationSpecs[-1]
@@ -302,7 +302,7 @@ async def test_hidden_source_generation_frozen_history_restart_and_idempotent_co
 @pytest.mark.parametrize('binding', ['follow_current', 'pinned'])
 @pytest.mark.parametrize('hidden_by', ['source', 'group'])
 async def test_hidden_reference_keeps_structured_prompt_and_real_frozen_input(project, binding, hidden_by):
-    from opendirector.application.creation_canvas import asset_ref, current_generation_inputs
+    from opendirector.application.creation.creation_canvas import asset_ref, current_generation_inputs
     store, pid, session = project
     provider = Provider()
     runner, config = runtime(project, provider)

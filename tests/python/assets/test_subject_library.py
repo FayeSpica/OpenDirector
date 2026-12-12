@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from test_library import app, client, store, png, upload
 from test_creation_canvas_service import project, send, ver
-from opendirector.application.creation_canvas import asset_ref
+from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.infrastructure.creation_uploads import CreationUploads
 
 
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.cpu
 def test_subject_slot_validation_uses_actual_media_and_fifteen_second_limit(tmp_path):
     import wave
     import pytest
-    from opendirector.application.subject_library import SubjectLibrary
+    from opendirector.application.library.subject_library import SubjectLibrary
     from opendirector.domain.projects import ProjectError
     for seconds in (10, 16):
         path = tmp_path / f'voice-{seconds}.bin'
@@ -84,8 +84,8 @@ def register_image(project, color='red'):
 
 
 def test_import_snapshot_is_verified_and_undo_is_one_atomic_operation(project):
-    from opendirector.application.subject_library import SubjectLibrary
-    from opendirector.application.library import Library
+    from opendirector.application.library.subject_library import SubjectLibrary
+    from opendirector.application.library.library import Library
     from opendirector.domain.creation.library import LibrarySubjectSnapshot
     store, pid, session = project
     library = Library(store)
@@ -116,7 +116,7 @@ def test_import_snapshot_is_verified_and_undo_is_one_atomic_operation(project):
     assert store.snapshot(pid) == current
     # Project copies remain readable after the library's last blob owner is purged.
     library.trash([source.id, saved.id]); library.purge()
-    from opendirector.application.creation_assets import CreationAssets
+    from opendirector.application.library.creation_assets import CreationAssets
     stream, _ = CreationAssets(store).open_media(pid, asset.id)
     with stream:
         assert stream.read() == png('red')

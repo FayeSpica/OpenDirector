@@ -76,8 +76,8 @@ def test_pre_text_commits_reopen_and_replay_without_rewriting_fingerprints(tmp_p
 
 @pytest.mark.parametrize('actor', ['ui', 'agent'])
 def test_saved_text_fonts_order_and_source_survive_restart_and_shared_editor_save(tmp_path, actor):
-    from opendirector.application.creation_tool_assets import CreationToolAssets
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+    from opendirector.application.creation.creation_canvas import asset_ref
     from opendirector.domain.creation.assets import AssetProvenance
     from uuid import uuid4
     store=CreationProjects(LocalProjects(tmp_path));pid=uuid4();session=str(uuid4())

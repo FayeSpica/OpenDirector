@@ -7,11 +7,11 @@ from uuid import UUID, uuid4
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_canvas import asset_ref
-from opendirector.application.creation_history import CreationHistory
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.tool_operations import TOOLS, Output
-from opendirector.application.tool_tasks import ToolTasks
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.application.creation.creation_history import CreationHistory
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.tool_operations import TOOLS, Output
+from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.creation.canvas import media_card_size
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.projects import ProjectError
@@ -39,7 +39,7 @@ def test_media_card_size_matches_pixels_and_compacts_audio():
 def test_result_titles_stay_named_after_their_preset_without_collisions():
     from types import SimpleNamespace
 
-    from opendirector.application.creation_tool_drafts import result_title
+    from opendirector.application.media_tools.creation_tool_drafts import result_title
 
     def snapshot(*titles):
         return SimpleNamespace(canvasItems=[SimpleNamespace(id=uuid4(), title=title, visible=True)
@@ -62,7 +62,7 @@ def test_result_titles_stay_named_after_their_preset_without_collisions():
 @pytest.mark.parametrize('suffix', ['²', '①', '٢', '２'])
 def test_result_titles_treat_unicode_digit_suffixes_as_ordinary_text(suffix):
     from types import SimpleNamespace
-    from opendirector.application.creation_tool_drafts import result_title
+    from opendirector.application.media_tools.creation_tool_drafts import result_title
 
     title = f'Area m {suffix}'
     snapshot = SimpleNamespace(canvasItems=[
@@ -266,7 +266,7 @@ def test_wrong_actual_mask_dimensions_are_rejected_without_acceptance(prepared):
 
 @pytest.mark.parametrize('changed', [False, True])
 def test_accepted_model_selection_is_fixed_and_reconfiguration_cannot_redirect_call(prepared, monkeypatch, changed):
-    from opendirector.domain.capabilities import MediaResult
+    from opendirector.domain.providers.capabilities import MediaResult
     from opendirector.integrations.model_adapters import OpenAIImages
     store, pid, session, service, value, _, _, _ = prepared
     selected = service.configs.save('image', 'http://fixture.invalid/v1', 'Qwen/Qwen-Image-2.1', '', connection_type='self_hosted', protocol='openai')

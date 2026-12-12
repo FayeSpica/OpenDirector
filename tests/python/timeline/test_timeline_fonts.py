@@ -89,9 +89,9 @@ def test_cmap_coverage_uses_content_identity_and_rejects_missing_characters(tmp_
 
 
 from test_creation_canvas_service import project, send, ver
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import asset_ref
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.assets import AssetProvenance
 from uuid import uuid4
 
@@ -143,7 +143,7 @@ def test_editor_save_revalidates_font_coverage_and_preserves_accepted_document(p
 
 
 def test_timeline_source_refs_are_deterministic_and_include_retained_font_and_text(project, tmp_path):
-    from opendirector.application.creation_timeline import timeline_source_refs
+    from opendirector.application.timeline.creation_timeline import timeline_source_refs
     from opendirector.domain.creation.editors import TimelineDocument
     document, font, source = timeline_document(project, tmp_path)
     doc = TimelineDocument.model_validate(document)
@@ -151,7 +151,7 @@ def test_timeline_source_refs_are_deterministic_and_include_retained_font_and_te
 
 
 def test_retained_font_and_text_sources_have_usage_and_delete_protection(project, tmp_path):
-    from opendirector.application.creation_history import CreationHistory
+    from opendirector.application.creation.creation_history import CreationHistory
     from test_creation_history_service import deletion
     store, pid, session = project
     document, font, source = timeline_document(project, tmp_path)

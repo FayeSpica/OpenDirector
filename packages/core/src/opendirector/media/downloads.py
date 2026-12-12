@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from opendirector.domain.url_import import MAX_DOWNLOAD_BYTES, MAX_DOWNLOAD_SECONDS, url_import_error
+from opendirector.domain.library.url_import import MAX_DOWNLOAD_BYTES, MAX_DOWNLOAD_SECONDS, url_import_error
 
 MAX_URL_LENGTH = 2048
 MAX_DOWNLOAD_HEIGHT = 1080

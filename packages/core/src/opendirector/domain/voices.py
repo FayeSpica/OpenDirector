@@ -4,9 +4,9 @@ import json
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-from .minimax_speech import MINIMAX_SPEECH_MODELS, is_minimax_speech
-from .moss_speech import is_moss_speech
-from .zhipu_speech import is_zhipu_speech
+from .providers.minimax_speech import MINIMAX_SPEECH_MODELS, is_minimax_speech
+from .providers.moss_speech import is_moss_speech
+from .providers.zhipu_speech import is_zhipu_speech
 from .projects import ProjectError
 
 # Character limits and the corresponding error for each upload metadata field.

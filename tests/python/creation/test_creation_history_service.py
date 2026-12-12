@@ -1,8 +1,8 @@
 from uuid import uuid4
 import pytest
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_history import CreationHistory
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_history import CreationHistory
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -461,8 +461,8 @@ def test_asset_list_visibility_uses_all_owners_and_group_visibility_before_pagin
 def test_asset_categories_include_subject_and_timeline_nodes_with_counts_before_paging(project):
     from io import BytesIO
     from PIL import Image
-    from opendirector.application.creation_assets import CreationAssets
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.library.creation_assets import CreationAssets
+    from opendirector.application.creation.creation_canvas import asset_ref
 
     store, pid, session = project
     image = BytesIO()
@@ -515,7 +515,7 @@ def test_asset_categories_include_subject_and_timeline_nodes_with_counts_before_
 
 
 def test_asset_used_only_by_an_active_pinned_reference_stays_listed_after_becoming_a_source(project):
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.creation.creation_canvas import asset_ref
     store, pid, session = project
     assert send(store, pid, 'asset.writeText', session=session, name='pinned.md', text='fixed').status == 'applied'
     source = store.snapshot(pid).assets[-1]

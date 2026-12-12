@@ -15,8 +15,8 @@ import pytest
 
 from generation_helpers import command, new_project, prepared, settled
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.generation import ImageExecution, ImageParameters
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.input_rules import input_rules

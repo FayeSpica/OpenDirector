@@ -6,9 +6,9 @@ from uuid import UUID, uuid4
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_canvas import CreationCanvas, asset_ref, resolved_inputs
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_history import CreationHistory
+from opendirector.application.creation.creation_canvas import CreationCanvas, asset_ref, resolved_inputs
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_history import CreationHistory
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -370,7 +370,7 @@ async def test_two_runtime_owners_cannot_submit_the_same_durable_job_twice(proje
 
 @pytest.mark.anyio
 async def test_text_agent_preserves_manual_versions_and_new_handwriting_requires_explicit_result_selection(project):
-    from opendirector.application.creation_canvas import current_asset
+    from opendirector.application.creation.creation_canvas import current_asset
     store, pid, session = project
     provider = Provider()
     runner, config = runtime(project, provider)

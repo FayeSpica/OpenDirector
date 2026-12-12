@@ -12,8 +12,8 @@ import pytest
 from opendirector.agent.context import RunContext
 from opendirector.agent.gateway import ToolGateway
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import DOWNSTREAM, asset_ref, resolved_inputs
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import DOWNSTREAM, asset_ref, resolved_inputs
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs

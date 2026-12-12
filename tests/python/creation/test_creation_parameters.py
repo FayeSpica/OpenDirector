@@ -13,10 +13,10 @@ import httpx
 from PIL import Image
 import pytest
 
-from opendirector.application import creation_generation
-from opendirector.application.creation_canvas import asset_ref
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation import creation_generation
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -292,7 +292,7 @@ async def test_recovered_music_job_sends_the_seed_fixed_at_acceptance(project,mo
     ({'support': 'unsupported'}, False),
 ])
 async def test_music_checks_the_seed_that_is_saved_and_sent(project, monkeypatch, seed_constraint, accepted):
-    from opendirector.application.model_availability import ModelAvailability
+    from opendirector.application.providers.model_availability import ModelAvailability
     from opendirector.integrations.capability_probe import CapabilityProbe
     from test_model_availability import document
 
@@ -547,7 +547,7 @@ async def test_seedance_audio_ratio_duration_and_resolution_reach_wire(project, 
 
 def test_unsupported_image_output_draft_blocks_only_its_own_generation(project):
     """#86: a 1:1 draft on an auto-only adapter must not make the canvas query fail."""
-    from opendirector.application.creation_canvas import CreationCanvas
+    from opendirector.application.creation.creation_canvas import CreationCanvas
     store, pid, session = project
 
     def handler(request):  # pragma: no cover - the query must never call the model

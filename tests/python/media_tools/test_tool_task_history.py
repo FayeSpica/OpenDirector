@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects
@@ -36,7 +36,7 @@ def tool_project(tmp_path):
     projects.open(project_id, session)
     assets = CreationToolAssets(projects)
     source = assets.import_file(project_id, str(uuid4()), 'source.png', png(), session)
-    from opendirector.application.creation_canvas import asset_ref
+    from opendirector.application.creation.creation_canvas import asset_ref
     material = assets.assets.get(project_id, source['id'])
     receipt = projects.execute(parse_command(dict(commandId=uuid4(), projectId=project_id, type='canvas.show',
         payload=dict(item=dict(id=node_id, projectId=project_id, kind='image', binding=dict(role='material', objectRef=asset_ref(material)))))), session=session)
@@ -188,7 +188,7 @@ def test_pending_target_contract_rejects_partial_or_source_identities(tool_proje
 
 
 def test_multi_output_identities_use_the_target_only_for_the_matching_first_kind():
-    from opendirector.application.tool_tasks import output_item_id
+    from opendirector.application.media_tools.tool_tasks import output_item_id
     task = dict(id=str(uuid4()), canvas=dict(targetNodeId=str(uuid4()), targetKind='video'))
     assert output_item_id(task, 0, 'video') == task['canvas']['targetNodeId']
     assert output_item_id(task, 0, 'image') != task['canvas']['targetNodeId']
@@ -199,7 +199,7 @@ def test_multi_output_identities_use_the_target_only_for_the_matching_first_kind
 @pytest.mark.parametrize('model_kind', ['vision', 'image', 'video'])
 def test_selection_route_uses_owned_assets_in_unified_projects(tool_project, monkeypatch, model_kind):
     import base64
-    from opendirector.domain.capabilities import Segment
+    from opendirector.domain.providers.capabilities import Segment
     from opendirector.integrations.model_adapters import VllmOmniSegmentation
     store, projects, assets, project_id, session, source, _, factory = tool_project
     configs = ModelConfigs(store.repository)

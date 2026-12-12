@@ -7,7 +7,7 @@ import httpx
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_generation import CreationGeneration
 from generation_helpers import new_project, prepared, tasks
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.projects import ProjectError

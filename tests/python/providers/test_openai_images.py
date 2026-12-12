@@ -14,12 +14,12 @@ import httpx
 from PIL import Image
 import pytest
 
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from generation_helpers import new_project, prepared, tasks
 from opendirector.domain.input_rules import input_rules
 from opendirector.infrastructure.model_configs import ModelConfigs
-from opendirector.domain.capabilities import ImageRequest
+from opendirector.domain.providers.capabilities import ImageRequest
 from opendirector.domain.generation import GenerationError
 from opendirector.integrations.model_adapters import OpenAIImages, adapter_for
 from opendirector.integrations.providers import GenerationProviders

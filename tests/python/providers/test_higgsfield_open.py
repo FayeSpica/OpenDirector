@@ -12,11 +12,11 @@ from PIL import Image
 import pytest
 
 from opendirector.agent.tools import AgentTools
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.generation import GenerationError
-from opendirector.domain.higgsfield import BASE, MODEL, parameters
+from opendirector.domain.providers.higgsfield import BASE, MODEL, parameters
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.generation_results import GenerationResults
 from opendirector.infrastructure.model_configs import ModelConfigs

@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from opendirector.application.creation_tool_assets import CreationToolAssets
-from opendirector.application.model_availability import ModelAvailability
-from opendirector.application.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+from opendirector.application.providers.model_availability import ModelAvailability
+from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.capability_probe import CapabilityProbe
@@ -121,7 +121,7 @@ def video_service(clip, mode, *, model='MiniMaxAI/MiniMax-H3', generation_limit=
 ])
 def test_generation_frame_limit_matches_http_and_saved_execution(generation_project, clip, model, seconds, frames, maximum):
     from generation_helpers import command
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.integrations.generation_capability_parameters import generation_capability_parameters
     from opendirector.integrations.providers import GenerationProviders
     from test_request_capability_acceptance import submit
@@ -376,7 +376,7 @@ def test_video_edits_check_actual_uploads_before_acceptance(project, clip, entry
 ])
 def test_generation_entries_distinguish_references_from_fixed_or_editing_inputs(
         generation_project, clip, entry, mode, kind, role, accepted):
-    from opendirector.application.creation_generation import CreationGeneration
+    from opendirector.application.creation.creation_generation import CreationGeneration
     from opendirector.integrations.providers import GenerationProviders
     from generation_helpers import command
     from test_creation_canvas_service import send, ver
