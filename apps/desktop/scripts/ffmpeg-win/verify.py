@@ -8,6 +8,7 @@ import tempfile
 
 import numpy
 from PIL import Image
+from pillow_heif import register_heif_opener
 
 media = Path(sys.argv[1]).resolve()
 baseline = Path(sys.argv[2]).resolve()
@@ -41,6 +42,11 @@ missing = {}
 with tempfile.TemporaryDirectory() as tmp:
     os.chdir(tmp)
     Image.fromarray(numpy.zeros((96, 128, 3), dtype="uint8")).save("test.png")
+    register_heif_opener()
+    Image.new("RGB", (128, 96), "red").save("roundtrip.heic", quality=90)
+    with Image.open("roundtrip.heic") as image:
+        assert image.size == (128, 96) and image.convert("RGB").getpixel((64, 48))[0] > 230
+    print("HEIF encode and decode passed")
     for category in "encoders decoders filters muxers demuxers protocols hwaccels bsfs pix_fmts".split():
         before = set(capabilities(baseline, category))
         after = set(capabilities(ffmpeg, category))

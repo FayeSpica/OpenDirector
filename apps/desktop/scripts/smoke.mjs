@@ -84,7 +84,10 @@ try {
   };
  }
  for (let attempt = 0; attempt < 3; attempt++) {
-  const child = spawn(binary, ['--smoke'], {
+  // Exercise Chromium fallback when the OS language has no packaged locale.
+  const args = ['--smoke'];
+  if (process.platform === 'win32' && attempt === 1) args.push('--lang=fr-FR');
+  const child = spawn(binary, args, {
     env: {
       ...process.env,
       ...userShellEnv,
