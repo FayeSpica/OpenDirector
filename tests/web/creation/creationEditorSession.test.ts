@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
-import { prepareProjectEditorItem } from "../../../src/canvas/assistantResultEditors.ts";
+import { prepareProjectEditorItem } from "../../../src/features/assistant/assistantResultEditors.ts";
 import {
   CreationClient,
   CreationCommandError,

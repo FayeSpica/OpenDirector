@@ -22,7 +22,7 @@ try {
     route.fulfill({ contentType: "text/html", body: "<html><body></body></html>" }));
   await seed.goto(`${base}/`);
   const fixture = await seed.evaluate(async () => {
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const { importWorkspaceDocument } = await import("/src/backend/workspace.ts");
     const { releaseBackendProject } = await import("/src/backend/projects.ts");
     const canvas = document.createElement("canvas");

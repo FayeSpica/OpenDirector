@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createZip } from "../../../src/canvas/zipArchive.ts";
+import { createZip } from "../../../src/features/library/zipArchive.ts";
 import {
   EXAMPLE_MAX_BYTES,
   ExampleError,
   fetchExampleBytes,
   fetchExampleCanvas,
   normalizeToCanvas,
-} from "../../../src/canvas/workspace/example/exampleDownload.ts";
-import type { ExampleEntry } from "../../../src/canvas/workspace/example/exampleCatalog.ts";
+} from "../../../src/features/canvas/workspace/example/exampleDownload.ts";
+import type { ExampleEntry } from "../../../src/features/canvas/workspace/example/exampleCatalog.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

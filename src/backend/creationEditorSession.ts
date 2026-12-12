@@ -1,7 +1,7 @@
 import type { CanvasItem, ProjectSnapshot } from "../contracts/generated.ts";
-import type { CanvasDocument, CanvasNodeData } from "../canvas/model.ts";
-import { applyCommand } from "../canvas/model.ts";
-import { updateStack } from "../canvas/operations.ts";
+import type { CanvasDocument, CanvasNodeData } from "../features/providers/model.ts";
+import { applyCommand } from "../features/providers/model.ts";
+import { updateStack } from "../features/canvas/operations.ts";
 import {
   CreationClient,
   CreationCommandError,

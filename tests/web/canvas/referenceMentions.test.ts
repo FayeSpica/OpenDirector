@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileName } from "../../../src/backend/generation.ts";
-import { assetDisplayName } from "../../../src/canvas/assetNames.ts";
-import { createNode } from "../../../src/canvas/model.ts";
-import { referenceCandidates } from "../../../src/canvas/referenceCandidates.ts";
+import { assetDisplayName } from "../../../src/features/library/assetNames.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
+import { referenceCandidates } from "../../../src/features/canvas/referenceCandidates.ts";
 import {
   insertMention,
   isCaretNavigationKey,
@@ -12,7 +12,7 @@ import {
   mentionRange,
   slashRange,
   nodeMentionOptions,
-} from "../../../src/canvas/referenceMentions.ts";
+} from "../../../src/features/canvas/referenceMentions.ts";
 
 test("asset labels collapse repeated media extensions but retain independent identities", () => {
   for (const [name, expected] of [

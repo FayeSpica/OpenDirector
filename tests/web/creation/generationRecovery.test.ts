@@ -6,7 +6,7 @@ import {
   parseGenerationJob,
   reconcileGenerationJobs,
   type GenerationJob,
-} from "../../../src/canvas/generationHistory.ts";
+} from "../../../src/features/canvas/generationHistory.ts";
 
 const job: GenerationJob = {
   id: "history",

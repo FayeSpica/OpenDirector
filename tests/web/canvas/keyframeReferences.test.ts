@@ -9,8 +9,8 @@ import {
   keyframeFrame,
   pinnedFrameSeconds,
 } from "../../../src/backend/rules.ts";
-import { mapSettingsNodeReferences } from "../../../src/canvas/model.ts";
-import { continuesOwnClip } from "../../../src/canvas/nodeActionWorkflow.ts";
+import { mapSettingsNodeReferences } from "../../../src/features/providers/model.ts";
+import { continuesOwnClip } from "../../../src/features/canvas/nodeActionWorkflow.ts";
 import type { CanvasItem, GenerationSpec, ProjectSnapshot } from "../../../src/contracts/generated.ts";
 
 const follow = (id: string) => ({ binding: "follow_current", role: "reference", source: { id } });

@@ -23,8 +23,8 @@ import {
   createDocument,
   createNode,
   type CanvasDocument,
-} from "../../../src/canvas/model.ts";
-import { EXAMPLE_PROJECT_TITLE } from "../../../src/canvas/assets.ts";
+} from "../../../src/features/providers/model.ts";
+import { EXAMPLE_PROJECT_TITLE } from "../../../src/features/library/assets.ts";
 
 /** Entry/session orchestration; projection round-trips are exercised separately. */
 let heartbeat: (() => void) | undefined;

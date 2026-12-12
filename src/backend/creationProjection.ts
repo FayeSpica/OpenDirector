@@ -1,6 +1,6 @@
 /** React Flow is a projection. These adapters translate typed editor/media
  * values; no browser URL is ever put into the authoritative project. */
-import { dataUrlToBlob } from "../canvas/downloadAssets.ts";
+import { dataUrlToBlob } from "../features/library/downloadAssets.ts";
 import type {
   Asset,
   AssetRef,
@@ -26,16 +26,16 @@ import {
   type CanvasNode,
   type CanvasResource,
   type GenerationSettings,
-} from "../canvas/model.ts";
+} from "../features/providers/model.ts";
 import { tNow } from "../i18n/messages.ts";
 import {
   createLocalStage,
   parseLocalStageValue,
-} from "../canvas/stageDocument.ts";
-import { mediaBlobDataUrl } from "../canvas/localMediaRuntime.ts";
-import { generationContentPatch } from "../canvas/generationReferenceContent.ts";
-import { audioTaskParameters } from "../canvas/audioTask.ts";
-import { assemblyResource, staleAssembly } from "../canvas/editorAssembly.ts";
+} from "../features/media-tools/stageDocument.ts";
+import { mediaBlobDataUrl } from "../features/media-tools/localMediaRuntime.ts";
+import { generationContentPatch } from "../features/canvas/generationReferenceContent.ts";
+import { audioTaskParameters } from "../features/media-tools/audioTask.ts";
+import { assemblyResource, staleAssembly } from "../features/media-tools/editorAssembly.ts";
 import { RULE_FACTS } from "../contracts/ruleFacts.generated.ts";
 import { canvasReferenceFrameTime, canvasReferenceRole, MUSIC_SECONDS } from "./rules.ts";
 import {
@@ -53,9 +53,9 @@ import { sameJsonValue } from "./sameJsonValue.ts";
 import {
   classifyImportFile,
   readEditorResource,
-} from "../canvas/editorMedia.ts";
-import { copyMotionWebDoc, type MotionWebDoc } from "../canvas/motion/motionWebDoc.ts";
-import { sanitizeMotionChatHistory } from "../canvas/motion/motionPresets.ts";
+} from "../features/media-tools/editorMedia.ts";
+import { copyMotionWebDoc, type MotionWebDoc } from "../features/motion/motionWebDoc.ts";
+import { sanitizeMotionChatHistory } from "../features/motion/motionPresets.ts";
 
 /** Every comparison here is over a document that carries its media inline, so
  * it reads the values instead of serializing both sides to compare strings. */
@@ -279,7 +279,7 @@ export class CreationProjection {
   }
 
   private async timelineResourceRef(
-    view: import("../canvas/model.ts").TimelineTextSourceView,
+    view: import("../features/providers/model.ts").TimelineTextSourceView,
     kind: "file" | "text",
     fallbackIdentity: string,
   ): Promise<AssetRef> {

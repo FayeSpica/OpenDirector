@@ -5,13 +5,13 @@ import {
   createNode,
   applyCommand,
   type SubjectData,
-} from "../../../src/canvas/model.ts";
+} from "../../../src/features/providers/model.ts";
 import {
   librarySubjectCommand,
   subjectImportSelection,
   subjectTargetIdentity,
   mergeLibrarySubjectImport,
-} from "../../../src/canvas/subjectLibraryImport.ts";
+} from "../../../src/features/library/subjectLibraryImport.ts";
 const media: SubjectData = {
   category: "character",
   description: "Library annotation",

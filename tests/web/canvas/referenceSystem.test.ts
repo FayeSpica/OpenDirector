@@ -4,24 +4,24 @@ import {
   applyCommand,
   createDocument,
   createNode,
-} from "../../../src/canvas/model.ts";
+} from "../../../src/features/providers/model.ts";
 import {
   generationContent,
   generationContentPatch,
   nodeReferenceAsset,
-} from "../../../src/canvas/generationReferenceContent.ts";
-import { referenceContentCommand } from "../../../src/canvas/generationReferenceEdit.ts";
+} from "../../../src/features/canvas/generationReferenceContent.ts";
+import { referenceContentCommand } from "../../../src/features/canvas/generationReferenceEdit.ts";
 import {
   currentReferences,
   referencePart,
-} from "../../../src/canvas/chatReferenceContent.ts";
-import { referenceCandidates } from "../../../src/canvas/referenceCandidates.ts";
-import { cutSelection, pasteFragment, ungroupSelection } from "../../../src/canvas/operations.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
+} from "../../../src/features/assistant/chatReferenceContent.ts";
+import { referenceCandidates } from "../../../src/features/canvas/referenceCandidates.ts";
+import { cutSelection, pasteFragment, ungroupSelection } from "../../../src/features/canvas/operations.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
 import {
   generationDefaults,
   generationReferenceIssue,
-} from "../../../src/canvas/generationCatalog.ts";
+} from "../../../src/features/canvas/generationCatalog.ts";
 
 const fixture = () => {
   const source = createNode("image", undefined, {
@@ -296,7 +296,7 @@ test("structured content round-trips independently of names and plain typed labe
 
 test("copying targets preserves external sources and remaps internal and repeated fixed references", async () => {
   const { copySelection, pasteFragment } =
-    await import("../../../src/canvas/operations.ts");
+    await import("../../../src/features/canvas/operations.ts");
   const { source, target, doc } = fixture();
   const part = referencePart(nodeReferenceAsset(source, crypto.randomUUID()));
   const linked = applyCommand(
@@ -351,7 +351,7 @@ test("copying targets preserves external sources and remaps internal and repeate
 
 test("speech uses only authored text even when historical context remains in its document", async () => {
   const { generationPrompt } =
-    await import("../../../src/canvas/generationReferenceContent.ts");
+    await import("../../../src/features/canvas/generationReferenceContent.ts");
   const source = fixture().source;
   const content = [
     referencePart(nodeReferenceAsset(source)),
@@ -369,7 +369,7 @@ test("speech uses only authored text even when historical context remains in its
 
 test("provider inputs follow first inline occurrence rather than source placement order", async () => {
   const { incomingReferenceNodes } =
-    await import("../../../src/canvas/generationReferenceContent.ts");
+    await import("../../../src/features/canvas/generationReferenceContent.ts");
   const { doc, source, target } = fixture();
   const other = createNode("image", undefined, {
     title: "Image",
@@ -436,7 +436,7 @@ test("first/last frame editing fills explicit slots and rejects the third source
 
 test("text context and subject resources use the same type rules as actual model inputs", async () => {
   const { generationActiveReferences } =
-    await import("../../../src/canvas/generationCatalog.ts");
+    await import("../../../src/features/canvas/generationCatalog.ts");
   const text = createNode("text", undefined, { text: "Instructions" });
   assert.equal(
     generationReferenceIssue(text, generationDefaults("image")),

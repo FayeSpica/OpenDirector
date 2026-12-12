@@ -62,7 +62,7 @@ try {
     await page.goto(base + "/");
     const fixture = await page.evaluate(async (video) => {
       const { createDocument, createNode } =
-        await import("/src/canvas/model.ts");
+        await import("/src/features/providers/model.ts");
       const { importWorkspaceDocument } =
         await import("/src/backend/workspace.ts");
       const image = (id, hue) => {

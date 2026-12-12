@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readDOM, editContent } from "../../../src/canvas/chatReferenceDOM.ts";
+import { readDOM, editContent } from "../../../src/features/assistant/chatReferenceDOM.ts";
 
 test("a browser's lone empty line is empty content, while real line breaks remain", () => {
   const previousElement = globalThis.HTMLElement;
@@ -43,8 +43,8 @@ test("consuming a skill command preserves references and surrounding text", () =
 
 
 test("skill tokens retain their document position and occupy one editing unit", async () => {
-  const { editingText } = await import("../../../src/canvas/chatReferenceDOM.ts");
-  const { contentText, referenceIds, validContent } = await import("../../../src/canvas/chatReferenceContent.ts");
+  const { editingText } = await import("../../../src/features/assistant/chatReferenceDOM.ts");
+  const { contentText, referenceIds, validContent } = await import("../../../src/features/assistant/chatReferenceContent.ts");
   const reference = {type: "reference" as const, assetId: "image", name: "source.png", fingerprint: null};
   const content = [reference, {type: "text" as const, text: " /skill trailing"}];
   const inserted = editContent(content, {start: 2, end: 8}, [{type: "skill", name: "character-replacement"}]);
@@ -57,7 +57,7 @@ test("skill tokens retain their document position and occupy one editing unit", 
 });
 
 test("the caret after a preset chip lands before the summary note", async () => {
-  const { select } = await import("../../../src/canvas/chatReferenceDOM.ts");
+  const { select } = await import("../../../src/features/assistant/chatReferenceDOM.ts");
   class Element {
     dataset: Record<string, string> = {};
     nodeType = 1;

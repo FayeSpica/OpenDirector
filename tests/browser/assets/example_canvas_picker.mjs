@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import catalog from "../../../apps/api/src/opendirector_api/example-canvases.json" with { type: "json" };
-import { buildCanvasArchive } from "../../../src/canvas/canvasArchive.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { createZip } from "../../../src/canvas/zipArchive.ts";
+import { buildCanvasArchive } from "../../../src/features/library/canvasArchive.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { createZip } from "../../../src/features/library/zipArchive.ts";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright-core");
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";

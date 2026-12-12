@@ -1,4 +1,4 @@
-import { type CanvasDocument } from "../canvas/model.ts";
+import { type CanvasDocument } from "../features/providers/model.ts";
 import type {
   CommandReceipt,
   ProjectSnapshot,

@@ -4,11 +4,11 @@ import {
   createDocument,
   createNode,
   type CanvasNode,
-} from "../../../src/canvas/model.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { newNodeGenerationSettings } from "../../../src/canvas/modelResolution.ts";
-import { appendServiceResults } from "../../../src/canvas/linkedResults.ts";
-import { isGenerationSettings } from "../../../src/canvas/dataBoundary.ts";
+} from "../../../src/features/providers/model.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { newNodeGenerationSettings } from "../../../src/features/providers/modelResolution.ts";
+import { appendServiceResults } from "../../../src/features/canvas/linkedResults.ts";
+import { isGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
 import {
   backendBlocker,
   backendReferenceIssue,

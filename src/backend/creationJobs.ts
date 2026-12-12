@@ -1,11 +1,11 @@
 import { creationClient, currentAsset } from "./creationClient.ts";
 import type { Asset, ProjectSnapshot } from "../contracts/generated.ts";
-import type { GenerationJob } from "../canvas/generationHistory.ts";
+import type { GenerationJob } from "../features/canvas/generationHistory.ts";
 import {
   GENERATION_LABELS,
   generationPhase,
-} from "../canvas/generationActivity.ts";
-import { generationFailureMessage } from "../canvas/generationFailureText.ts";
+} from "../features/canvas/generationActivity.ts";
+import { generationFailureMessage } from "../features/canvas/generationFailureText.ts";
 import { getActiveLocale, tNow } from "../i18n/messages.ts";
 
 /** Activity is snapshot metadata: it must never wait for historical media. */

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
-import sources from "../../../src/canvas/modelBrands.json" with { type: "json" };
-import { modelBrand } from "../../../src/canvas/modelBrands.ts";
+import sources from "../../../src/features/providers/modelBrands.json" with { type: "json" };
+import { modelBrand } from "../../../src/features/providers/modelBrands.ts";
 
 test("model brands recognize organizations and known bare names without assigning unknown aliases", () => {
   assert.equal(modelBrand("MiniMaxAI/MiniMax-H3")?.org, "MiniMaxAI");

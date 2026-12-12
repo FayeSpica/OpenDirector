@@ -1,4 +1,4 @@
-import { generationEditIdentity } from "../../../src/canvas/generationSettings.ts";
+import { generationEditIdentity } from "../../../src/features/canvas/generationSettings.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fingerprint } from "../../../src/backend/generation.ts";
@@ -10,19 +10,19 @@ import {
 import {
   currentReferences,
   referencePart,
-} from "../../../src/canvas/chatReferenceContent.ts";
+} from "../../../src/features/assistant/chatReferenceContent.ts";
 import {
   classifyImportFile,
   readEditorResource,
-} from "../../../src/canvas/editorMedia.ts";
-import { referenceContentCommand } from "../../../src/canvas/generationReferenceEdit.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
+} from "../../../src/features/media-tools/editorMedia.ts";
+import { referenceContentCommand } from "../../../src/features/canvas/generationReferenceEdit.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
 import {
   assetOptionId,
   referenceCandidates,
-} from "../../../src/canvas/referenceCandidates.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
-import { uploadIssue } from "../../../src/canvas/uploadPolicy.ts";
+} from "../../../src/features/canvas/referenceCandidates.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
+import { uploadIssue } from "../../../src/features/library/uploadPolicy.ts";
 
 test("direct replacement preserves type; global, subject and timeline uploads use their own rules", () => {
   for (const target of ["image", "video", "audio", "text"] as const)

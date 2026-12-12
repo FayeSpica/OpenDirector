@@ -4,11 +4,11 @@ import test from "node:test";
 import { CreationClient, type CreationOperation } from "../../../src/backend/creationClient.ts";
 import { CreationProjection } from "../../../src/backend/creationProjection.ts";
 import { serviceGenerationSettings, type ModelConfig } from "../../../src/backend/rules.ts";
-import { copyGenerationSettings, isGenerationSettings, sameGenerationSettings } from "../../../src/canvas/dataBoundary.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { getNodeGenerationSettings } from "../../../src/canvas/generationSettings.ts";
-import { createNode } from "../../../src/canvas/model.ts";
-import { assistantToolText } from "../../../src/canvas/assistantToolText.ts";
+import { copyGenerationSettings, isGenerationSettings, sameGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { getNodeGenerationSettings } from "../../../src/features/canvas/generationSettings.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
+import { assistantToolText } from "../../../src/features/assistant/assistantToolText.ts";
 import { getActiveLocale, setActiveLocale } from "../../../src/i18n/messages.ts";
 import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
 

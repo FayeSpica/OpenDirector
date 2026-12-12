@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
 import {
   applyRecoveredGenerationResults,
   mergeGenerationJobs,
   parseGenerationJob,
   type GenerationJob,
-} from "../../../src/canvas/generationHistory.ts";
-import { createHistory, recordChange, undo } from "../../../src/canvas/history.ts";
+} from "../../../src/features/canvas/generationHistory.ts";
+import { createHistory, recordChange, undo } from "../../../src/features/canvas/history.ts";
 import {
   appendLinkedMediaResults,
   applyGenerationResults,
   type LinkedMediaResult,
-} from "../../../src/canvas/linkedResults.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
+} from "../../../src/features/canvas/linkedResults.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
 
 function fixture(kind: "image" | "video" | "audio" = "video") {
   const group = createNode("group", { x: 500, y: 100 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { turnRequest } from "../../../src/canvas/chatTurnRequest.ts";
+import { turnRequest } from "../../../src/features/assistant/chatTurnRequest.ts";
 import type { Conversation } from "../../../src/backend/chat.ts";
 
 const conversation = (patch: Partial<Conversation> = {}): Conversation => ({

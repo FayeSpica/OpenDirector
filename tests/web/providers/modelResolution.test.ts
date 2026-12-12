@@ -1,5 +1,5 @@
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { createNode } from "../../../src/canvas/model.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
 import { backendBlocker, backendDurations, backendResolutions, serviceAudioSettings, serviceGenerationSettings, serviceVoice } from "../../../src/backend/rules.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,9 +9,9 @@ import {
   applyModelResolution,
   newNodeGenerationSettings,
   resolveGenerationModel,
-} from "../../../src/canvas/modelResolution.ts";
+} from "../../../src/features/providers/modelResolution.ts";
 import { backendAspectRatios } from "../../../src/backend/rules.ts";
-import { hasFirstCanvasModel } from "../../../src/canvas/firstRunModels.ts";
+import { hasFirstCanvasModel } from "../../../src/features/providers/firstRunModels.ts";
 
 const config = (
   kind: ModelConfig["kind"],

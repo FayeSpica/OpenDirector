@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizePiTrace } from "../../../src/canvas/piTrace.ts";
+import { normalizePiTrace } from "../../../src/features/assistant/piTrace.ts";
 const parse = (records: unknown[]) => normalizePiTrace(records.map(record => JSON.stringify(record)).join("\n")).split("\n").filter(Boolean).map(line => JSON.parse(line));
 const message = (role: string, content: unknown, extra: Record<string, unknown> = {}) => ({ native: { type: "message_end", message: { role, content, timestamp: 1733234401000, ...extra } } });
 const call = (type: string, toolCallId: string, extra: Record<string, unknown> = {}) => ({ native: { type, toolCallId, toolName: "bash", ...extra } });

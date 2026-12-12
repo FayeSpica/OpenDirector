@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canvasReferenceRole, MUSIC_SECONDS } from "../../../src/backend/rules.ts";
-import { CONTENT_LIMIT, validContent } from "../../../src/canvas/chatReferenceContent.ts";
-import { copyGenerationSettings, isGenerationSettings } from "../../../src/canvas/dataBoundary.ts";
-import { DEFAULT_SETTINGS } from "../../../src/canvas/model.ts";
-import { FRAME_IMAGE_LIMIT } from "../../../src/canvas/frameReferences.ts";
-import { GENERATION_RATIOS } from "../../../src/canvas/generationCatalog.ts";
+import { CONTENT_LIMIT, validContent } from "../../../src/features/assistant/chatReferenceContent.ts";
+import { copyGenerationSettings, isGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
+import { DEFAULT_SETTINGS } from "../../../src/features/providers/model.ts";
+import { FRAME_IMAGE_LIMIT } from "../../../src/features/canvas/frameReferences.ts";
+import { GENERATION_RATIOS } from "../../../src/features/canvas/generationCatalog.ts";
 import {
   RULE_DERIVATION_VECTORS,
   RULE_FACTS,

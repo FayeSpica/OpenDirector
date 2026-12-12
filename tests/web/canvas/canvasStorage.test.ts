@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
 
 test("serialization round trips embedded assets, groups, edges and node generation settings", () => {
   const document = createDocument("示例画布");

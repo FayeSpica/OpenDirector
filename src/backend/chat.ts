@@ -1,6 +1,6 @@
 import { assistant as chineseAssistant } from "../i18n/messages/zh-CN/assistant.ts";
-import type { ReferenceContent } from "../canvas/chatReferenceContent.ts";
-import { defaultTranslate } from "../canvas/assistantTranslate.ts";
+import type { ReferenceContent } from "../features/assistant/chatReferenceContent.ts";
+import { defaultTranslate } from "../features/assistant/assistantTranslate.ts";
 import type { Translate } from "../i18n/I18nProvider.tsx";
 import { headers, json, request, responseError, storageRequest } from "./api.ts";
 

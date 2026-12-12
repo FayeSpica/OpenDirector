@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeAntigravityTrace } from "../../../src/canvas/antigravityTrace.ts";
-import { createTraceCursor } from "../../../src/canvas/traceCursor.ts";
+import { normalizeAntigravityTrace } from "../../../src/features/assistant/antigravityTrace.ts";
+import { createTraceCursor } from "../../../src/features/assistant/traceCursor.ts";
 
 const parse = (records: unknown[]) => normalizeAntigravityTrace(records.map(record => JSON.stringify(record)).join("\n"))
   .split("\n").filter(Boolean).map(line => JSON.parse(line));

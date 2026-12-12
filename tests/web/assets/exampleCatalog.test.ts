@@ -10,7 +10,7 @@ import {
   loadExampleCatalog,
   parseExampleCatalog,
   parseExampleEntry,
-} from "../../../src/canvas/workspace/example/exampleCatalog.ts";
+} from "../../../src/features/canvas/workspace/example/exampleCatalog.ts";
 
 const validItem = {
   id: "image-canvas",

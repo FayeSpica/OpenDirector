@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   clampSeekTime,
   formatMediaTime,
-} from "../../../src/canvas/mediaPlayback.ts";
+} from "../../../src/features/canvas/mediaPlayback.ts";
 
 test("formatMediaTime pads minutes and seconds", () => {
   assert.equal(formatMediaTime(0), "00:00");

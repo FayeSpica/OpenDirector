@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
 import {
   appendPendingResult,
   fillPendingResult,
@@ -9,16 +9,16 @@ import {
   placeToolResults,
   toolResultsPlaced,
   type LinkedMediaResult,
-} from "../../../src/canvas/linkedResults.ts";
+} from "../../../src/features/canvas/linkedResults.ts";
 import {
   generationActivities,
   jobActivities,
-} from "../../../src/canvas/generationActivity.ts";
+} from "../../../src/features/canvas/generationActivity.ts";
 import {
   estimatedProgress,
   expectedDuration,
   recordDuration,
-} from "../../../src/canvas/generationDurations.ts";
+} from "../../../src/features/canvas/generationDurations.ts";
 
 const image = (title: string): LinkedMediaResult => ({
   kind: "image",

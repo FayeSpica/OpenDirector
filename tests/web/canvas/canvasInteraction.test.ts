@@ -4,8 +4,8 @@ import { setActiveLocale } from "../../../src/i18n/messages.ts";
 import {
   buildCanvasArchive,
   readCanvasArchive,
-} from "../../../src/canvas/canvasArchive.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
+} from "../../../src/features/library/canvasArchive.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
 import {
   beginTransaction,
   commitTransaction,
@@ -13,14 +13,14 @@ import {
   executeCommand,
   undo,
   updateTransaction,
-} from "../../../src/canvas/history.ts";
+} from "../../../src/features/canvas/history.ts";
 import {
   applyCommand,
   createDocument,
   createNode,
-} from "../../../src/canvas/model.ts";
+} from "../../../src/features/providers/model.ts";
 import type { ModelConfig } from "../../../src/backend/rules.ts";
-import { presetImageTitles } from "../../../src/canvas/promptSkill.ts";
+import { presetImageTitles } from "../../../src/features/assistant/promptSkill.ts";
 import {
   authorFlowChanges,
   canvasKeyAction,
@@ -32,7 +32,7 @@ import {
   presetReferenceSources,
   serviceGenerationPlan,
   textGenerationPlan,
-} from "../../../src/canvas/workspaceInteraction.ts";
+} from "../../../src/features/canvas/workspaceInteraction.ts";
 
 setActiveLocale("zh-CN");
 

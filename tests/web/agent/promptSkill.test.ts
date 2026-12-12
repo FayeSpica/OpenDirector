@@ -9,12 +9,12 @@ import {
   supportsFaceEmphasis,
   withPresetPart,
   type PromptSkillPreset,
-} from "../../../src/canvas/promptSkill.ts";
-import type { ReferenceContent } from "../../../src/canvas/chatReferenceContent.ts";
+} from "../../../src/features/assistant/promptSkill.ts";
+import type { ReferenceContent } from "../../../src/features/assistant/chatReferenceContent.ts";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
-import { applyCommand, createDocument, createNode, DEFAULT_SETTINGS } from "../../../src/canvas/model.ts";
-import { referenceContentCommand } from "../../../src/canvas/generationReferenceEdit.ts";
-import { presetReferenceSources } from "../../../src/canvas/workspaceInteraction.ts";
+import { applyCommand, createDocument, createNode, DEFAULT_SETTINGS } from "../../../src/features/providers/model.ts";
+import { referenceContentCommand } from "../../../src/features/canvas/generationReferenceEdit.ts";
+import { presetReferenceSources } from "../../../src/features/canvas/workspaceInteraction.ts";
 
 const face: PromptSkillPreset = {
   value: "face-three-view",

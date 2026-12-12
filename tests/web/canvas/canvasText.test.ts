@@ -5,15 +5,15 @@ import {
   createDocument,
   createNode,
   TEXT_NODE_MIN_SIZE,
-} from "../../../src/canvas/model.ts";
+} from "../../../src/features/providers/model.ts";
 import {
   beginTransaction,
   commitTransaction,
   createHistory,
   executeCommand,
   undo,
-} from "../../../src/canvas/history.ts";
-import { authorFlowChanges } from "../../../src/canvas/workspaceInteraction.ts";
+} from "../../../src/features/canvas/history.ts";
+import { authorFlowChanges } from "../../../src/features/canvas/workspaceInteraction.ts";
 
 test("text resize clamps each axis, preserves Markdown, and commits one undo step", () => {
   const text = createNode(

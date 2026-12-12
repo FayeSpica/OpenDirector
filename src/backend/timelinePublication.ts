@@ -1,5 +1,5 @@
 import type { Asset, ProjectSnapshot } from "../contracts/generated.ts";
-import type { LinkedMediaResult } from "../canvas/linkedResults.ts";
+import type { LinkedMediaResult } from "../features/canvas/linkedResults.ts";
 import { CreationClient, objectVersion } from "./creationClient.ts";
 import { CreationProjection } from "./creationProjection.ts";
 import { tNow } from "../i18n/messages.ts";

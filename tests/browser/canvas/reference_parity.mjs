@@ -36,7 +36,7 @@ try {
   await page.goto(base);
   const submission = await page.evaluate(async (png) => {
     const { request } = await import("/src/backend/api.ts");
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const { importWorkspaceDocument } =
       await import("/src/backend/workspace.ts");
     const { creationClient } = await import("/src/backend/creationClient.ts");
@@ -44,7 +44,7 @@ try {
     const { uploadReferenceFile } =
       await import("/src/backend/referenceUploads.ts");
     const { generationContentPatch } =
-      await import("/src/canvas/generationReferenceContent.ts");
+      await import("/src/features/canvas/generationReferenceContent.ts");
     const config = (await request("/model-configs")).find(
       (m) => m.kind === "image",
     );
@@ -210,7 +210,7 @@ try {
     await page.goto(base + "/");
     const fixture = await page.evaluate(async () => {
       const { createDocument, createNode } =
-        await import("/src/canvas/model.ts");
+        await import("/src/features/providers/model.ts");
       const { importWorkspaceDocument } =
         await import("/src/backend/workspace.ts");
       const { releaseBackendProject } =

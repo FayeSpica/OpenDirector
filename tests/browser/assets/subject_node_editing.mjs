@@ -42,7 +42,7 @@ try {
     await page.goto(base + "/" + mode);
     const f = await page.evaluate(async () => {
       const { createDocument, createNode } =
-        await import("/src/canvas/model.ts");
+        await import("/src/features/providers/model.ts");
       const { importWorkspaceDocument } =
         await import("/src/backend/workspace.ts");
       const canvas = document.createElement("canvas");
@@ -336,7 +336,7 @@ try {
       0,
     );
     const limits = await page.evaluate(async () => {
-      const layout = await import("/src/canvas/subjectLayout.ts");
+      const layout = await import("/src/features/library/subjectLayout.ts");
       return {
         base: layout.SUBJECT_BASE_HEIGHT,
         max: layout.SUBJECT_MAX_HEIGHT,

@@ -4,10 +4,10 @@ import {
   availabilityCardDetails,
   availabilityNotice,
   availabilityRow,
-} from "../../../src/canvas/availabilityPresentation.ts";
-import { assistantToolText } from "../../../src/canvas/assistantToolText.ts";
-import { toolTaskError } from "../../../src/canvas/toolTaskText.ts";
-import { toolReasonText } from "../../../src/canvas/toolReasonText.ts";
+} from "../../../src/features/providers/availabilityPresentation.ts";
+import { assistantToolText } from "../../../src/features/assistant/assistantToolText.ts";
+import { toolTaskError } from "../../../src/features/media-tools/toolTaskText.ts";
+import { toolReasonText } from "../../../src/features/media-tools/toolReasonText.ts";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
 import { availabilityReason } from "../../../src/backend/availability.ts";
 import type {

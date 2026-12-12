@@ -1,4 +1,4 @@
-import type { ReferenceAsset } from "../canvas/chatReferenceContent.ts";
+import type { ReferenceAsset } from "../features/assistant/chatReferenceContent.ts";
 import { request } from "./api.ts";
 import { creationPath } from "./creationClient.ts";
 

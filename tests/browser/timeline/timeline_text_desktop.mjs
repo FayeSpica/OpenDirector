@@ -178,9 +178,9 @@ try {
     await writeFile(join(evidence, name), Buffer.from(encoded, "base64"));
   });
   const results = await page.evaluate(async () => {
-    const { renderTimelineMp4 } = await import("/src/canvas/timelineRender.ts");
+    const { renderTimelineMp4 } = await import("/src/features/timeline/timelineRender.ts");
     const { prepareTimelineFonts, drawTimelineText } =
-      await import("/src/canvas/timelineTextRenderer.ts");
+      await import("/src/features/timeline/timelineTextRenderer.ts");
     const font = {
       id: "noto",
       title: "Noto Sans CJK SC",

@@ -8,8 +8,8 @@ import type {
 import {
   placeResults,
   type LinkedMediaResult,
-} from "../canvas/linkedResults.ts";
-import type { CanvasToolTask } from "../canvas/toolCatalog.ts";
+} from "../features/canvas/linkedResults.ts";
+import type { CanvasToolTask } from "../features/media-tools/toolCatalog.ts";
 import { tNow } from "../i18n/messages.ts";
 import {
   assetReference,
@@ -22,8 +22,8 @@ import {
 import { rememberPendingPlacement } from "./pendingMediaPlacement.ts";
 import { CreationProjection } from "./creationProjection.ts";
 
-import { createDocument, createNode } from "../canvas/model.ts";
-import { absolutePosition } from "../canvas/geometry.ts";
+import { createDocument, createNode } from "../features/providers/model.ts";
+import { absolutePosition } from "../features/canvas/geometry.ts";
 
 type Delivery = {
   id: string;

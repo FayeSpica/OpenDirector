@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { needsAgentModel } from "../../../src/canvas/assistantReadiness.ts";
+import { needsAgentModel } from "../../../src/features/assistant/assistantReadiness.ts";
 
 const ready = { status: "ready", modelSource: "settings" } as const;
 

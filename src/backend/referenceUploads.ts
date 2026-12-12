@@ -1,12 +1,12 @@
 import {
   fingerprintMatches,
   type ReferenceAsset,
-} from "../canvas/chatReferenceContent.ts";
+} from "../features/assistant/chatReferenceContent.ts";
 import {
   classifyImportFile,
   readEditorResource,
-} from "../canvas/editorMedia.ts";
-import { assertReferenceSize, assertUpload } from "../canvas/uploadPolicy.ts";
+} from "../features/media-tools/editorMedia.ts";
+import { assertReferenceSize, assertUpload } from "../features/library/uploadPolicy.ts";
 import { creationClient } from "./creationClient.ts";
 import { tNow } from "../i18n/messages.ts";
 import { fingerprint } from "./generation.ts";

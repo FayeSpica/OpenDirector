@@ -10,9 +10,9 @@ import {
 import {
   changeGenerationSettings,
   generationDefaults,
-} from "../../../src/canvas/generationCatalog.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
+} from "../../../src/features/canvas/generationCatalog.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
 
 const config: ModelConfig = {
   id: crypto.randomUUID(),

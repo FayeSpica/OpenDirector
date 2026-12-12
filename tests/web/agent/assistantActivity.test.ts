@@ -4,7 +4,7 @@ import type { ChatMessage, ChatTool } from "../../../src/backend/chat.ts";
 import {
   activityProgress, activitySegments, narrationTitle, replyParts, replySections, segmentProgress, toolCounts,
   toolDisplayStatus, toolKind,
-} from "../../../src/canvas/assistantActivity.ts";
+} from "../../../src/features/assistant/assistantActivity.ts";
 
 const tool = (id: string, offset: number, status: ChatTool["status"] = "complete"): ChatTool => ({
   id, textOffset: offset, name: "web_fetch", status,

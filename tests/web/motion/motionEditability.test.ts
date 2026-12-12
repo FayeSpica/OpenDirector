@@ -6,12 +6,12 @@ import {
   type MotionWebClipInfo,
   type TextEditableElementChildLike,
   type TextEditableElementLike,
-} from "../../../src/canvas/motion/motionWebDoc.ts";
+} from "../../../src/features/motion/motionWebDoc.ts";
 import {
   buildMotionSummarySegments,
   pickPrimaryUnlockedClipForSegment,
   toPackedClip,
-} from "../../../src/canvas/motion/motionTimelineLayout.ts";
+} from "../../../src/features/motion/motionTimelineLayout.ts";
 
 function makeChild(tagName: string, classes: string[] = []): TextEditableElementChildLike {
   const set = new Set(classes);

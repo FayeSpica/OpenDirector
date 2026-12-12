@@ -4,7 +4,7 @@ import {
   PROVIDER_PRESETS,
   needsObjectStorage,
   providerPresetFor,
-} from "../../../src/canvas/providerPresets.ts";
+} from "../../../src/features/providers/providerPresets.ts";
 
 const ark = PROVIDER_PRESETS.find((preset) => preset.id === "ark")!;
 

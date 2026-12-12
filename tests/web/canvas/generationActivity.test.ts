@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   generationActivities,
   generationPhase,
-} from "../../../src/canvas/generationActivity.ts";
+} from "../../../src/features/canvas/generationActivity.ts";
 
 test("queued and terminal task statuses take precedence over stale backend phases", () => {
   assert.equal(generationPhase({ status: "queued", phase: "poll" }), "queued");

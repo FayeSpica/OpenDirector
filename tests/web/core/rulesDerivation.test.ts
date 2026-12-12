@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { createNode } from "../../../src/canvas/model.ts";
-import type { CanvasNode, GenerationSettings } from "../../../src/canvas/model.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
+import type { CanvasNode, GenerationSettings } from "../../../src/features/providers/model.ts";
 import {
   MUSIC_SECONDS,
   backendAspectRatios,

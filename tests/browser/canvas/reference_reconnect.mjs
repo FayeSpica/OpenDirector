@@ -29,7 +29,7 @@ try {
     const fixture = await page.evaluate(async () => {
       const { request, json } = await import("/src/backend/api.ts");
       const { createDocument, createNode } =
-        await import("/src/canvas/model.ts");
+        await import("/src/features/providers/model.ts");
       const { importWorkspaceDocument } =
         await import("/src/backend/workspace.ts");
       const { releaseBackendProject } =

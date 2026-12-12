@@ -8,9 +8,9 @@ import {
   validateToolTask,
   type ToolSource,
   type ToolParameters,
-} from "../../../src/canvas/toolCatalog.ts";
+} from "../../../src/features/media-tools/toolCatalog.ts";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
-import { translateTool, translateToolText } from "../../../src/canvas/toolText.ts";
+import { translateTool, translateToolText } from "../../../src/features/media-tools/toolText.ts";
 const source: ToolSource = {
   nodeId: "image-1",
   kind: "image",

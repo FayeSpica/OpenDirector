@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assistantResultsByTurn, withPublishedAssistantResults } from "../../../src/canvas/assistantResults.ts";
-import { deliveredTimelineState, prepareProjectEditorItem, resolveProjectEditorItem, timelinesForResultAssets } from "../../../src/canvas/assistantResultEditors.ts";
-import { findAssetItem } from "../../../src/canvas/canvasAssetPlacement.ts";
+import { assistantResultsByTurn, withPublishedAssistantResults } from "../../../src/features/assistant/assistantResults.ts";
+import { deliveredTimelineState, prepareProjectEditorItem, resolveProjectEditorItem, timelinesForResultAssets } from "../../../src/features/assistant/assistantResultEditors.ts";
+import { findAssetItem } from "../../../src/features/canvas/canvasAssetPlacement.ts";
 import type { CreationClient } from "../../../src/backend/creationClient.ts";
 import type { ChatMessage } from "../../../src/backend/chat.ts";
 import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";

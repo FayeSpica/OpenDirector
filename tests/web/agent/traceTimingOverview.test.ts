@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { barPercent, buildTimingOverview, MIN_BAR_PERCENT, statusBadgeClass } from "../../../src/canvas/traceTimingOverview.ts";
+import { barPercent, buildTimingOverview, MIN_BAR_PERCENT, statusBadgeClass } from "../../../src/features/assistant/traceTimingOverview.ts";
 
 const turn = (id: string, number: number, durationMs?: unknown, status = "complete") =>
   ({ id, number, text: id, runtime: "default", model: null, status, durationMs });
