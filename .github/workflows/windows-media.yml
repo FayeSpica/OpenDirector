@@ -1,0 +1,24 @@
+name: Windows shared media experiment
+on:
+  push:
+    tags: ['win-media-*']
+permissions:
+  contents: read
+jobs:
+  cross:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Cross-compile FFmpeg and ffprobe
+        run: |
+          mkdir media
+          docker run --rm --user 0:0 -v "$PWD/media:/out" -v "$PWD/apps/desktop/scripts/ffmpeg-win/build.sh:/build.sh:ro" \
+            ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-gpl-6.1@sha256:46d89f861f0b5d1ef387af60dec99f1083ab9e8400189772238fabb0d5f8f9cd bash /build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-media
+          path: media/
+          if-no-files-found: error
