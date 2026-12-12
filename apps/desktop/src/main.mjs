@@ -148,7 +148,7 @@ async function start() {
   if (manifest.version !== 1 || manifest.platform !== process.platform || manifest.arch !== process.arch) throw new Error('Runtime platform does not match this application');
   const hostEnv = await resolveHostEnv({ runtimeBin: join(runtime, 'bin'), log });
   host = new Host({ python: join(runtime, manifest.python), log,
-    env: hostEnv,
+    env: { ...hostEnv, OPENDIRECTOR_DESKTOP_EXECUTABLE: process.execPath },
     onExit: () => { if (!quitting) void fatal(new Error(text().interrupted)); },
   });
   ({ workspace } = await host.ready);

@@ -372,9 +372,9 @@ async function completeWelcome(window) {
   const { webContents } = window;
   for (const [selector, label, error] of [
     ['.cw-welcome-intro .cw-welcome-primary', null, 'Welcome did not offer Get started'],
-    ['.cw-welcome-connection-options > button:last-child', null, 'Welcome did not offer an existing harness'],
-    ['.cw-welcome-options > button', 'OpenCode', 'Bundled OpenCode was not available in Welcome'],
-    ['.cw-welcome-mode-canvas', null, 'Welcome did not offer Canvas mode after connecting OpenCode'],
+    ['.cw-welcome-connection-options > button:first-child', null, 'Welcome did not offer a language model'],
+    ['.cw-welcome-options > button', 'desktop-smoke-agent', 'Saved language model was not available in Welcome'],
+    ['.cw-welcome-mode-canvas', null, 'Welcome did not offer Canvas mode after connecting the built-in agent'],
   ]) {
     await waitFor(() => webContents.executeJavaScript(`(() => {
       const label = ${JSON.stringify(label)};

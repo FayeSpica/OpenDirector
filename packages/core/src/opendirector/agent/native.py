@@ -31,8 +31,25 @@ from opendirector.integrations.chat_completions import ChatCompletions
 BUNDLED_INSTALL_ERROR = ('内置 Agent 依赖安装不完整或无法运行，请重新执行 pip install --force-reinstall opendirector；源码安装使用 pip install -e .。')
 
 
+def bundled_engine() -> str:
+    return 'pi' if (BUNDLED / 'pi').is_dir() else 'opencode'
+
+
+def pi_entry() -> Path:
+    return BUNDLED / 'pi/dist/bundle/cli.js'
+
+
+def version_command(binary: str) -> tuple[list[str], dict[str, str]]:
+    if bundled_engine() == 'pi':
+        return [binary, str(pi_entry()), '--version'], {**os.environ, 'ELECTRON_RUN_AS_NODE': '1', 'PI_OFFLINE': '1'}
+    return [binary, '--version'], dict(os.environ)
+
+
 def executable(runtime: str) -> str | None:
     if runtime == 'default':
+        if bundled_engine() == 'pi':
+            host = os.environ.get('OPENDIRECTOR_DESKTOP_EXECUTABLE')
+            return host if host and Path(host).is_absolute() and Path(host).is_file() and pi_entry().is_file() else None
         for name in ('opencode.exe', 'opencode'):
             path = ROOT / 'node_modules/opencode-ai/bin' / name
             if path.is_file():
@@ -97,7 +114,7 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         raise ProjectError(BUNDLED_INSTALL_ERROR if runtime == 'default' else f'{runtime} CLI 未安装，请先安装。', 503)
     bundled = runtime == 'default'
     if bundled:
-        runtime = 'opencode'
+        runtime = bundled_engine()
     env = cli_transport.environment(work, socket, bridge_env)
     if runtime == 'codex':
         env = codex_environment(env)
@@ -124,6 +141,16 @@ def command(runtime: str, work: Path, socket: str, token: str, model: str | None
         if model:
             args += ['--model', f'opendirector/{model}' if bundled else model]
         return args, env
+    if runtime == 'pi' and bundled:
+        from opendirector.agent.bundled_pi import configure
+        env['ELECTRON_RUN_AS_NODE'] = '1'
+        model_id = configure(Path(socket).parent, env, model=model, model_url=model_url,
+                             token=token, input_modalities=input_modalities or ['text'])
+        args = pi.command(binary, session_dir=work.parent / 'pi-sessions',
+                          system=runtime_instructions(runtime), model=model_id, bundled=True)
+        if catalog:
+            args += ['--skill', str(work / '.agents/skills')]
+        return [binary, str(pi_entry()), *args[1:]], env
     if runtime == 'pi':
         args = pi.command(binary, session_dir=work.parent.parent / 'pi-sessions' / 'native',
                           system=runtime_instructions(runtime), model=model)
@@ -191,7 +218,7 @@ EVENT_TYPES = {
     'codex': {'thread.started', 'turn.started', 'turn.completed', 'turn.failed',
               'item.started', 'item.updated', 'item.completed', 'error'},
     'claude': {'system', 'assistant', 'user', 'result', 'stream_event', 'error'},
-    'pi': {'session', 'agent_start', 'agent_end', 'turn_start', 'turn_end',
+    'pi': {'session', 'agent_start', 'agent_end', 'agent_settled', 'turn_start', 'turn_end',
            'message_start', 'message_update', 'message_end', 'tool_execution_start',
            'tool_execution_update', 'tool_execution_end', 'compaction_start',
            'compaction_end', 'auto_retry_start', 'auto_retry_end'},
@@ -279,8 +306,11 @@ class NativeRuntime:
         project_id, turn_id = run.project_id, run.turn_id
         directory, config, context = run.directory, run.config, run.messages
         selected, thinking = run.selected_skills, run.thinking
-        runtime, runtime_model, catalog = ('opencode' if run.runtime == 'default' else run.runtime), run.runtime_model, run.skills
+        runtime, runtime_model, catalog = (bundled_engine() if run.runtime == 'default' else run.runtime), run.runtime_model, run.skills
         selection = {'model': runtime_model, 'thinking': thinking}
+        embedded_pi = run.runtime == 'default' and runtime == 'pi'
+        if embedded_pi:
+            selection['engine'] = runtime
         if config:
             selection.update(config=config.get('id'), modelId=config['modelId'])
         session_id = run.native_session_id(selection)
@@ -289,6 +319,9 @@ class NativeRuntime:
             # Unverifiable session directories cannot be resumed. Preserve the
             # old session and start with authoritative conversation context.
             session_id = None
+        if embedded_pi and session_id and not pi.has_session(session_directory, session_id):
+            session_id = None
+            session_directory = None
         if session_id and (runtime == 'codex' and not codex_session_available(session_id)
                 or runtime == 'antigravity' and not antigravity.conversation_available(session_id)):
             # Retain the validated workspace while rebuilding a missing native
@@ -335,7 +368,7 @@ class NativeRuntime:
                 if run.runtime == 'default':
                     model = ModelGateway(
                         config, thinking, token, str(project_id), str(turn_id), self.transport,
-                        trace_path=work.parent.with_suffix('.model.jsonl'),
+                        trace_path=directory / 'agent-runs' / f'{turn_id}.model.jsonl',
                     )
                 model_server = await asyncio.start_server(model.connect, '127.0.0.1', 0) if model else None
                 model_url = f'http://127.0.0.1:{model_server.sockets[0].getsockname()[1]}' if model_server else ''
@@ -354,7 +387,7 @@ class NativeRuntime:
                     args += ['-c', f'model_reasoning_effort={json.dumps(thinking)}']
                 elif thinking != 'auto' and runtime == 'claude':
                     args += ['--effort', thinking]
-                elif thinking != 'auto' and runtime == 'pi':
+                elif thinking != 'auto' and runtime == 'pi' and not embedded_pi:
                     args += ['--thinking', thinking]
                 if session_id and runtime != 'deepseek':
                     if runtime == 'antigravity':

@@ -6,7 +6,11 @@ const turn = (id: string, number: number, runtime = "default"): ConversationTurn
   ({ id, number, text: id, runtime, model: null, status: "complete" });
 
 test("each turn reads its own runtime's log sources", () => {
-  assert.deepEqual(traceSources(traceRuntime("default")), ["model", "opencode"]);
+  assert.deepEqual(traceSources("default"), ["model", "opencode"]);
+  assert.deepEqual(traceSources("default", "pi"), ["model", "pi"]);
+  assert.deepEqual(traceSources("pi"), ["pi"]);
+  assert.equal(runtimeName(traceRuntime("default", "pi")), "Pi");
+  assert.equal(runtimeName(traceRuntime("default")), "OpenCode");
   assert.deepEqual(traceSources(traceRuntime("codex")), ["codex"]);
   assert.deepEqual(traceSources(traceRuntime("deepseek")), ["deepseek"]);
   assert.equal(runtimeName("deepseek"), "DeepSeek Harness");

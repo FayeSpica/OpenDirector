@@ -41,6 +41,22 @@ def test_trace_lists_executed_turns_in_order_with_their_own_runtime(assistant, t
     assert all(turn['status'] == 'complete' for turn in body['turns'])
 
 
+def test_default_trace_engine_survives_switch_between_desktop_and_source(assistant, monkeypatch):
+    client, path, _ = assistant
+    conversation = client.get(path).json()['conversationId']
+    monkeypatch.setattr(agent.native, 'bundled_engine', lambda: 'opencode')
+    send(client, path, conversation, 'Earlier turn')
+    monkeypatch.setattr(agent.native, 'bundled_engine', lambda: 'pi')
+    send(client, path, conversation, 'Desktop turn')
+    monkeypatch.setattr(agent.native, 'bundled_engine', lambda: 'opencode')
+    messages = client.get(path).json()['messages']
+    assert messages[-1]['runtime'] == 'default'
+    assert messages[-1]['traceEngine'] == 'pi'
+    turns = client.get(f'{path}/conversations/{conversation}/trace').json()['turns']
+    assert [(turn['runtime'], turn.get('traceEngine')) for turn in turns] == [
+        ('default', None), ('default', 'pi')]
+
+
 def test_trace_ignores_messages_that_never_executed_and_does_not_pair_by_position(assistant, tmp_path):
     client, path, _ = assistant
     conversation = client.get(path).json()['conversationId']

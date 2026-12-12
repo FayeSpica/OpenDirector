@@ -2,7 +2,7 @@
  * Sources are read one at a time, so the archive is not an atomic snapshot: it is only produced
  * when no turn is running before and after the reads, and any inconsistency fails the export. */
 import { createZip, type ZipEntry } from "../library/zipArchive.ts";
-import { traceRuntime, traceSources, type ConversationTurn } from "./traceTurns.ts";
+import { traceSources, type ConversationTurn } from "./traceTurns.ts";
 
 /** Total budget for raw bytes plus ZIP headers, central directory and manifest. */
 export const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
@@ -198,7 +198,7 @@ export async function conversationTraceArchive(project: string, conversationId: 
   for (const [index, turn] of turns.entries()) {
     const sources: SourceEntry[] = [];
     const directory = "turn-" + String(index + 1).padStart(4, "0") + "/";
-    for (const source of traceSources(traceRuntime(turn.runtime))) {
+    for (const source of traceSources(turn.runtime, turn.traceEngine)) {
       if (!SOURCES.has(source)) { sources.push({ source, status: "unsupported" }); continue; }
       const path = directory + source + ".jsonl";
       if (files.length >= MAX_FILES) throw new TraceExportError("tooManyFiles", { turn: turn.number, source });
@@ -231,7 +231,7 @@ export async function conversationTraceArchive(project: string, conversationId: 
   // Sources were read one by one: refuse an archive if the turns changed or started running meanwhile.
   const after = await scoped(undefined, "trace index", (signal) => fetchTurns(fetcher, base, conversationId, signal));
   assertIdle(after);
-  const key = (list: ConversationTurn[]) => JSON.stringify(list.map((turn) => [turn.id, turn.status]));
+  const key = (list: ConversationTurn[]) => JSON.stringify(list.map((turn) => [turn.id, turn.status, turn.runtime, turn.traceEngine]));
   if (key(after) !== key(turns)) throw new TraceExportError("changed");
 
   const manifest = encoder.encode(JSON.stringify({

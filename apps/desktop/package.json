@@ -16,6 +16,7 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
     "electron": "45.3.3",
     "electron-builder": "26.18.0"
   },

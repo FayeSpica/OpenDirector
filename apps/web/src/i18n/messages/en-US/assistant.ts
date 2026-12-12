@@ -274,7 +274,7 @@ export const assistant = {
   "assistant.agent.editModels": "Edit {name} models",
   "assistant.agent.edit": "Edit",
   "assistant.agent.defaultGroup": "Default",
-  "assistant.agent.bundled": "OpenCode bundled",
+  "assistant.agent.bundled": "Built-in agent",
   "assistant.agent.noAgentModels": "No conversation model configured yet",
   "assistant.agent.manageModels": "Manage models",
   "assistant.agent.models": "Models",

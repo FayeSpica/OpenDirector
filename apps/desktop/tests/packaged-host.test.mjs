@@ -6,9 +6,12 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { spawnSync } from 'node:child_process';
+import desktop from '../package.json' with { type: 'json' };
 import { Host } from '../src/host.mjs';
 
 const runtime = process.env.OPENDIRECTOR_DESKTOP_RUNTIME;
+const executable = process.env.OPENDIRECTOR_DESKTOP_EXECUTABLE ?? (runtime && resolve(runtime, '../..',
+  process.platform === 'darwin' ? 'MacOS/OpenDirector' : process.platform === 'win32' ? 'OpenDirector.exe' : 'opendirector-desktop'));
 test('Packaged Python serves local web and API, writes discovery file, inspects work and stops on EOF', { skip: !runtime }, async () => {
   const root = resolve(runtime);
   const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));
@@ -18,10 +21,10 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
   let host;
   try {
     host = new Host({ python: join(root, manifest.python), directory,
-      env: { ...process.env, OPENDIRECTOR_ROOT: directory, PATH: join(root, 'bin') }, log,
+      env: { ...process.env, OPENDIRECTOR_DESKTOP_EXECUTABLE: executable, OPENDIRECTOR_ROOT: directory, PATH: join(root, 'bin') }, log,
       onExit: () => {} });
     const ready = await host.ready;
-    assert.equal(ready.runtime.agent, '1.19.5');
+    assert.equal(ready.runtime.agent, desktop.devDependencies['@earendil-works/pi-coding-agent']);
     assert.equal((await fetch(host.url + '/')).status, 200);
     assert.equal((await fetch(host.url + '/api/health')).status, 403);
     const discovery = JSON.parse(await readFile(join(directory, '.opendirector/server.json'), 'utf8'));
@@ -53,7 +56,7 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
     host.child.stdin.end();
     const deadline = setTimeout(() => host.child.kill('SIGKILL'), 20_000);
     try { assert.equal(await host.closed, 0); } finally { clearTimeout(deadline); }
-    const inspection = spawnSync(join(root, manifest.python), ['-I', '-c', "import sqlite3,sys,json; db=sqlite3.connect(sys.argv[1]); print(json.dumps([r[0] for r in db.execute('SELECT id FROM sessions')]))", join(directory, '.opendirector/catalog.sqlite3')], { encoding: 'utf8' });
+    const inspection = spawnSync(join(root, manifest.python), ['-I', '-B', '-c', "import sqlite3,sys,json; db=sqlite3.connect(sys.argv[1]); print(json.dumps([r[0] for r in db.execute('SELECT id FROM sessions')]))", join(directory, '.opendirector/catalog.sqlite3')], { encoding: 'utf8' });
     assert.equal(inspection.status, 0, inspection.stderr);
     const sessions = JSON.parse(inspection.stdout);
     assert.equal(sessions.includes(ownSession), false);
@@ -74,7 +77,7 @@ test('Packaged migration detects the legacy catalog and publishes only after con
   const logFile = await open(join(directory, 'host.log'), 'w');
   const log = logFile.createWriteStream({ autoClose: false });
   const home = join(directory, 'home');
-  const env = { ...process.env, HOME: home, USERPROFILE: home,
+  const env = { ...process.env, OPENDIRECTOR_DESKTOP_EXECUTABLE: executable, HOME: home, USERPROFILE: home,
     APPDATA: join(home, 'AppData'), XDG_CONFIG_HOME: join(home, '.config'), PATH: join(root, 'bin') };
   delete env.OPENDIRECTOR_ROOT;
   delete env.OPENDIRECTOR_DESKTOP_DATA;

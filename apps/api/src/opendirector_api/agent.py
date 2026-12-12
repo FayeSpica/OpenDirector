@@ -25,7 +25,7 @@ from opendirector.agent.references import TurnReference, resolve_turn_references
 from opendirector.agent.citations import referenced_sources, with_trace_sources
 from opendirector.agent.runtime import AgentRuntimes, runtime_available, configured_runtimes, runtime_spec, runtime_catalog, runtime_status
 from opendirector.agent.skills import skills
-from opendirector.agent import timing as agent_timing
+from opendirector.agent import native, timing as agent_timing
 from opendirector.application.providers.model_availability import requests_for
 from opendirector.domain.creation.base import agent_command_id
 from opendirector.domain.projects import ProjectError
@@ -40,6 +40,14 @@ logger = logging.getLogger(__name__)
 
 Runtime = RuntimeId
 TRACE_CHUNK_BYTES = 512 * 1024
+
+def _streaming_reply(reply_id: str, message: dict) -> dict:
+    reply = {'id': reply_id, 'role': 'assistant', 'text': '', 'status': 'streaming', 'startedAt': _utc_now(),
+             **{key: message[key] for key in ('model', 'modelIsCliDefault', 'runtime') if key in message}}
+    if message.get('runtime') == 'default' and native.bundled_engine() == 'pi':
+        reply['traceEngine'] = 'pi'
+    return reply
+
 
 def _assistant_request(config, thinking: str = 'auto'):
     """Admission uses the same output ceiling as the configured model gateway."""
@@ -300,9 +308,7 @@ class Conversations:
                     self.projects.local.start_agent_session(db, project_id, directory, agent_session)
                 value['messages'].append(begin)
                 reply_id = str(uuid5(UUID(begin['id']), 'assistant'))
-                value['messages'].append({'id': reply_id,
-                    'role': 'assistant', 'text': '', 'status': 'streaming', 'startedAt': _utc_now(),
-                    **{key: begin[key] for key in ('model', 'modelIsCliDefault', 'runtime') if key in begin}})
+                value['messages'].append(_streaming_reply(reply_id, begin))
                 value.update(draft='', draftContent=None, assets=[], skills=[],
                              revision=value.get('revision', 0) + 1)
                 changed = True
@@ -334,8 +340,9 @@ class Conversations:
                     started = self._started.pop(finish['id'], None)
                 def stamped(message):
                     result = dict(finish)
-                    if message.get('startedAt'):
-                        result['startedAt'] = message['startedAt']
+                    for key in ('startedAt', 'traceEngine'):
+                        if key in message:
+                            result[key] = message[key]
                     if finish.get('status') in TIMED_STATUSES and started is not None:
                         result.setdefault('finishedAt', finish_at)
                         result.setdefault('durationMs', max(0, round((finish_mono - started) * 1000)))
@@ -427,10 +434,7 @@ class Conversations:
             index = value['messages'].index(pending)
             pending['status'] = 'complete'
             reply_id = str(uuid5(UUID(pending['id']), 'assistant'))
-            value['messages'].insert(index + 1, {
-                'id': reply_id,
-                'role': 'assistant', 'text': '', 'status': 'streaming', 'startedAt': _utc_now(),
-                **{key: pending[key] for key in ('model', 'runtime') if key in pending}})
+            value['messages'].insert(index + 1, _streaming_reply(reply_id, pending))
             value.update(draft='', draftContent=None, assets=[], skills=[],
                          revision=value.get('revision', 0) + 1)
             durable_json(file, value)
@@ -584,6 +588,7 @@ class Conversations:
             turns.append({'id': message['id'], 'number': len(turns) + 1,
                           'text': (message.get('text') or '')[:200],
                           'runtime': reply.get('runtime') or message.get('runtime') or 'default',
+                          **({'traceEngine': 'pi'} if reply.get('traceEngine') == 'pi' else {}),
                           'model': reply.get('model') or message.get('model'),
                           'status': status,
                           'startedAt': _timestamp(reply.get('startedAt')),

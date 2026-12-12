@@ -6,7 +6,7 @@ See [Desktop architecture](../architecture/desktop.md) for the processes, projec
 
 ## Build and check
 
-Build on the target OS and architecture. Build prerequisites are Node.js from `.nvmrc`, npm, uv, and standalone FFmpeg/ffprobe binaries. End users do not need those development tools.
+Build on the target OS and architecture with Node.js from `.nvmrc`, npm, uv and a self-contained media directory. On macOS arm64, install the Xcode command line tools, pkgconf, CMake, Ninja and Meson. Run `bash apps/desktop/scripts/ffmpeg-mac/build.sh "$PWD/build-media"` from the repository root with a new output path. Substitute its absolute path below. FFmpeg 6.1.1 and ffprobe load the same libraries from their own directory. Installation needs no dependency downloads. Windows uses standalone executables.
 
 ```bash
 npm ci --prefix apps/desktop
@@ -16,9 +16,9 @@ npm run pack --prefix apps/desktop
 node apps/desktop/scripts/smoke.mjs /absolute/path/to/packaged/OpenDirector
 ```
 
-The runtime preparation builds the Python wheel using the existing build backend, including Web assets, skills and the actual OpenCode executable. It installs the wheel and dependencies into a private standalone Python distribution, validates CLI help and both media binaries, and records the target in `runtime/manifest.json`. It never modifies system Python. Supply media binaries with their redistribution licenses for the target; system package-manager binaries with external shared-library dependencies are not portable.
+The runtime preparation builds the Python wheel using the existing build backend, including Web assets, skills and the bundled Pi runtime. It installs the wheel and dependencies into a private standalone Python distribution, validates CLI help and both media binaries and their macOS library paths, and records the target in `runtime/manifest.json`. It never modifies system Python. Supply media binaries with their redistribution licenses for the target; system package-manager binaries with external shared-library dependencies are not portable.
 
-The smoke check launches the packaged executable with isolated temporary data. It connects the bundled OpenCode, chooses Canvas mode, and imports a WAV through Welcome with a local media model configuration that needs no provider calls. It also drops local MP4, PNG, and WAV files, verifies the saved assets and nodes after reopening, checks authenticated API calls, renderer isolation and both locales, and hides the window while the Host stays running.
+The smoke check launches the packaged executable with isolated temporary data. It connects to the bundled Pi runtime, chooses Canvas mode, and imports a WAV through Welcome with a local media model configuration that needs no provider calls. It also drops local MP4, PNG, and WAV files, verifies the saved assets and nodes after reopening, checks authenticated API calls, renderer isolation and both locales, and hides the window while the Host stays running.
 
 On the first launch, the smoke test clicks the dropped video's fullscreen control, checks that the video and desktop window enter fullscreen, and presses Escape to return to the canvas. It also checks that Chromium refuses a fullscreen request without user activation. Set `OPENDIRECTOR_DESKTOP_EVIDENCE` to an output directory to capture screenshots of the transition.
 

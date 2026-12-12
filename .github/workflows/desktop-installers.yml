@@ -40,16 +40,9 @@ jobs:
           test "$(uname -m)" = arm64
       - name: Prepare build tools
         run: |
-          brew install uv
+          brew install uv pkgconf cmake ninja meson
           media="$RUNNER_TEMP/desktop-media"
-          mkdir -p "$media"
-          for tool in ffmpeg ffprobe; do
-            curl --fail --silent --show-error --location --retry 3 \
-              "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/${tool}-darwin-arm64" \
-              --output "$media/$tool"
-            chmod +x "$media/$tool"
-            "$media/$tool" -version
-          done
+          bash apps/desktop/scripts/ffmpeg-mac/build.sh "$media"
           echo "OPENDIRECTOR_FFMPEG_DIR=$media" >> "$GITHUB_ENV"
       - name: Build desktop application
         env:
@@ -80,6 +73,7 @@ jobs:
           installed=$(mktemp -d "$RUNNER_TEMP/desktop-install.XXXXXX")/OpenDirector.app
           ditto "$mount/OpenDirector.app" "$installed"
           codesign --verify --deep --strict "$installed"
+          bash apps/desktop/scripts/ffmpeg-mac/verify.sh "$installed/Contents/Resources/runtime/bin"
           node apps/desktop/scripts/smoke.mjs "$installed/Contents/MacOS/OpenDirector"
           codesign --verify --deep --strict "$installed"
           cd release-assets
