@@ -1,0 +1,138 @@
+{
+  "input": {
+    "id": "15198b02-d5b8-5ed9-8196-27820c2d4f60",
+    "file": "input.mp4",
+    "sha256": "6d6fcf45cc5c4692b0462e5604ee99ddba4133c7eaf99d3fff44a983c8e46980"
+  },
+  "tasks": [
+    {
+      "id": "c340aa3d-b3af-473f-b27d-22f954db00d9",
+      "tool": "video-mask-composite",
+      "sourceAssetIds": [
+        "15198b02-d5b8-5ed9-8196-27820c2d4f60",
+        "f24418a4-21f3-5976-895a-73b6fe2d0064"
+      ],
+      "parameters": {
+        "stretch": false
+      },
+      "placement": "placed",
+      "status": "succeeded",
+      "calls": [],
+      "result": {
+        "id": "380fa434-8701-5054-8b19-c2ade40c8782",
+        "file": "composite.mp4",
+        "sha256": "b146efba94b4926d879eaef48cad6c6e176586a265dafed670455c88c8c32fc5"
+      }
+    },
+    {
+      "id": "9b2f7516-bfc2-4a7f-8652-3b4399b69697",
+      "tool": "video-matting",
+      "sourceAssetIds": [
+        "15198b02-d5b8-5ed9-8196-27820c2d4f60"
+      ],
+      "parameters": {
+        "background": "mask",
+        "prompt": "person"
+      },
+      "placement": "placed",
+      "status": "succeeded",
+      "calls": [
+        {
+          "capability": "video.matting",
+          "state": "succeeded",
+          "model": "facebook/sam3"
+        }
+      ],
+      "result": {
+        "id": "f24418a4-21f3-5976-895a-73b6fe2d0064",
+        "file": "mask.mp4",
+        "sha256": "3c6adb1503f1571de5f8af80bdb2a85e986014032eca4523300a97416e559250"
+      }
+    },
+    {
+      "id": "fdf9f75c-5490-4719-9d65-6e343ab6df97",
+      "tool": "video-structure-reference",
+      "sourceAssetIds": [
+        "15198b02-d5b8-5ed9-8196-27820c2d4f60"
+      ],
+      "parameters": {
+        "output": "subject-depth",
+        "resolution": "480P",
+        "prompt": "person"
+      },
+      "placement": "placed",
+      "status": "succeeded",
+      "calls": [
+        {
+          "capability": "video.matting",
+          "state": "succeeded",
+          "model": "facebook/sam3"
+        },
+        {
+          "capability": "video.motion_capture",
+          "state": "succeeded",
+          "model": "depth-anything/Video-Depth-Anything-Small"
+        }
+      ],
+      "result": {
+        "id": "279c6d58-143f-597a-91e2-619d61f5fc81",
+        "file": "subject-depth.mp4",
+        "sha256": "4510ec18651fbe9500965633cf14f3f78bd24b8b00e9be0735e51e5a8e66d96c"
+      }
+    }
+  ],
+  "testedCommit": "7987b02bd6d6f4d75152fe887a41535cf7d33543",
+  "isolatedRuns": [
+    {
+      "id": "2055045b-2327-4ca5-a522-b361f51b07ba",
+      "tool": "video-matting",
+      "sourceAssetIds": [
+        "79c5d57a-4dc6-536d-94ba-c6a71fa1a349"
+      ],
+      "parameters": {
+        "prompt": "person",
+        "background": "transparent"
+      },
+      "placement": "pending",
+      "status": "succeeded",
+      "calls": [
+        {
+          "capability": "video.matting",
+          "state": "succeeded",
+          "model": "facebook/sam3"
+        }
+      ],
+      "inputSHA256": "6d6fcf45cc5c4692b0462e5604ee99ddba4133c7eaf99d3fff44a983c8e46980",
+      "result": {
+        "id": "a06c7f06-1cee-5820-8e45-97027930a07c",
+        "file": "transparent.webm",
+        "sha256": "b6123a593c63419b3ea83371c3c336cdbe7c128719f2666b1f1c1dd2cf8e4dae"
+      }
+    },
+    {
+      "id": "14a907c9-a357-4383-b452-c4d671f31bfd",
+      "tool": "video-depth-capture",
+      "sourceAssetIds": [
+        "79c5d57a-4dc6-536d-94ba-c6a71fa1a349"
+      ],
+      "parameters": {
+        "resolution": "480P"
+      },
+      "placement": "pending",
+      "status": "succeeded",
+      "calls": [
+        {
+          "capability": "video.motion_capture",
+          "state": "succeeded",
+          "model": "depth-anything/Video-Depth-Anything-Small"
+        }
+      ],
+      "inputSHA256": "6d6fcf45cc5c4692b0462e5604ee99ddba4133c7eaf99d3fff44a983c8e46980",
+      "result": {
+        "id": "cdf79ae9-e889-5b27-911a-53dd29c7210c",
+        "file": "depth.mp4",
+        "sha256": "b2efee863a3c2bbf949dc6a86398b5ec23a2176fc773beafadf6b8d255b397c5"
+      }
+    }
+  ]
+}
