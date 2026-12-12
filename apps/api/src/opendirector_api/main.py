@@ -37,6 +37,7 @@ from opendirector_api.library import library_routes
 from opendirector_api.voices import voice_routes
 from opendirector_api.local_h3 import local_h3_routes
 from opendirector.local_h3.manager import LocalH3Manager
+from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
 from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
@@ -58,7 +59,8 @@ def model_options(value: ModelBatchInput):
     return {key: item.model_dump(exclude_unset=True) for key, item in value.modelOptions.items()}
 
 
-def create_app(store: LocalProjects | None = None, chat_provider=None, generation_provider=None, capability_probe=None) -> FastAPI:
+def create_app(store: LocalProjects | None = None, chat_provider=None, generation_provider=None, capability_probe=None,
+               *, desktop_updates=None) -> FastAPI:
     configure_runtime()
     repository = data_root()
     if store is None:
@@ -109,6 +111,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                 await asyncio.to_thread(local_h3.shutdown)
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.8", lifespan=lifespan)
+    app.include_router(update_routes(store.state_dir, desktop_updates))
     app.include_router(creation_routes(creation_projects, creation_generation,
         PromptOptimization(creation_projects, model_configs, chat_provider or ChatCompletions(),
             cli_rewrite=_cli_prompt_rewrite)))

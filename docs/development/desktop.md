@@ -24,6 +24,16 @@ On the first launch, the smoke test clicks the dropped video's fullscreen contro
 
 The live trace fixture supplies the running flag for its own synthetic turn. The trace window reads incremental data from the packaged Host and renders the appended trace record.
 
+## Check desktop update notifications
+
+Run this test against a local build with the Electron inspector enabled. The test opens an isolated project with onboarding already complete. It waits for the one-minute timer, releases a simulated GitHub response during a real timeline export, and checks the MP4 with the bundled ffprobe. It intercepts browser links before the OS opens them. The native menu assertion runs on macOS. On Windows, also check **More → Check for updates** manually. See [desktop updates](../guides/installation.md#check-for-desktop-updates).
+
+```bash
+npm install --prefix "$TMPDIR/od-browser" --no-save playwright-core@1.58.2
+PLAYWRIGHT_MODULE="$TMPDIR/od-browser/node_modules/playwright-core/index.mjs" \
+  node apps/desktop/scripts/smoke-updates.mjs /absolute/path/to/packaged/OpenDirector
+```
+
 ## Terminal command
 
 Use **Manage terminal command** in the application menu to install the launcher in `~/.local/bin`. Add that directory to PATH if needed. The app preserves existing entries. To uninstall or repair an old installation, check the path shown in the app and manually remove the OpenDirector entry. To repair it, run Install again. `opendirector desktop` opens this installation; `opendirector serve` runs the ordinary standalone API. The CLI discovers the running Desktop Host or local API registered for its configured workspace. Pass `--url` to select a service explicitly. Project, session and revision rules remain in effect.

@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerMonitor, protocol, session, shell, nativeTheme } from 'electron';
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { migrationWizard } from './migration-wizard.mjs';
 import { migrationMessages } from './migration-locale.mjs';
+import { createUpdates } from './updates.mjs';
 import { Host, ownedURL, proxyRequest } from './host.mjs';
 import { resolveHostEnv } from './environment.mjs';
 import { messages, localeFor } from './locale.mjs';
@@ -43,6 +44,14 @@ catch (error) { if (error.code !== 'ENOENT') log.write(`Locale read failed: ${er
 
 try { migrationDeferred = readFileSync(deferredMigration, 'utf8') === 'true'; }
 catch (error) { if (error.code !== 'ENOENT') log.write('Legacy migration preference could not be read\n'); }
+
+const updates = createUpdates({
+  directory: userData, packaged: app.isPackaged, current: app.getVersion(),
+  log: message => log.write(`Updates: ${message}\n`),
+  notify: snapshot => {
+    if (window && !window.isDestroyed()) window.webContents.send('updates:changed', snapshot);
+  },
+});
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -82,8 +91,36 @@ function migrationAction() {
     enabled: !!migration && !isolated && !process.env.OPENDIRECTOR_ROOT };
 }
 
+ipcMain.handle('updates:snapshot', event => trusted(event) && updates.snapshot());
+ipcMain.handle('updates:check', event => trusted(event) && updates.check());
+ipcMain.handle('updates:automatic', (event, value) =>
+  trusted(event) && typeof value === 'boolean' && updates.setAutomatic(value));
+ipcMain.handle('updates:skip', (event, version) =>
+  trusted(event) && typeof version === 'string' && updates.skip(version));
+ipcMain.handle('updates:open', async (event, kind, version) => {
+  if (!trusted(event) || !['download', 'release', 'releases'].includes(kind)) return false;
+  const url = updates.target(kind, version);
+  if (!url) return false;
+  try {
+    await shell.openExternal(url);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+function checkUpdatesItem() {
+  return { id: 'check-updates', label: text().checkUpdates, click: () => {
+    if (!window || window.isDestroyed()) return;
+    window.show();
+    window.webContents.send('updates:menu');
+    void updates.check();
+  } };
+}
+
 function desktopActions() {
   return [
+    checkUpdatesItem(),
     migrationAction(),
     { label: text().command, click: manageCommand },
     { label: text().data, click: () => shell.openPath(workspace) },
@@ -114,7 +151,7 @@ function menu() {
   }
   const about = { role: 'about', label: text().app };
   Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'darwin' ? [
-    { label: text().app, submenu: [about, migrationAction(), quit, ...shortcuts.slice(0, -1)] },
+    { label: text().app, submenu: [about, checkUpdatesItem(), migrationAction(), quit, ...shortcuts.slice(0, -1)] },
   ] : [
     { label: text().app, submenu: [about, ...desktopActions(), quit] },
     { label: text().edit, submenu: editing },
@@ -142,13 +179,16 @@ async function manageCommand() {
 }
 
 async function start() {
+  void updates.start();
+  powerMonitor.on('resume', updates.resume);
+  app.once('will-quit', updates.stop);
   menu();
   const manifest = JSON.parse(readFileSync(join(runtime, 'manifest.json'), 'utf8'));
   if (typeof manifest.python !== 'string' || manifest.python.startsWith('/') || manifest.python.split(/[\\/]/).includes('..')) throw new Error('Invalid runtime Python path');
   if (manifest.version !== 1 || manifest.platform !== process.platform || manifest.arch !== process.arch) throw new Error('Runtime platform does not match this application');
   const hostEnv = await resolveHostEnv({ runtimeBin: join(runtime, 'bin'), log });
   host = new Host({ python: join(runtime, manifest.python), log,
-    env: hostEnv,
+    env: hostEnv, updates,
     onExit: () => { if (!quitting) void fatal(new Error(text().interrupted)); },
   });
   ({ workspace } = await host.ready);

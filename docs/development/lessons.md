@@ -6,6 +6,12 @@ When implementing or reviewing a change, trace the affected behavior from its en
 
 When work exposes a consequential risk or a recurring problem, add a lesson or update an existing one with the trigger, failure, suggested check, and a verifiable issue, PR, or commit. Add evidence when a problem recurs. Move requirements proven durable in practice into the validation guide, and revise or remove outdated lessons. Do not count distinct defects as repetitions of the same problem, or add a lesson for every routine fix.
 
+## Bound external text on the desktop control pipe
+
+- **Trigger / 触发：** Sending third-party text through the desktop Host control stream. / 通过桌面控制通道传递外部文本。
+- **Evidence / 证据：** In [PR #825](https://github.com/ThinkFlowLab/OpenDirector/pull/825), truncating a release note after 8,191 ASCII characters split an emoji. The Python decoder rejected the resulting surrogate and stopped the Host. / 更新说明在第 8191 个 ASCII 字符后包含表情，截断产生孤立代理项，Python 解析失败并停止服务。
+- **Check / 检查：** Bound the serialized message and preserve valid Unicode. Run the packaged Host test with an emoji at the boundary, then check API health. / 限制序列化消息长度并保证 Unicode 完整。用跨截断位置的表情测试打包服务，再检查接口健康状态。
+
 ## Passing local tests does not register them in CI
 
 - **Trigger / 触发：** Adding, renaming or deleting Python test modules when CI selects files through shard rules. / CI 通过分片规则选择文件时，新增、重命名或删除 Python 测试模块。

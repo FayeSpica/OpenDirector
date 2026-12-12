@@ -35,6 +35,42 @@ def test_desktop_local_api_protects_cross_origin_while_allowing_local_clients(tm
         assert client.get('/api/creation/projects', headers=headers).status_code == 200
 
 
+def test_browser_update_requests_share_desktop_state_without_opening_links(tmp_path):
+    calls = []
+
+    async def updates(action, value):
+        calls.append((action, value))
+        return {"installation": "desktop"}
+
+    headers = {"X-OpenDirector-Request": "1"}
+    with TestClient(create_app(LocalProjects(tmp_path), desktop_updates=updates)) as client:
+        assert client.get('/api/updates').status_code == 403
+        client.headers.update(headers)
+        assert client.post('/api/updates/check', headers={'Origin': 'https://example.org'}).status_code == 403
+        assert client.post('/api/updates/open', json={'url': 'https://example.org'}).status_code == 404
+        assert client.post('/api/updates/automatic', json={'enabled': 'false'}).status_code == 422
+        assert client.post('/api/updates/skip', json={'version': 'v1.0.0'}).status_code == 422
+        assert client.get('/api/updates').json() == {'installation': 'desktop'}
+        assert client.post('/api/updates/check').status_code == 200
+        assert client.post('/api/updates/automatic', json={'enabled': False}).status_code == 200
+        assert client.post('/api/updates/skip', json={'version': '1.0.0'}).status_code == 200
+    assert calls == [('snapshot', None), ('check', None), ('automatic', False), ('skip', '1.0.0')]
+    assert not (tmp_path / '.opendirector' / 'updates-web').exists()
+
+
+def test_standalone_web_preferences_survive_restart_but_dev_is_manual(tmp_path, monkeypatch):
+    monkeypatch.delenv('OPENDIRECTOR_DESKTOP_EXECUTABLE', raising=False)
+    for development, expected in [('0', True), ('0', False), ('1', False)]:
+        monkeypatch.setenv('OPENDIRECTOR_DEVELOPMENT', development)
+        with TestClient(create_app(LocalProjects(tmp_path)), headers={'X-OpenDirector-Request': '1'}) as client:
+            state = client.get('/api/updates').json()
+            assert state['automatic'] is expected
+            assert state['canAutomate'] is (development == '0')
+            assert state['installation'] != 'desktop'
+            assert state['lastSuccess'] is None
+            assert not client.post('/api/updates/automatic', json={'enabled': development == '1'}).json()['automatic']
+
+
 def test_desktop_bind_local_listener_steps_past_busy_ports():
     occupants: list[socket.socket] = []
     try:

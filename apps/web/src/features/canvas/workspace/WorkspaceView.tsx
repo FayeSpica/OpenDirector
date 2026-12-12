@@ -99,6 +99,7 @@ import type { WorkspaceMode } from "../workspaceMode";
 import { WelcomeScreen } from "../WelcomeScreen";
 import { firstRunCapabilities, hasFirstCanvasModel } from "../../providers/firstRunModels";
 import { newNodeGenerationSettings } from "../../providers/modelResolution";
+import { UpdateIndicator } from "../DesktopUpdates";
 import { SettingsDialog } from "../SettingsDialog";
 import { alignNodes, type Alignment } from "../snapping";
 import { StackEditor } from "../../media-tools/StackEditor";
@@ -932,6 +933,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             name="settings" label={t("canvas.workspace.toolbar.settings")}
             onClick={() => { setSettingsCategory("general"); setSettingsOpen(true); }}
           />}
+          <UpdateIndicator />
           {desktop && window.opendirectorDesktop?.showMore && <IconButton name="more" label={t("common.more")} tooltipSide="bottom"
             onClick={() => window.opendirectorDesktop?.showMore?.()} />}
           {!editing && modeSwitch}
