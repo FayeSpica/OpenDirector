@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { spawnSync } from 'node:child_process';
 import desktop from '../package.json' with { type: 'json' };
+import { createUpdates } from '../src/updates.mjs';
 import { Host } from '../src/host.mjs';
 
 const runtime = process.env.OPENDIRECTOR_DESKTOP_RUNTIME;
@@ -20,7 +21,11 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
   const log = file.createWriteStream({ autoClose: false });
   let host;
   try {
-    host = new Host({ python: join(root, manifest.python), directory,
+    const updates = createUpdates({ current: manifest.application, packaged: true, directory, log() {}, notify() {} });
+    const snapshot = updates.snapshot;
+    const prefix = '修复当前版本支持。'.padEnd(8191, 'a');
+    updates.snapshot = async () => ({ ...await snapshot(), notes: prefix + '🚀' });
+    host = new Host({ python: join(root, manifest.python), directory, updates,
       env: { ...process.env, OPENDIRECTOR_DESKTOP_EXECUTABLE: executable, OPENDIRECTOR_ROOT: directory, PATH: join(root, 'bin') }, log,
       onExit: () => {} });
     const ready = await host.ready;
@@ -33,6 +38,18 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
     const response = await fetch(host.url + '/api/health', { headers: {
       'X-OpenDirector-Request': '1' } });
     assert.deepEqual(await response.json(), { status: 'ok' });
+    const headers = { 'X-OpenDirector-Request': '1', 'Content-Type': 'application/json' };
+    const state = await (await fetch(host.url + '/api/updates', { headers })).json();
+    assert.equal(state.notes, prefix + '\uFFFD');
+    assert.equal((await fetch(host.url + '/api/health', { headers })).status, 200);
+    assert.equal(state.current, manifest.application);
+    assert.equal(state.installation, 'desktop');
+    assert.equal(state.automatic, true);
+    const change = await fetch(host.url + '/api/updates/automatic', {
+      headers, method: 'POST', body: JSON.stringify({ enabled: false }),
+    });
+    assert.equal(change.status, 200);
+    assert.equal((await updates.snapshot()).automatic, false);
     const threeLicense = await fetch(host.url + '/assets/motion-templates/LICENSE');
     assert.equal(threeLicense.status, 200);
     assert.match(await threeLicense.text(), /three\.js authors/);

@@ -24,6 +24,16 @@ node apps/desktop/scripts/smoke.mjs /absolute/path/to/packaged/OpenDirector
 
 实时轨迹用例为合成的测试轮次提供运行标志。轨迹窗口从打包的 Host 增量读取数据并显示追加的轨迹记录。
 
+## 验证桌面更新通知
+
+请使用允许 Electron 调试的本地构建。测试在已完成引导的隔离工程中等待一分钟定时器触发，实际导出时间线时返回模拟的 GitHub 响应，再用随应用提供的 ffprobe 检查 MP4。测试在操作系统打开浏览器之前截获链接。原生菜单断言仅在 macOS 执行，Windows 还需手动检查「更多 → 检查更新」。操作说明见[检查桌面版更新](../guides/installation.zh-CN.md#检查桌面版更新)。
+
+```bash
+npm install --prefix "$TMPDIR/od-browser" --no-save playwright-core@1.58.2
+PLAYWRIGHT_MODULE="$TMPDIR/od-browser/node_modules/playwright-core/index.mjs" \
+  node apps/desktop/scripts/smoke-updates.mjs /absolute/path/to/packaged/OpenDirector
+```
+
 ## 终端命令
 
 通过应用菜单的“管理终端命令”在 `~/.local/bin` 安装启动器，必要时将该目录加入 PATH。应用会保留已有入口。如需卸载或修复旧安装，请检查应用显示的路径，确认入口属于 OpenDirector 后手动移除。修复时再点一次安装。`opendirector desktop` 打开此安装的桌面应用；`opendirector serve` 运行独立 API。业务命令沿用 `--url`、工程、会话和版本规则，目前不支持外部 CLI 自动连接桌面私有 Host。
