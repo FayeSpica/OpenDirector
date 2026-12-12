@@ -69,6 +69,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.cw-video-action-editor > header .cw-va-submit-status {
+  flex: none;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: #e7c58b;
+  background: #edb5591c;
+}
+.cw-video-action-editor > header .cw-va-submit-status[data-ready="true"] {
+  color: #86e1b6;
+  background: #55d99a1c;
+}
 .cw-video-action-editor .cw-va-icon-button {
   display: inline-grid;
   place-items: center;

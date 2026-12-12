@@ -747,6 +747,11 @@ function VideoActionSession({
   const inputError =
     videoActionInputError(tool, parameters, duration, range) ??
     (needsMask && !maskSource ? t("errors.videoAction.maskSource") : undefined);
+  const canSubmit = !!onGenerate && !!node.data.src && !inputError;
+  const showSubmitStatus =
+    tool === "video-matting" ||
+    tool === "video-depth-capture" ||
+    tool === "video-structure-reference";
   const choices = (
     label: string,
     field: string,
@@ -938,6 +943,17 @@ function VideoActionSession({
       <header>
         <div>
           <strong>{definition.title}</strong>
+          {showSubmitStatus && !busy && (
+            <span className="cw-va-submit-status" role="status" data-ready={canSubmit}>
+              {canSubmit
+                ? t("tools.videoEditor.readyToSubmit")
+                : videoModelSetup
+                  ? t("tools.videoEditor.setupNeeded")
+                  : onGenerate
+                    ? t("tools.videoEditor.checkInput")
+                    : t("tools.videoEditor.cannotSubmit")}
+            </span>
+          )}
           <span>{node.data.title}</span>
         </div>
         <TooltipButton
@@ -1458,14 +1474,14 @@ function VideoActionSession({
             <button
               type="button"
               className="cw-va-primary"
-              disabled={!onGenerate || !node.data.src || !!inputError}
+              disabled={!canSubmit}
               title={
                 !onGenerate
                   ? t("tools.videoEditor.notConnectedTitle")
                   : inputError
               }
               onClick={() => {
-                if (onGenerate && !inputError) {
+                if (canSubmit && onGenerate) {
                   const value = task();
                   onDraftChange(value);
                   onGenerate(value);

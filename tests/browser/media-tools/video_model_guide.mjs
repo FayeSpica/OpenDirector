@@ -89,6 +89,7 @@ try {
   const guide = button("Connect video model");
   async function checkGuide(segmentation, depth) {
     await guide.waitFor();
+    await page.getByRole("status").filter({ hasText: "Setup needed" }).waitFor();
     assert.ok(await button("Generate").isDisabled());
     const text = await page.locator(".cw-va-unavailable").innerText();
     assert.equal(
@@ -147,6 +148,7 @@ try {
   await button("Close settings").click();
   await guide.waitFor({ state: "hidden" });
   assert.ok(await button("Generate").isEnabled());
+  await page.getByRole("status").filter({ hasText: "Ready to submit" }).waitFor();
   assert.equal(
     await page.getByRole("textbox", { name: "Subjects to matte" }).inputValue(),
     "runner",

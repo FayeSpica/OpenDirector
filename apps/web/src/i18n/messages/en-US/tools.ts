@@ -320,6 +320,10 @@ export const tools = {
   "tools.videoEditor.unavailableHint":
     "You can save settings or import a processed result.",
   "tools.videoEditor.protocolHint": "In Add service, select {protocols}.",
+  "tools.videoEditor.readyToSubmit": "Ready to submit",
+  "tools.videoEditor.setupNeeded": "Setup needed",
+  "tools.videoEditor.checkInput": "Check input",
+  "tools.videoEditor.cannotSubmit": "Cannot submit",
   "tools.videoEditor.connectVideoModel": "Connect video model",
   "tools.videoEditor.processing": "Processing {time}…",
   "tools.videoEditor.cancelProcessing": "Cancel processing",
