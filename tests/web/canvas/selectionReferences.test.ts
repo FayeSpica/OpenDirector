@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
 import {
   batchCreationKinds,
   magneticSelectionPort,
   multiSelectionGeometry,
   planReferenceBatch,
   sourceReferencePreviews,
-} from "../../../src/features/canvas/selectionReferences.ts";
+} from "../../../apps/web/src/features/canvas/selectionReferences.ts";
 
 const image = () =>
   createNode("image", undefined, { src: "fixture", mediaRole: "asset" });

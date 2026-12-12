@@ -35,7 +35,7 @@
 /feature-assets/  @Redivesue
 /NOTICE           @Redivesue
 /.agents/         @Redivesue
-/src/i18n/        @Redivesue
+/apps/web/src/i18n/        @Redivesue
 
 # desktop 桌面、安装与自动拉起 vllm-omni
 /apps/desktop/                         @tzhouam @allendyu
@@ -43,7 +43,7 @@
 /package-lock.json                     @tzhouam @allendyu
 /tsconfig.json                         @tzhouam @allendyu
 /vite.config.ts                        @tzhouam @allendyu
-/index.html                            @tzhouam @allendyu
+/apps/web/index.html                            @tzhouam @allendyu
 /pyproject.toml                        @tzhouam @allendyu
 /setup.py                              @tzhouam @allendyu
 /build_backend.py                      @tzhouam @allendyu
@@ -54,25 +54,25 @@
 /.gitattributes                        @tzhouam @allendyu
 /.gitignore                            @tzhouam @allendyu
 /.gitmodules                           @tzhouam @allendyu
-/src/desktop.ts                        @tzhouam @allendyu
-/src/desktop-chrome.css                @tzhouam @allendyu
+/apps/web/src/desktop.ts                        @tzhouam @allendyu
+/apps/web/src/desktop-chrome.css                @tzhouam @allendyu
 /.agents/skills/install-opendirector/  @tzhouam @allendyu
 
 # canvas 画布
-/src/features/canvas/  @princepride @Probiotics5333 @allendyu
-/src/App.tsx   @princepride @Probiotics5333 @allendyu
-/src/main.tsx  @princepride @Probiotics5333 @allendyu
-/src/styles/   @princepride @Probiotics5333 @allendyu
-/src/assets/   @princepride @Probiotics5333 @allendyu
-/src/domain/   @princepride @Probiotics5333 @allendyu
-/public/       @princepride @Probiotics5333 @allendyu
+/apps/web/src/features/canvas/  @princepride @Probiotics5333 @allendyu
+/apps/web/src/App.tsx   @princepride @Probiotics5333 @allendyu
+/apps/web/src/main.tsx  @princepride @Probiotics5333 @allendyu
+/apps/web/src/styles/   @princepride @Probiotics5333 @allendyu
+/apps/web/src/assets/   @princepride @Probiotics5333 @allendyu
+/apps/web/src/domain/   @princepride @Probiotics5333 @allendyu
+/apps/web/public/       @princepride @Probiotics5333 @allendyu
 /tests/        @princepride @Probiotics5333 @allendyu
 
 # core 领域、契约与存储
 /packages/core/src/opendirector/  @wangtiance @FayeSpica @kunkunblueberry
 /apps/api/                        @wangtiance @FayeSpica @kunkunblueberry
-/src/backend/                     @wangtiance @FayeSpica @kunkunblueberry
-/src/contracts/                   @wangtiance @FayeSpica @kunkunblueberry
+/apps/web/src/backend/                     @wangtiance @FayeSpica @kunkunblueberry
+/apps/web/src/contracts/                   @wangtiance @FayeSpica @kunkunblueberry
 /tests/fixtures/                  @wangtiance @FayeSpica @kunkunblueberry
 
 # ci 持续集成
@@ -85,28 +85,28 @@
 /packages/core/src/opendirector/agent/  @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 /packages/agent/                        @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 /plugins/                               @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/assets/harness-logos/              @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/features/assistant/                @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
+/apps/web/src/assets/harness-logos/              @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
+/apps/web/src/features/assistant/                @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 
 # motion 动效导演
-/src/features/motion/           @wuli666
+/apps/web/src/features/motion/           @wuli666
 /packages/agent/motion-skills/  @wuli666
 
 # providers 模型接入
 /packages/core/src/opendirector/integrations/  @wuzhf9 @kunkunblueberry
 /tools/                                        @wuzhf9 @kunkunblueberry
-/src/assets/provider-logos/                    @wuzhf9 @kunkunblueberry
-/src/features/providers/                       @wuzhf9 @kunkunblueberry
+/apps/web/src/assets/provider-logos/                    @wuzhf9 @kunkunblueberry
+/apps/web/src/features/providers/                       @wuzhf9 @kunkunblueberry
 
 # media-tools 媒体编辑
 /packages/core/src/opendirector/media/  @princepride @david6666666 @Probiotics5333 @wuli666
-/src/features/media-tools/              @princepride @david6666666 @Probiotics5333 @wuli666
+/apps/web/src/features/media-tools/              @princepride @david6666666 @Probiotics5333 @wuli666
 
 # assets 素材库
-/src/features/library/  @allendyu
+/apps/web/src/features/library/  @allendyu
 
 # timeline 时间线与导出
-/src/features/timeline/  @princepride @congw729
+/apps/web/src/features/timeline/  @princepride @congw729
 
 # ======================================================================
 # 2. File-name refinements
@@ -176,7 +176,7 @@
 /packages/core/src/opendirector/infrastructure/timeline_package_imports.py  @princepride @congw729
 /packages/core/src/opendirector/media/fonts.py                              @princepride @congw729
 /packages/core/src/opendirector/media/system_fonts.py                       @princepride @congw729
-/public/fonts/                                                              @princepride @congw729
+/apps/web/public/fonts/                                                              @princepride @congw729
 
 # desktop 桌面、安装与自动拉起 vllm-omni
 /packages/core/src/opendirector/launcher.py                                @tzhouam @allendyu
@@ -188,31 +188,31 @@
 /apps/api/src/opendirector_api/localization.py  @Redivesue
 
 # agent 智能体与助手
-/src/backend/chat*  @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
+/apps/web/src/backend/chat*  @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 
 # providers 模型接入
-/src/backend/models.ts             @wuzhf9 @kunkunblueberry
-/src/backend/availability.ts       @wuzhf9 @kunkunblueberry
-/src/backend/videoCapabilities.ts  @wuzhf9 @kunkunblueberry
+/apps/web/src/backend/models.ts             @wuzhf9 @kunkunblueberry
+/apps/web/src/backend/availability.ts       @wuzhf9 @kunkunblueberry
+/apps/web/src/backend/videoCapabilities.ts  @wuzhf9 @kunkunblueberry
 
 # media-tools 媒体编辑
-/src/backend/tools.ts            @princepride @david6666666 @Probiotics5333 @wuli666
-/src/backend/toolDeliveries.ts   @princepride @david6666666 @Probiotics5333 @wuli666
-/src/backend/imageSelections.ts  @princepride @david6666666 @Probiotics5333 @wuli666
-/src/backend/editSession.ts      @princepride @david6666666 @Probiotics5333 @wuli666
+/apps/web/src/backend/tools.ts            @princepride @david6666666 @Probiotics5333 @wuli666
+/apps/web/src/backend/toolDeliveries.ts   @princepride @david6666666 @Probiotics5333 @wuli666
+/apps/web/src/backend/imageSelections.ts  @princepride @david6666666 @Probiotics5333 @wuli666
+/apps/web/src/backend/editSession.ts      @princepride @david6666666 @Probiotics5333 @wuli666
 
 # assets 素材库
-/src/backend/subjectLibrary.ts    @allendyu
-/src/backend/voices.ts            @allendyu
-/src/backend/assetSource.ts       @allendyu
-/src/backend/referenceUploads.ts  @allendyu
+/apps/web/src/backend/subjectLibrary.ts    @allendyu
+/apps/web/src/backend/voices.ts            @allendyu
+/apps/web/src/backend/assetSource.ts       @allendyu
+/apps/web/src/backend/referenceUploads.ts  @allendyu
 
 # timeline 时间线与导出
-/src/backend/timeline*  @princepride @congw729
+/apps/web/src/backend/timeline*  @princepride @congw729
 
 # creation 应用服务
-/src/backend/creation*      @FayeSpica
-/src/backend/generation.ts  @FayeSpica
+/apps/web/src/backend/creation*      @FayeSpica
+/apps/web/src/backend/generation.ts  @FayeSpica
 
 # docs 文档、官网、i18n 与版本发布
 /scripts/check-i18n.mjs            @Redivesue

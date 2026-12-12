@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { creationClient } from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
+import { creationClient } from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
 import {
   activeBackendProjectId,
   releaseBackendProject,
-} from "../../../src/backend/projects.ts";
-import { invalidateCached } from "../../../src/backend/requestCache.ts";
+} from "../../../apps/web/src/backend/projects.ts";
+import { invalidateCached } from "../../../apps/web/src/backend/requestCache.ts";
 import {
   cleanupUnreadableWorkspaceProjects,
   createWorkspaceProject,
@@ -17,14 +17,14 @@ import {
   saveWorkspaceDocument,
   trashWorkspaceProject,
   type WorkspaceProject,
-} from "../../../src/backend/workspace.ts";
-import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/backend/workspace.ts";
+import type { ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
 import {
   createDocument,
   createNode,
   type CanvasDocument,
-} from "../../../src/features/providers/model.ts";
-import { EXAMPLE_PROJECT_TITLE } from "../../../src/features/library/assets.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
+import { EXAMPLE_PROJECT_TITLE } from "../../../apps/web/src/features/library/assets.ts";
 
 /** Entry/session orchestration; projection round-trips are exercised separately. */
 let heartbeat: (() => void) | undefined;

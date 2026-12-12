@@ -4,14 +4,14 @@ import {
   CreationClient,
   CreationCommandError,
   assetReference,
-} from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { prepareProjectEditorItem } from "../../../src/features/assistant/assistantResultEditors.ts";
-import { MediaPublication } from "../../../src/backend/mediaPublication.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
+import { prepareProjectEditorItem } from "../../../apps/web/src/features/assistant/assistantResultEditors.ts";
+import { MediaPublication } from "../../../apps/web/src/backend/mediaPublication.ts";
 import type {
   CommandReceipt,
   ProjectSnapshot,
-} from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
 import projectFixture from "../../fixtures/creation-project.json" with { type: "json" };
 
 const output = [

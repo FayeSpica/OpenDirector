@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CreationClient, type CreationOperation } from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
+import { CreationClient, type CreationOperation } from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
 import {
   canvasReferenceFrameTime,
   canvasReferenceRole,
   keyframeFrame,
   pinnedFrameSeconds,
-} from "../../../src/backend/rules.ts";
-import { mapSettingsNodeReferences } from "../../../src/features/providers/model.ts";
-import { continuesOwnClip } from "../../../src/features/canvas/nodeActionWorkflow.ts";
-import type { CanvasItem, GenerationSpec, ProjectSnapshot } from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/backend/rules.ts";
+import { mapSettingsNodeReferences } from "../../../apps/web/src/features/providers/model.ts";
+import { continuesOwnClip } from "../../../apps/web/src/features/canvas/nodeActionWorkflow.ts";
+import type { CanvasItem, GenerationSpec, ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
 
 const follow = (id: string) => ({ binding: "follow_current", role: "reference", source: { id } });
 

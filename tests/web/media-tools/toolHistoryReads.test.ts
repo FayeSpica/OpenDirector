@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { ApiError } from "../../../src/backend/api.ts";
-import { creationClient } from "../../../src/backend/creationClient.ts";
-import { resilientRead } from "../../../src/backend/resilientRead.ts";
-import { toolHistoryJobs } from "../../../src/backend/tools.ts";
+import { ApiError } from "../../../apps/web/src/backend/api.ts";
+import { creationClient } from "../../../apps/web/src/backend/creationClient.ts";
+import { resilientRead } from "../../../apps/web/src/backend/resilientRead.ts";
+import { toolHistoryJobs } from "../../../apps/web/src/backend/tools.ts";
 
 const reads = { timeouts: { status: 20, download: 20 }, retryDelayMs: 1 };
 const originalFetch = globalThis.fetch;

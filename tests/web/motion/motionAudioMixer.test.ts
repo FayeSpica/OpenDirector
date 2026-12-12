@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compileMotionPreviewAudioPlan } from "../../../src/features/motion/motionAudioMixer.ts";
-import type { MotionInputData } from "../../../src/features/motion/motionPresets.ts";
+import { compileMotionPreviewAudioPlan } from "../../../apps/web/src/features/motion/motionAudioMixer.ts";
+import type { MotionInputData } from "../../../apps/web/src/features/motion/motionPresets.ts";
 import {
   mergeWebDocOverrides,
   parseClipElementBase,
   resolveClipMediaChoiceIndex,
   type ClipElementLike,
   type MotionWebClipOverride,
-} from "../../../src/features/motion/motionWebDoc.ts";
+} from "../../../apps/web/src/features/motion/motionWebDoc.ts";
 
 function makeClipElement(
   tagName: string,

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assistantToolText } from "../../../src/features/assistant/assistantToolText.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+import { assistantToolText } from "../../../apps/web/src/features/assistant/assistantToolText.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 test("agent tool errors never show Chinese in the English reply card", () => {
   setActiveLocale("en-US");

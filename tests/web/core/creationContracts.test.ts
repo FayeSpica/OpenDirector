@@ -8,7 +8,7 @@ import type {
   ImageCanvasItemInput,
   ProjectSnapshot,
   TimelineDocument,
-} from "../../../src/contracts/index.ts";
+} from "../../../apps/web/src/contracts/index.ts";
 
 // Compile-time checks exercise the generated inheritance and both discriminators.
 const emptyImage: ImageCanvasItemInput = {
@@ -70,7 +70,7 @@ test("Python-normalized project retains typed editor and media relationships", (
 test("schema publishes the same command for HTTP and Agent adapters", () => {
   const schema = JSON.parse(
     readFileSync(
-      new URL("../../../src/contracts/creation.schema.json", import.meta.url),
+      new URL("../../../apps/web/src/contracts/creation.schema.json", import.meta.url),
       "utf8",
     ),
   );
@@ -99,7 +99,7 @@ test("schema publishes the same command for HTTP and Agent adapters", () => {
 test("text output fields stay optional for pre-text commits and reference immutable file assets", () => {
   const schema = JSON.parse(
     readFileSync(
-      new URL("../../../src/contracts/creation.schema.json", import.meta.url),
+      new URL("../../../apps/web/src/contracts/creation.schema.json", import.meta.url),
       "utf8",
     ),
   );

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApiError, json, storageRequest } from "../../../src/backend/api.ts";
+import { ApiError, json, storageRequest } from "../../../apps/web/src/backend/api.ts";
 
 test("lock retries replay identical command bytes and stop after three attempts", async () => {
   const original = globalThis.fetch;

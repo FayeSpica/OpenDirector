@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   polylineIntersectsRect,
   selectionTouchesNode,
-} from "../../../src/features/canvas/edgeSelection.ts";
+} from "../../../apps/web/src/features/canvas/edgeSelection.ts";
 
 const box = { x: 10, y: 10, width: 20, height: 20 };
 const domRect = (rect: typeof box) => ({

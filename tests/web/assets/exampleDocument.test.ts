@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exampleDocument } from "../../../src/features/library/assets.ts";
+import { exampleDocument } from "../../../apps/web/src/features/library/assets.ts";
 
 test("example prepares raster images and distinguishes generation from assembly references", async () => {
   const previousImage = globalThis.Image;

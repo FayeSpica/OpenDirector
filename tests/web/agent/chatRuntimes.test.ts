@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatRuntimeInventory, chatRuntimeStatus, type RuntimeInfo } from "../../../src/backend/chat.ts";
+import { chatRuntimeInventory, chatRuntimeStatus, type RuntimeInfo } from "../../../apps/web/src/backend/chat.ts";
 
 test("canvas changes reuse a known runtime status without probing the other harnesses", async (t) => {
   const codex: RuntimeInfo = {

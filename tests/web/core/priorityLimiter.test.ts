@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PriorityLimiter } from "../../../src/backend/priorityLimiter.ts";
+import { PriorityLimiter } from "../../../apps/web/src/backend/priorityLimiter.ts";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 

@@ -9,9 +9,9 @@ import {
   REFERENCE_PORT_ICON_SIZE,
   REFERENCE_PORT_MAX_SIZE,
   REFERENCE_PORT_SIZE,
-} from "../../../src/features/canvas/connectionPorts.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { canStartReference } from "../../../src/features/canvas/connectionPolicy.ts";
+} from "../../../apps/web/src/features/canvas/connectionPorts.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { canStartReference } from "../../../apps/web/src/features/canvas/connectionPolicy.ts";
 
 const bounds = { x: 100, y: 100, width: 300, height: 300 };
 

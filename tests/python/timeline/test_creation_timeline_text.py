@@ -84,7 +84,7 @@ def test_saved_text_fonts_order_and_source_survive_restart_and_shared_editor_sav
     def send(kind,payload,versions=()):
         return store.execute(parse_command(dict(commandId=uuid4(),projectId=pid,type=kind,payload=payload,expectedVersions=versions)),session=session if kind!='project.create' else None,source=actor)
     assert send('project.create',dict(name='Saved text')).status=='applied';store.open(pid,session)
-    font=CreationToolAssets(store).import_file(pid,uuid4(),'Fixture.otf',(Path(__file__).parents[3]/'public/fonts/NotoSansCJKsc-Regular.otf').read_bytes(),session,provenance=AssetProvenance(source='upload'))
+    font=CreationToolAssets(store).import_file(pid,uuid4(),'Fixture.otf',(Path(__file__).parents[3]/'apps/web/public/fonts/NotoSansCJKsc-Regular.otf').read_bytes(),session,provenance=AssetProvenance(source='upload'))
     assert send('asset.writeText',dict(name='source.txt',text='原始正文')).status=='applied'
     snapshot=store.snapshot(pid);font_asset=next(a for a in snapshot.assets if str(a.id)==font['id']);source=snapshot.assets[-1]
     value=data();value['fonts'][0]['asset']=asset_ref(font_asset);value['overlays'][0]['sourceAsset']=asset_ref(source)

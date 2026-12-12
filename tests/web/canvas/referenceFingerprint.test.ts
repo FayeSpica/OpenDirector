@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { nodeReferenceAsset } from "../../../src/features/canvas/generationReferenceContent.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { nodeReferenceAsset } from "../../../apps/web/src/features/canvas/generationReferenceContent.ts";
 import {
   canSourceReference,
   referenceMaterial,
-} from "../../../src/features/canvas/connectionPolicy.ts";
+} from "../../../apps/web/src/features/canvas/connectionPolicy.ts";
 
 test("layout and relation changes do not rescan unchanged embedded media", () => {
   const node = createNode("image", undefined, {

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { copyGenerationSettings, isGenerationSettings, sameGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
-import { getNodeGenerationSettings } from "../../../src/features/canvas/generationSettings.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { copyGenerationSettings, isGenerationSettings, sameGenerationSettings } from "../../../apps/web/src/features/canvas/dataBoundary.ts";
+import { getNodeGenerationSettings } from "../../../apps/web/src/features/canvas/generationSettings.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
 
 test("public video references survive parameter editing and independent copies", () => {
   const settings = { ...generationDefaults("video"), referenceMediaUrls: [{ kind: "image" as const, url: "https://assets.example.org/image.png" }] };

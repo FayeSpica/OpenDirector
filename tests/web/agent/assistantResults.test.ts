@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assistantResultsByTurn, withPublishedAssistantResults } from "../../../src/features/assistant/assistantResults.ts";
-import { deliveredTimelineState, prepareProjectEditorItem, resolveProjectEditorItem, timelinesForResultAssets } from "../../../src/features/assistant/assistantResultEditors.ts";
-import { findAssetItem } from "../../../src/features/canvas/canvasAssetPlacement.ts";
-import type { CreationClient } from "../../../src/backend/creationClient.ts";
-import type { ChatMessage } from "../../../src/backend/chat.ts";
-import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
+import { assistantResultsByTurn, withPublishedAssistantResults } from "../../../apps/web/src/features/assistant/assistantResults.ts";
+import { deliveredTimelineState, prepareProjectEditorItem, resolveProjectEditorItem, timelinesForResultAssets } from "../../../apps/web/src/features/assistant/assistantResultEditors.ts";
+import { findAssetItem } from "../../../apps/web/src/features/canvas/canvasAssetPlacement.ts";
+import type { CreationClient } from "../../../apps/web/src/backend/creationClient.ts";
+import type { ChatMessage } from "../../../apps/web/src/backend/chat.ts";
+import type { ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
 import projectFixture from "../../fixtures/creation-project.json" with { type: "json" };
 
 const project = structuredClone(projectFixture) as ProjectSnapshot;

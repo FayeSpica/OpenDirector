@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hidePartialSuggestionMarker, parseSuggestedReplies } from "../../../src/features/assistant/suggestedReplies.ts";
+import { hidePartialSuggestionMarker, parseSuggestedReplies } from "../../../apps/web/src/features/assistant/suggestedReplies.ts";
 
 const marker = "[opendirector-replies]: #";
 const body = "有几个方向可以继续。";

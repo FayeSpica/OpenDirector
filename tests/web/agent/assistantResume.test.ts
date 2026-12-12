@@ -6,7 +6,7 @@ import {
   conversation,
   streamedText,
   type ChatEvent,
-} from "../../../src/backend/chat.ts";
+} from "../../../apps/web/src/backend/chat.ts";
 
 const sse = (events: unknown[]) =>
   new Response(

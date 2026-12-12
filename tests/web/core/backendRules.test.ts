@@ -4,11 +4,11 @@ import {
   createDocument,
   createNode,
   type CanvasNode,
-} from "../../../src/features/providers/model.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { newNodeGenerationSettings } from "../../../src/features/providers/modelResolution.ts";
-import { appendServiceResults } from "../../../src/features/canvas/linkedResults.ts";
-import { isGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { newNodeGenerationSettings } from "../../../apps/web/src/features/providers/modelResolution.ts";
+import { appendServiceResults } from "../../../apps/web/src/features/canvas/linkedResults.ts";
+import { isGenerationSettings } from "../../../apps/web/src/features/canvas/dataBoundary.ts";
 import {
   backendBlocker,
   backendReferenceIssue,
@@ -19,9 +19,9 @@ import {
   isGenerationModel,
   serviceGenerationSettings,
   type ModelConfig,
-} from "../../../src/backend/rules.ts";
-import { failedAvailability } from "../../../src/backend/availability.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+} from "../../../apps/web/src/backend/rules.ts";
+import { failedAvailability } from "../../../apps/web/src/backend/availability.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 test("fresh service counts validate transmitted images without rewriting saved rules", () => {
   const configured = config("image", {

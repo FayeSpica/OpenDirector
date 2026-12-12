@@ -5,19 +5,19 @@ import {
   createDocument,
   createNode,
   type CanvasDocument,
-} from "../../../src/features/providers/model.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
 import {
   generationDefaults,
   generationActiveReferences,
   generationBlocker,
-} from "../../../src/features/canvas/generationCatalog.ts";
-import { createHistory, recordChange, undo } from "../../../src/features/canvas/history.ts";
-import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
-import { referenceIssue } from "../../../src/features/canvas/connectionPolicy.ts";
+} from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { createHistory, recordChange, undo } from "../../../apps/web/src/features/canvas/history.ts";
+import { parseDocument, serializeDocument } from "../../../apps/web/src/features/canvas/storage.ts";
+import { referenceIssue } from "../../../apps/web/src/features/canvas/connectionPolicy.ts";
 import {
   initializeConnectedFrames,
   modelFrameCapabilities,
-} from "../../../src/features/canvas/frameReferences.ts";
+} from "../../../apps/web/src/features/canvas/frameReferences.ts";
 
 const image = () =>
   createNode("image", undefined, {

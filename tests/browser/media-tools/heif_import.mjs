@@ -1,7 +1,7 @@
 /** Real HEIF bytes through the UI and project storage; generation uses the fixture provider. */
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
-import { readZip } from "../../../src/features/library/zipArchive.ts";
+import { readZip } from "../../../apps/web/src/features/library/zipArchive.ts";
 import { launchBrowser } from "../engine.mjs";
 
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";

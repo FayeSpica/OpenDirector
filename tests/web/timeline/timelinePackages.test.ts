@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CreationClient } from "../../../src/backend/creationClient.ts";
+import { CreationClient } from "../../../apps/web/src/backend/creationClient.ts";
 import {
   TimelinePackageImport,
   exportTimelinePackage,
-} from "../../../src/backend/timelinePackages.ts";
+} from "../../../apps/web/src/backend/timelinePackages.ts";
 
 test("native import retries fixed request and upload identity after unknown delivery", async () => {
   const original = globalThis.fetch;

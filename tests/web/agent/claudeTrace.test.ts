@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createClaudeTraceProjection } from "../../../src/features/assistant/claudeTrace.ts";
+import { createClaudeTraceProjection } from "../../../apps/web/src/features/assistant/claudeTrace.ts";
 function parse(records: unknown[]) {
   const projection = createClaudeTraceProjection();
   for (const record of records) projection.append([JSON.stringify(record)]);

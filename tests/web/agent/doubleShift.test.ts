@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { doubleShiftDetector } from "../../../src/features/assistant/doubleShift.ts";
+import { doubleShiftDetector } from "../../../apps/web/src/features/assistant/doubleShift.ts";
 const key = (name = "Shift", extra = {}) => ({ key: name, ctrlKey: false, altKey: false, metaKey: false, repeat: false, isComposing: false, ...extra });
 test("double Shift toggles once after two short released taps", () => {
   let now = 0;

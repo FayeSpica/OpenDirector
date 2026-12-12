@@ -4,14 +4,14 @@ import test from "node:test";
 import {
   CreationClient,
   type CreationOperation,
-} from "../../../src/backend/creationClient.ts";
-import { assetSource } from "../../../src/backend/assetSource.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { assetSource } from "../../../apps/web/src/backend/assetSource.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
 import type {
   EditorDocument,
   ObjectVersion,
   ProjectSnapshot,
-} from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
 
 function fixture(generated = false) {
   const source = JSON.parse(
@@ -272,9 +272,9 @@ for (const generated of [false, true]) {
 
 test("crop projection reopens original inputs and copies independent documents and specs", async () => {
   const { client, batches, snapshot, item } = fixture(true);
-  const { INITIAL_CROP_OPTIONS } = await import("../../../src/features/media-tools/imageCrop.ts");
+  const { INITIAL_CROP_OPTIONS } = await import("../../../apps/web/src/features/media-tools/imageCrop.ts");
   const { copySelection, pasteFragment } =
-    await import("../../../src/features/canvas/operations.ts");
+    await import("../../../apps/web/src/features/canvas/operations.ts");
   const source = snapshot.results[0]!.asset;
   const crop: EditorDocument = {
     id: crypto.randomUUID(),

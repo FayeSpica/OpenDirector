@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 test("a write rejected for a lapsed lease renews it and is resent once", async () => {
-  const { request, setLeaseRecovery } = await import("../../../src/backend/api.ts");
+  const { request, setLeaseRecovery } = await import("../../../apps/web/src/backend/api.ts");
   const original = globalThis.fetch;
   const calls: string[] = [];
   const renewed: string[] = [];

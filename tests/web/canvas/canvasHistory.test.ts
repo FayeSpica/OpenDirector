@@ -4,7 +4,7 @@ import {
   applyCommand,
   createDocument,
   createNode,
-} from "../../../src/features/providers/model.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
 import {
   beginTransaction,
   cancelTransaction,
@@ -15,7 +15,7 @@ import {
   redo,
   undo,
   updateTransaction,
-} from "../../../src/features/canvas/history.ts";
+} from "../../../apps/web/src/features/canvas/history.ts";
 
 test("a drag with multiple updates is one undo step; redo restores the final position", () => {
   const node = createNode("image");

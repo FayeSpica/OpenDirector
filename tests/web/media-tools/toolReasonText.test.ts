@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toolReasonText } from "../../../src/features/media-tools/toolReasonText.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+import { toolReasonText } from "../../../apps/web/src/features/media-tools/toolReasonText.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 test("tool availability reasons are translated without leaking capability labels", () => {
   setActiveLocale("en-US");

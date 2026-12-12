@@ -8,10 +8,10 @@ import {
   referenceIds,
   type ReferenceAsset,
   type ReferenceContent,
-} from "../../../src/features/assistant/chatReferenceContent.ts";
+} from "../../../apps/web/src/features/assistant/chatReferenceContent.ts";
 
-import { editContent, editingText } from "../../../src/features/assistant/chatReferenceDOM.ts";
-import { referenceInsertion } from "../../../src/features/assistant/chatReferenceInsertion.ts";
+import { editContent, editingText } from "../../../apps/web/src/features/assistant/chatReferenceDOM.ts";
+import { referenceInsertion } from "../../../apps/web/src/features/assistant/chatReferenceInsertion.ts";
 
 const a: ReferenceAsset = {
   id: "a",

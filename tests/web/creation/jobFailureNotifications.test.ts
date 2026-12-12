@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { JobFailureNotifications } from "../../../src/features/canvas/workspace/jobFailureNotifications.ts";
+import { JobFailureNotifications } from "../../../apps/web/src/features/canvas/workspace/jobFailureNotifications.ts";
 
 const failure = (id = "task", createdAt = 101) => ({
   id,

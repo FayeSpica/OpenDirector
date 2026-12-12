@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ChatMessage } from "../../../src/backend/chat.ts";
-import { headingCatalogRuntimes, replyModelLine } from "../../../src/features/canvas/replyHeading.ts";
-import { translate } from "../../../src/i18n/messages.ts";
-import type { Translate } from "../../../src/i18n/I18nProvider.tsx";
+import type { ChatMessage } from "../../../apps/web/src/backend/chat.ts";
+import { headingCatalogRuntimes, replyModelLine } from "../../../apps/web/src/features/canvas/replyHeading.ts";
+import { translate } from "../../../apps/web/src/i18n/messages.ts";
+import type { Translate } from "../../../apps/web/src/i18n/I18nProvider.tsx";
 
 const zh = ((key, params) => translate("zh-CN", key, params)) as Translate;
 const en = ((key, params) => translate("en-US", key, params)) as Translate;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composerPopoverPlacement } from "../../../src/features/canvas/composerPopoverGeometry.ts";
+import { composerPopoverPlacement } from "../../../apps/web/src/features/canvas/composerPopoverGeometry.ts";
 
 test("composer popovers follow the trigger and choose usable space above or below the card", () => {
   const viewport = { left: 0, top: 0, right: 1200, bottom: 800 };

@@ -5,7 +5,7 @@ import {
   createNode,
   applyCommand,
   type CanvasNodeKind,
-} from "../../../src/features/providers/model.ts";
+} from "../../../apps/web/src/features/providers/model.ts";
 import {
   referenceIssue,
   connectedCreationKinds,
@@ -13,21 +13,21 @@ import {
   canStartReference,
   referenceIssueText,
   REFERENCE_ISSUE_TEXT,
-} from "../../../src/features/canvas/connectionPolicy.ts";
-import { applyGenerationResults } from "../../../src/features/canvas/linkedResults.ts";
+} from "../../../apps/web/src/features/canvas/connectionPolicy.ts";
+import { applyGenerationResults } from "../../../apps/web/src/features/canvas/linkedResults.ts";
 import {
   referenceSnapshot,
   referencePresentation,
-} from "../../../src/features/canvas/referenceEvidence.ts";
-import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
+} from "../../../apps/web/src/features/canvas/referenceEvidence.ts";
+import { parseDocument, serializeDocument } from "../../../apps/web/src/features/canvas/storage.ts";
 import {
   createHistory,
   recordChange,
   undo,
   redo,
-} from "../../../src/features/canvas/history.ts";
-import { copySelection, pasteFragment } from "../../../src/features/canvas/operations.ts";
-import { edgePath } from "../../../src/features/canvas/edgeGeometry.ts";
+} from "../../../apps/web/src/features/canvas/history.ts";
+import { copySelection, pasteFragment } from "../../../apps/web/src/features/canvas/operations.ts";
+import { edgePath } from "../../../apps/web/src/features/canvas/edgeGeometry.ts";
 
 const kinds = [
   "text",
@@ -346,7 +346,7 @@ test("floating ports activate near edge midpoints, follow locally and cap screen
     REFERENCE_PORT_MAX_DISTANCE,
     REFERENCE_PORT_MIDPOINT_RADIUS,
     portPoint,
-  } = await import("../../../src/features/canvas/connectionPorts.ts");
+  } = await import("../../../apps/web/src/features/canvas/connectionPorts.ts");
   const bounds = { x: 100, y: 100, width: 300, height: 300 };
   for (const zoom of [0.5, 1, 2, 4]) {
     for (const offset of [2, 6, 12]) {
@@ -409,7 +409,7 @@ test("floating ports activate near edge midpoints, follow locally and cap screen
 
 test("ports hide near ordinary corners and preview retains the actual grab point", async () => {
   const { floatingReferencePort, referencePreviewPath } =
-    await import("../../../src/features/canvas/connectionPorts.ts");
+    await import("../../../apps/web/src/features/canvas/connectionPorts.ts");
   const bounds = { x: 0, y: 0, width: 300, height: 300 };
   assert.equal(
     floatingReferencePort(bounds, { x: 300, y: 0 }, 1, "right"),
@@ -441,7 +441,7 @@ test("reference port circle, icon and border scale together and cap screen size 
     REFERENCE_PORT_ICON_SIZE,
     REFERENCE_PORT_MAX_SIZE,
     REFERENCE_PORT_SIZE,
-  } = await import("../../../src/features/canvas/connectionPorts.ts");
+  } = await import("../../../apps/web/src/features/canvas/connectionPorts.ts");
   for (const zoom of [0.08, 0.25, 0.5, 1, 2, 4, 8]) {
     const metrics = referencePortMetrics(zoom);
     assert.ok(

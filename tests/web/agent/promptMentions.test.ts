@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { editPromptMentions } from "../../../src/features/canvas/promptMentions.ts";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
-import { serializeDocument, parseDocument } from "../../../src/features/canvas/storage.ts";
-import { copySelection, pasteFragment } from "../../../src/features/canvas/operations.ts";
+import { editPromptMentions } from "../../../apps/web/src/features/canvas/promptMentions.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { serializeDocument, parseDocument } from "../../../apps/web/src/features/canvas/storage.ts";
+import { copySelection, pasteFragment } from "../../../apps/web/src/features/canvas/operations.ts";
 
 test("chosen mentions retain source identity through edits before them and disappear when edited", () => {
   const first = editPromptMentions("Use @", "Use @Same name ", [], {

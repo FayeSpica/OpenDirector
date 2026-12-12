@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { creationClient } from "../../../src/backend/creationClient.ts";
+import { creationClient } from "../../../apps/web/src/backend/creationClient.ts";
 import {
   submitToolTask,
   waitForToolTask,
   toolTaskMessage,
   type ToolTask,
-} from "../../../src/backend/tools.ts";
-import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
-import { setActiveLocale } from "../../../src/i18n/messages.ts";
+} from "../../../apps/web/src/backend/tools.ts";
+import type { ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
+import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 test("structured matting failures survive changed backend wording in both locales", () => {
   const task: ToolTask = {

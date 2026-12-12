@@ -4,7 +4,7 @@ import {
   parseBannerSnapshot,
   parseBannerSnapshotText,
   serializeBannerSnapshot,
-} from "../../../src/domain/bannerSnapshot.ts";
+} from "../../../apps/web/src/domain/bannerSnapshot.ts";
 
 const snapshot = (action: Record<string, unknown>) => ({
   version: 1,

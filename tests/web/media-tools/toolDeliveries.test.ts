@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   deliverTool,
   pendingToolDelivery,
-} from "../../../src/backend/toolDeliveries.ts";
+} from "../../../apps/web/src/backend/toolDeliveries.ts";
 
 test("lost tool acceptance queries the original task without another POST", async (t) => {
   const original = globalThis.fetch;
@@ -70,7 +70,7 @@ test("unknown delivery survives reload, blocks a new ID and explicitly replays e
   );
   // Simulate a new page module reading persisted transport state.
   const reloaded = await import(
-    `../../../src/backend/toolDeliveries.ts?reload=${id}`
+    `../../../apps/web/src/backend/toolDeliveries.ts?reload=${id}`
   );
   assert.deepEqual(reloaded.pendingToolDelivery(project, item), body);
   globalThis.fetch = async (_input, options) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { assetSource } from "../../../src/backend/assetSource.ts";
+import { assetSource } from "../../../apps/web/src/backend/assetSource.ts";
 import type {
   ProjectSnapshot,
   ObjectVersion,
@@ -10,17 +10,17 @@ import type {
   ImageGenerationSpec,
   Asset,
   Reference,
-} from "../../../src/contracts/generated.ts";
+} from "../../../apps/web/src/contracts/generated.ts";
 import {
   CreationClient,
   CreationCommandError,
   MEDIA_PRIORITY,
   assetReference,
   type CreationOperation,
-} from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
-import { importLinkedVideo } from "../../../src/features/canvas/workspace/linkImport.ts";
+} from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { importLinkedVideo } from "../../../apps/web/src/features/canvas/workspace/linkImport.ts";
 
 function empty(): ProjectSnapshot {
   return {
@@ -1031,7 +1031,7 @@ test("reference replacement and hiding preserve the intended project relationshi
   // new local relation. The server must remove the old one before accepting it.
   const replacementId = crypto.randomUUID();
   const { generationContentPatch } =
-    await import("../../../src/features/canvas/generationReferenceContent.ts");
+    await import("../../../apps/web/src/features/canvas/generationReferenceContent.ts");
   const replacement = generationContentPatch([
     { type: "text", text: "Based on " },
     {
@@ -1241,7 +1241,7 @@ test("reference replacement and hiding preserve the intended project relationshi
       projection.basis = unpositioned;
       client.batches = [];
       const { generationContentPatch } =
-        await import("../../../src/features/canvas/generationReferenceContent.ts");
+        await import("../../../apps/web/src/features/canvas/generationReferenceContent.ts");
       await projection.save({
         ...document,
         nodes: [
@@ -1831,7 +1831,7 @@ test("a deferred text body leaves the canvas available and hydrates its original
 });
 
 test("an upload rejected for a lapsed lease is renewed and resent with the same file", async () => {
-  const { setLeaseRecovery } = await import("../../../src/backend/api.ts");
+  const { setLeaseRecovery } = await import("../../../apps/web/src/backend/api.ts");
   const snapshot = empty();
   const client = new CreationClient(snapshot.project.id);
   client.install(snapshot);

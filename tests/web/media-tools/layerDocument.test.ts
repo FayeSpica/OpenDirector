@@ -14,7 +14,7 @@ import {
   undoLayers,
   worldToLayer,
   type LayerHistory,
-} from "../../../src/features/media-tools/layerDocument.ts";
+} from "../../../apps/web/src/features/media-tools/layerDocument.ts";
 
 test("mask coordinates round trip through rotation, non-uniform resize, and both flips", () => {
   const initial = createLayerDocument("data:image/png;base64,a", 800, 600)

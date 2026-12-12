@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {conversationIsEmpty, draftContentIsEmpty, type Conversation} from "../../../src/backend/chat.ts";
+import {conversationIsEmpty, draftContentIsEmpty, type Conversation} from "../../../apps/web/src/backend/chat.ts";
 
 function empty(): Conversation {
   return {conversationId: "one", messages: [], draft: "", assets: [], thinking: "auto",

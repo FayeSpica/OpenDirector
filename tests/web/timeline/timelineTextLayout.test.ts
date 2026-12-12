@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutTimelineText } from "../../../src/features/timeline/timelineTextLayout.ts";
-import type { TimelineTextOverlayView } from "../../../src/features/providers/model.ts";
+import { layoutTimelineText } from "../../../apps/web/src/features/timeline/timelineTextLayout.ts";
+import type { TimelineTextOverlayView } from "../../../apps/web/src/features/providers/model.ts";
 
 const overlay = (
   patch: Partial<TimelineTextOverlayView> = {},

@@ -4,15 +4,15 @@ import {
   backendBlocker,
   serviceGenerationSettings,
   type ModelConfig,
-} from "../../../src/backend/rules.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { createVoice, voiceIssue } from "../../../src/backend/voices.ts";
+} from "../../../apps/web/src/backend/rules.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { createVoice, voiceIssue } from "../../../apps/web/src/backend/voices.ts";
 import {
   copyGenerationSettings,
   isGenerationSettings,
-} from "../../../src/features/canvas/dataBoundary.ts";
-import { getNodeGenerationSettings } from "../../../src/features/canvas/generationSettings.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
+} from "../../../apps/web/src/features/canvas/dataBoundary.ts";
+import { getNodeGenerationSettings } from "../../../apps/web/src/features/canvas/generationSettings.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
 
 test("voice registration keeps all upload data in the multipart body", async (test) => {
   const fields = {

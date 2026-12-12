@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { createHistory, recordChange, undo } from "../../../src/features/canvas/history.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { createHistory, recordChange, undo } from "../../../apps/web/src/features/canvas/history.ts";
 import {
   appendLinkedMediaResults,
   validateNodeActionSource,
   type ResultSource,
-} from "../../../src/features/canvas/linkedResults.ts";
-import { createDocument, createNode } from "../../../src/features/providers/model.ts";
-import { createCanvasToolTask } from "../../../src/features/media-tools/toolCatalog.ts";
+} from "../../../apps/web/src/features/canvas/linkedResults.ts";
+import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { createCanvasToolTask } from "../../../apps/web/src/features/media-tools/toolCatalog.ts";
 import {
   createVideoExtensionDraft,
   gridSplitCells,
   gridSplitImage,
-} from "../../../src/features/canvas/nodeActionWorkflow.ts";
+} from "../../../apps/web/src/features/canvas/nodeActionWorkflow.ts";
 
 function fixture() {
   const group = createNode("group", { x: 500, y: 200 });

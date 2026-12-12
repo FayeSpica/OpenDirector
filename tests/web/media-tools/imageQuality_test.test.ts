@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CreationClient, type CreationOperation } from "../../../src/backend/creationClient.ts";
-import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { serviceGenerationSettings, type ModelConfig } from "../../../src/backend/rules.ts";
-import { copyGenerationSettings, isGenerationSettings, sameGenerationSettings } from "../../../src/features/canvas/dataBoundary.ts";
-import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
-import { getNodeGenerationSettings } from "../../../src/features/canvas/generationSettings.ts";
-import { createNode } from "../../../src/features/providers/model.ts";
-import { assistantToolText } from "../../../src/features/assistant/assistantToolText.ts";
-import { getActiveLocale, setActiveLocale } from "../../../src/i18n/messages.ts";
-import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
+import { CreationClient, type CreationOperation } from "../../../apps/web/src/backend/creationClient.ts";
+import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
+import { serviceGenerationSettings, type ModelConfig } from "../../../apps/web/src/backend/rules.ts";
+import { copyGenerationSettings, isGenerationSettings, sameGenerationSettings } from "../../../apps/web/src/features/canvas/dataBoundary.ts";
+import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
+import { getNodeGenerationSettings } from "../../../apps/web/src/features/canvas/generationSettings.ts";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { assistantToolText } from "../../../apps/web/src/features/assistant/assistantToolText.ts";
+import { getActiveLocale, setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
+import type { ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
 
 const gpt: ModelConfig = {
   id: crypto.randomUUID(),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SaveQueue } from "../../../src/features/canvas/saveQueue.ts";
+import { SaveQueue } from "../../../apps/web/src/features/canvas/saveQueue.ts";
 
 test("slow saves keep only the latest unstarted automatic snapshot", async () => {
   const seen: number[] = [];

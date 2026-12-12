@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
-import type { WorkspaceProject } from "../../../src/backend/workspace.ts";
-import { deleteOpenProject } from "../../../src/features/canvas/projectManagement.ts";
+import type { ProjectSnapshot } from "../../../apps/web/src/contracts/generated.ts";
+import type { WorkspaceProject } from "../../../apps/web/src/backend/workspace.ts";
+import { deleteOpenProject } from "../../../apps/web/src/features/canvas/projectManagement.ts";
 
 const project = (name: string): WorkspaceProject => ({
   id: crypto.randomUUID(),

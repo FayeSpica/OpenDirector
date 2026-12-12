@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayNodeTitle } from "../../../src/features/canvas/nodeTitle.ts";
+import { displayNodeTitle } from "../../../apps/web/src/features/canvas/nodeTitle.ts";
 
 test("default node names follow the active locale in both directions", () => {
   assert.equal(displayNodeTitle("video", "视频 1", "en-US"), "Video 1");

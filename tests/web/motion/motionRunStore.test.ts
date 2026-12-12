@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultMotionData, type MotionData } from "../../../src/features/motion/motionPresets.ts";
-import { createEmptyMotionWebDoc } from "../../../src/features/motion/motionWebDoc.ts";
+import { defaultMotionData, type MotionData } from "../../../apps/web/src/features/motion/motionPresets.ts";
+import { createEmptyMotionWebDoc } from "../../../apps/web/src/features/motion/motionWebDoc.ts";
 import type {
   MotionChatStreamEvent,
   streamMotionDirectorChat,
-} from "../../../src/features/motion/motionGenerate.ts";
-import type { LinkedMediaResult } from "../../../src/features/canvas/linkedResults.ts";
+} from "../../../apps/web/src/features/motion/motionGenerate.ts";
+import type { LinkedMediaResult } from "../../../apps/web/src/features/canvas/linkedResults.ts";
 import {
   abortMotionRun,
   abortMotionRunsMissingNodes,
@@ -27,7 +27,7 @@ import {
   type MotionAiRunEnv,
   type MotionExportRunEnv,
   type QueuedMotionTurn,
-} from "../../../src/features/motion/motionRunStore.ts";
+} from "../../../apps/web/src/features/motion/motionRunStore.ts";
 
 type MotionChatStreamParams = Parameters<typeof streamMotionDirectorChat>[0];
 
@@ -612,12 +612,12 @@ test("resetMotionConversation preserves chatMessages and queuedTurns through reo
 });
 
 test("motion canvas boundary, archive/clipboard URL rewriting, uncommitted edits on new-chat, export failure, and localized tool summaries", async () => {
-  const { sameNodeData, nodeResources, motionError } = await import("../../../src/features/canvas/dataBoundary.ts");
-  const { applyCommand } = await import("../../../src/features/providers/model.ts");
-  const { captureClipboardMedia, transferClipboardMedia } = await import("../../../src/features/canvas/clipboardMedia.ts");
-  const { buildCanvasArchive, readCanvasArchive } = await import("../../../src/features/library/canvasArchive.ts");
-  const { localizeToolSummary } = await import("../../../src/features/motion/motionPresets.ts");
-  const { translate } = await import("../../../src/i18n/messages.ts");
+  const { sameNodeData, nodeResources, motionError } = await import("../../../apps/web/src/features/canvas/dataBoundary.ts");
+  const { applyCommand } = await import("../../../apps/web/src/features/providers/model.ts");
+  const { captureClipboardMedia, transferClipboardMedia } = await import("../../../apps/web/src/features/canvas/clipboardMedia.ts");
+  const { buildCanvasArchive, readCanvasArchive } = await import("../../../apps/web/src/features/library/canvasArchive.ts");
+  const { localizeToolSummary } = await import("../../../apps/web/src/features/motion/motionPresets.ts");
+  const { translate } = await import("../../../apps/web/src/i18n/messages.ts");
 
   const baseMotion: MotionData = {
     ...defaultMotionData(),

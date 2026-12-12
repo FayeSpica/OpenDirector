@@ -7,11 +7,11 @@ import {
   fitVideoTimeRange,
   initialVideoActionParameters,
   videoActionInputError,
-} from "../../../src/features/media-tools/videoActionRuntime.ts";
+} from "../../../apps/web/src/features/media-tools/videoActionRuntime.ts";
 import {
   createCanvasToolTask,
   parseCanvasToolTaskValue,
-} from "../../../src/features/media-tools/toolCatalog.ts";
+} from "../../../apps/web/src/features/media-tools/toolCatalog.ts";
 
 test("range gestures clamp to the real duration and retain a positive selection", () => {
   assert.deepEqual(fitVideoTimeRange({ start: -4, end: 15 }, 10), {

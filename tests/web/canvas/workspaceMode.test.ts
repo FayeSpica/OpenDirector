@@ -4,7 +4,7 @@ import {
   readWorkspaceMode,
   saveWorkspaceMode,
   WORKSPACE_MODE_KEY,
-} from "../../../src/features/canvas/workspaceMode.ts";
+} from "../../../apps/web/src/features/canvas/workspaceMode.ts";
 
 test("an unset or unsupported preference keeps the canvas entry point", () => {
   for (const value of [null, "", "simple", "professional", '"agent"']) {
