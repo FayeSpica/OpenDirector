@@ -190,7 +190,6 @@ def composite_frames(content: list, masks: list, folder, *, stretch: bool) -> in
 async def mask_composite(ctx: ToolContext):
     if len(ctx.sources) != 2 or any(source.kind != 'video' for source in ctx.sources):
         raise ProjectError('遮罩合成需要两个视频：先选内容视频（例如深度视频），再选遮罩视频。', 422)
-    # Preserve source levels by default; stretching is an explicit creative choice.
     stretch = ctx.parameters.get('stretch', False)
     if not isinstance(stretch, bool):
         raise ProjectError('参数 stretch 无效。', 422)
@@ -287,7 +286,6 @@ async def structure_reference(ctx: ToolContext):
             raise ProjectError(STRUCTURE_REFERENCE_MISALIGNED, 502, code='tool_structure_reference_misaligned')
         if output == 'subject-depth':
             await ctx.progress('正在渲染主体深度')
-            # Keep the tracking matte as a temporary implementation detail, not a canvas node.
             await blocking(_write_mattes, tracks, work.path / 'mattes')
             mattes = [work.path / 'mattes' / f'{index:05d}.png' for index in range(count)]
             await blocking(composite_frames, frames, mattes, work.path / 'reference', stretch=False)

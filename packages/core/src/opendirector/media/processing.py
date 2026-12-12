@@ -458,8 +458,6 @@ def matte(source: Path, masks: str, fps: float, out_stem: Path, *, background: s
                                          '[bg][fg]overlay=shortest=1,format=yuv420p[out]',
                       '-map', '[out]', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
                       '-c:a', 'aac', '-b:a', '192k']
-    # Even conformed AAC can end a few milliseconds before the last picture.
-    # Pad it so the video, not the audio, determines the cut.
     if info['hasAudio']:
         arguments += ['-af', 'apad', '-shortest']
     _run([*arguments, str(out)], timeout=3600)

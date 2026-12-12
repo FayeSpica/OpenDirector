@@ -51,8 +51,6 @@ async def _tool_ids(config):
 def _matches_tool(capability, config):
     from opendirector.integrations.model_adapters import capabilities_of
 
-    # Protocol-only adapters accept arbitrary aliases in settings. A model list
-    # alone does not establish that every entry serves that protocol.
     name = config['modelId'].rsplit('/', 1)[-1].lower()
     if capability in {'image.segment', 'video.matting'} and name not in {'sam3', 'sam-3'}:
         return False
@@ -148,7 +146,7 @@ class ModelCatalog:
         from opendirector.integrations.model_adapters import capabilities_of
 
         config, source = await self._tool_connection(_tool_preset(capability), model_id, url, api_key, config_id)
-        if capability not in capabilities_of(config):
+        if not _matches_tool(capability, config):
             raise ProjectError('模型与协议不支持所需能力，请检查模型 ID。', code='tool_model_incompatible')
         models = await _tool_ids(config)
         if config['modelId'] not in models:

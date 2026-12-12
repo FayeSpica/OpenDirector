@@ -985,13 +985,11 @@ class VllmOmniDepth(ModelAdapter):
 
         async def work():
             # Depth runs in 32-frame windows; a 26-second 720P clip took about 30 s on one H200 (Small).
-            # One POST with redirects disabled. Only connection setup can prove it was never sent.
             try:
                 async with _client(self, config, timeout=1800) as client:
                     async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
                                              data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
                                              extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
-                        # Base64 inflates the MP4 by a third.
                         value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
                                                          limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
             except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):

@@ -76,7 +76,6 @@ export function videoSelection(
     )
       return;
     if (!isMask(first) && !isMask(second)) {
-      // Imported masks have no task evidence. Require an explicit role assignment.
       const choices = selected.filter((candidate) => {
         const content = candidate === first ? second : first;
         return !origin(candidate) && origin(content)?.source !== candidate.data.backendAssetId;
@@ -117,7 +116,6 @@ export function videoSelection(
   return { apply: masks.length ? bind(first, masks) : undefined };
 }
 
-// An open editor owns a fixed set of asset versions. A changed or missing version invalidates it.
 export function resolveComposite(
   binding: CompositeBinding,
   content: CanvasNode,

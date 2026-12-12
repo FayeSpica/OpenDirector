@@ -904,3 +904,16 @@ def test_connect_tool_respects_a_saved_adapter_instead_of_claiming_success(api, 
     assert response.status_code == 409
     assert response.json()['code'] == 'tool_adapter_conflict'
     assert file.read_bytes() == before
+
+
+def test_connect_tool_rejects_listed_model_excluded_from_discovery(api, monkeypatch):
+    client, _ = api
+
+    async def models(config):
+        return [{'id': 'facebook/sam3'}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    response = client.post('/api/model-configs/connect-tool', json=dict(
+        capability='video.motion_capture', url='http://gpu:8250/v1', modelId='facebook/sam3'))
+    assert response.json().get('code') == 'tool_model_incompatible'
+    assert client.get('/api/model-configs').json() == []

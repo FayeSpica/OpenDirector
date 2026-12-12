@@ -243,7 +243,6 @@ class ToolTasks(ToolTaskLifecycle):
         for index, output in enumerate(task.get('outputs', [])):
             # Canvas items and assets occupy different project identities.
             output.setdefault('canvasItemId', output_item_id(task, index, output['kind']))
-        # Both task readers (Agent and canvas) use the accepted parameters, never a node title or current draft.
         if task['status'] == 'succeeded' and task.get('tool') in {
                 'video-matting', 'video-depth-capture', 'video-structure-reference', 'video-mask-composite', 'video-blockout'}:
             task['videoRole'] = 'other'

@@ -212,7 +212,6 @@ export function NodeSelectionToolbar({
   useLayoutEffect(() => {
     const bar = toolbar.current;
     if (!measuring || !bar) return;
-    // Measure the actual translated controls together, including the overflow trigger.
     const menus = [...bar.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')];
     const more = menus.pop();
     if (!more) return;
@@ -846,7 +845,6 @@ export function NodeSelectionToolbar({
                       : (option.description ?? option.label)
                   }
                   tooltipSide="right"
-                  // The item shows its label and description; only an unavailable item explains itself.
                   showTooltip={Boolean(option.disabled || locked)}
                   disabled={option.disabled || locked}
                   className="cw-selection-menu-item"
