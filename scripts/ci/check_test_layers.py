@@ -10,7 +10,11 @@ LAYERS = {'ready', 'merge', 'nightly'}
 
 
 def discover_test_files(root=ROOT):
-    return sorted(f'tests/{path.name}' for path in (Path(root) / 'tests').glob('test_*.py'))
+    tests_dir = Path(root) / 'tests'
+    return sorted(
+        path.relative_to(Path(root)).as_posix()
+        for path in tests_dir.rglob('test_*.py')
+    )
 
 
 def load_shards_manifest(manifest, *, test_files=None):

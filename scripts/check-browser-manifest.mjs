@@ -30,12 +30,23 @@ const gateWorkflowPath = ".github/workflows/release-checks.yml";
 // directly next to it.
 const gateSuitePath = "scripts/run-browser-suite.mjs";
 
+function listBrowserScripts(dir, prefix = "") {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (entry.name === "support") continue;
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      results.push(...listBrowserScripts(path.join(dir, entry.name), nextPrefix));
+    } else if (entry.name.endsWith(".mjs")) {
+      results.push(prefix ? `${prefix}/${entry.name}` : entry.name);
+    }
+  }
+  return results;
+}
+
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const entries = manifest.scripts;
-const onDisk = fs
-  .readdirSync(browserDir)
-  .filter((file) => file.endsWith(".mjs"))
-  .sort();
+const onDisk = listBrowserScripts(browserDir).sort();
 
 const problems = [];
 const fail = (message) => problems.push(message);
@@ -85,7 +96,7 @@ for (const entry of entries) {
     fail(`${entry.file}: production lane requires previewSafe and cannot import "/src" or "/tests" modules`);
   if (
     !entry.helper &&
-    !welcomeExempt.has(entry.file) &&
+    !welcomeExempt.has(path.basename(entry.file)) &&
     text.includes("newPage(") &&
     !text.includes("opendirector.modelSetup.v1")
   )
@@ -110,8 +121,8 @@ const gateFromManifest = new Set(
 const gateWorkflow = fs.readFileSync(gateWorkflowPath, "utf8");
 const gateSuite = fs.readFileSync(gateSuitePath, "utf8");
 const gateFromWorkflow = new Set(
-  [...gateSuite.matchAll(/tests\/browser\/([a-z0-9_]+\.mjs)/g)]
-    .concat([...gateWorkflow.matchAll(/tests\/browser\/([a-z0-9_]+\.mjs)/g)])
+  [...gateSuite.matchAll(/tests\/browser\/([a-z0-9_/-]+\.mjs)/g)]
+    .concat([...gateWorkflow.matchAll(/tests\/browser\/([a-z0-9_/-]+\.mjs)/g)])
     .map((match) => match[1]),
 );
 for (const file of gateFromManifest)

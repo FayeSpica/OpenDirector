@@ -319,8 +319,8 @@ jobs:
           # One artifact directory: the report sits at its root, where
           # daily-benchmark reads nightly-perf/nightly-perf.json (#299).
           mkdir -p nightly-perf/profiles
-          node tests/browser/mp4_render_probe.mjs > /tmp/render-probe.json
-          PROFILE_LABEL="nightly-${GITHUB_SHA::7}" node tests/browser/reference_drag_performance.mjs > /tmp/drag-perf.json
+          node tests/browser/timeline/mp4_render_probe.mjs > /tmp/render-probe.json
+          PROFILE_LABEL="nightly-${GITHUB_SHA::7}" node tests/browser/canvas/reference_drag_performance.mjs > /tmp/drag-perf.json
           jq -n --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
             --argjson render "$(cat /tmp/render-probe.json)" \
             --argjson drag "$(cat /tmp/drag-perf.json)" \

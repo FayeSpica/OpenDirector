@@ -183,7 +183,7 @@ jobs:
         timeout-minutes: 5
         env:
           OPENDIRECTOR_REAL_CLI: '1'
-        run: python -m pytest tests/test_native_runtime.py tests/test_agent_visual_gate.py -k real_opencode -m cpu -q -ra --durations=50 --junitxml=test-results/bundled-opencode.xml --ci-profile=test-results/bundled-opencode.json
+        run: python -m pytest tests/python/agent/test_native_runtime.py tests/python/agent/test_agent_visual_gate.py -k real_opencode -m cpu -q -ra --durations=50 --junitxml=test-results/bundled-opencode.xml --ci-profile=test-results/bundled-opencode.json
       - id: harness-install
         name: Install native Harness test tools
         if: always() && steps.install.outcome == 'success'
@@ -202,7 +202,7 @@ jobs:
         env:
           OPENDIRECTOR_HARNESS_CI: '1'
         run: >-
-          python -m pytest tests/test_agent_visual_gate.py::test_harness_native_visual_input -m cpu -q -ra
+          python -m pytest tests/python/agent/test_agent_visual_gate.py::test_harness_native_visual_input -m cpu -q -ra
           --basetemp "$RUNNER_TEMP/harness-visual-pytest"
           --junitxml=test-results/harness-visual.xml --ci-profile=test-results/harness-visual.json
       - name: Upload native CLI timing evidence / 上传原生 CLI 耗时证据
@@ -356,7 +356,7 @@ jobs:
           done
           curl --fail --silent -H 'X-OpenDirector-Request: 1' "$CREATION_API_URL/api/voice-test-health"
           curl --silent --fail "$CREATION_WEB_URL/" >/dev/null
-          node tests/browser/voice_library.mjs
+          node tests/browser/assets/voice_library.mjs
       - name: Assistant bilingual defaults and auxiliary panels
         if: always() && steps.install.outcome == 'success' && matrix.journey == 'fixtures'
         timeout-minutes: 10
@@ -378,10 +378,10 @@ jobs:
           done
           curl --fail --silent -H 'X-OpenDirector-Request: 1' "$CREATION_API_URL/api/creation-test-health"
           curl --silent --fail "$CREATION_WEB_URL/" >/dev/null
-          node tests/browser/bilingual_defaults.mjs
-          node tests/browser/assistant_auxiliary_panels.mjs
-          node tests/browser/trace_original_export.mjs
-          node tests/browser/assistant_sessions.mjs
+          node tests/browser/docs/bilingual_defaults.mjs
+          node tests/browser/agent/assistant_auxiliary_panels.mjs
+          node tests/browser/agent/trace_original_export.mjs
+          node tests/browser/agent/assistant_sessions.mjs
       - name: Print isolated service logs on failure
         if: failure()
         run: |
