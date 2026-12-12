@@ -82,7 +82,7 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 在「设置 → 模型接入」中选择服务，再为镜头选择模型。
 
-- **自部署 vLLM-Omni**　用 MiniMax-H3-Image 或 MOSS-Image 生成灯塔图片，用 Qwen-Image-2.1 修图，再用 MiniMax-H3 生成视频。Qwen3-TTS 可合成旁白，YuE2 可生成配乐。Vidu S3 支持离线生成数字人视频和按参考素材编辑视频。实际可用的模型取决于[服务版本和部署配置](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/)。
+- **自部署 vLLM-Omni**　用 MiniMax-H3-Image 或 MOSS-Image 生成灯塔图片，用 Qwen-Image-2.1 修图，再用 MiniMax-H3 生成视频。Breeze-TTS-2、MOSS-TTS 和 Qwen3-TTS 可合成旁白，YuE2 可生成配乐。Vidu S3 支持离线生成数字人视频和按参考素材编辑视频。实际可用的模型取决于[服务版本和部署配置](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/)。
 - **云端商业 API**　配置服务商凭证后，可以用 Seedream 生成图片，用 Seedance 2.5、Kling 4.0、HappyWan、MAGI-2 或 MiniMax-H3 生成视频，也可以用 Seed Audio 1.5 生成音频。
 
 <details>

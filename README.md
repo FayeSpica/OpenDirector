@@ -82,7 +82,7 @@ In the lighthouse example, the assistant turns a photo into a clip. You pick a t
 
 Choose a service in **Settings → Model connections**, then select a model for the shot.
 
-- **Self-hosted vLLM-Omni** lets you generate a lighthouse image with MiniMax-H3-Image or MOSS-Image, edit it with Qwen-Image-2.1, and animate it with MiniMax-H3. Use Qwen3-TTS for narration and YuE2 for music. Vidu S3 supports offline avatar generation and reference-guided video editing. Available models depend on the [server version and deployment](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/).
+- **Self-hosted vLLM-Omni** lets you generate a lighthouse image with MiniMax-H3-Image or MOSS-Image, edit it with Qwen-Image-2.1, and animate it with MiniMax-H3. Use Breeze-TTS-2, MOSS-TTS, or Qwen3-TTS for narration and YuE2 for music. Vidu S3 supports offline avatar generation and reference-guided video editing. Available models depend on the [server version and deployment](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/).
 - **Commercial cloud APIs** let you use provider credentials to generate images with Seedream, video with Seedance 2.5, Kling 4.0, HappyWan, MAGI-2, or MiniMax-H3, and audio with Seed Audio 1.5.
 
 <details>

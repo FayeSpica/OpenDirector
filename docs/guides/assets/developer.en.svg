@@ -119,7 +119,8 @@
 <text x="50" y="1159" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">MiniMax-H3</text>
 <text x="264" y="1159" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/videos</text>
 <rect x="49" y="1173" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1199" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Qwen3-TTS · YuE2</text>
+<text x="50" y="1189" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" font-weight="700" fill="#304fbe">Breeze-TTS-2 · MOSS-TTS</text>
+<text x="50" y="1208" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" font-weight="700" fill="#304fbe">Qwen3-TTS · YuE2</text>
 <text x="264" y="1199" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/audio/speech</text>
 <rect x="49" y="1213" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
 <text x="50" y="1239" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Vidu S3</text>
