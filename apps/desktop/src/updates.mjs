@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, readFile, rename, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { compareVersions, releasesUrl, stableTag } from './releases.mjs';
@@ -26,12 +27,30 @@ function checksum(data) {
 }
 
 async function read(path, schema) {
+  let handle;
   try {
-    const file = await lstat(path);
-    if (!file.isFile() || file.size > 16 * 1024 * 1024) throw new Error('Invalid update file');
-    return schema.parse(JSON.parse(await readFile(path, 'utf8')));
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  try {
+    const file = await handle.stat();
+    if (!file.isFile() || file.size > 16 * 1024 * 1024) throw new Error('Invalid update file');
+    if (!constants.O_NOFOLLOW) {
+      const entry = await lstat(path);
+      if (!entry.isFile() || entry.dev !== file.dev || entry.ino !== file.ino) throw new Error('Invalid update path');
+    }
+    const data = Buffer.alloc(file.size);
+    let offset = 0;
+    while (offset < data.length) {
+      const { bytesRead } = await handle.read(data, offset, data.length - offset);
+      if (!bytesRead) throw new Error('Incomplete update file');
+      offset += bytesRead;
+    }
+    return schema.parse(JSON.parse(data.toString('utf8')));
+  } finally {
+    await handle.close();
   }
 }
 
@@ -53,6 +72,7 @@ export function createUpdates({
   let preferenceError = false;
   let cacheError = false;
   let saving = Promise.resolve();
+  let sessionPages;
   let running;
   let timer;
   let started = false;
@@ -110,8 +130,10 @@ export function createUpdates({
 
   async function refresh() {
     try {
-      const cache = await fetchReleases(checks.cache);
-      offer = selectRelease(cache, current, platform, arch);
+      const pages = await fetchReleases(sessionPages);
+      offer = selectRelease(pages, current, platform, arch);
+      sessionPages = pages;
+      const cache = pages.map(page => ({ ...page, etag: null }));
       checks = { lastSuccess: Date.now(), cache, failure: null };
     } catch (error) {
       const code = failureCode.safeParse(error.code).data ?? 'invalid';

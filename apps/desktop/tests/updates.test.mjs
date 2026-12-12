@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -130,7 +131,7 @@ test('skip only the offered package, restore notification for added package, rec
   assert.equal((await app.skip(old.compatible)).badge, false);
   const next = await launch();
   assert.equal((await next.snapshot()).badge, false);
-  requests.mockImplementationOnce(() => new Response(null, { status: 304 }));
+  requests.mockImplementationOnce(() => feed(false));
   const manual = await next.check();
   assert.equal(manual.status, 'available');
   assert.equal(manual.badge, false);
@@ -140,6 +141,8 @@ test('skip only the offered package, restore notification for added package, rec
   assert.equal(next.target('download', old.compatible), null);
   const upgraded = await launch({ current: '0.1.8' });
   assert.equal((await upgraded.snapshot()).badge, false);
+  assert.equal((await upgraded.check()).status, 'current');
+  assert.equal(new Headers(requests.calls.at(-1).arguments[1].headers).has('if-none-match'), false);
   requests.mockImplementationOnce(() => new Response(null, { status: 304 }));
   const current = await upgraded.check();
   assert.equal(current.status, 'current');
@@ -231,4 +234,44 @@ test('unreadable preferences default to no automatic traffic until explicitly en
   clock.tick(60_000);
   assert.equal((await next.resume()).badge, true);
   assert.equal(requests.callCount(), 1);
+});
+
+test('disk history restores the offer but only live responses can supply request headers', async t => {
+  const { directory, launch, requests } = await setup(t);
+  await (await launch()).check();
+  const path = join(directory, 'update-cache.json');
+  const { digest, ...history } = JSON.parse(await readFile(path, 'utf8'));
+  history.cache[0].etag = '"local-only"';
+  const checksum = createHash('sha256').update(JSON.stringify(history)).digest('hex');
+  await writeFile(path, JSON.stringify({ ...history, digest: checksum }));
+  const next = await launch();
+  assert.equal((await next.snapshot()).badge, true);
+  requests.mockImplementationOnce(() => new Response(null, { status: 304 }));
+  assert.equal((await next.check()).status, 'available');
+  requests.mockImplementationOnce(() => new Response(null, { status: 304 }));
+  assert.equal((await next.check()).status, 'available');
+  const validators = requests.calls.map(call => new Headers(call.arguments[1].headers).get('if-none-match'));
+  assert.deepEqual(validators, [null, null, null, '"feed"']);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).cache[0].etag, null);
+});
+
+test('linked preferences cannot opt in to network checks', { skip: process.platform === 'win32' }, async t => {
+  const { directory, launch, requests } = await setup(t);
+  const target = join(directory, 'other.json');
+  await writeFile(target, JSON.stringify({ automatic: true, skipped: null }));
+  await symlink(target, join(directory, 'update-preferences.json'));
+  const app = await launch();
+  assert.equal((await app.snapshot()).error, 'storage');
+  assert.equal((await app.snapshot()).automatic, false);
+  assert.equal(requests.callCount(), 0);
+});
+
+test('oversized preferences are rejected before parsing', async t => {
+  const { directory, launch } = await setup(t);
+  const file = join(directory, 'update-preferences.json');
+  await writeFile(file, '{}');
+  await truncate(file, 16 * 1024 * 1024 + 1);
+  const state = await (await launch()).snapshot();
+  assert.equal(state.error, 'storage');
+  assert.equal(state.automatic, false);
 });
