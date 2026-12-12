@@ -19,6 +19,9 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
   let host;
   try {
     const updates = createUpdates({ current: manifest.application, packaged: true, directory, log() {}, notify() {} });
+    const snapshot = updates.snapshot;
+    const prefix = 'a'.repeat(8191);
+    updates.snapshot = async () => ({ ...await snapshot(), notes: prefix + '🚀' });
     host = new Host({ python: join(root, manifest.python), directory, updates,
       env: { ...process.env, OPENDIRECTOR_ROOT: directory, PATH: join(root, 'bin') }, log,
       onExit: () => {} });
@@ -34,6 +37,8 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
     assert.deepEqual(await response.json(), { status: 'ok' });
     const headers = { 'X-OpenDirector-Request': '1', 'Content-Type': 'application/json' };
     const state = await (await fetch(host.url + '/api/updates', { headers })).json();
+    assert.equal(state.notes, prefix + '\uFFFD');
+    assert.equal((await fetch(host.url + '/api/health', { headers })).status, 200);
     assert.equal(state.current, manifest.application);
     assert.equal(state.installation, 'desktop');
     assert.equal(state.automatic, true);

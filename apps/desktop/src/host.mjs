@@ -79,7 +79,7 @@ export class Host {
     if (this.stopping || !this.child.stdin.writable) return;
     const { latest, compatible } = snapshot;
     const reply = {
-      ...snapshot, notes: snapshot.notes.slice(0, 8192), installation: 'desktop', upgradeMethod: 'download',
+      ...snapshot, notes: snapshot.notes.slice(0, 8192).toWellFormed(), installation: 'desktop', upgradeMethod: 'download',
       releaseUrl: latest ? updates.target('release', latest) : updates.target('releases'),
       downloadUrl: updates.target('download', compatible),
     };

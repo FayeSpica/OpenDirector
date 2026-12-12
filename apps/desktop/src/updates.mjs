@@ -8,7 +8,7 @@ import { fetchReleases, selectRelease } from './update-feed.mjs';
 const hour = 3_600_000;
 const preferences = z.object({
   automatic: z.boolean(),
-  skipped: z.string().refine(v => stableTag.test('v' + v)).nullable(),
+  skipped: z.string().max(64).refine(v => stableTag.test('v' + v)).nullable(),
 });
 const timestamp = z.int().nonnegative().max(8.64e15);
 const failureCode = z.enum(['timeout', 'limited', 'server', 'invalid', 'network']);

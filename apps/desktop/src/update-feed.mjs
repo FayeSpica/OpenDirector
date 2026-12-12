@@ -28,7 +28,8 @@ export function selectRelease(cache, current, platform, arch) {
   if (!parsed.success || !stableTag.test(`v${current}`)) throw failure('invalid');
   const releases = stableReleases(parsed.data.flatMap(page => page.entries));
   const first = releases[0];
-  if (!first || releases.some(release => release.html_url !== `${releasesUrl}/tag/${release.tag_name}`)) {
+  if (!first || releases.some(release => release.tag_name.length > 65 ||
+      release.html_url !== `${releasesUrl}/tag/${release.tag_name}`)) {
     throw failure('invalid');
   }
 

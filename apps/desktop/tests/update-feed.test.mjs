@@ -15,6 +15,10 @@ test('orders numeric components without a downgrade across major or minor versio
     assert.ok(compareVersions(a, b) > 0);
     assert.ok(compareVersions(b, a) < 0);
   }
+  const tag_name = 'v1.0.' + '9'.repeat(65536);
+  const html_url = 'https://github.com/ThinkFlowLab/OpenDirector/releases/tag/' + tag_name;
+  const oversized = await sample([{ ...both, tag_name, html_url }]);
+  assert.throws(() => mac(oversized), { code: 'invalid' });
   const cache = await sample([previous, both]);
   for (const current of ['0.1.8', '1.0.0']) {
     assert.equal(mac(cache, current).status, 'current');
