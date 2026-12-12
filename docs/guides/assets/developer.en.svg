@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="884" viewBox="0 0 1160 884">
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1144" viewBox="0 0 1160 1144">
 <title>OpenDirector modules and dependencies</title>
-<rect x="0" y="0" width="1160" height="884" rx="20" fill="#eef3fc" stroke="none" stroke-width="1.6"/>
+<rect x="0" y="0" width="1160" height="1144" rx="20" fill="#eef3fc" stroke="none" stroke-width="1.6"/>
 <text x="30" y="44" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#112641">Clients and API</text>
 <path d="M856 36L912 36" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M920 36l-12 6l0 -12Z" fill="#4363da"/>
 <text x="935" y="43" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#344fcc">Runtime calls</text>
@@ -93,4 +93,26 @@
 <path d="M908 656L908 643" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M908 635l-6 12l12 0Z" fill="#98b3d6"/>
 <path d="M410 679H990" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
 <path d="M990 679L990 694" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M990 702l6 -12l-12 0Z" fill="#98b3d6"/>
+<path d="M950 840V899" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M943 895h14l-7 11Z" fill="#4363da"/>
+<text x="970" y="898" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="700" fill="#3455ce">HTTP</text>
+<rect x="20" y="906" width="1120" height="216" rx="18" fill="#dce5ff"/>
+<text x="44" y="947" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="30" font-weight="700" fill="#2442ae">vLLM-Omni</text>
+<text x="250" y="946" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#294589">Optional self-hosted inference   ·   Endpoints depend on the model</text>
+<text x="44" y="982" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#294589">Optional capability discovery</text>
+<text x="1118" y="982" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#294589">Paths below are relative to /v1</text>
+<text x="345" y="982" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#294589">GET /v1/omni/capabilities</text>
+<rect x="40" y="1000" width="264" height="103" rx="12" fill="white"/>
+<text x="172" y="1028" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#172e5c">Images</text>
+<text x="172" y="1059" text-anchor="middle" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#3455ce">/images/generations</text>
+<text x="172" y="1086" text-anchor="middle" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#3455ce">/images/edits</text>
+<rect x="312" y="1000" width="264" height="103" rx="12" fill="white"/>
+<text x="444" y="1028" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#172e5c">Video jobs</text>
+<text x="444" y="1071" text-anchor="middle" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#3455ce">/videos</text>
+<rect x="584" y="1000" width="264" height="103" rx="12" fill="white"/>
+<text x="716" y="1028" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#172e5c">Speech and music</text>
+<text x="716" y="1071" text-anchor="middle" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#3455ce">/audio/speech</text>
+<rect x="856" y="1000" width="264" height="103" rx="12" fill="white"/>
+<text x="988" y="1028" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#172e5c">Vision tools</text>
+<text x="988" y="1059" text-anchor="middle" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#3455ce">/videos/segmentations</text>
+<text x="988" y="1086" text-anchor="middle" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#3455ce">/videos/depth</text>
 </svg>
