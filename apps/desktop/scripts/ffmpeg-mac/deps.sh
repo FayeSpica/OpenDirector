@@ -1,5 +1,4 @@
 #!/bin/bash
-# Run from an empty build directory on Apple Silicon.
 set -euo pipefail
 scripts=$(cd "$(dirname "$0")" && pwd)
 prefix="$PWD/local"
@@ -8,11 +7,10 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 mkdir -p "$prefix/lib/pkgconfig" "$prefix/include" licenses
 
-# MacPorts ships arm64 archives built for Darwin 22 (macOS 13).
 download() {
   local hash=$1 path=$2 file=${2##*/}
-  curl -fsSL --retry 2 --connect-timeout 10 "https://mirrors.tuna.tsinghua.edu.cn/macports/$path" -o "$file" ||
-    curl -fsSL --retry 3 "https://${path%%/*}.macports.org/${path#*/}" -o "$file"
+  curl -fsSL --retry 2 --connect-timeout 10 "https://${path%%/*}.macports.org/${path#*/}" -o "$file" ||
+    curl -fsSL --retry 3 "https://mirrors.tuna.tsinghua.edu.cn/macports/$path" -o "$file"
   echo "$hash  $file" | shasum -a 256 -c -
 }
 
@@ -34,7 +32,6 @@ while read -r hash file; do
 done < "$scripts/ports.sha256"
 bash "$scripts/encoders.sh"
 
-# SDK zlib has no .pc file in this isolated search path. libpng already specifies -lz.
 sed -i '' '/^Requires.private: zlib$/d' "$prefix"/lib/pkgconfig/libpng*.pc
 download 0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289 distfiles/freetype/freetype-2.13.3.tar.xz
 download 620e3468faec2ea8685d32c46a58469b850ef63040b3565cde05959825b48227 distfiles/harfbuzz/harfbuzz-10.2.0.tar.xz

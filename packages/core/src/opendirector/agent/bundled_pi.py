@@ -5,8 +5,6 @@ from pathlib import Path
 
 def configure(directory: Path, env: dict[str, str], *, model: str, model_url: str,
               token: str, input_modalities: list[str]) -> str:
-    # Pi interprets model selectors (including suffixes like :high). Only the
-    # gateway should resolve the actual provider ID and thinking parameters.
     provider = {
         'api': 'openai-completions',
         'baseUrl': model_url,

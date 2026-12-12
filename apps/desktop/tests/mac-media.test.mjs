@@ -35,7 +35,6 @@ test('macOS tools share relocatable dependencies and switching to static removes
   }
   assert.equal(readFileSync(join(bin, 'ffmpeg-licenses/NOTICE'), 'utf8'), 'notice');
 
-  // The copy already in bin must not mask a missing or externally linked input.
   rmSync(join(source, util));
   assert.throws(() => stageMacMediaLibraries(source, bin), /libavutil/);
   buildUtil('/opt/homebrew/lib/' + util);

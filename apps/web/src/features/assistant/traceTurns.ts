@@ -17,7 +17,6 @@ const RUNTIME_NAMES: Record<string, string> = {
   jiuwenswarm: "JiuwenSwarm", deepseek: "DeepSeek Harness", pi: "Pi", antigravity: "Antigravity",
 };
 
-/** Default turns recorded before the Pi switch used OpenCode. */
 export const traceRuntime = (runtime: string, traceEngine?: "pi") =>
   runtime === "default" ? (traceEngine ?? "opencode") : runtime;
 

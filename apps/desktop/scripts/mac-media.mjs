@@ -4,8 +4,6 @@ import { join } from 'node:path';
 
 const mediaLibrary = /^lib(avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale)\.\d+\.dylib$/;
 
-// Inspect the source tree before staging. A previous build must never satisfy
-// a missing dependency or leave a second copy of an old library in the app.
 export function stageMacMediaLibraries(source, bin) {
   const arch = process.arch === 'arm64' ? 'arm64' : 'x86_64';
   const files = new Set(['ffmpeg', 'ffprobe']);

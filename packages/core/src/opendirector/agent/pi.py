@@ -26,7 +26,6 @@ APPENDIX = (
 
 
 def has_session(work: Path, session_id: str) -> bool:
-    # --session-id silently starts an empty session when its file is missing.
     try:
         identifier = UUID(session_id)
     except (ValueError, TypeError, AttributeError):
@@ -51,7 +50,6 @@ def command(binary: str, *, session_dir, system: str, model: str | None = None, 
     session_dir.mkdir(parents=True, exist_ok=True)
     args = [binary, '--mode', 'json', '--print']
     if bundled:
-        # Only OpenDirector's turn snapshot and temporary model configuration are trusted.
         args += ['--no-approve', '--no-extensions', '--no-mcp', '--no-skills',
                  '--no-context-files', '--no-prompt-templates', '--no-themes',
                  '--tools', 'read,powershell' if os.name == 'nt' else 'read,bash']

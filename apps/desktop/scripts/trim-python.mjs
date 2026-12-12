@@ -1,17 +1,23 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, rmdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-const stdlib = 'lib/python3.12/';
-const packages = stdlib + 'site-packages/';
-const unused = [
-  'bin/pip', 'bin/pip3', 'bin/pip3.12', 'bin/idle3', 'bin/idle3.12',
-  'lib/tcl8', 'lib/tcl8.6', 'lib/tk8.6', 'lib/itcl4.2.4', 'lib/thread2.8.9',
-  'lib/libtcl8.6.dylib', 'lib/libtk8.6.dylib',
-  stdlib + 'lib-dynload/_tkinter.cpython-312-darwin.so',
-  stdlib + 'tkinter', stdlib + 'idlelib', stdlib + 'ensurepip', packages + 'pip',
-];
+export function trimMacPython(distribution) {
+  trimPython(distribution, 'lib/python3.12/', [
+    'bin/pip', 'bin/pip3', 'bin/pip3.12', 'bin/idle3', 'bin/idle3.12',
+    'lib/tcl8', 'lib/tcl8.6', 'lib/tk8.6', 'lib/itcl4.2.4', 'lib/thread2.8.9',
+    'lib/libtcl8.6.dylib', 'lib/libtk8.6.dylib',
+    'lib/python3.12/lib-dynload/_tkinter.cpython-312-darwin.so',
+  ]);
+}
 
-function canOmit(root, file) {
+export function trimWindowsPython(distribution) {
+  trimPython(distribution, 'Lib/', [
+    'Scripts/pip.exe', 'Scripts/pip3.exe', 'Scripts/pip3.12.exe',
+    'tcl', 'DLLs/tcl86t.dll', 'DLLs/tk86t.dll', 'DLLs/_tkinter.pyd',
+  ]);
+}
+
+function canOmit(root, file, packages, unused) {
   const path = relative(root, file).replaceAll('\\', '/');
   if (unused.some(item => path === item || path.startsWith(item + '/'))) return true;
   const cache = path.match(/^(.*)\/__pycache__\/(.+)\.cpython-312(?:\.opt-\d+)?\.pyc$/);
@@ -23,11 +29,10 @@ function canOmit(root, file) {
     || (name.startsWith('fontTools/') && name.endsWith('.c') && existsSync(file.slice(0, -2) + '.py'));
 }
 
-// The private macOS Host uses Electron for UI and installs dependencies with
-// uv before packaging. Keep notices outside the removed import namespaces.
-export function trimMacPython(distribution) {
+function trimPython(distribution, stdlib, extras) {
+  const packages = stdlib + 'site-packages/';
+  const unused = [...extras, stdlib + 'tkinter', stdlib + 'idlelib', stdlib + 'ensurepip', packages + 'pip'];
   const root = resolve(distribution);
-  // Recursive readdir can follow directory symlinks. Visit only real directories.
   function prune(dir) {
     const entries = readdirSync(dir, { withFileTypes: true });
     let removed = 0;
@@ -36,7 +41,7 @@ export function trimMacPython(distribution) {
       if (entry.isDirectory()) {
         if (!prune(file)) continue;
         rmdirSync(file);
-      } else if (!canOmit(root, file)) {
+      } else if (!canOmit(root, file, packages, unused)) {
         continue;
       } else if (/^(licen[cs]e|copying|copyright|notice)/i.test(entry.name)) {
         const destination = join(root, 'share/licenses', relative(root, file));

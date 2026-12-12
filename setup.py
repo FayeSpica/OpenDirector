@@ -18,14 +18,12 @@ class DesktopBuild(build_py):
         shutil.copytree(pi / 'dist/bundle', target / 'dist/bundle')
         shutil.copy2(pi / 'package.json', target)
         shutil.copy2(desktop / 'installer/LICENSE.pi', target)
-        # Pi's image resize worker loads Photon dynamically, outside the CLI bundle.
         photon = '@silvia-odwyer/photon-node'
         shutil.copytree(modules / photon, target / 'node_modules' / photon)
 
 
 class BundledDistribution(Distribution):
     def has_ext_modules(self):
-        # Standalone wheels bundle a platform-specific OpenCode executable.
         return True
 
 

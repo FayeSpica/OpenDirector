@@ -1,5 +1,4 @@
 #!/bin/bash
-# Run against the installed app, away from the build tree.
 set -euo pipefail
 bin=${1:?expected runtime/bin}
 tmp=$(mktemp -d)

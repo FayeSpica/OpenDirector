@@ -18,7 +18,6 @@ build() (
   cd "${archive%.tar.*}"
   mkdir -p "$prefix/share/licenses/${archive%.tar.*}"
   cp COPYING "$prefix/share/licenses/${archive%.tar.*}/"
-  # Apple ld no longer accepts this legacy Vorbis 1.3.7 flag.
   if [[ "$archive" == libvorbis-* ]]; then
     sed -i '' 's/ -force_cpusubtype_ALL//g' configure
   fi

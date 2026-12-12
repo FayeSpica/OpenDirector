@@ -199,7 +199,6 @@ def test_desktop_pi_migrates_default_and_resumes(tmp_path, monkeypatch):
         assert json.loads(saved.read_text())['sessionId'] == current['sessionId']
         assert 'Save the plan' in json.dumps(requests[3]['messages'])
         assert len(requests) == 4
-        # Losing derived Pi state must not turn the next message into an empty chat.
         session = next(tmp_path.rglob(f"*_{current['sessionId']}.jsonl"))
         session.rename(session.with_suffix('.missing'))
         send('Recover', 'Answer 5')

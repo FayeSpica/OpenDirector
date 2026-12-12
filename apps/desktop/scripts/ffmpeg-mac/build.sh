@@ -1,5 +1,4 @@
 #!/bin/bash
-# Usage: bash build.sh NEW_MEDIA_DIRECTORY. Requires pkg-config, cmake, meson, ninja and Xcode CLT.
 set -euo pipefail
 [[ $(uname -sm) == 'Darwin arm64' && $# == 1 ]] || exit 2
 scripts=$(cd "$(dirname "$0")" && pwd)
@@ -10,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 cd "$work"
 unset PKG_CONFIG_PATH CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH CMAKE_PREFIX_PATH
 export MACOSX_DEPLOYMENT_TARGET=13.0
-curl -fsSL --retry 3 https://mirrors.tuna.tsinghua.edu.cn/macports/distfiles/ffmpeg/ffmpeg-6.1.1.tar.xz -o source.tar.xz ||
+curl -fsSL --retry 3 https://distfiles.macports.org/ffmpeg/ffmpeg-6.1.1.tar.xz -o source.tar.xz ||
   curl -fsSL --retry 3 https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz -o source.tar.xz
 echo '8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968  source.tar.xz' | shasum -a 256 -c -
 tar xf source.tar.xz

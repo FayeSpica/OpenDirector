@@ -1,12 +1,11 @@
 #!/bin/bash
-# The single-depth archive lacks Main 10 and Main 12. Build all three
-# variants into one library so the H.265 encoder keeps its pixel formats.
 set -euo pipefail
 export MACOSX_DEPLOYMENT_TARGET=13.0
 prefix="$PWD/local"
 fetch() {
   local file=${1##*/}
-  curl -fsSL --retry 3 "https://mirrors.tuna.tsinghua.edu.cn/macports/distfiles/$1" -o "$file"
+  curl -fsSL --retry 2 --connect-timeout 10 "https://distfiles.macports.org/$1" -o "$file" ||
+    curl -fsSL --retry 3 "https://mirrors.tuna.tsinghua.edu.cn/macports/distfiles/$1" -o "$file"
   echo "$2  $file" | shasum -a 256 -c -
   tar xf "$file"
 }

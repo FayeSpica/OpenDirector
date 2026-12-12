@@ -38,7 +38,6 @@ cmake_static snappy -DSNAPPY_BUILD_BENCHMARKS=OFF -DSNAPPY_BUILD_TESTS=OFF
 cmake_static vidstab -DUSE_OMP=OFF
 (cd kvazaar && ./configure --disable-shared --enable-static --prefix="$prefix" && make -j4 && make install)
 cmake_static svt -DBUILD_APPS=OFF -DBUILD_DEC=OFF -DEXCLUDE_HASH=ON
-# The zimg tag lacks a generated configure script. Build its portable and ARM sources.
 cat > zimg/CMakeLists.txt <<'CMAKE'
 cmake_minimum_required(VERSION 3.10)
 project(zimg VERSION 3.0.5 LANGUAGES CXX)

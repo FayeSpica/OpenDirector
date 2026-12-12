@@ -1,10 +1,9 @@
-/** Build-host prerequisites: uv, Node/npm and a self-contained FFmpeg/ffprobe directory. */
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stageMacMediaLibraries } from './mac-media.mjs';
-import { trimMacPython } from './trim-python.mjs';
+import { trimMacPython, trimWindowsPython } from './trim-python.mjs';
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(desktop, '../..');
@@ -49,6 +48,18 @@ run('uv', [
 if (process.platform === 'darwin') {
   trimMacPython(join(pythonDirectory, distribution));
   stageMacMediaLibraries(media, join(runtime, 'bin'));
+} else if (process.platform === 'win32') {
+  trimWindowsPython(join(pythonDirectory, distribution));
+  const bin = join(runtime, 'bin');
+  for (const name of readdirSync(bin)) {
+    if (/^(av(codec|device|filter|format|util)|postproc|swresample|swscale)-\d+\.dll$/i.test(name)) {
+      rmSync(join(bin, name));
+    }
+  }
+  for (const name of ['avcodec-60.dll', 'avdevice-60.dll', 'avfilter-9.dll', 'avformat-60.dll',
+    'avutil-58.dll', 'postproc-57.dll', 'swresample-4.dll', 'swscale-7.dll', 'LICENSE.BtbN.txt']) {
+    copyFileSync(join(media, name), join(bin, name));
+  }
 }
 for (const name of ['ffmpeg', 'ffprobe']) {
   const executable = name + (process.platform === 'win32' ? '.exe' : '');
