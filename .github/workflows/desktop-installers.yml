@@ -134,15 +134,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runtime preparation failed' }
           npm run pack:windows --prefix apps/desktop
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
-      - name: Measure the same payload with the original NSIS settings
-        if: startsWith(github.ref, 'refs/tags/win-size-')
-        working-directory: apps/desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: |
-          node -e "require('electron-builder').build({ targets: require('electron-builder').Platform.WINDOWS.createTarget('nsis', require('electron-builder').Arch.x64), prepackaged: require('path').resolve('build/win-unpacked'), publish: 'never', config: { directories: {output: 'build-control'}, nsis: { differentialPackage: true } } }).catch(e => {console.error(e); process.exit(1)})"
-          if ($LASTEXITCODE -ne 0) { throw 'Control packaging failed' }
-          Write-Host "Control installer bytes: $((Get-Item build-control/*.exe).Length)"
       - name: Smoke-test installed application
         run: |
           $name = "OpenDirector-v$env:DESKTOP_VERSION-win-x64-unsigned.exe"
@@ -151,6 +142,9 @@ jobs:
           $install = Join-Path $env:RUNNER_TEMP 'OpenDirector'
           $setup = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$install" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          $locales = @(Get-ChildItem "$install/locales/*.pak" | Sort-Object Name | ForEach-Object Name)
+          Write-Host "Installed locales: $locales"
+          if (($locales -join ',') -cne 'en-US.pak,zh-CN.pak') { throw 'Unexpected installed languages' }
           $rt = Join-Path $install 'resources/runtime'
           $python = Join-Path $rt (Get-Content "$rt/manifest.json" | ConvertFrom-Json).python
           & $python -I -B -X utf8 apps/desktop/scripts/ffmpeg-win/verify.py "$rt/bin" "$env:RUNNER_TEMP/baseline.exe"
