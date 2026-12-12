@@ -9,7 +9,8 @@ import { DesktopSidebar } from "./DesktopSidebar";
 import { Background, BackgroundVariant, MiniMap, SelectionMode, ViewportPortal } from "@xyflow/react";
 
 import "@xyflow/react/dist/style.css";
-import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { resolveComposite, videoOrigins, videoSelection, type CompositeBinding } from "../../media-tools/videoSelection";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { AssistantModelSelection } from "../../../backend/chat.ts";
 import { createNode, type CanvasNode } from "../../providers/model.ts";
 import { NodeVersionHistory } from "../NodeVersionHistory";
@@ -366,6 +367,15 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   } = rt;
 
   const canvasEntry = useRef<((ready: boolean) => void) | null>(null);
+  const origins = useMemo(() => videoOrigins(jobs), [jobs]);
+  const videoContext = useMemo(() => videoSelection(
+    single ? [single] : selectedNodes, doc.nodes, origins,
+  ), [single, selectedNodes, doc.nodes, origins]);
+  const applyMask = ({ content, binding }: { content: CanvasNode; binding: CompositeBinding }) => {
+    if (readOnly || lockedIds.has(content.id)) return;
+    if (content.id !== single?.id) setSelected([content.id]);
+    openNodeAction("video-mask-composite", content, undefined, binding);
+  };
   const actionCapability = activeAction ? toolCatalog.capabilities[activeAction.tool] : undefined;
   function openModelSettings(kind: SettingsModelKind | null = null) {
     setSettingsCategory("models");
@@ -1597,6 +1607,21 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               {t("canvas.workspace.selection.distributeVertical")}
             </option>
           </select>
+          {videoContext?.apply && (
+            <button disabled={readOnly || lockedIds.has(videoContext.apply.content.id)}
+              onClick={() => applyMask(videoContext.apply!)}>
+              {t("canvas.selection.maskComposite")}
+            </button>
+          )}
+          {videoContext?.choices?.map((choice) => {
+            const mask = selectedNodes.find(node => node.id === choice.binding.masks[0].nodeId)!;
+            return (
+              <button key={mask.id} disabled={readOnly || lockedIds.has(choice.content.id)}
+                onClick={() => applyMask(choice)}>
+                {t("canvas.selection.useAsMask", { title: mask.data.title })}
+              </button>
+            );
+          })}
           <button disabled={readOnly} onClick={group}>
             <CanvasIcon name="group" size={16} />
             {t("canvas.workspace.selection.group")}
@@ -1660,7 +1685,20 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             style={{ maxWidth: selectionPresentation.toolbarMaxWidth }}
             onOutput={!readOnly && single.type === "timeline" ? () => void timelineOutput.run(single, () => persist(doc, false)) : undefined}
             outputBusy={timelineOutput.busy || !!(timelineOutput.blockedItemId && timelineOutput.blockedItemId !== single.id)}
-            onTool={openNodeAction}
+            maskAction={videoContext?.mask
+              ? videoContext.apply && !lockedIds.has(videoContext.apply.content.id) ? "original" : "mask-only"
+              : videoContext?.apply ? "apply" : undefined}
+            onTool={(tool) => {
+              if (tool === "video-mask-composite" && videoContext?.apply) applyMask(videoContext.apply);
+              else openNodeAction(tool);
+            }}
+            videoToolStatus={(id) => {
+              const capability = toolCatalog.capabilities[id];
+              if (!capability || capability.available) return;
+              return modelSetupFor(capability)?.missing.length
+                ? { setup: true }
+                : { reason: capability.reason ?? t("canvas.workspace.toast.toolUnavailable") };
+            }}
             presets={toolCatalog.capabilities["image-presets"]?.fields
               ?.find((field) => field.key === "preset")?.options
               ?.map((option) => ({ ...option, label: translateToolText(locale, option.label) }))}
@@ -1902,7 +1940,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 node={actionNode}
                 tool={activeAction.tool}
                 fields={actionCapability?.fields}
-                nodes={doc.nodes}
+                composite={activeAction.composite
+                  ? resolveComposite(activeAction.composite, actionNode, doc.nodes) : undefined}
+                initialParameters={activeAction.parameters}
                 draft={actionNode.data.taskDraft}
                 mediaContainer={actionMedia}
                 onDraftChange={(task) => saveActionDraft(activeAction, task)}
@@ -2301,8 +2341,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               {single?.data.src &&
                 ["image", "video", "audio"].includes(single.type) &&
                 menuButton(t("canvas.workspace.menu.editAsset"), "tool", () =>
-                  openNodeAction(
-                    single.data.taskDraft?.tool ??
+                  single.data.taskDraft?.tool === "video-mask-composite" && videoContext?.apply
+                    ? applyMask(videoContext.apply)
+                    : openNodeAction(
+                    (single.data.taskDraft?.tool === "video-mask-composite" ? undefined : single.data.taskDraft?.tool) ??
                       (single.type === "image"
                         ? "smart-edit"
                         : single.type === "video"

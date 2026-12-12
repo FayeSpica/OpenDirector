@@ -68,12 +68,19 @@ class ModelBatchInput(ModelConfigInput):
     storage: ModelStorage | None = None
 
 
-class ToolModelConnection(Model):
-    capability: str = Field(min_length=1, max_length=80)
-    modelId: str = Field(min_length=1, max_length=200)
+class ToolService(Model):
     configId: UUID | None = None
     url: str = Field(default="", max_length=2048)
     apiKey: SecretStr = Field(default=SecretStr(""), max_length=8192)
+
+
+class ToolModelConnection(ToolService):
+    capability: str = Field(min_length=1, max_length=80)
+    modelId: str = Field(min_length=1, max_length=200)
+
+
+class ToolModelDiscovery(ToolService):
+    capabilities: list[str] = Field(min_length=1, max_length=32)
 
 
 class ModelDiscoveryRequest(ModelConfigInput):

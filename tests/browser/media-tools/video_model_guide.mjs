@@ -7,7 +7,7 @@ const headers = { "X-OpenDirector-Request": "1" };
 const browser = await launchBrowser();
 const page = await browser.newPage({
   locale: "en-US",
-  viewport: { width: 1360, height: 900 },
+  viewport: { width: 1800, height: 900 },
 });
 page.setDefaultTimeout(6000);
 const button = (name) => page.getByRole("button", { name, exact: true });
@@ -67,11 +67,48 @@ try {
     }
     await route.fulfill({ response, json: catalog });
   });
+  const samService = {
+    id: crypto.randomUUID(),
+    kind: "video",
+    modelId: "facebook/sam3",
+    url: "http://127.0.0.1:18631/v1",
+    protocol: "vllm_omni_segmentation",
+    connectionType: "api",
+    authMode: "none",
+    proxyMode: "direct",
+  };
+  await page.route("**/api/model-configs", (route) =>
+    route.fulfill({ json: [samService] }),
+  );
+  const offered = {
+    "video.matting": ["facebook/sam3", "sam-alias"],
+    "video.camera": ["depth-anything/DA3-LARGE-1.1"],
+    "video.body_capture": ["jetjodh/sam-3d-body-dinov3"],
+  };
+  const probes = [];
+  await page.route("**/api/model-configs/discover-tool", async (route) => {
+    const data = route.request().postDataJSON();
+    probes.push(data);
+    if (data.url?.endsWith("/offline")) {
+      await route.fulfill({ status: 400, json: { detail: "Service offline" } });
+      return;
+    }
+    const compatible = Object.fromEntries(
+      data.capabilities.map((key) => [key, offered[key] ?? []]),
+    );
+    const models = [
+      ...new Set(["facebook/sam3", ...Object.values(compatible).flat()]),
+    ];
+    await route.fulfill({ json: { models, compatible } });
+  });
   const attempts = [];
   await page.route("**/api/model-configs/connect-tool", async (route) => {
     const data = route.request().postDataJSON();
     attempts.push(data.capability);
-    if (data.modelId === "missing") {
+    if (
+      data.capability === "video.body_capture" &&
+      attempts.filter((id) => id === data.capability).length === 1
+    ) {
       await route.fulfill({
         status: 400,
         json: { detail: "Model not listed" },
@@ -110,8 +147,10 @@ try {
   const guide = button("Connect video model");
   const group = (name) => page.getByRole("group", { name, exact: true });
   const url = "http://127.0.0.1:19097/v1";
-  const check = button("Check and connect");
-  const modelId = (parent) => parent.getByLabel("Model ID", { exact: true });
+  const check = button("Connect and continue");
+  const probe = button("Check service");
+  const choices = (parent) =>
+    parent.getByRole("combobox", { name: "Compatible models", exact: true });
   async function newService(parent) {
     const service = parent.getByRole("combobox", {
       name: "Service",
@@ -133,7 +172,7 @@ try {
       .filter({ hasText: "Setup needed" })
       .waitFor();
     await guide.click();
-    await check.waitFor();
+    await button("Connect model").first().waitFor();
     assert.equal(await button("Add service").count(), 0);
   }
   async function ready() {
@@ -145,24 +184,125 @@ try {
     assert.equal(await guide.count(), 0);
   }
 
+  const toolbar = page.locator(".cw-selection-toolbar");
+  const category = (name) => toolbar.getByRole("button", { name, exact: true });
+  const item = (name) => page.getByRole("menuitem", { name, exact: true });
+  async function pending(section, title) {
+    await category(section).click();
+    await item(title).getByText("Setup needed", { exact: true }).waitFor();
+    await item(title).click();
+    await button("Connect model").first().waitFor();
+  }
+
   await selectVideo();
+  await button("中文").click();
+  await category("画质与压缩").press("ArrowDown");
+  await item("补帧").waitFor();
+  await page.keyboard.press("Escape");
+  await category("主体与结构").click();
+  assert.equal(await item("应用遮罩").count(), 0);
+  await item("结构参考与主体深度").click();
+  await button("返回").click();
+  await page.getByLabel("输出类型", { exact: true }).selectOption("subject-depth");
+  assert.equal(await page.getByLabel("输出类型", { exact: true }).inputValue(), "subject-depth");
+  await page
+    .locator(".cw-video-action-editor")
+    .getByRole("button", { name: /^关闭/ })
+    .click();
+  await selectVideo();
+  await category("视频改写").click();
+  await item("局部重拍").getByText("待接入", { exact: true }).waitFor();
+  await item("局部重拍").click();
+  await button("接入模型").click();
+  await page.getByLabel("服务地址", { exact: true }).fill(url);
+  await button("检测服务").click();
+  await page.getByText(/未找到兼容模型/).waitFor();
+  await button("返回").click();
+  await page
+    .locator(".cw-video-action-editor")
+    .getByRole("button", { name: /^关闭/ })
+    .click();
+  await selectVideo();
+  await button("EN").click();
+  await category("Cut & crop").waitFor();
+  assert.equal(await category("Tools").count(), 0);
+  const sections = {
+    "Cut & crop": [
+      "Trim duration",
+      "Crop video frame",
+      "Capture first frame",
+      "Capture last frame",
+      "Capture custom frame",
+    ],
+    "Quality & compression": [
+      "Smart upscale",
+      "Frame interpolation",
+      "Compress Video",
+    ],
+    Rewrite: [
+      "Extend video",
+      "Partial reshoot",
+      "Video edit",
+      "Erase subtitles",
+    ],
+    "Subject & structure": [
+      "Video matting",
+      "Depth video",
+      "Structure & subject depth",
+      "3D blockout",
+    ],
+    Audio: ["Extract audio", "Separate tracks"],
+  };
+  for (const [section, titles] of Object.entries(sections)) {
+    await category(section).click();
+    await item(titles[0]).waitFor();
+    assert.equal(await page.getByRole("menuitem").count(), titles.length);
+    for (const title of titles)
+      assert.equal(await item(title).count(), 1, title);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 480, height: 760 });
+  await button("Show canvas").click();
+  await category("More").press("ArrowDown");
+  await item("Extract audio").waitFor();
+  assert.ok(
+    await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+  );
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await category("Audio").waitFor();
   for (const title of ["Video edit", "Partial reshoot", "Erase subtitles"]) {
-    if (title === "Erase subtitles") {
-      await button("Tools").click();
-      await page.getByRole("menuitem", { name: title }).click();
-    } else await button(title).click();
-    await startSetup();
-    assert.equal(await modelId(page).inputValue(), "MiniMaxAI/MiniMax-H3");
+    await pending("Rewrite", title);
+    await group("MiniMax H3").waitFor();
+    assert.equal(await page.getByLabel("Model ID", { exact: true }).count(), 0);
+    assert.equal(await button("Fetch models").count(), 0);
+    assert.equal(
+      await page.getByLabel("Service URL", { exact: true }).count(),
+      0,
+    );
+    if (title === "Partial reshoot") {
+      await button("Connect model").click();
+      const service = page.getByRole("combobox", {
+        name: "Service",
+        exact: true,
+      });
+      assert.equal(await service.inputValue(), "");
+      await service.selectOption(samService.id);
+      await page.getByText(/No compatible models/).waitFor();
+      assert.deepEqual(probes.at(-1), {
+        capabilities: ["video.edit"],
+        configId: samService.id,
+      });
+      assert.equal(await choices(page).count(), 0);
+      assert.equal(await check.and(page.locator(":enabled")).count(), 0);
+      assert.deepEqual(attempts, []);
+    }
     await button("Back").click();
     await closeEditor();
     await selectVideo();
   }
-  await button("Depth motion capture").click();
-  await startSetup();
-  assert.equal(
-    await modelId(page).inputValue(),
-    "depth-anything/Video-Depth-Anything-Small",
-  );
+  await pending("Subject & structure", "Depth video");
+  await group("Video Depth Anything Small").waitFor();
   await button("Advanced settings").click();
   await button("Add service").waitFor();
   assert.equal(await button("Video").getAttribute("aria-pressed"), "true");
@@ -171,59 +311,70 @@ try {
   await closeEditor();
 
   await selectVideo();
-  await button("Tools").click();
-  await page.getByRole("menuitem", { name: "Video matting" }).click();
+  await pending("Subject & structure", "Video matting");
+  await button("Back").click();
   const subject = page.getByRole("textbox", { name: "Subjects to matte" });
   await subject.fill("runner");
   await startSetup();
-  assert.equal(await modelId(page).inputValue(), "facebook/sam3");
+  await button("Connect model").click();
   await newService(page);
   const key = page.getByLabel("API key (optional)", { exact: true });
-  await page.route("**/api/model-configs/discover", (route) =>
-    route.fulfill({ json: { models: ["facebook/sam3", "sam-alias"] } }),
-  );
+  const address = page.getByLabel("Service URL", { exact: true });
+  await address.fill(url + "/offline");
+  await probe.click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "Service offline" })
+    .waitFor();
+  await address.fill(url);
   await key.fill("draft-key");
-  await button("Fetch models").click();
-  const choices = page.getByRole("combobox", {
-    name: "Service models",
-    exact: true,
-  });
-  await choices.selectOption("sam-alias");
-  assert.equal(await modelId(page).inputValue(), "sam-alias");
-  await page.getByLabel("Service URL", { exact: true }).fill(url + "/other");
+  await probe.click();
+  await choices(page).selectOption("sam-alias");
+  await address.fill(url + "/other");
   assert.equal(await key.inputValue(), "");
-  assert.equal(await choices.count(), 0);
+  assert.equal(await choices(page).count(), 0);
+  await probe.click();
+  await choices(page).selectOption("facebook/sam3");
   await check.click();
   await ready();
   assert.equal(await subject.inputValue(), "runner");
   await closeEditor();
   await selectVideo();
-  await button("Structure reference").click();
-  await startSetup();
+  await pending("Subject & structure", "Structure & subject depth");
   assert.equal(await group("SAM 3").count(), 0);
   await group("Video Depth Anything Small").waitFor();
   await button("Back").click();
+  await page.getByLabel("Output", { exact: true }).selectOption("subject-depth");
+  assert.equal(await page.getByLabel("Output", { exact: true }).inputValue(), "subject-depth");
   await closeEditor();
 
   await selectVideo();
-  await button("Video blockout").click();
-  await startSetup();
+  await pending("Subject & structure", "3D blockout");
   assert.equal(await group("SAM 3").count(), 0);
   const camera = group("Depth Anything 3");
   const body = group("SAM 3D Body");
-  assert.equal(
-    await modelId(camera).inputValue(),
-    "depth-anything/DA3-LARGE-1.1",
-  );
-  const bodyId = await modelId(body).inputValue();
-  await modelId(body).fill("missing");
   await page.getByLabel("Use one service for all models").check();
   await newService(camera);
   await key.fill("shared-key");
+  await probe.click();
+  await choices(body).waitFor();
+  assert.equal(await choices(camera).inputValue(), offered["video.camera"][0]);
+  assert.equal(
+    await choices(body).inputValue(),
+    offered["video.body_capture"][0],
+  );
+  assert.equal(
+    await choices(camera).locator('option[value="facebook/sam3"]').count(),
+    0,
+  );
+  assert.deepEqual(probes.at(-1).capabilities.sort(), [
+    "video.body_capture",
+    "video.camera",
+  ]);
   await check.click();
   await page.getByRole("alert").first().waitFor();
   await camera.waitFor({ state: "hidden" });
-  assert.equal(await modelId(body).inputValue(), "missing");
+
   assert.equal(
     await body.getByLabel("Service URL", { exact: true }).inputValue(),
     url,
@@ -231,10 +382,17 @@ try {
   assert.equal(await key.inputValue(), "shared-key");
   await body.getByLabel("Service URL", { exact: true }).fill(url + "/retry");
   assert.equal(await key.inputValue(), "");
-  assert.equal(await choices.count(), 0);
-  await modelId(body).fill(bodyId);
+  assert.equal(await choices(body).count(), 0);
+  await probe.click();
   await check.click();
   await ready();
+  await closeEditor();
+  await selectVideo();
+  await category("Subject & structure").click();
+  await item("3D blockout").waitFor();
+  assert.equal(await item("3D blockout").getByText("Setup needed").count(), 0);
+  await page.keyboard.press("Escape");
+  await pending("Rewrite", "Video edit");
   assert.deepEqual(attempts, [
     "video.matting",
     "video.camera",

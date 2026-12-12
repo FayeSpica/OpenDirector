@@ -41,7 +41,7 @@ from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
 from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
-    ToolModelConnection, ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
+    ToolModelConnection, ToolModelDiscovery, ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
     ToolTaskCreate, ToolPlacement, ImageSelectionCreate, AvailabilityRefresh, AvailabilityCatalog,
     ModelAvailability as ModelAvailabilityResponse, ModelStorage, ModelStoragePublic)
 
@@ -306,6 +306,11 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     async def connect_tool_model(value: ToolModelConnection):
         return await catalog.connect_tool(value.capability, value.modelId, value.url, value.apiKey.get_secret_value(),
                                           str(value.configId) if value.configId else None)
+
+    @app.post('/api/model-configs/discover-tool')
+    async def discover_tool_models(value: ToolModelDiscovery):
+        return await catalog.discover_tool(value.capabilities, value.url, value.apiKey.get_secret_value(),
+                                           str(value.configId) if value.configId else None)
 
     @app.post('/api/model-configs/discover')
     async def discover_models(value: ModelDiscoveryRequest):

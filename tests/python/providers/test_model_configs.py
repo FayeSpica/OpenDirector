@@ -733,6 +733,61 @@ def test_connect_tool_checks_then_adds_once(api, monkeypatch, capability, model_
         assert any(first.json()['id'] in [m['id'] for m in tool['models'].get(capability, [])] for tool in catalog['tools'])
 
 
+@pytest.mark.parametrize(('listed', 'matches'), [
+    (['facebook/sam3'], {'video.matting': ['facebook/sam3'], 'video.edit': [], 'video.camera': [],
+                         'video.motion_capture': [], 'video.body_capture': []}),
+    (['facebook/sam3', 'MiniMaxAI/MiniMax-H3', 'FastH3-Omni', 'DA3-LARGE', 'Video-Depth-Anything-Small',
+      'jetjodh/sam-3d-body-dinov3', 'unknown'], {
+         'video.matting': ['facebook/sam3'], 'video.edit': ['MiniMaxAI/MiniMax-H3', 'FastH3-Omni'],
+         'video.first_frame': ['MiniMaxAI/MiniMax-H3'], 'video.camera': ['DA3-LARGE'],
+         'video.motion_capture': ['Video-Depth-Anything-Small'], 'video.body_capture': ['jetjodh/sam-3d-body-dinov3'],
+     }),
+    (['facebook/sam3', 'Qwen/Qwen-Image-2.1', 'Qwen-Image-2.1-Turbo', 'unknown'], {
+         'image.segment': ['facebook/sam3'], 'image.edit': ['Qwen/Qwen-Image-2.1', 'Qwen-Image-2.1-Turbo'],
+     }),
+])
+def test_discover_tool_matches_only_known_models_without_saving(api, monkeypatch, listed, matches):
+    client, _ = api
+    calls = []
+
+    async def models(config):
+        calls.append((config['url'], config['apiKey']))
+        return [{'id': name} for name in listed + listed]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    result = client.post('/api/model-configs/discover-tool', json=dict(
+        capabilities=list(matches), url='http://localhost:9011/v1', apiKey='test-secret'))
+    assert result.json() == {'models': listed, 'compatible': matches}
+    assert calls == [('http://localhost:9011/v1', 'test-secret')]
+    assert client.get('/api/model-configs').json() == []
+
+
+def test_discover_tool_binds_saved_key_and_honors_existing_adapter(api, monkeypatch):
+    client, store = api
+    model = 'MiniMaxAI/MiniMax-H3'
+    saved = client.post('/api/model-configs', json=payload(
+        'video', protocol='vllm_omni', modelId=model, videoAdapter='fasth3')).json()
+    file = store.state_dir / 'models.json'
+    before = file.read_bytes()
+    calls = []
+
+    async def models(config):
+        calls.append((config['url'], config['apiKey']))
+        return [{'id': model}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    path = '/api/model-configs/discover-tool'
+    data = dict(capabilities=['video.first_frame', 'video.edit'], configId=saved['id'])
+    for invalid in [{'url': 'https://other.example/v1'}, {'apiKey': 'other'}, {'capabilities': ['video.edit', 'image.edit']},
+                    {'capabilities': ['unknown']}, {'capabilities': []}]:
+        assert client.post(path, json={**data, **invalid}).status_code in {400, 422}
+    assert calls == []
+    response = client.post(path, json=data)
+    assert response.json() == {'models': [model], 'compatible': {'video.first_frame': [], 'video.edit': [model]}}
+    assert calls == [('https://models.example/v1', 'test-secret')]
+    assert file.read_bytes() == before
+
+
 def test_connect_tool_reuses_only_original_endpoint_and_preserves_peers(api, monkeypatch):
     client, _ = api
     saved = client.post('/api/model-configs/batch', json=payload(

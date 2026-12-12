@@ -80,6 +80,8 @@ export interface ToolTask {
   createdAt?: string;
   finishedAt?: string | null;
   canvas?: ToolCanvasOrigin | null;
+  sourceAssetIds?: string[];
+  videoRole?: "mask" | "depth" | "other";
   sourceFingerprint?: string;
   sourceKind?: "image" | "video" | "audio";
   placement?: "pending" | "placed" | "unplaced";
@@ -558,6 +560,9 @@ export async function toolHistoryJobs(
           localState: task.localState,
           remoteCancellation: task.remoteCancellation,
           placement: task.placement ?? "pending",
+          sourceAssetId: task.sourceAssetIds?.[0],
+          videoRole: task.videoRole,
+          outputAssetIds: task.outputs.map((output) => output.id),
           sourceFingerprint: task.sourceFingerprint,
           outputIds: task.outputs.map((output) => output.canvasItemId),
           unavailable,
@@ -578,6 +583,9 @@ export async function toolHistoryJobs(
         old.toolTask.cancelRequested === job.toolTask.cancelRequested &&
         old.toolTask.localState === job.toolTask.localState &&
         old.toolTask.remoteCancellation === job.toolTask.remoteCancellation &&
+        old.toolTask.videoRole === job.toolTask.videoRole &&
+        old.toolTask.sourceAssetId === job.toolTask.sourceAssetId &&
+        old.toolTask.outputAssetIds?.join() === job.toolTask.outputAssetIds.join() &&
         old.toolTask.sourceFingerprint === job.toolTask.sourceFingerprint &&
         old.toolTask.unavailable === job.toolTask.unavailable &&
         old.toolTask.outputIds.join() === job.toolTask.outputIds.join() &&

@@ -1,13 +1,16 @@
 import { useState } from "react";
-import type { BackendModels, ToolModelPreset } from "../../backend/models.ts";
+import {
+  discoverToolModels,
+  type BackendModels,
+  type ToolModelPreset,
+  type ToolService,
+} from "../../backend/models.ts";
 import { errorMessage } from "../../backend/api.ts";
 import { useT } from "../../i18n/I18nProvider.tsx";
 import type { ToolCapability } from "../media-tools/toolCatalog.ts";
 import {
   ConnectionFields,
   connectionChanged,
-  discoverServiceModels,
-  initialConnection,
   protocolLabel,
   reusableServices,
   type ServiceConnection,
@@ -49,11 +52,16 @@ export function toolModelSetup(
   };
 }
 
-interface Draft {
+type Draft = {
   connection: ServiceConnection;
-  modelId: string;
+  result?: { options: string[]; listed: string[]; selected: string };
   error?: string;
-  options?: string[];
+};
+
+function serviceInput(connection: ServiceConnection): ToolService {
+  return "configId" in connection
+    ? { configId: connection.configId }
+    : { url: connection.url.trim(), apiKey: connection.apiKey };
 }
 
 export function ToolModelSetup({
@@ -66,17 +74,9 @@ export function ToolModelSetup({
   const t = useT();
   const services = (item: ToolModelPreset) =>
     reusableServices(catalog.models, item.allowedSources);
-  function initial(item: ToolModelPreset): Draft {
-    return {
-      modelId: item.modelId,
-      connection: initialConnection(services(item), item.protocol),
-    };
-  }
-  const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(missing.map((item) => [item.capability, initial(item)])),
-  );
+  const [drafts, setDrafts] = useState<Partial<Record<string, Draft>>>({});
   const [share, setShare] = useState(false);
-  const [pending, setPending] = useState<"saving" | { fetch: string } | null>(
+  const [pending, setPending] = useState<"saving" | { check: string } | null>(
     null,
   );
   const first = missing[0];
@@ -84,77 +84,82 @@ export function ToolModelSetup({
   const canShare =
     multiple && missing.every((item) => item.kind === first.kind);
   const shared = canShare && share;
-  const draft = (item: ToolModelPreset) =>
-    drafts[item.capability] ?? initial(item);
-  const source = (item: ToolModelPreset) =>
-    draft(shared ? first : item).connection;
-  const hasConnection = (item: ToolModelPreset) =>
-    !refreshError &&
-    !!source(item).url.trim() &&
-    !connectionChanged(source(item), services(item));
-  const ready = (item: ToolModelPreset) =>
-    hasConnection(item) && !!draft(item).modelId.trim();
+  const started = missing.some((item) => drafts[item.capability]);
+  const ready = (item: ToolModelPreset) => {
+    const row = drafts[item.capability];
+    return (
+      !refreshError &&
+      !!row?.result?.selected &&
+      !connectionChanged(row.connection, services(item))
+    );
+  };
 
-  function update(item: ToolModelPreset, patch: Partial<Draft>) {
-    setDrafts((current) => {
-      const next = { ...current };
-      if (patch.connection) {
-        for (const target of shared ? missing : [item]) {
-          next[target.capability] = {
-            ...draft(target),
-            options: undefined,
-            error: undefined,
-          };
-        }
-      }
-      next[item.capability] = {
-        ...(next[item.capability] ?? initial(item)),
-        error: undefined,
-        ...patch,
-      };
-      return next;
-    });
+  function updateRows(
+    rows: ToolModelPreset[],
+    build: (item: ToolModelPreset) => Draft,
+  ) {
+    setDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(rows.map((item) => [item.capability, build(item)])),
+    }));
   }
-  async function discover(item: ToolModelPreset) {
-    setPending({ fetch: item.capability });
+
+  async function checkService(
+    rows: ToolModelPreset[],
+    connection: ServiceConnection,
+  ) {
+    updateRows(rows, () => ({ connection }));
+    setPending({ check: rows[0].capability });
     try {
-      const options = await discoverServiceModels(
-        item,
-        source(item),
-        services(item),
+      const { compatible, models } = await discoverToolModels(
+        rows.map((item) => item.capability),
+        serviceInput(connection),
       );
-      update(item, { options });
+      updateRows(rows, ({ capability }) => {
+        const options = compatible[capability] ?? [];
+        return {
+          connection,
+          result: {
+            options,
+            listed: models,
+            selected: options.length === 1 ? options[0] : "",
+          },
+        };
+      });
     } catch (error) {
-      update(item, { error: errorMessage(error), options: undefined });
+      updateRows(rows, () => ({ connection, error: errorMessage(error) }));
     } finally {
       setPending(null);
     }
   }
+
+  function changeService(
+    rows: ToolModelPreset[],
+    connection: ServiceConnection,
+  ) {
+    if ("configId" in connection) void checkService(rows, connection);
+    else updateRows(rows, () => ({ connection }));
+  }
+
   async function connect(rows: ToolModelPreset[]) {
     if (pending || !rows.every(ready)) return;
     setPending("saving");
     try {
       const failures = await catalog.connect(
-        rows.map((item) => {
-          const connection = source(item);
+        rows.map(({ capability }) => {
+          const row = drafts[capability]!;
           return {
-            capability: item.capability,
-            modelId: draft(item).modelId.trim(),
-            ...("configId" in connection
-              ? { configId: connection.configId }
-              : { url: connection.url.trim(), apiKey: connection.apiKey }),
+            capability,
+            modelId: row.result!.selected,
+            ...serviceInput(row.connection),
           };
         }),
       );
-      const remaining: Record<string, Draft> = {};
-      for (const item of missing) {
-        const error = failures.get(item.capability);
-        if (!rows.includes(item) || error)
-          remaining[item.capability] = {
-            ...draft(item),
-            connection: source(item),
-            error,
-          };
+      const remaining = { ...drafts };
+      for (const { capability } of rows) {
+        const error = failures.get(capability);
+        if (error) remaining[capability] = { ...drafts[capability]!, error };
+        else delete remaining[capability];
       }
       setDrafts(remaining);
       if (failures.size !== rows.length) setShare(false);
@@ -176,22 +181,27 @@ export function ToolModelSetup({
           </button>
         </p>
       )}
+      {!refreshError && (
+        <p className="cw-setup-hint">
+          {t(started ? "tools.setup.checkHint" : "tools.setup.recommend")}
+        </p>
+      )}
       {canShare && (
         <label>
           <input
             type="checkbox"
             checked={shared}
-            disabled={!!pending}
+            disabled={!!pending || !!refreshError}
             onChange={(event) => {
               setShare(event.target.checked);
-              setDrafts((current) =>
-                Object.fromEntries(
-                  Object.entries(current).map(([key, row]) => [
-                    key,
-                    { ...row, options: undefined, error: undefined },
-                  ]),
-                ),
-              );
+              if (event.target.checked)
+                changeService(
+                  missing,
+                  drafts[first.capability]?.connection ?? {
+                    url: "",
+                    apiKey: "",
+                  },
+                );
             }}
           />
           {t("tools.setup.shareService")}
@@ -199,79 +209,118 @@ export function ToolModelSetup({
       )}
       {missing.map((item) => {
         const { capability, name } = item;
-        const { connection, modelId, options, error } = draft(item);
+        const draft = drafts[capability];
+        const rows = shared ? missing : [item];
+        if (!draft) {
+          return (
+            <div
+              key={capability}
+              role="group"
+              aria-label={name}
+              className="cw-model-recommendation"
+            >
+              <strong>{name}</strong>
+              <button
+                type="button"
+                className="cw-setup-submit"
+                disabled={!!pending || !!refreshError}
+                onClick={() => changeService(rows, { url: "", apiKey: "" })}
+              >
+                {t("tools.setup.start")}
+              </button>
+            </div>
+          );
+        }
+        const showService = !shared || item === first;
+        const checking =
+          pending && pending !== "saving" && pending.check === capability;
+        const result = connectionChanged(draft.connection, services(item))
+          ? undefined
+          : draft.result;
         return (
-          <fieldset key={capability} disabled={!!pending} aria-label={name}>
+          <fieldset
+            key={capability}
+            disabled={!!pending || !!refreshError}
+            aria-label={name}
+          >
             <legend title={t(protocolLabel(item.kind, item.protocol))}>
               {name}
             </legend>
-            <div className="cw-model-setup-fields">
-              {(!shared || item === first) && (
+            {showService && (
+              <div className="cw-model-setup-fields">
                 <ConnectionFields
                   mode="inline"
                   services={services(item)}
-                  connection={connection}
-                  onChange={(value) => update(item, { connection: value })}
+                  connection={draft.connection}
+                  onChange={(value) => changeService(rows, value)}
                 />
-              )}
-              <label>
-                {t("tools.setup.modelId")}
-                <input
-                  value={modelId}
-                  maxLength={200}
-                  spellCheck={false}
-                  onChange={(event) =>
-                    update(item, { modelId: event.target.value })
-                  }
-                />
-              </label>
-              <div className="cw-model-setup-actions">
                 <button
                   type="button"
-                  disabled={!hasConnection(item)}
-                  onClick={() => void discover(item)}
-                >
-                  {t(
-                    pending &&
-                      pending !== "saving" &&
-                      pending.fetch === capability
-                      ? "generation.picker.loading"
-                      : "generation.picker.fetch",
-                  )}
-                </button>
-                {multiple && (
-                  <button
-                    type="button"
-                    disabled={!ready(item)}
-                    onClick={() => void connect([item])}
-                  >
-                    {t("tools.setup.connectOne", { name })}
-                  </button>
-                )}
-              </div>
-            </div>
-            {options &&
-              (options.length ? (
-                <select
-                  aria-label={t("tools.setup.availableModels")}
-                  value={options.includes(modelId) ? modelId : ""}
-                  onChange={(event) =>
-                    update(item, { modelId: event.target.value })
+                  disabled={
+                    !draft.connection.url.trim() ||
+                    connectionChanged(draft.connection, services(item))
                   }
+                  onClick={() => void checkService(rows, draft.connection)}
                 >
-                  <option disabled value="">
-                    {t("generation.picker.fetched", { count: options.length })}
-                  </option>
-                  {options.map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-                </select>
+                  {t(checking ? "tools.setup.checking" : "tools.setup.check")}
+                </button>
+              </div>
+            )}
+            {result &&
+              (result.options.length ? (
+                <div className="cw-model-setup-fields">
+                  <label>
+                    {t("tools.setup.compatible")}
+                    <select
+                      aria-label={t("tools.setup.compatible")}
+                      value={result.selected}
+                      onChange={(event) => {
+                        const selected = event.target.value;
+                        updateRows([item], () => ({
+                          ...draft,
+                          result: { ...result, selected },
+                          error: undefined,
+                        }));
+                      }}
+                    >
+                      {result.options.length > 1 && (
+                        <option disabled value="">
+                          {t("tools.setup.choose")}
+                        </option>
+                      )}
+                      {result.options.map((id) => (
+                        <option key={id} value={id}>
+                          {id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {multiple && (
+                    <button
+                      type="button"
+                      disabled={!ready(item)}
+                      onClick={() => void connect([item])}
+                    >
+                      {t("tools.setup.connectOne", { name })}
+                    </button>
+                  )}
+                </div>
               ) : (
-                <p role="status">{t("generation.picker.noReturned")}</p>
+                <div role="status">
+                  {t(
+                    result.listed.length
+                      ? "tools.setup.noMatch"
+                      : "tools.setup.empty",
+                  )}
+                  {!!result.listed.length && (
+                    <details>
+                      <summary>{t("tools.setup.listed")}</summary>
+                      {result.listed.join(", ")}
+                    </details>
+                  )}
+                </div>
               ))}
-            {error && <p role="alert">{error}</p>}
+            {draft.error && <p role="alert">{draft.error}</p>}
           </fieldset>
         );
       })}
@@ -286,18 +335,20 @@ export function ToolModelSetup({
         >
           {t("tools.setup.advanced")}
         </button>
-        <button
-          type="button"
-          className="cw-setup-submit"
-          disabled={!!pending || !missing.length || !missing.every(ready)}
-          onClick={() => void connect(missing)}
-        >
-          {t(
-            pending === "saving"
-              ? "tools.setup.checking"
-              : "tools.setup.checkAndConnect",
-          )}
-        </button>
+        {started && (
+          <button
+            type="button"
+            className="cw-setup-submit"
+            disabled={!!pending || !missing.every(ready)}
+            onClick={() => void connect(missing)}
+          >
+            {t(
+              pending === "saving"
+                ? "tools.setup.connecting"
+                : "tools.setup.continue",
+            )}
+          </button>
+        )}
       </footer>
     </div>
   );

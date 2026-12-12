@@ -66,13 +66,21 @@ export interface ModelConfigInput {
   videoCapabilities?: VideoCapabilities | null;
 }
 
-export type ToolModelConnection = {
+export type ToolService =
+  | { configId: string; url?: never; apiKey?: never }
+  | { url: string; apiKey: string; configId?: never };
+
+export type ToolModelConnection = ToolService & {
   capability: string;
   modelId: string;
-} & (
-  | { configId: string; url?: never; apiKey?: never }
-  | { url: string; apiKey: string; configId?: never }
-);
+};
+
+export function discoverToolModels(capabilities: string[], service: ToolService) {
+  return request<{ models: string[]; compatible: Record<string, string[]> }>(
+    "/model-configs/discover-tool",
+    json("POST", { capabilities, ...service }),
+  );
+}
 
 export interface ToolModelPreset {
   capability: string;

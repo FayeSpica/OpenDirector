@@ -58,8 +58,12 @@ export interface VideoActionEditorProps {
   /** Why the connected services cannot run this tool, from the tool catalog. */
   unavailableReason?: string;
   modelSetup?: ToolSetup;
-  /** Canvas nodes offered as the second source of two-source tools. */
-  nodes?: readonly CanvasNode[];
+  initialParameters?: ToolParameters;
+  composite?: {
+    masks: readonly CanvasNode[];
+    custom: boolean;
+    contentAssetId: string;
+  };
   fields?: readonly ToolField[];
 }
 
@@ -110,7 +114,8 @@ function VideoActionSession({
   onGenerate,
   unavailableReason,
   modelSetup,
-  nodes = [],
+  composite,
+  initialParameters: overrides,
   fields = [],
 }: VideoActionEditorProps) {
   const { t, locale } = useI18n();
@@ -126,20 +131,20 @@ function VideoActionSession({
       : undefined;
   // Mask composite takes this video as content and a second video node as its mask.
   const needsMask = tool === "video-mask-composite";
-  const maskCandidates = nodes.filter(
-    (item) => item.id !== node.id && item.type === "video" && item.data.src,
-  );
-  const [maskSource, setMaskSource] = useState(
-    needsMask &&
-      maskCandidates.some((item) => item.id === saved?.sourceNodeIds[1])
-      ? saved!.sourceNodeIds[1]!
-      : "",
-  );
-  const maskSourceRef = useRef(maskSource);
+  const initialMaskId = needsMask && composite?.masks.length === 1
+    ? composite.masks[0]!.id
+    : undefined;
+  const [pickedMask, setPickedMask] = useState(initialMaskId);
+  const selected = composite?.masks.find((item) => item.id === pickedMask);
+  const maskSource = selected?.id;
+  const compositeReady = !!composite &&
+    composite.contentAssetId === node.data.backendAssetId && !!node.data.src &&
+    !!selected;
   const initialParameters = {
     ...initialToolParameters(definition),
     ...initialVideoActionParameters(tool),
     ...saved?.parameters,
+    ...overrides,
   };
   const [parameters, setParameters] =
     useState<ToolParameters>(initialParameters);
@@ -288,7 +293,7 @@ function VideoActionSession({
     cropRef.current = value;
     setCrop(value);
   };
-  const task = (updates: ToolParameters = {}) => {
+  const task = (updates: ToolParameters = {}, mask = maskSource) => {
     const values: ToolParameters = { ...parametersRef.current, ...updates };
     if (selectingRange) {
       if (tool === "video-partial-reshoot")
@@ -307,8 +312,8 @@ function VideoActionSession({
     if (tool === "video-crop") values.aspectRatio = cropRatio;
     return createCanvasToolTask(
       tool,
-      needsMask && maskSourceRef.current
-        ? [node.id, maskSourceRef.current]
+      needsMask && mask && compositeReady
+        ? [node.id, mask]
         : [node.id],
       values,
       regionTool &&
@@ -334,12 +339,12 @@ function VideoActionSession({
       window.clearTimeout(promptDebounce.current);
       promptDebounce.current = window.setTimeout(() => {
         try {
-          onDraftChange(task());
+          if (!needsMask || compositeReady) onDraftChange(task());
         } catch {
           // Ignore transient draft errors while typing; submit re-validates.
         }
       }, 250);
-    } else onDraftChange(task());
+    } else if (!needsMask || compositeReady) onDraftChange(task());
   };
   const seek = (value: number) => {
     if (!video.current || busy || !duration) return;
@@ -747,12 +752,12 @@ function VideoActionSession({
   };
   const inputError =
     videoActionInputError(tool, parameters, duration, range) ??
-    (needsMask && !maskSource ? t("errors.videoAction.maskSource") : undefined);
+    (needsMask && !compositeReady ? t("errors.videoAction.maskSource") : undefined);
   const canSubmit = !!onGenerate && !!node.data.src && !inputError;
-  const [setupOpen, setSetupOpen] = useState(false);
   const setup = !local && !onGenerate && modelSetup?.missing.length
     ? modelSetup
     : undefined;
+  const [setupOpen, setSetupOpen] = useState(!!setup);
   const configuring = setupOpen && !onGenerate && !!modelSetup;
   useEffect(() => {
     if (onGenerate) setSetupOpen(false);
@@ -1011,8 +1016,8 @@ function VideoActionSession({
             value={position}
             disabled={busy || !duration}
             onChange={(event) => seek(Number(event.target.value))}
-            onPointerUp={() => onDraftChange(task())}
-            onKeyUp={() => onDraftChange(task())}
+            onPointerUp={needsMask ? undefined : () => onDraftChange(task())}
+            onKeyUp={needsMask ? undefined : () => onDraftChange(task())}
           />
           <span>{timeLabel(duration)}</span>
         </div>
@@ -1283,6 +1288,18 @@ function VideoActionSession({
             ["720P", "720P"],
           ])}
         {tool === "video-structure-reference" &&
+          choices(t("tools.videoEditor.structureReference.output"), "output", [
+            ["structure", t("tools.videoEditor.structureReference.fullOutput")],
+            ["subject-depth", t("tools.videoEditor.structureReference.subjectDepthOutput")],
+          ])}
+        {tool === "video-structure-reference" && (
+          <p className="cw-va-hint">
+            {parameters.output === "subject-depth"
+              ? t("tools.videoEditor.structureReference.subjectDepthHint")
+              : t("tools.videoEditor.structureReference.hint")}
+          </p>
+        )}
+        {tool === "video-structure-reference" &&
           choices(
             t("tools.videoEditor.structureReference.resolution"),
             "resolution",
@@ -1291,11 +1308,6 @@ function VideoActionSession({
               ["720P", "720P"],
             ],
           )}
-        {tool === "video-structure-reference" && (
-          <p className="cw-va-hint">
-            {t("tools.videoEditor.structureReference.hint")}
-          </p>
-        )}
         {tool === "video-blockout" && (
           <p className="cw-va-hint">{t("tools.videoEditor.blockout.hint")}</p>
         )}
@@ -1311,37 +1323,60 @@ function VideoActionSession({
             ["transparent", t("tools.videoEditor.matting.transparent")],
             ["mask", t("tools.videoEditor.matting.mask")],
           ])}
-        {needsMask && (
-          <label className="cw-va-setting">
-            <span>{t("tools.videoEditor.composite.mask")}</span>
-            <select
-              aria-label={t("tools.videoEditor.composite.mask")}
-              value={maskSource}
-              onChange={(event) => {
-                maskSourceRef.current = event.target.value;
-                setMaskSource(event.target.value);
-                setNotice("");
-                onDraftChange(task());
-              }}
-            >
-              <option value="">
-                {t("tools.videoEditor.composite.chooseMask")}
-              </option>
-              {maskCandidates.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.data.title}
-                </option>
-              ))}
-            </select>
-          </label>
+        {tool === "video-matting" && (
+          <p className="cw-va-hint">{t("tools.videoEditor.matting.hint")}</p>
         )}
-        {needsMask &&
-          choices(t("tools.videoEditor.composite.stretch"), "stretch", [
-            [true, t("tools.videoEditor.composite.stretchOn")],
-            [false, t("tools.videoEditor.composite.stretchOff")],
-          ])}
         {needsMask && (
-          <p className="cw-va-hint">{t("tools.videoEditor.composite.hint")}</p>
+          <>
+            <div className="cw-va-setting">
+              <span>{t("tools.videoEditor.composite.content")}</span>
+              <strong>{node.data.title}</strong>
+            </div>
+            {composite?.masks.length === 1 && selected ? (
+              <div className="cw-va-setting">
+                <span>{t("tools.videoEditor.composite.mask")}</span>
+                <strong>{selected.data.title}</strong>
+              </div>
+            ) : composite && composite.masks.length > 0 ? (
+              <label className="cw-va-setting">
+                <span>{t("tools.videoEditor.composite.mask")}</span>
+                <select
+                  aria-label={t("tools.videoEditor.composite.mask")}
+                  value={maskSource ?? ""}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    setPickedMask(id);
+                    setNotice("");
+                  }}
+                >
+                  <option disabled value="">{t("tools.videoEditor.composite.chooseMask")}</option>
+                  {composite.masks.map((item) => (
+                    <option key={item.id} value={item.id}>{item.data.title}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="cw-va-hint">{pickedMask
+                ? t("tools.videoEditor.composite.maskUnavailable")
+                : t("tools.videoEditor.composite.missingSource")}</p>
+            )}
+            {composite?.custom && <p className="cw-va-warning">{t("tools.videoEditor.composite.customWarning")}</p>}
+            {pickedMask && !selected && <p className="cw-va-warning">{t("tools.videoEditor.composite.maskUnavailable")}</p>}
+            {composite && composite.contentAssetId !== node.data.backendAssetId && (
+              <p className="cw-va-warning">{t("tools.videoEditor.composite.contentChanged")}</p>
+            )}
+            {selected && (
+              <details className="cw-va-mask-settings">
+                <summary>{t("tools.videoEditor.composite.stretch")}</summary>
+                {choices(t("tools.videoEditor.composite.stretch"), "stretch", [
+                  [true, t("tools.videoEditor.composite.stretchOn")],
+                  [false, t("tools.videoEditor.composite.stretchOff")],
+                ])}
+              </details>
+            )}
+            {selected && <p className="cw-va-hint">{t("tools.videoEditor.composite.hint")}</p>}
+            <p className="cw-va-hint">{t("tools.videoEditor.composite.localOnly")}</p>
+          </>
         )}
         {tool === "video-subtitle-erasure" && (
           <label className="cw-va-confirm">
@@ -1394,7 +1429,7 @@ function VideoActionSession({
             {t("tools.videoEditor.unavailableHint")}
           </p>
         )}
-        {inputError && !local && <p className="cw-va-hint">{inputError}</p>}
+        {inputError && !local && !needsMask && <p className="cw-va-hint">{inputError}</p>}
         {error && (
           <p className="cw-va-error" role="alert">
             {error}
@@ -1521,7 +1556,7 @@ function VideoActionSession({
             role="menuitem"
             className="cw-selection-menu-item"
             onClick={() => {
-              onDraftChange(task());
+              if (!needsMask || compositeReady) onDraftChange(task());
               setNotice(t("tools.videoEditor.saved"));
               moreAnchor.focus({ preventScroll: true });
               setMoreAnchor(null);

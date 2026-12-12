@@ -116,7 +116,7 @@ def _write_mattes(tracks: Tracks, folder):
 
 async def video_matting(ctx: ToolContext):
     source = _source_video(ctx)
-    background = ctx.choice('background', ('black', 'green', 'transparent', 'mask'), 'green')
+    background = ctx.choice('background', ('black', 'green', 'transparent', 'mask'), 'black')
     pairs = await ctx.concepts(ctx.text('prompt'), ('人物',))
     with media.Workspace() as work:
         raw = work.write('source', source.data)
@@ -190,7 +190,8 @@ def composite_frames(content: list, masks: list, folder, *, stretch: bool) -> in
 async def mask_composite(ctx: ToolContext):
     if len(ctx.sources) != 2 or any(source.kind != 'video' for source in ctx.sources):
         raise ProjectError('遮罩合成需要两个视频：先选内容视频（例如深度视频），再选遮罩视频。', 422)
-    stretch = ctx.parameters.get('stretch', True)
+    # Preserve source levels by default; stretching is an explicit creative choice.
+    stretch = ctx.parameters.get('stretch', False)
     if not isinstance(stretch, bool):
         raise ProjectError('参数 stretch 无效。', 422)
     content, mask = ctx.sources
@@ -208,7 +209,7 @@ async def mask_composite(ctx: ToolContext):
         await ctx.progress('正在读取画面和遮罩')
         frames = await blocking(media.frames_of, raw, work.path / 'content-frames')
         mattes = await blocking(media.frames_of, mask_raw, work.path / 'mask-frames', gray=True)
-        if abs(len(frames) - len(mattes)) > 1:
+        if len(frames) != len(mattes):
             raise ProjectError('遮罩视频与内容视频的帧数不一致，请使用由同一段视频生成的遮罩。', 422)
         await ctx.progress('正在合成')
         await blocking(composite_frames, frames, mattes, work.path / 'composite', stretch=stretch)
@@ -256,6 +257,7 @@ STRUCTURE_REFERENCE_MISALIGNED = '跟踪或深度结果的帧数与视频不一�
 async def structure_reference(ctx: ToolContext):
     source = _source_video(ctx)
     resolution = ctx.choice('resolution', tuple(DEPTH_SHORT_EDGES), '480P')
+    output = ctx.choice('output', ('structure', 'subject-depth'), 'structure')
     with media.Workspace() as work:
         raw = work.write('source', source.data)
         info = await blocking(media.video_info, raw)
@@ -276,18 +278,27 @@ async def structure_reference(ctx: ToolContext):
         tracks = await ctx.track(clip.read_bytes(), tuple(concept for concept, _ in pairs))
         if len(tracks.frames) != count:
             raise ProjectError(STRUCTURE_REFERENCE_MISALIGNED, 502, code='tool_structure_reference_misaligned')
-        if named and not any(tracks.frames):
+        if (named or output == 'subject-depth') and not any(tracks.frames):
             raise ToolInputError(f'视频中没有识别到「{label}」，请换一种描述后重试。', code='tool_no_video_match', label=label)
         await ctx.progress('正在估计每一帧的深度')
         depth = work.write('depth.mp4', await ctx.depth(clip.read_bytes()))
-        await ctx.progress('正在渲染结构参考')
         frames = await blocking(media.frames_of, depth, work.path / 'depth-frames', gray=True)
         if len(frames) != count:
             raise ProjectError(STRUCTURE_REFERENCE_MISALIGNED, 502, code='tool_structure_reference_misaligned')
-        await blocking(write_structure_reference, frames, tracks, work.path / 'reference')
+        if output == 'subject-depth':
+            await ctx.progress('正在渲染主体深度')
+            # Keep the tracking matte as a temporary implementation detail, not a canvas node.
+            await blocking(_write_mattes, tracks, work.path / 'mattes')
+            mattes = [work.path / 'mattes' / f'{index:05d}.png' for index in range(count)]
+            await blocking(composite_frames, frames, mattes, work.path / 'reference', stretch=False)
+            output_label = f'主体深度 {resolution}'
+        else:
+            await ctx.progress('正在渲染结构参考')
+            await blocking(write_structure_reference, frames, tracks, work.path / 'reference')
+            output_label = f'结构参考 {resolution}'
         data = await blocking(media.encode_frames, str(work.path / 'reference' / '%05d.png'), info['fps'], work.path / 'reference.mp4',
                               crf=STRUCTURE_REFERENCE_CRF, max_megabits=STRUCTURE_REFERENCE_MAX_MEGABITS)
-    return [Output('video', data, 'mp4', f'结构参考 {resolution}')]
+    return [Output('video', data, 'mp4', output_label)]
 
 BLOCKOUT_SHORT_EDGE = 720
 

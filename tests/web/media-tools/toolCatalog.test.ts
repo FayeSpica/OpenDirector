@@ -356,6 +356,7 @@ test("video edit uses actual 4–30 second source metadata and rejects invented 
     assert.deepEqual(
       validateToolTask(
         createCanvasToolTask("video-structure-reference", [video.nodeId], {
+          output: "subject-depth",
           resolution,
           prompt: "人物，狗",
         }),
@@ -506,6 +507,6 @@ test("every tool's title and description read in English in the English interfac
     assert.ok(!cjk.test(translateToolText("en-US", tool.title)), `${tool.id} result node title`);
   }
   const blockout = CANVAS_TOOLS.find((tool) => tool.id === "video-blockout")!;
-  assert.equal(translateToolText("en-US", blockout.title), "Video Blockout");
-  assert.equal(translateToolText("zh-CN", blockout.title), "视频脱模");
+  assert.equal(translateToolText("en-US", blockout.title), "3D blockout");
+  assert.equal(translateToolText("zh-CN", blockout.title), "三维白模");
 });

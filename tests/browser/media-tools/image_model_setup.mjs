@@ -57,6 +57,21 @@ try {
     }
     await route.fulfill({ response, json: catalog });
   });
+  const models = {
+    "image.segment": "facebook/sam3",
+    "image.edit": "Qwen/Qwen-Image-2.1",
+  };
+  await page.route("**/api/model-configs/discover-tool", (route) => {
+    const {
+      capabilities: [capability],
+    } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        models: Object.values(models),
+        compatible: { [capability]: [models[capability]] },
+      },
+    });
+  });
   await page.route("**/api/model-configs/connect-tool", async (route) => {
     const { capability, modelId } = route.request().postDataJSON();
     const model = { id: crypto.randomUUID(), label: modelId };
@@ -89,17 +104,18 @@ try {
     });
   const edit = button("Connect image model");
   const segment = button("Connect selection model");
-  const id = page.getByLabel("Model ID", { exact: true });
+  const connectModel = button("Connect model");
   const generate = button("Generate");
   await selectImage();
   await button("Smart upscale").click();
   await edit.waitFor();
   assert.ok(await generate.isDisabled());
-  const draftSaved = page.waitForResponse((response) =>
-    response.url() === project + "/commands" &&
-    response.ok() &&
-    response.request().postData()?.includes("image-hd") &&
-    response.request().postData()?.includes("normal"),
+  const draftSaved = page.waitForResponse(
+    (response) =>
+      response.url() === project + "/commands" &&
+      response.ok() &&
+      response.request().postData()?.includes("image-hd") &&
+      response.request().postData()?.includes("normal"),
   );
   await button("Upscale").click();
   await edit.waitFor({ state: "hidden" });
@@ -113,7 +129,7 @@ try {
   await button("Marketing tools").click();
   await page.getByRole("menuitem", { name: "Split layers" }).click();
   await edit.click();
-  assert.equal(await id.inputValue(), "facebook/sam3");
+  await page.getByRole("group", { name: "SAM 3", exact: true }).waitFor();
   await button("Back").click();
   await edit.waitFor();
   await edit.press("Escape");
@@ -137,11 +153,17 @@ try {
   const before = await pixels();
   async function connect(entry, modelId) {
     await entry.click();
-    assert.equal(await id.inputValue(), modelId);
+    await connectModel.click();
     await page
       .getByLabel("Service URL", { exact: true })
       .fill("http://127.0.0.1:19101/v1");
-    await button("Check and connect").click();
+    await button("Check service").click();
+    const compatible = page.getByRole("combobox", {
+      name: "Compatible models",
+      exact: true,
+    });
+    assert.equal(await compatible.inputValue(), modelId);
+    await button("Connect and continue").click();
     await prompt.waitFor();
     assert.equal(await prompt.inputValue(), "Turn the selected area green");
     assert.equal(await pixels(), before);

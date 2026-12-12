@@ -336,6 +336,22 @@
 .cw-va-prompt > span {
   font-size: 11px;
 }
+.cw-video-action-editor .cw-va-mask-link {
+  align-self: flex-start;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cw-va-mask-settings summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.cw-va-mask-settings[open] summary {
+  margin-bottom: 8px;
+}
 .cw-va-setting {
   display: flex;
   align-items: center;
@@ -374,6 +390,14 @@
 }
 .cw-va-hint {
   color: #a2a2af;
+}
+.cw-va-warning {
+  margin: 0;
+  border-left: 2px solid #d6a34d;
+  padding-left: 8px;
+  color: #e5c78f;
+  line-height: 1.6;
+  font-size: 11px;
 }
 .cw-va-unavailable {
   border-radius: 7px;

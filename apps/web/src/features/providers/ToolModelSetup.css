@@ -1,9 +1,17 @@
-.cw-tool-model-setup fieldset {
+.cw-tool-model-setup fieldset,
+.cw-tool-model-setup .cw-model-recommendation {
   border: 1px solid var(--cw-control-border, #ffffff20);
   border-radius: 9px;
   padding: 6px 10px 10px;
   margin: 0;
   min-width: 0;
+}
+.cw-tool-model-setup .cw-model-recommendation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
 }
 .cw-tool-model-setup legend {
   padding: 0 4px;
@@ -49,7 +57,6 @@
   font-size: 12px;
 }
 .cw-tool-model-setup > label,
-.cw-model-setup-actions,
 .cw-tool-model-setup > footer {
   display: flex;
   align-items: center;
@@ -83,9 +90,21 @@
   color: var(--cw-control-on-accent);
   background: var(--cw-control-accent);
 }
-.cw-tool-model-setup fieldset > select {
-  max-width: 100%;
-  margin-top: 6px;
+.cw-tool-model-setup .cw-setup-hint {
+  margin: 0;
+  line-height: 1.5;
+}
+.cw-tool-model-setup :is(.cw-model-setup-fields + .cw-model-setup-fields, [role="status"]) {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.cw-tool-model-setup summary {
+  margin-top: 5px;
+  cursor: pointer;
+}
+.cw-tool-model-setup details {
+  max-height: 90px;
+  overflow: auto;
 }
 
 .cw-generation-composer > .cw-tool-model-setup {

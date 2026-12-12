@@ -12,8 +12,6 @@ export type ServiceConnection =
   | { configId: string; url: string }
   | { url: string; apiKey: string };
 
-type Service = Pick<ModelConfigInput, "kind" | "protocol">;
-
 const protocolLabels: Record<string, MessageKey> = {
   comfyui: "models.protocolOption.comfyuiLocal",
   vllm_omni: "models.protocolOption.videos",
@@ -50,15 +48,6 @@ function serviceReference(model?: ModelConfig): ServiceConnection {
     : { url: "", apiKey: "" };
 }
 
-export function initialConnection(
-  services: readonly ModelConfig[],
-  protocol: string,
-) {
-  return serviceReference(
-    services.find((service) => service.protocol === protocol) ?? services[0],
-  );
-}
-
 export function connectionChanged(
   connection: ServiceConnection,
   services: readonly ModelConfig[],
@@ -92,36 +81,6 @@ export async function loadServiceModels(
   const { prerequisite } = connectionRequirements(value, saved);
   if (prerequisite) throw new Error(tNow(prerequisite));
   return (await discoverModels(value, saved?.id)).models;
-}
-
-export function discoverServiceModels(
-  preset: Service,
-  connection: ServiceConnection,
-  services: readonly ModelConfig[],
-): Promise<string[]> {
-  const saved =
-    "configId" in connection
-      ? services.find(
-          (item) =>
-            item.id === connection.configId && item.url === connection.url,
-        )
-      : undefined;
-  if ("configId" in connection && (!saved || saved.kind !== preset.kind))
-    return Promise.reject(new Error(tNow("models.connection.serviceChanged")));
-  const apiKey = "apiKey" in connection ? connection.apiKey.trim() : "";
-  return loadServiceModels(
-    {
-      kind: preset.kind,
-      protocol: saved?.protocol ?? preset.protocol,
-      url: connection.url.trim(),
-      modelId: "",
-      connectionType: saved?.connectionType ?? "self_hosted",
-      proxyMode: saved?.proxyMode ?? "direct",
-      authMode: saved?.authMode ?? (apiKey ? "bearer" : "none"),
-      apiKey,
-    },
-    saved,
-  );
 }
 
 type InlineFields = {
@@ -260,7 +219,10 @@ export function ConnectionFields(props: InlineFields | EditorFields) {
               )}
               {services.map((service) => (
                 <option key={service.id} value={service.id}>
-                  {service.url} · {service.modelId}
+                  {service.url}
+                  {services.some((other) => other.id !== service.id && other.url === service.url)
+                    ? " · " + service.modelId
+                    : ""}
                 </option>
               ))}
               <option value="">{t("models.connection.newService")}</option>
