@@ -6,6 +6,12 @@ When implementing or reviewing a change, trace the affected behavior from its en
 
 When work exposes a consequential risk or a recurring problem, add a lesson or update an existing one with the trigger, failure, suggested check, and a verifiable issue, PR, or commit. Add evidence when a problem recurs. Move requirements proven durable in practice into the validation guide, and revise or remove outdated lessons. Do not count distinct defects as repetitions of the same problem, or add a lesson for every routine fix.
 
+## Check script line endings after a fresh checkout
+
+- **Trigger / 触发：** Adding a script whose Git checkout rules specify CRLF while static checks enforce LF. / 新增脚本的 Git 检出规则指定 CRLF，静态检查要求 LF。
+- **Evidence / 证据：** [PR #824 static job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/49013131994/job/150756937398) rewrote `fetch.ps1` after checkout even though a second local hook run passed. / 本地第二次检查通过后，CI 在全新检出时仍改写了该脚本。
+- **Check / 检查：** In a fresh checkout, inspect `git ls-files --eol` and run the PR's static hooks once. Align the file's checkout format with its interpreter and hook. / 在全新检出中用 `git ls-files --eol` 核对换行符，首次运行 PR 静态检查，确保检出格式同时符合解释器和钩子的要求。
+
 ## Bound external text on the desktop control pipe
 
 - **Trigger / 触发：** Sending third-party text through the desktop Host control stream. / 通过桌面控制通道传递外部文本。
