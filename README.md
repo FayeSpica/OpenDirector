@@ -81,7 +81,9 @@ OpenDirector’s creative harness connects the app and CLI to a local Project Ho
 - **Model services.** Configure hosted APIs and self-hosted services such as vLLM-Omni in Model connections. The Host checks both against the same model capability rules. vLLM-Omni is an optional integration.
 - **Data boundary.** Projects, assets, edit history, and credentials stay on your machine. For each generation, OpenDirector sends only the prompt and reference media to your configured model service. A submitted job can keep running and incur charges after you quit the app.
 
-## News
+<a name="news"></a>
+
+## News 🔥
 
 - [2026/12/11] We released [v0.1.8](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.8), adding structure references and video blockouts to guide the motion and camera of a regenerated clip. It also adds local MiniMax H3 Lite deployment, targeted edits in Motion Studio, and Seed Audio 1.5 text-to-audio generation.
 - [2026/12/04] We released [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7), introducing **Motion Studio**, a declarative web motion graphics editor with headless MP4 rendering and a CLI. It also adds Chat and Canvas modes, video import from links, version comparison and export, and local video compression.
