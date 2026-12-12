@@ -83,7 +83,7 @@ For detailed video settings, see [Video model capability configuration](video-mo
 
 Automatic region selection in images and video matting require a model with segmentation capabilities. Image generation and editing still require the corresponding generation or editing model.
 
-If video matting, depth motion capture, or structure reference reports a missing model, click **Connect video model**. In the video settings, choose **vLLM-Omni segmentation API (SAM 3)** for matting or **vLLM-Omni depth API** for depth motion capture. Structure reference needs both. Save and close settings, review the values kept in the original panel, then click **Generate**.
+If video matting, depth motion capture, structure reference, or video blockout reports a missing model, click **Connect video model**. In the video settings, choose **vLLM-Omni segmentation API (SAM 3)** for matting or **vLLM-Omni depth API** for depth motion capture. Structure reference needs both. Save and close settings, review the values kept in the original panel, then click **Generate**.
 
 **Ready to submit** beside the title means the current configuration and inputs allow submission. The remote service may still fail during processing.
 

@@ -370,6 +370,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   const missingVideoProtocols = [
     ...(actionModels?.["video.matting"]?.length === 0 ? [t("models.protocolOption.segmentation")] : []),
     ...(actionModels?.["video.motion_capture"]?.length === 0 ? [t("models.protocolOption.depth")] : []),
+    ...(actionModels?.["video.camera"]?.length === 0 ? [t("tools.videoEditor.cameraProtocol")] : []),
+    ...(actionModels?.["video.body_capture"]?.length === 0 ? [t("models.protocolOption.bodies")] : []),
   ];
   function openModelSettings(kind: SettingsModelKind | null = null) {
     setSettingsCategory("models");

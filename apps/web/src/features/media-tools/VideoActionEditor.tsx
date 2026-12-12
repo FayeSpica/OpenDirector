@@ -751,7 +751,8 @@ function VideoActionSession({
   const showSubmitStatus =
     tool === "video-matting" ||
     tool === "video-depth-capture" ||
-    tool === "video-structure-reference";
+    tool === "video-structure-reference" ||
+    tool === "video-blockout";
   const choices = (
     label: string,
     field: string,

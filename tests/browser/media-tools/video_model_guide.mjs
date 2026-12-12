@@ -35,6 +35,8 @@ try {
   const capabilities = {
     "video.matting": "视频抠像",
     "video.motion_capture": "深度动作捕捉",
+    "video.camera": "相机与场景估计",
+    "video.body_capture": "三维人体重建",
   };
   await page.route("**/api/tools", async (route) => {
     const response = await route.fetch();
@@ -45,6 +47,7 @@ try {
           "video-matting",
           "video-depth-capture",
           "video-structure-reference",
+          "video-blockout",
         ].includes(tool.id)
       )
         continue;
@@ -153,6 +156,19 @@ try {
     await page.getByRole("textbox", { name: "Subjects to matte" }).inputValue(),
     "runner",
   );
+  await closeEditor();
+  await selectVideo();
+  await button("Video blockout").click();
+  await page.getByText(/vLLM-Omni depth API \(Depth Anything 3\)/).waitFor();
+  await page.getByText(/vLLM-Omni 3D body API \(SAM 3D Body\)/).waitFor();
+  connected.add("video.camera");
+  await checkGuide(false, false);
+  await page.getByText(/vLLM-Omni depth API/).waitFor({ state: "hidden" });
+  await page.getByText(/SAM 3D Body/).first().waitFor();
+  connected.add("video.body_capture");
+  await checkGuide(false, false);
+  await guide.waitFor({ state: "hidden" });
+  assert.ok(await button("Generate").isEnabled());
   const tasks = await page.request.get(project + "/tool-tasks", { headers });
   assert.deepEqual((await tasks.json()).tasks, []);
 } catch (error) {

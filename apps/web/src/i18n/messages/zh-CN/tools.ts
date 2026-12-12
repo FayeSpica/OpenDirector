@@ -297,6 +297,7 @@ export const tools = {
   "tools.videoEditor.probing": "正在读取实际视频时长…",
   "tools.videoEditor.unavailableFallback": "当前未连接此操作的 AI 服务。",
   "tools.videoEditor.unavailableHint": "可保存设置或导入处理结果。",
+  "tools.videoEditor.cameraProtocol": "vLLM-Omni 深度接口（Depth Anything 3）",
   "tools.videoEditor.protocolHint": "在「添加服务」中选择{protocols}。",
   "tools.videoEditor.readyToSubmit": "可提交",
   "tools.videoEditor.setupNeeded": "待接入",

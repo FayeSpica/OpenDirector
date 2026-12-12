@@ -319,6 +319,7 @@ export const tools = {
     "No AI service is connected for this action yet.",
   "tools.videoEditor.unavailableHint":
     "You can save settings or import a processed result.",
+  "tools.videoEditor.cameraProtocol": "vLLM-Omni depth API (Depth Anything 3)",
   "tools.videoEditor.protocolHint": "In Add service, select {protocols}.",
   "tools.videoEditor.readyToSubmit": "Ready to submit",
   "tools.videoEditor.setupNeeded": "Setup needed",
