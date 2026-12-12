@@ -105,7 +105,7 @@ async def runtime_readiness(engine: str) -> str:
         env = None
     try:
         process = await asyncio.create_subprocess_exec(
-            *args, env=env, stdout=asyncio.subprocess.PIPE,
+            *args, env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
     except OSError:
         return 'unknown'

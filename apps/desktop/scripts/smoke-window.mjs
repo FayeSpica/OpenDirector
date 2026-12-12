@@ -16,7 +16,18 @@ export async function smokeWindow({ window, host, getLocale }) {
   await waitFor(() => window.webContents.executeJavaScript('document.querySelectorAll("button").length > 2'), 'Workbench did not become interactive');
   if (process.env.OPENDIRECTOR_DESKTOP_DATA && !process.env.OPENDIRECTOR_DESKTOP_SMOKE_MEDIA_PROJECT) {
     if (process.platform === 'win32') await checkWindowsWelcomeCaption(window);
-    await completeWelcome(window);
+    try {
+      await completeWelcome(window);
+    } catch (error) {
+      const details = await window.webContents.executeJavaScript(`(async () => {
+        const headers = {'X-OpenDirector-Request': '1'};
+        const projects = await (await fetch('/api/creation/projects', {headers})).json();
+        const id = projects.projects[0]?.id;
+        const probe = id && await fetch('/api/creation/projects/' + id + '/assistant/runtimes/default/status', {headers, signal: AbortSignal.timeout(7000)}).then(r => r.json()).catch(e => String(e));
+        return {probe, alert: document.querySelector('.cw-welcome-feedback')?.innerText, screen: document.querySelector('dialog.cw-welcome h2')?.innerText};
+      })()`);
+      throw new Error(error.message + ' ' + JSON.stringify(details));
+    }
   }
   await waitFor(() => window.webContents.executeJavaScript('!!document.querySelector(".react-flow") && !!document.querySelector(".cw-save-status i.saved")'), 'Canvas did not open');
   result.projectIds = await waitFor(() => window.webContents.executeJavaScript(`fetch('/api/creation/projects', {headers: {'X-OpenDirector-Request': '1'}})
