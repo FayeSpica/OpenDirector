@@ -70,7 +70,7 @@ test('label sync creates only missing labels and preserves existing ones', async
     createLabel: async ({name}) => { created.push(name); },
   };
   await run(f.args);
-  assert.deepEqual(created, ['area:performance', 'area:desktop']);
+  assert.deepEqual(created, ['area:performance', 'area:desktop', 'area:ux']);
   assert.deepEqual(f.calls, []);
 });
 test('permission errors remain failures instead of silently dropping reviewers', async () => {

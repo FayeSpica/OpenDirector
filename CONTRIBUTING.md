@@ -39,6 +39,7 @@ Labels are short, English and prefixed by dimension, so issues and PRs can be fi
 | `area:performance` | Performance and responsiveness / 性能与响应速度 |
 | `area:docs` | Documentation / 文档 |
 | `area:desktop` | Desktop integration / 桌面集成 |
+| `area:ux` | Usability and interaction design / 用户体验与交互设计 |
 
 ### `modality:` and `provider:` — only when relevant
 

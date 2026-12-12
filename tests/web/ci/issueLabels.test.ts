@@ -18,6 +18,15 @@ test('bounded bilingual fallback never assigns priority or invents labels', () =
   assert.deepEqual(fallback({title:'GitHub Actions urgent priority:p0'},catalog,[]),['area:ci']);
   assert.deepEqual(fallback({title:'GitHub Actions'},catalog,['area:ci']),[]);
 });
+test('UX fallback matches explicit bilingual reports using the live catalog', () => {
+  const uxCatalog = [{ name: 'area:ux' }];
+  for (const title of ['Improve user experience', 'Improve interaction design', '改善用户体验', '调整交互设计', 'Improve UX']) {
+    assert.deepEqual(fallback({ title }, uxCatalog, []), ['area:ux']);
+  }
+  assert.deepEqual(fallback({ title: 'Improve UX' }, uxCatalog, ['area:ux']), []);
+  assert.deepEqual(fallback({ title: '改善用户体验' }, catalog, []), []);
+  assert.deepEqual(fallback({ title: 'Fix a UI crash' }, uxCatalog, []), []);
+});
 function fixture() {
   const added: string[][] = [];
   const initial = {title:'GitHub Actions failure',body:'Report',state:'open',updated_at:'old',labels:[] as {name:string}[]};
