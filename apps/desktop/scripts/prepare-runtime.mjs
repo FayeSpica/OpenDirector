@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shareHeifEncoder } from './ffmpeg-win/share.mjs';
 import { stageMacMediaLibraries } from './mac-media.mjs';
 import { trimMacPython, trimWindowsPython } from './trim-python.mjs';
 
@@ -56,6 +57,9 @@ if (process.platform === 'darwin') {
     if (/^(av(codec|device|filter|format|util)|postproc|swresample|swscale)-\d+\.dll$/i.test(name)) {
       rmSync(join(bin, name));
     }
+  }
+  if (readFileSync(join(media, 'avcodec-60.dll')).includes('libx265-217-276e7d75772a32bd086b54d54e01fd11.dll')) {
+    shareHeifEncoder(join(pythonDirectory, distribution), bin);
   }
   for (const name of ['avcodec-60.dll', 'avdevice-60.dll', 'avfilter-9.dll', 'avformat-60.dll',
     'avutil-58.dll', 'postproc-57.dll', 'swresample-4.dll', 'swscale-7.dll', 'LICENSE.BtbN.txt']) {

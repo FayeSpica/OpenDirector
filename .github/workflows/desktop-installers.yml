@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   RELEASE_TAG: ${{ inputs.release-tag }}
@@ -124,6 +125,17 @@ jobs:
           if ((Get-FileHash "$env:RUNNER_TEMP/baseline.exe" -Algorithm SHA256).Hash -ne '4b3a7a7c41a4064a8738536da6a304371c1fdc567c599ccb768bebd49ccdb9fb') {
             throw 'Unexpected baseline FFmpeg digest'
           }
+      - name: Load experimental media from the matching fork build
+        if: startsWith(github.ref, 'refs/tags/win-size-experiment-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $runId = $env:GITHUB_REF_NAME.Split('-')[-1]
+          if ($runId -notmatch '^[0-9]+$') { throw 'Expected a fork media run ID' }
+          $experimental = "$env:RUNNER_TEMP/new-media"
+          gh run download $runId --name windows-media --dir "$experimental"
+          if ($LASTEXITCODE -ne 0) { throw 'Media artifact download failed' }
+          "OPENDIRECTOR_FFMPEG_DIR=$experimental" >> $env:GITHUB_ENV
       - name: Build Windows installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -149,6 +161,10 @@ jobs:
           $python = Join-Path $rt (Get-Content "$rt/manifest.json" | ConvertFrom-Json).python
           & $python -I -B -X utf8 apps/desktop/scripts/ffmpeg-win/verify.py "$rt/bin" "$env:RUNNER_TEMP/baseline.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Installed media verification failed' }
+          if ($env:GITHUB_REF_NAME.StartsWith('win-size-experiment-')) {
+            & $python -I -B -X utf8 apps/desktop/scripts/ffmpeg-win/verify.py "$rt/bin" "$env:RUNNER_TEMP/desktop-media/bin/ffmpeg.exe"
+            if ($LASTEXITCODE -ne 0) { throw 'Media feature regression' }
+          }
           node apps/desktop/scripts/smoke.mjs (Join-Path $install 'OpenDirector.exe')
           if ($LASTEXITCODE -ne 0) {
             $rt = Join-Path $install 'resources/runtime'

@@ -71,5 +71,6 @@ with tempfile.TemporaryDirectory() as tmp:
             "-pix_fmt", fmt, "-c:v", "libx265", "-preset", "ultrafast",
             "-x265-params", "pools=none:log-level=error", fmt + ".mp4")
         check(fmt + ".mp4", ["hevc"], fmt)
+    print("H.264, AAC, MP3 and HEVC 8/10/12-bit round trips passed")
     os.chdir(media)
 assert not missing, missing
