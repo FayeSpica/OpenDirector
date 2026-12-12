@@ -6,7 +6,7 @@ const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
 const headers = { "X-OpenDirector-Request": "1" };
 const browser = await launchBrowser();
 const page = await browser.newPage({
-  locale: "en-US",
+  locale: "zh-CN",
   viewport: { width: 1800, height: 900 },
 });
 page.setDefaultTimeout(6000);
@@ -119,7 +119,7 @@ try {
     }
   });
   await page.goto(base + "/ai-tool/ai-canvas/" + projectId);
-  await page.getByText("Saved on this device", { exact: true }).waitFor();
+  await page.getByText("已保存到本机", { exact: true }).waitFor();
   const buffer = execFileSync("ffmpeg", [
     "-v",
     "error",
@@ -136,7 +136,7 @@ try {
     "pipe:1",
   ]);
   await page
-    .getByLabel("Choose local asset files", { exact: true })
+    .getByLabel("选择本地素材文件", { exact: true })
     .setInputFiles({
       name: "source.mp4",
       mimeType: "video/mp4",
@@ -195,7 +195,6 @@ try {
   }
 
   await selectVideo();
-  await button("中文").click();
   await category("画质与压缩").press("ArrowDown");
   await item("补帧").waitFor();
   await page.keyboard.press("Escape");
