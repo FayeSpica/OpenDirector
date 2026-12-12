@@ -92,10 +92,10 @@ try {
   });
   const result = await page.evaluate(async () => {
     const { prepareTimelineFonts, drawTimelineText } =
-      await import("/src/canvas/timelineTextRenderer.ts");
-    const { renderTimelineMp4 } = await import("/src/canvas/timelineRender.ts");
+      await import("/src/features/timeline/timelineTextRenderer.ts");
+    const { renderTimelineMp4 } = await import("/src/features/timeline/timelineRender.ts");
     const { layoutTimelineText } =
-      await import("/src/canvas/timelineTextLayout.ts");
+      await import("/src/features/timeline/timelineTextLayout.ts");
     const canvas = document.createElement("canvas");
     canvas.width = 640;
     canvas.height = 360;
@@ -270,7 +270,7 @@ try {
       await import("/node_modules/.vite/deps/react-dom_client.js")
     ).default;
     const { TimelineTextPreview } =
-      await import("/src/canvas/TimelineTextPreview.tsx");
+      await import("/src/features/timeline/TimelineTextPreview.tsx");
     const host = document.createElement("div");
     document.body.append(host);
     const reactRoot = createRoot(host),

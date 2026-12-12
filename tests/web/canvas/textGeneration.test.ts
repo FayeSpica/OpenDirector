@@ -4,23 +4,23 @@ import {
   createDocument,
   createNode,
   applyCommand,
-} from "../../../src/canvas/model.ts";
+} from "../../../src/features/providers/model.ts";
 import {
   agentNodeSettings,
   agentGenerationBlocker,
   applyTextGenerationResult,
-} from "../../../src/canvas/textGeneration.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
+} from "../../../src/features/canvas/textGeneration.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
 import {
   parseGenerationJob,
   applyRecoveredGenerationResults,
-} from "../../../src/canvas/generationHistory.ts";
+} from "../../../src/features/canvas/generationHistory.ts";
 import {
   referencePresentation,
   referenceSnapshot,
-} from "../../../src/canvas/referenceEvidence.ts";
-import { createHistory, recordChange, undo } from "../../../src/canvas/history.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
+} from "../../../src/features/canvas/referenceEvidence.ts";
+import { createHistory, recordChange, undo } from "../../../src/features/canvas/history.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
 import type { ModelConfig } from "../../../src/backend/rules.ts";
 const agent: ModelConfig = {
   id: "agent",

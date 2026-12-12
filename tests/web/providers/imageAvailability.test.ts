@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { backendBlocker, type ModelConfig } from "../../../src/backend/rules.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { pinnedPrecheckNodes } from "../../../src/canvas/workspaceInteraction.ts";
-import { createNode, type CanvasNode } from "../../../src/canvas/model.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { pinnedPrecheckNodes } from "../../../src/features/canvas/workspaceInteraction.ts";
+import { createNode, type CanvasNode } from "../../../src/features/providers/model.ts";
 import type { OperationAvailability } from "../../../src/contracts/generated.ts";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
 

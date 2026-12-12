@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withMediaSuffix } from "../../../src/canvas/library/libraryClient.ts";
+import { withMediaSuffix } from "../../../src/features/library/libraryClient.ts";
 import { EXTENSIONS, fileName } from "../../../src/backend/generation.ts";
 
 /*

@@ -85,7 +85,7 @@ try {
   );
   await page.goto(base + "/");
   const f = await page.evaluate(async () => {
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const { importWorkspaceDocument } =
       await import("/src/backend/workspace.ts");
     const n = createNode(

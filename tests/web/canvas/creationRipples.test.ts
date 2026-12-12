@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode } from "../../../src/canvas/model.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
 import {
   MAX_CREATION_RIPPLES,
   canvasDotGrid,
@@ -12,7 +12,7 @@ import {
   rippleField,
   trackCreatedNodes,
   waveIntensity,
-} from "../../../src/canvas/creationRipples.ts";
+} from "../../../src/features/canvas/creationRipples.ts";
 
 const node = (x = 0, y = 0) => createNode("image", { x, y });
 

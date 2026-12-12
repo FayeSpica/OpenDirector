@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { subjectWithResource } from "../../../src/canvas/subjectMedia.ts";
-import type { CanvasResource, SubjectData } from "../../../src/canvas/model.ts";
+import { subjectWithResource } from "../../../src/features/library/subjectMedia.ts";
+import type { CanvasResource, SubjectData } from "../../../src/features/providers/model.ts";
 import {
   subjectDescriptionLayout,
   SUBJECT_MAX_HEIGHT,
-} from "../../../src/canvas/subjectLayout.ts";
+} from "../../../src/features/library/subjectLayout.ts";
 
 const image = (id: string): CanvasResource => ({
   id,
@@ -97,7 +97,7 @@ test("voice selection keeps image slots and the user annotation intact", () => {
 });
 
 test("subject source choices keep slot roles and the 15 second ceiling", async () => {
-  const { subjectChoiceIssue } = await import("../../../src/canvas/subjectMedia.ts");
+  const { subjectChoiceIssue } = await import("../../../src/features/library/subjectMedia.ts");
   assert.equal(subjectChoiceIssue("video", 15, "main"), null);
   assert.equal(subjectChoiceIssue("audio", 15, "voice"), null);
   for (const seconds of [0, 16, Infinity]) {

@@ -6,7 +6,7 @@ import {
   assetReference,
 } from "../../../src/backend/creationClient.ts";
 import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { prepareProjectEditorItem } from "../../../src/canvas/assistantResultEditors.ts";
+import { prepareProjectEditorItem } from "../../../src/features/assistant/assistantResultEditors.ts";
 import { MediaPublication } from "../../../src/backend/mediaPublication.ts";
 import type {
   CommandReceipt,

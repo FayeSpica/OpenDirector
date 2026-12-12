@@ -272,9 +272,9 @@ for (const generated of [false, true]) {
 
 test("crop projection reopens original inputs and copies independent documents and specs", async () => {
   const { client, batches, snapshot, item } = fixture(true);
-  const { INITIAL_CROP_OPTIONS } = await import("../../../src/canvas/imageCrop.ts");
+  const { INITIAL_CROP_OPTIONS } = await import("../../../src/features/media-tools/imageCrop.ts");
   const { copySelection, pasteFragment } =
-    await import("../../../src/canvas/operations.ts");
+    await import("../../../src/features/canvas/operations.ts");
   const source = snapshot.results[0]!.asset;
   const crop: EditorDocument = {
     id: crypto.randomUUID(),

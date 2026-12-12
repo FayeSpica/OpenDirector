@@ -2,9 +2,9 @@ import {
   itemBlob,
   withMediaSuffix,
   type LibraryItem,
-} from "../canvas/library/libraryClient.ts";
-import type { CanvasResource, SubjectData } from "../canvas/model.ts";
-import type { SubjectMediaSlot } from "../canvas/subjectMedia.ts";
+} from "../features/library/libraryClient.ts";
+import type { CanvasResource, SubjectData } from "../features/providers/model.ts";
+import type { SubjectMediaSlot } from "../features/library/subjectMedia.ts";
 import { headers, json, request, responseError } from "./api.ts";
 import { creationClient } from "./creationClient.ts";
 import { tNow } from "../i18n/messages.ts";

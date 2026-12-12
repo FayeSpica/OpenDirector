@@ -5,22 +5,22 @@ import {
   createDocument,
   createNode,
   type CanvasNode,
-} from "../../../src/canvas/model.ts";
+} from "../../../src/features/providers/model.ts";
 import {
   connectedCreationKinds,
   referenceIssue,
-} from "../../../src/canvas/connectionPolicy.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
-import { assembleNode, assemblyIssue } from "../../../src/canvas/editorAssembly.ts";
-import { subjectWithResource } from "../../../src/canvas/subjectMedia.ts";
-import { subjectError } from "../../../src/canvas/dataBoundary.ts";
-import { copySelection, pasteFragment } from "../../../src/canvas/operations.ts";
+} from "../../../src/features/canvas/connectionPolicy.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
+import { assembleNode, assemblyIssue } from "../../../src/features/media-tools/editorAssembly.ts";
+import { subjectWithResource } from "../../../src/features/library/subjectMedia.ts";
+import { subjectError } from "../../../src/features/canvas/dataBoundary.ts";
+import { copySelection, pasteFragment } from "../../../src/features/canvas/operations.ts";
 import {
   createHistory,
   recordChange,
   undo,
   redo,
-} from "../../../src/canvas/history.ts";
+} from "../../../src/features/canvas/history.ts";
 import {
   backendReferenceIssue,
   type ModelConfig,

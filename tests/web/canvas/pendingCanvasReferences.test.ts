@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNode } from "../../../src/canvas/model.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
 import {
   pendingCanvasReferences,
   pendingReferenceInsertion,
   samePendingReferences,
   sameStagedPendingReferences,
   unreferencedPendingItems,
-} from "../../../src/canvas/pendingCanvasReferences.ts";
+} from "../../../src/features/canvas/pendingCanvasReferences.ts";
 
 test("staging keeps blank nodes and media information without treating generation prompts as saved text", () => {
   const video = createNode("video", undefined, {

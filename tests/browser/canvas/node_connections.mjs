@@ -114,7 +114,7 @@ try {
     const f = await page.evaluate(
       async ({ kind, targetKind, video, audio }) => {
         const { createDocument, createNode } =
-          await import("/src/canvas/model.ts");
+          await import("/src/features/providers/model.ts");
         const { importWorkspaceDocument } =
           await import("/src/backend/workspace.ts");
         const canvas = document.createElement("canvas");

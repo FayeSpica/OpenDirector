@@ -116,12 +116,12 @@ with tempfile.TemporaryDirectory() as d:
       await import("/node_modules/.vite/deps/react-dom_client.js")
     ).default;
     const { TimelineTextPreview } =
-      await import("/src/canvas/TimelineTextPreview.tsx");
+      await import("/src/features/timeline/TimelineTextPreview.tsx");
     const { TimelineTextInspector } =
-      await import("/src/canvas/TimelineTextInspector.tsx");
+      await import("/src/features/timeline/TimelineTextInspector.tsx");
     const { I18nProvider } = await import("/src/i18n/I18nProvider.tsx");
     const { setActiveLocale } = await import("/src/i18n/messages.ts");
-    const { updateTimelineText } = await import("/src/canvas/timelineText.ts");
+    const { updateTimelineText } = await import("/src/features/timeline/timelineText.ts");
     const delay = () => new Promise((r) => setTimeout(r, 30));
     const settle = async (predicate) => {
       for (let n = 0; n < 200; n++) {
@@ -342,7 +342,7 @@ with tempfile.TemporaryDirectory() as d:
   });
   const cancellation = await consumers.evaluate(async (latin) => {
     const { prepareTimelineFonts } =
-      await import("/src/canvas/timelineTextRenderer.ts");
+      await import("/src/features/timeline/timelineTextRenderer.ts");
     const t = {
       fonts: [
         {
@@ -403,7 +403,7 @@ with tempfile.TemporaryDirectory() as d:
   });
   const retried = await retry.evaluate(async (latin) => {
     const { prepareTimelineFonts } =
-      await import("/src/canvas/timelineTextRenderer.ts");
+      await import("/src/features/timeline/timelineTextRenderer.ts");
     const t = {
       fonts: [
         {

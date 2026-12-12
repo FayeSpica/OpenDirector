@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode } from "../../../src/canvas/model.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
 import {
   h3FrameCount,
   changeGenerationSettings,
@@ -10,7 +10,7 @@ import {
   generationModelsFor,
   generationReferenceIssue,
   observedGenerationPrice,
-} from "../../../src/canvas/generationCatalog.ts";
+} from "../../../src/features/canvas/generationCatalog.ts";
 
 const image = () =>
   createNode(

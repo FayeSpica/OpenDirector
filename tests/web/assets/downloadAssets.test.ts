@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dataUrlToBlob, downloadFilename } from "../../../src/canvas/downloadAssets.ts";
+import { dataUrlToBlob, downloadFilename } from "../../../src/features/library/downloadAssets.ts";
 
 test("inline base64 media preserves all bytes and codec MIME parameters", async () => {
   const bytes = Uint8Array.from([0, 1, 127, 128, 255]);

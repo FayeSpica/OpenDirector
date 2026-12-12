@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   INITIAL_CROP_OPTIONS,
   parseImageCrop,
-} from "../../../src/canvas/imageCrop.ts";
+} from "../../../src/features/media-tools/imageCrop.ts";
 
 const crop = {
   src: "data:image/png;base64,a",

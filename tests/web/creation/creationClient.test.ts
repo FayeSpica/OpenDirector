@@ -19,8 +19,8 @@ import {
   type CreationOperation,
 } from "../../../src/backend/creationClient.ts";
 import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { importLinkedVideo } from "../../../src/canvas/workspace/linkImport.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { importLinkedVideo } from "../../../src/features/canvas/workspace/linkImport.ts";
 
 function empty(): ProjectSnapshot {
   return {
@@ -1031,7 +1031,7 @@ test("reference replacement and hiding preserve the intended project relationshi
   // new local relation. The server must remove the old one before accepting it.
   const replacementId = crypto.randomUUID();
   const { generationContentPatch } =
-    await import("../../../src/canvas/generationReferenceContent.ts");
+    await import("../../../src/features/canvas/generationReferenceContent.ts");
   const replacement = generationContentPatch([
     { type: "text", text: "Based on " },
     {
@@ -1241,7 +1241,7 @@ test("reference replacement and hiding preserve the intended project relationshi
       projection.basis = unpositioned;
       client.batches = [];
       const { generationContentPatch } =
-        await import("../../../src/canvas/generationReferenceContent.ts");
+        await import("../../../src/features/canvas/generationReferenceContent.ts");
       await projection.save({
         ...document,
         nodes: [

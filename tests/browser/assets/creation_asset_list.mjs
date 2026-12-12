@@ -71,7 +71,7 @@ try {
   const projectId = await page.evaluate(
     async ({ video, audio }) => {
       const { createDocument, createNode } =
-        await import("/src/canvas/model.ts");
+        await import("/src/features/providers/model.ts");
       const { importWorkspaceDocument } =
         await import("/src/backend/workspace.ts");
       const { releaseBackendProject } =

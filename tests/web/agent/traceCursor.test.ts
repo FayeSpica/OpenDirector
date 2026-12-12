@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTraceCursor } from "../../../src/canvas/traceCursor.ts";
+import { createTraceCursor } from "../../../src/features/assistant/traceCursor.ts";
 
 test("a live DeepSeek cursor merges split updates, retains snapshots and drains at completion", async (context) => {
   function event(sessionUpdate: string, text: string) {

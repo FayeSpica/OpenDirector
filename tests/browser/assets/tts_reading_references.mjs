@@ -41,7 +41,7 @@ try {
   await page.goto(base + "/");
   const fixture = await page.evaluate(async (png) => {
     const { request } = await import("/src/backend/api.ts");
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const { importWorkspaceDocument } =
       await import("/src/backend/workspace.ts");
     const { creationClient } = await import("/src/backend/creationClient.ts");

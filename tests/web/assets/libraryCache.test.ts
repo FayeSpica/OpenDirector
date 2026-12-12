@@ -3,7 +3,7 @@ import test from "node:test";
 import { invalidateCached } from "../../../src/backend/requestCache.ts";
 import { canvasSources } from "../../../src/backend/canvasSources.ts";
 import { listWorkspaceProjects } from "../../../src/backend/workspace.ts";
-import { listItems, renameItem } from "../../../src/canvas/library/libraryClient.ts";
+import { listItems, renameItem } from "../../../src/features/library/libraryClient.ts";
 
 /** The cache wraps these clients; every test starts from an empty page cache. */
 function stub(t: test.TestContext, body: unknown = []) {

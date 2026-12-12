@@ -1,7 +1,7 @@
 import { availabilityBlocker, availabilityInputLimit } from "./availability.ts";
 import { voiceIssue, type VoiceCapabilities } from "./voices.ts";
-import { nodeByteSize } from "../canvas/uploadPolicy.ts";
-import type { CanvasNode, GenerationSettings } from "../canvas/model.ts";
+import { nodeByteSize } from "../features/library/uploadPolicy.ts";
+import type { CanvasNode, GenerationSettings } from "../features/providers/model.ts";
 import type { InputRules as CreationInputRules } from "../contracts/generated.ts";
 import {
   RULE_FACTS,
@@ -13,11 +13,11 @@ import {
   promptOptionalWithMedia,
   resolutionChoices,
 } from "../contracts/ruleFacts.generated.ts";
-import { subjectReferenceNodes } from "../canvas/subjectReferences.ts";
-export { subjectReferenceNodes } from "../canvas/subjectReferences.ts";
-import { frameImageLimitIssue } from "../canvas/frameReferences.ts";
-import { nodeDownstreamKinds } from "../canvas/connectionPolicy.ts";
-import { chosenAudioTask, declaredAudioTasks } from "../canvas/audioTask.ts";
+import { subjectReferenceNodes } from "../features/library/subjectReferences.ts";
+export { subjectReferenceNodes } from "../features/library/subjectReferences.ts";
+import { frameImageLimitIssue } from "../features/canvas/frameReferences.ts";
+import { nodeDownstreamKinds } from "../features/canvas/connectionPolicy.ts";
+import { chosenAudioTask, declaredAudioTasks } from "../features/media-tools/audioTask.ts";
 import { tNow } from "../i18n/messages.ts";
 import type { MessageKey } from "../i18n/types.ts";
 import type { ModelAvailability } from "../contracts/generated.ts";

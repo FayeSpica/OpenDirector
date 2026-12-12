@@ -1,5 +1,5 @@
-import type { ReferenceContent } from "../canvas/chatReferenceContent.ts";
-import { generationFailureMessage } from "../canvas/generationFailureText.ts";
+import type { ReferenceContent } from "../features/assistant/chatReferenceContent.ts";
+import { generationFailureMessage } from "../features/canvas/generationFailureText.ts";
 import { creationClient } from "./creationClient.ts";
 import type { BackendVideoMode, ModelConfig } from "./rules.ts";
 import { tNow } from "../i18n/messages.ts";

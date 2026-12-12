@@ -1,5 +1,5 @@
-import type { LibraryItem } from "../canvas/library/libraryClient.ts";
-import type { CanvasResource, SubjectData } from "../canvas/model.ts";
+import type { LibraryItem } from "../features/library/libraryClient.ts";
+import type { CanvasResource, SubjectData } from "../features/providers/model.ts";
 import { headers, json, request, responseError } from "./api.ts";
 import { creationClient } from "./creationClient.ts";
 import {

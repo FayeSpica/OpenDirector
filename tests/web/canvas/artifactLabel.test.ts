@@ -7,7 +7,7 @@ import {
   artifactDetailKey,
   artifactNote,
   artifactRoleKey,
-} from "../../../src/canvas/artifactLabel.ts";
+} from "../../../src/features/canvas/artifactLabel.ts";
 
 test("a side artifact of one job is named, and only the primary is adopted", () => {
   assert.equal(adoptableVersion({}), true);

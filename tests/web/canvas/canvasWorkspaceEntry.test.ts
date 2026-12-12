@@ -6,20 +6,20 @@ import {
   commitTransaction,
   executeCommand,
   undo,
-} from "../../../src/canvas/history.ts";
-import { createNode } from "../../../src/canvas/model.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { generationEditIdentity } from "../../../src/canvas/generationSettings.ts";
+} from "../../../src/features/canvas/history.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { generationEditIdentity } from "../../../src/features/canvas/generationSettings.ts";
 import {
   generationPrepareBlock,
   importedNodeIds,
   uploadPickerPlan,
   uploadTargetUnchanged,
-} from "../../../src/canvas/workspace/entryPoints.ts";
+} from "../../../src/features/canvas/workspace/entryPoints.ts";
 import {
   createWorkspaceState,
   workspaceReducer,
-} from "../../../src/canvas/workspace/state.ts";
+} from "../../../src/features/canvas/workspace/state.ts";
 
 setActiveLocale("zh-CN");
 

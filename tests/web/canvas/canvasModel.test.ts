@@ -1,6 +1,6 @@
-import { createCanvasToolTask } from "../../../src/canvas/toolCatalog.ts";
-import { createLayerDocument } from "../../../src/canvas/layerDocument.ts";
-import { parseDocument } from "../../../src/canvas/storage.ts";
+import { createCanvasToolTask } from "../../../src/features/media-tools/toolCatalog.ts";
+import { createLayerDocument } from "../../../src/features/media-tools/layerDocument.ts";
+import { parseDocument } from "../../../src/features/canvas/storage.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -8,14 +8,14 @@ import {
   createDocument,
   createNode,
   canAddReference,
-} from "../../../src/canvas/model.ts";
-import { sameCanvasContent } from "../../../src/canvas/history.ts";
+} from "../../../src/features/providers/model.ts";
+import { sameCanvasContent } from "../../../src/features/canvas/history.ts";
 import {
   absolutePosition,
   arrangeNodes,
   boundsOfNodes,
   fitViewport,
-} from "../../../src/canvas/geometry.ts";
+} from "../../../src/features/canvas/geometry.ts";
 
 test("resizing a group keeps locked and nested children in world space", () => {
   const group = createNode("group", { x: 100, y: 200 });
@@ -356,7 +356,7 @@ test("locking a group protects nested nodes and their live references until the 
     ],
     edges: [{ id: "frame", source: source.id, target: image.id }],
   };
-  const commands: import("../../../src/canvas/model.ts").CanvasCommand[] = [
+  const commands: import("../../../src/features/providers/model.ts").CanvasCommand[] = [
     { type: "move-nodes", ids: [image.id], delta: { x: 20, y: 30 } },
     {
       type: "update-node",

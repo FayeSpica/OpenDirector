@@ -23,7 +23,7 @@ async function checkTextNode(resizeZoom) {
   await page.route(bootstrap, (route) => route.fulfill({ contentType: "text/html", body: "<html></html>" }));
   await page.goto(base);
   const fixture = await page.evaluate(async (zoom) => {
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const { importWorkspaceDocument } = await import("/src/backend/workspace.ts");
     const { releaseBackendProject } = await import("/src/backend/projects.ts");
     const markdown = '# Heading 标题\n\n- **Bold** and *italic*\n\n> Quote\n\n[External](https://example.com)\n\n```js\nconst x = `hello`;\n```\n\n| A | B |\n| - | - |\n| x | y |\n' + "\nParagraph 中文\n".repeat(80);

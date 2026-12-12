@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { createHistory, recordChange, undo } from "../../../src/canvas/history.ts";
-import { serializeDocument, parseDocument } from "../../../src/canvas/storage.ts";
-import { absolutePosition } from "../../../src/canvas/geometry.ts";
-import { createLocalStage } from "../../../src/canvas/stageDocument.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { createHistory, recordChange, undo } from "../../../src/features/canvas/history.ts";
+import { serializeDocument, parseDocument } from "../../../src/features/canvas/storage.ts";
+import { absolutePosition } from "../../../src/features/canvas/geometry.ts";
+import { createLocalStage } from "../../../src/features/media-tools/stageDocument.ts";
 import {
   toolProvenanceEdges,
   type GenerationJob,
-} from "../../../src/canvas/generationHistory.ts";
+} from "../../../src/features/canvas/generationHistory.ts";
 import {
   appendLinkedMediaResults,
   captureEditorSource,
   type LinkedMediaResult,
-} from "../../../src/canvas/linkedResults.ts";
+} from "../../../src/features/canvas/linkedResults.ts";
 
 const outputs: LinkedMediaResult[] = [
   {

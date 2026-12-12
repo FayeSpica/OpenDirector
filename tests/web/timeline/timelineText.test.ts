@@ -7,15 +7,15 @@ import {
   nodeResources,
   timelineError,
   parseNodeData,
-} from "../../../src/canvas/dataBoundary.ts";
+} from "../../../src/features/canvas/dataBoundary.ts";
 import {
   timelineDuration,
   exportTimeline,
   importTimeline,
-} from "../../../src/canvas/timeline.ts";
-import * as text from "../../../src/canvas/timelineText.ts";
-import { createNode } from "../../../src/canvas/model.ts";
-import type { TimelineData } from "../../../src/canvas/model.ts";
+} from "../../../src/features/timeline/timeline.ts";
+import * as text from "../../../src/features/timeline/timelineText.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
+import type { TimelineData } from "../../../src/features/providers/model.ts";
 
 export function sample(): TimelineData {
   return {
@@ -136,7 +136,7 @@ test("client boundary rejects unknown fonts, non-sampled intervals and malformed
 
 test("cross-project copying registers font and original text bytes and discards foreign immutable IDs", async () => {
   const { captureClipboardMedia, transferClipboardMedia } =
-    await import("../../../src/canvas/clipboardMedia.ts");
+    await import("../../../src/features/canvas/clipboardMedia.ts");
   const fontSrc = URL.createObjectURL(
     new Blob(["font bytes"], { type: "font/otf" }),
   );
@@ -200,9 +200,9 @@ test("cross-project copying registers font and original text bytes and discards 
 });
 
 test("node duplication retains text and detaches editable nested values", async () => {
-  const { createDocument } = await import("../../../src/canvas/model.ts");
+  const { createDocument } = await import("../../../src/features/providers/model.ts");
   const { copySelection, pasteFragment } =
-    await import("../../../src/canvas/operations.ts");
+    await import("../../../src/features/canvas/operations.ts");
   const document = createDocument();
   const node = createNode("timeline", { x: 0, y: 0 });
   node.data.timeline = sample();
@@ -322,7 +322,7 @@ test("confirming unchanged text does not create an extra undo entry", () => {
 
 test("media trimming and playback speed do not move absolute text intervals", async () => {
   const { addTimelineClip, updateTimelineClip } =
-    await import("../../../src/canvas/timeline.ts");
+    await import("../../../src/features/timeline/timeline.ts");
   const initial = sample();
   const added = addTimelineClip(initial, {
     id: "video",

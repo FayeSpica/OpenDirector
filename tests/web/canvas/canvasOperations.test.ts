@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { absolutePosition } from "../../../src/canvas/geometry.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import type { CanvasDocument, CanvasNode } from "../../../src/canvas/model.ts";
+import { absolutePosition } from "../../../src/features/canvas/geometry.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import type { CanvasDocument, CanvasNode } from "../../../src/features/providers/model.ts";
 import {
   copySelection,
   edgesAttachedTo,
@@ -13,7 +13,7 @@ import {
   layoutGroup,
   pasteFragment,
   ungroupSelection,
-} from "../../../src/canvas/operations.ts";
+} from "../../../src/features/canvas/operations.ts";
 
 function positions(document: CanvasDocument) {
   return new Map(

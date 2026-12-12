@@ -6,13 +6,13 @@ import {
   type CreationOperation,
 } from "../../../src/backend/creationClient.ts";
 import { CreationProjection } from "../../../src/backend/creationProjection.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { assembleNode } from "../../../src/canvas/editorAssembly.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { assembleNode } from "../../../src/features/media-tools/editorAssembly.ts";
 import type {
   ObjectVersion,
   ProjectSnapshot,
 } from "../../../src/contracts/generated.ts";
-import type { CanvasDocument } from "../../../src/canvas/model.ts";
+import type { CanvasDocument } from "../../../src/features/providers/model.ts";
 
 /** An empty project that an archive is about to be imported into. */
 function emptyProject() {

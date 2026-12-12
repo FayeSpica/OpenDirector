@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { conversationTraceArchive, TraceExportError, type TraceExportErrorCode } from "../../../src/canvas/traceExport.ts";
-import type { ConversationTurn } from "../../../src/canvas/traceTurns.ts";
+import { conversationTraceArchive, TraceExportError, type TraceExportErrorCode } from "../../../src/features/assistant/traceExport.ts";
+import type { ConversationTurn } from "../../../src/features/assistant/traceTurns.ts";
 import { parseZip } from "./traceZip.ts";
 
 const encoder = new TextEncoder();

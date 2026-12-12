@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   toolTaskError,
   toolTaskPhase,
-} from "../../../src/canvas/toolTaskText.ts";
+} from "../../../src/features/media-tools/toolTaskText.ts";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
 
 test("tool progress messages are localized, including counters", () => {

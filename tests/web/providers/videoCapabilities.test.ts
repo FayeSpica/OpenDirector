@@ -13,7 +13,7 @@ import {
   parseVideoSeconds,
   videoOutputDrafts,
 } from "../../../src/backend/videoCapabilities.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
 
 const caps: VideoCapabilities = {
   outputs: [

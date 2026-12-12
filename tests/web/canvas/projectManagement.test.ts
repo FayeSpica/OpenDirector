@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ProjectSnapshot } from "../../../src/contracts/generated.ts";
 import type { WorkspaceProject } from "../../../src/backend/workspace.ts";
-import { deleteOpenProject } from "../../../src/canvas/projectManagement.ts";
+import { deleteOpenProject } from "../../../src/features/canvas/projectManagement.ts";
 
 const project = (name: string): WorkspaceProject => ({
   id: crypto.randomUUID(),

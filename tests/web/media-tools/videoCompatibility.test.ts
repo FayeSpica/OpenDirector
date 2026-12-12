@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Asset } from "../../../src/contracts/generated.ts";
-import { inspectVideoPlaybackCompatibility } from "../../../src/canvas/videoCompatibility.ts";
+import { inspectVideoPlaybackCompatibility } from "../../../src/features/providers/videoCompatibility.ts";
 
 function makeVideoAsset(
   overrides: Partial<Asset["metadata"]> & { name?: string } = {},

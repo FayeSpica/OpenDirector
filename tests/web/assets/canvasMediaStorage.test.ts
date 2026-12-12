@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { parseDocument, serializeDocument } from "../../../src/canvas/storage.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { parseDocument, serializeDocument } from "../../../src/features/canvas/storage.ts";
 
 test("shared embedded video is stored once across nodes and timeline snapshots", () => {
   const src = "data:video/mp4;base64," + "YQ==".repeat(32768);

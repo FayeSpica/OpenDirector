@@ -11,8 +11,8 @@ try {
     const page = await context.newPage();
     await page.goto(fixture);
     await page.evaluate(async () => {
-      const clipboard = await import("/src/canvas/sharedCanvasClipboard.ts");
-      const { createNode } = await import("/src/canvas/model.ts");
+      const clipboard = await import("/src/features/canvas/sharedCanvasClipboard.ts");
+      const { createNode } = await import("/src/features/providers/model.ts");
       window.copyNode = (id, text, blobs = new Map()) => clipboard.writeSharedCanvasClipboard({
         id,
         fragment: { nodes: [createNode("text", undefined, { text })], edges: [] },

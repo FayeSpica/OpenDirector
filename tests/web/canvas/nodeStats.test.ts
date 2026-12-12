@@ -5,8 +5,8 @@ import {
   NODE_STAT_ORDER,
   countNodesByKind,
   totalNodeCount,
-} from "../../../src/canvas/nodeStats.ts";
-import type { CanvasNode, CanvasNodeKind } from "../../../src/canvas/model.ts";
+} from "../../../src/features/canvas/nodeStats.ts";
+import type { CanvasNode, CanvasNodeKind } from "../../../src/features/providers/model.ts";
 
 function node(type: CanvasNodeKind, id = `${type}-${Math.random()}`): CanvasNode {
   return {

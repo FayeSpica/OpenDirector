@@ -37,9 +37,9 @@ try {
   );
   await page.goto(base + "/");
   const f = await page.evaluate(async () => {
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
-    const { stackSelection } = await import("/src/canvas/operations.ts");
-    const { createLocalStage } = await import("/src/canvas/stageDocument.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
+    const { stackSelection } = await import("/src/features/canvas/operations.ts");
+    const { createLocalStage } = await import("/src/features/media-tools/stageDocument.ts");
     const { importWorkspaceDocument } =
       await import("/src/backend/workspace.ts");
     const a = createNode("text", { x: 100, y: 150 }, { text: "A", title: "A" }),

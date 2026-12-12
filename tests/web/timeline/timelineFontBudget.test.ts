@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { prepareTimelineFonts } from "../../../src/canvas/timelineTextRenderer.ts";
-import { createNode } from "../../../src/canvas/model.ts";
+import { prepareTimelineFonts } from "../../../src/features/timeline/timelineTextRenderer.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
 import { RULE_FACTS } from "../../../src/contracts/ruleFacts.generated.ts";
 
 for (const [name, sizes, identical, rejected] of [

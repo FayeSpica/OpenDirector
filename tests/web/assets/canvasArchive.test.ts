@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import {
   buildCanvasArchive,
   readCanvasArchive,
-} from "../../../src/canvas/canvasArchive.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
-import { crc32, createZip, readZip } from "../../../src/canvas/zipArchive.ts";
+} from "../../../src/features/library/canvasArchive.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
+import { crc32, createZip, readZip } from "../../../src/features/library/zipArchive.ts";
 
 interface Entry {
   name: string;

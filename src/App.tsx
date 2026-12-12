@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import "./styles/base.css";
 import { useT } from "./i18n/I18nProvider";
 
-const CanvasWorkspace = lazy(() => import("./canvas/CanvasWorkspace"));
+const CanvasWorkspace = lazy(() => import("./features/canvas/CanvasWorkspace"));
 
 function LoadingScreen() {
   const t = useT();

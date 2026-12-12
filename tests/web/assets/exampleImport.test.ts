@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ExampleError } from "../../../src/canvas/workspace/example/exampleDownload.ts";
-import type { ExampleEntry } from "../../../src/canvas/workspace/example/exampleCatalog.ts";
+import { ExampleError } from "../../../src/features/canvas/workspace/example/exampleDownload.ts";
+import type { ExampleEntry } from "../../../src/features/canvas/workspace/example/exampleCatalog.ts";
 import {
   runExampleImport,
   type ExampleStatus,
-} from "../../../src/canvas/workspace/example/useExampleImport.ts";
+} from "../../../src/features/canvas/workspace/example/useExampleImport.ts";
 
 const entry: ExampleEntry = {
   id: "image-canvas",

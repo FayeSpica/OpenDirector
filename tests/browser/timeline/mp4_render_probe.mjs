@@ -122,7 +122,7 @@ try {
         },
       ],
     };
-    const { renderTimelineMp4 } = await import("/src/canvas/timelineRender.ts");
+    const { renderTimelineMp4 } = await import("/src/features/timeline/timelineRender.ts");
     const progress = [];
     const started = performance.now();
     const blob = await renderTimelineMp4(timeline, new AbortController().signal, (fraction) =>

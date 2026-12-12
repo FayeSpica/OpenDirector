@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {rememberAgentSelection, restoreAgentSelection, builtinThinking, preferredMediaModel, rememberMediaSelection} from "../../../src/canvas/agentPreferences.ts";
+import {rememberAgentSelection, restoreAgentSelection, builtinThinking, preferredMediaModel, rememberMediaSelection} from "../../../src/features/assistant/agentPreferences.ts";
 import type {Conversation} from "../../../src/backend/chat.ts";
 
 function storage() {

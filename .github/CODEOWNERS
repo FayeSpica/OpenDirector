@@ -55,10 +55,11 @@
 /.gitignore                            @tzhouam @allendyu
 /.gitmodules                           @tzhouam @allendyu
 /src/desktop.ts                        @tzhouam @allendyu
+/src/desktop-chrome.css                @tzhouam @allendyu
 /.agents/skills/install-opendirector/  @tzhouam @allendyu
 
 # canvas 画布
-/src/canvas/   @princepride @Probiotics5333 @allendyu
+/src/features/canvas/  @princepride @Probiotics5333 @allendyu
 /src/App.tsx   @princepride @Probiotics5333 @allendyu
 /src/main.tsx  @princepride @Probiotics5333 @allendyu
 /src/styles/   @princepride @Probiotics5333 @allendyu
@@ -85,21 +86,27 @@
 /packages/agent/                        @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 /plugins/                               @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 /src/assets/harness-logos/              @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
+/src/features/assistant/                @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
 
 # motion 动效导演
-/src/canvas/motion/             @wuli666
+/src/features/motion/           @wuli666
 /packages/agent/motion-skills/  @wuli666
 
 # providers 模型接入
 /packages/core/src/opendirector/integrations/  @wuzhf9 @kunkunblueberry
 /tools/                                        @wuzhf9 @kunkunblueberry
 /src/assets/provider-logos/                    @wuzhf9 @kunkunblueberry
+/src/features/providers/                       @wuzhf9 @kunkunblueberry
 
 # media-tools 媒体编辑
 /packages/core/src/opendirector/media/  @princepride @david6666666 @Probiotics5333 @wuli666
+/src/features/media-tools/              @princepride @david6666666 @Probiotics5333 @wuli666
 
 # assets 素材库
-/src/canvas/library/  @allendyu
+/src/features/library/  @allendyu
+
+# timeline 时间线与导出
+/src/features/timeline/  @princepride @congw729
 
 # ======================================================================
 # 2. File-name refinements
@@ -179,102 +186,6 @@
 
 # docs 文档、官网、i18n 与版本发布
 /apps/api/src/opendirector_api/localization.py  @Redivesue
-
-# agent 智能体与助手
-/src/canvas/Agent*                   @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/agent*                   @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/Assistant*               @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/assistant*               @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/useAssistant*            @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/useFloatingAssistant.ts  @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/*Trace.ts                @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/trace*                   @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/Trace*                   @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/Chat*                    @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/chat*                    @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/SkillPicker.tsx          @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/promptSkill.ts           @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/suggestedReplies.ts      @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/turnTiming.ts            @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/HarnessLogo.tsx          @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-/src/canvas/doubleShift.ts           @FayeSpica @Zhangbo-cn @wuli666 @Redivesue
-
-# providers 模型接入
-/src/canvas/Model*                       @wuzhf9 @kunkunblueberry
-/src/canvas/model*                       @wuzhf9 @kunkunblueberry
-/src/canvas/Provider*                    @wuzhf9 @kunkunblueberry
-/src/canvas/provider*                    @wuzhf9 @kunkunblueberry
-/src/canvas/firstRunModels.ts            @wuzhf9 @kunkunblueberry
-/src/canvas/availabilityPresentation.ts  @wuzhf9 @kunkunblueberry
-/src/canvas/DraftAvailabilityCheck.tsx   @wuzhf9 @kunkunblueberry
-/src/canvas/capabilityErrorText.ts       @wuzhf9 @kunkunblueberry
-/src/canvas/VideoCapabilitiesEditor.tsx  @wuzhf9 @kunkunblueberry
-/src/canvas/VideoCompatibilityTip.tsx    @wuzhf9 @kunkunblueberry
-/src/canvas/videoCompatibility.ts        @wuzhf9 @kunkunblueberry
-
-# media-tools 媒体编辑
-/src/canvas/Image*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/image*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/Video*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/video*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/Layer*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/layer*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/Tool*                 @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/tool*                 @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/LocalImageTools.tsx   @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/LocalMediaEditor.tsx  @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/local*                @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/audioTask.ts          @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/editor*               @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/EditorModal.tsx       @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/StackEditor.tsx       @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/stackProjection.ts    @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/useImageMask.ts       @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/useEditorCommit.ts    @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/creationTools.ts      @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/DirectorStage.tsx     @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/director-stage.css    @princepride @david6666666 @Probiotics5333 @wuli666
-/src/canvas/stage*                @princepride @david6666666 @Probiotics5333 @wuli666
-
-# providers 模型接入
-/src/canvas/VideoCapabilitiesEditor.tsx  @wuzhf9 @kunkunblueberry
-/src/canvas/VideoCompatibilityTip.tsx    @wuzhf9 @kunkunblueberry
-/src/canvas/videoCompatibility.ts        @wuzhf9 @kunkunblueberry
-
-# assets 素材库
-/src/canvas/Subject*                    @allendyu
-/src/canvas/subject*                    @allendyu
-/src/canvas/Voice*                      @allendyu
-/src/canvas/voice*                      @allendyu
-/src/canvas/CreateVoiceForm.tsx         @allendyu
-/src/canvas/CreationAsset*              @allendyu
-/src/canvas/creation-assets.css         @allendyu
-/src/canvas/assets.ts                   @allendyu
-/src/canvas/assetNames.ts               @allendyu
-/src/canvas/projectAssets.ts            @allendyu
-/src/canvas/downloadAssets.ts           @allendyu
-/src/canvas/pinnedReferenceAssets.ts    @allendyu
-/src/canvas/useAssetMedia.tsx           @allendyu
-/src/canvas/useProjectMentionAssets.ts  @allendyu
-/src/canvas/uploadPolicy.ts             @allendyu
-/src/canvas/importBatch.ts              @allendyu
-/src/canvas/useReferenceUploads.tsx     @allendyu
-/src/canvas/zipArchive.ts               @allendyu
-/src/canvas/canvasArchive.ts            @allendyu
-/src/canvas/mediaStorage.ts             @allendyu
-
-# timeline 时间线与导出
-/src/canvas/Timeline*       @princepride @congw729
-/src/canvas/timeline*       @princepride @congw729
-/src/canvas/mp4Export.ts    @princepride @congw729
-/src/canvas/softwareAac.ts  @princepride @congw729
-
-# desktop 桌面、安装与自动拉起 vllm-omni
-/src/canvas/desktop-chrome.css  @tzhouam @allendyu
-
-# canvas 画布
-/src/canvas/TooltipButton.tsx  @princepride @Probiotics5333 @allendyu
-/src/canvas/tooltips.css       @princepride @Probiotics5333 @allendyu
 
 # agent 智能体与助手
 /src/backend/chat*  @FayeSpica @Zhangbo-cn @wuli666 @Redivesue

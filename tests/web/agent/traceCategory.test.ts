@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { traceCategory, isThinkingTokenEstimate, readableTraceValue } from "../../../src/canvas/traceCategory.ts";
+import { traceCategory, isThinkingTokenEstimate, readableTraceValue } from "../../../src/features/assistant/traceCategory.ts";
 
 test("harness roles share semantic trace colors", () => {
   for (const type of ["message", "assistant", "event", undefined]) {

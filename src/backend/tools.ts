@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
-import type { GenerationJob } from "../canvas/generationHistory.ts";
-import type { LinkedMediaResult } from "../canvas/linkedResults.ts";
+import type { GenerationJob } from "../features/canvas/generationHistory.ts";
+import type { LinkedMediaResult } from "../features/canvas/linkedResults.ts";
 import type {
   CanvasToolId,
   ToolCapabilities,
   ToolField,
   ToolParameters,
-} from "../canvas/toolCatalog.ts";
-import { dataUrlToBlob } from "../canvas/downloadAssets.ts";
-import { CANVAS_TOOLS } from "../canvas/toolCatalog.ts";
+} from "../features/media-tools/toolCatalog.ts";
+import { dataUrlToBlob } from "../features/library/downloadAssets.ts";
+import { CANVAS_TOOLS } from "../features/media-tools/toolCatalog.ts";
 import { ApiError, errorMessage, json, request } from "./api.ts";
 import { creationClient } from "./creationClient.ts";
 import {
   toolTaskError,
   toolTaskPhase,
   type ToolTaskFailure,
-} from "../canvas/toolTaskText.ts";
-import { toolReasonText } from "../canvas/toolReasonText.ts";
+} from "../features/media-tools/toolTaskText.ts";
+import { toolReasonText } from "../features/media-tools/toolReasonText.ts";
 import { tNow } from "../i18n/messages.ts";
 import type { Translate } from "../i18n/I18nProvider.tsx";
-import { defaultTranslate } from "../canvas/assistantTranslate.ts";
+import { defaultTranslate } from "../features/assistant/assistantTranslate.ts";
 import {
   EXTENSIONS,
   fileName,

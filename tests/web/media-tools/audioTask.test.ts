@@ -5,7 +5,7 @@ import {
   chosenAudioTask,
   declaredAudioTasks,
   subtitleChoices,
-} from "../../../src/canvas/audioTask.ts";
+} from "../../../src/features/media-tools/audioTask.ts";
 import { serviceAudioSettings, backendBlocker, type ModelConfig } from "../../../src/backend/rules.ts";
 import { setActiveLocale } from "../../../src/i18n/messages.ts";
 

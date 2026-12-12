@@ -90,7 +90,7 @@ try {
   );
   await page.goto(base + "/");
   let f = await page.evaluate(async () => {
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const { importWorkspaceDocument } =
       await import("/src/backend/workspace.ts");
     const n = createNode(
@@ -292,7 +292,7 @@ try {
   );
   await page.goto(base + "/");
   f = await page.evaluate(async () => {
-    const { createDocument, createNode } = await import("/src/canvas/model.ts");
+    const { createDocument, createNode } = await import("/src/features/providers/model.ts");
     const node = createNode(
       "timeline",
       { x: 100, y: 100 },

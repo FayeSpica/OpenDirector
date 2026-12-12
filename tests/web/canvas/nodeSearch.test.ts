@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode } from "../../../src/canvas/model.ts";
-import { searchNodes } from "../../../src/canvas/nodeSearch.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
+import { searchNodes } from "../../../src/features/canvas/nodeSearch.ts";
 
 test("search categories count the same normalized query across title, prompt and text", () => {
   const image = createNode("image", undefined, { title: "Beach" });

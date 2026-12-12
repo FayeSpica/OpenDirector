@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canvasClipboardId, clipboardHtmlImage } from "../../../src/canvas/canvasSystemClipboard.ts";
+import { canvasClipboardId, clipboardHtmlImage } from "../../../src/features/canvas/canvasSystemClipboard.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const marker = `<span data-opendirector-clipboard="${id}">Copied node</span>`;

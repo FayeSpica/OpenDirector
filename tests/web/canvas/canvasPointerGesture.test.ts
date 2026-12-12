@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CanvasPointerGesture } from "../../../src/canvas/pointerGesture.ts";
-import { createDocument, createNode } from "../../../src/canvas/model.ts";
+import { CanvasPointerGesture } from "../../../src/features/canvas/pointerGesture.ts";
+import { createDocument, createNode } from "../../../src/features/providers/model.ts";
 import {
   createHistory,
   beginTransaction,
   executeCommand,
   cancelTransaction,
   commitTransaction,
-} from "../../../src/canvas/history.ts";
+} from "../../../src/features/canvas/history.ts";
 
 test("a drag returning to its origin remains a drag; the next real click is immediately usable", () => {
   const pointer = new CanvasPointerGesture();

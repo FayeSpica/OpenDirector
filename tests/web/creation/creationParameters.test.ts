@@ -15,8 +15,8 @@ import {
   serviceGenerationSettings,
   type ModelConfig,
 } from "../../../src/backend/rules.ts";
-import { generationDefaults } from "../../../src/canvas/generationCatalog.ts";
-import { createNode } from "../../../src/canvas/model.ts";
+import { generationDefaults } from "../../../src/features/canvas/generationCatalog.ts";
+import { createNode } from "../../../src/features/providers/model.ts";
 import type {
   ProjectSnapshot,
   GenerationSpec,
