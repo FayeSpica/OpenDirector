@@ -28,6 +28,20 @@ The wizard shows the source, destination, total file size, and free space. Migra
 
 To run the same checks from a user terminal, use `opendirector migration detect`. Run `opendirector migration run --yes` when ready to copy. Quit the earlier application before copying. You can still open the legacy workspace with an earlier app or choose it explicitly with `OPENDIRECTOR_ROOT`.
 
+## Check for desktop updates
+
+In **Settings → About**, select **Check for updates**. You can also use the **OpenDirector** menu on macOS or **More** on Windows. About shows the installed version, platform, and last successful check.
+
+The packaged app checks public GitHub releases daily by default. It waits one minute after launch, then checks hourly whether a day has passed since the last success. Turn off **Check for updates automatically** in About to check manually only. Browser and development builds do not check automatically. Preferences and cached release details stay outside your projects. Requests carry no project data or account credentials.
+
+A badge appears when a newer installer is available for macOS arm64 or Windows x64. Open the badge to read the release notes formatted in Markdown. The app hides remote images and displays link labels as text. Open the official release page to follow links. If the latest release lacks your installer, you may see an earlier compatible upgrade. If no compatible upgrade exists, About links to the release without offering a download.
+
+- **Download** opens the official installer link in your system browser. You choose when to install and restart. The Mac build uses an ad hoc signature. The Windows installer is unsigned.
+- **Remind me later** closes the details and keeps the badge.
+- **Skip this version** hides that reminder across restarts. You can still check manually. A higher compatible version restores the badge.
+
+If a check fails, check your connection and try again. If GitHub limits requests, wait until the time shown or visit [official releases](https://github.com/ThinkFlowLab/OpenDirector/releases).
+
 <a name="source-installation"></a>
 
 ## Install from source or a wheel
