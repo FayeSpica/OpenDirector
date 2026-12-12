@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { createPortal } from "react-dom";
-import type { DesktopUpdates, UpdateSnapshot } from "../../desktop";
+import { updates } from "../../backend/updates";
+import type { UpdateSnapshot } from "../../desktop";
 import { useI18n } from "../../i18n/I18nProvider";
 import { CanvasIcon } from "./CanvasIcon";
 import "./text-markdown.css";
@@ -11,7 +12,7 @@ const noteElements = [
   "ul", "ol", "li", "blockquote", "pre", "code", "table", "thead", "tbody", "tr", "th", "td",
 ];
 
-function useUpdates(updates: DesktopUpdates) {
+function useUpdates() {
   const [snapshot, setSnapshot] = useState<UpdateSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -30,18 +31,18 @@ function useUpdates(updates: DesktopUpdates) {
       waiting = false;
       unsubscribe();
     };
-  }, [updates]);
+  }, []);
   return { snapshot, failed };
 }
 
-export function UpdateIndicator({ updates }: { updates: DesktopUpdates }) {
+export function UpdateIndicator() {
   const { t } = useI18n();
-  const { snapshot } = useUpdates(updates);
+  const { snapshot } = useUpdates();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  useEffect(() => updates.onMenu(() => {
+  useEffect(() => updates.onMenu?.(() => {
     if (!document.querySelector("#settings-dialog .cw-updates")) setOpen(true);
-  }), [updates]);
+  }), []);
   useEffect(() => {
     if (open) dialog.current?.showModal();
   }, [open]);
@@ -67,7 +68,7 @@ export function UpdateIndicator({ updates }: { updates: DesktopUpdates }) {
           </button>
         </header>
         <div className="cw-settings-body">
-          <UpdatePanel updates={updates} onClose={() => dialog.current?.close()} />
+          <UpdatePanel onClose={() => dialog.current?.close()} />
         </div>
       </dialog>,
       document.body,
@@ -75,12 +76,12 @@ export function UpdateIndicator({ updates }: { updates: DesktopUpdates }) {
   </>;
 }
 
-export function UpdatePanel({ updates, onClose }: {
-  updates: DesktopUpdates;
+export function UpdatePanel({ onClose }: {
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
-  const { snapshot, failed } = useUpdates(updates);
+  const { snapshot, failed } = useUpdates();
+  const [requested, setRequested] = useState(false);
   const [failure, setFailure] = useState<"unavailable" | "openFailed" | null>(null);
   async function act(request: Promise<UpdateSnapshot | boolean>) {
     setFailure(null);
@@ -90,26 +91,34 @@ export function UpdatePanel({ updates, onClose }: {
       setFailure("unavailable");
     }
   }
+  async function check() {
+    setRequested(true);
+    await act(updates.check());
+    setRequested(false);
+  }
   if (!snapshot && !failed) return <div className="cw-updates" role="status">{t("updates.checking")}</div>;
   const error = failure || (failed ? "unavailable" : snapshot?.error);
   const formatDate = (time: number) => new Date(time).toLocaleString(locale);
   const offer = snapshot?.status === "available" && snapshot.compatible;
+  const checking = requested || snapshot?.checking;
+  const desktop = !snapshot?.installation || snapshot.installation === "desktop";
   const pending = snapshot?.status === "pending" || (offer && offer !== snapshot?.latest);
   return <div className="cw-updates">
     <div className="cw-settings-field">
       {snapshot && <div>
         <strong>{t("updates.installed", { version: snapshot.current, platform: snapshot.platform })}</strong>
+        {snapshot.installation && <p>{t(`updates.installation.${snapshot.installation}`)}</p>}
         <p>{snapshot.lastSuccess ? t("updates.last", { date: formatDate(snapshot.lastSuccess) }) : t("updates.never")}</p>
       </div>}
-      <button className="cw-settings-button cw-update-check" disabled={snapshot?.checking}
-        onClick={() => void act(updates.check())}>
-        {t(snapshot?.checking ? "updates.checking" : error ? "common.retry" : "updates.check")}
+      <button className="cw-settings-button cw-update-check" disabled={checking}
+        onClick={() => void check()}>
+        {t(checking ? "updates.checking" : error ? "common.retry" : "updates.check")}
       </button>
     </div>
     {snapshot && <div className="cw-settings-field">
       <div>
         <label htmlFor="updates-automatic">{t("updates.automatic")}</label>
-        <p>{t(snapshot.canAutomate ? "updates.hint" : "updates.development")}</p>
+        <p>{t(!snapshot.canAutomate ? "updates.development" : desktop ? "updates.hint" : "updates.hostHint")}</p>
       </div>
       <button id="updates-automatic" className="cw-settings-switch" role="switch"
         aria-checked={snapshot.automatic} disabled={!snapshot.canAutomate}
@@ -118,7 +127,7 @@ export function UpdatePanel({ updates, onClose }: {
       </button>
     </div>}
     <div role="status">
-      {snapshot?.checking ? t("updates.checking") : error ? (
+      {checking ? t("updates.checking") : error ? (
         <div className="cw-settings-notice">
           <span>{t(`updates.${error}`)} {error === snapshot?.error && snapshot.retryAt && t("updates.retryAt", { date: formatDate(snapshot.retryAt) })}</span>
         </div>
@@ -131,6 +140,10 @@ export function UpdatePanel({ updates, onClose }: {
       )}
     </div>
     {snapshot && offer && <>
+      {!desktop && <div>
+        <h3>{t("updates.instructions")}</h3>
+        {t(`updates.upgrade.${snapshot.upgradeMethod === "download" ? "manual" : snapshot.upgradeMethod ?? "manual"}`)}
+      </div>}
       <div>
         <h3>{t("updates.notes")}</h3>
         <div className="cw-update-notes" dir="auto" tabIndex={0}>
@@ -154,10 +167,10 @@ export function UpdatePanel({ updates, onClose }: {
         </div>
       </div>
       <div className="cw-update-actions">
-        <button className="cw-settings-button cw-settings-button-primary cw-update-download"
+        {desktop && (!snapshot.installation || snapshot.downloadUrl) && <button className="cw-settings-button cw-settings-button-primary cw-update-download"
           onClick={() => void act(updates.open("download", offer))}>
           {t("updates.download", { version: offer })}<CanvasIcon name="arrowUpRight" size={14} />
-        </button>
+        </button>}
         <button className="cw-settings-button cw-update-later" onClick={onClose}>{t("updates.later")}</button>
         {snapshot.skipped === offer ? <span>{t("updates.skipped")}</span> : (
           <button className="cw-settings-button cw-settings-button-quiet cw-update-skip"

@@ -933,7 +933,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             name="settings" label={t("canvas.workspace.toolbar.settings")}
             onClick={() => { setSettingsCategory("general"); setSettingsOpen(true); }}
           />}
-          {window.opendirectorDesktop?.updates && <UpdateIndicator updates={window.opendirectorDesktop.updates} />}
+          <UpdateIndicator />
           {desktop && window.opendirectorDesktop?.showMore && <IconButton name="more" label={t("common.more")} tooltipSide="bottom"
             onClick={() => window.opendirectorDesktop?.showMore?.()} />}
           {!editing && modeSwitch}

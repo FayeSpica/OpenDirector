@@ -143,7 +143,6 @@ export function SettingsDialog({
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPressed = useRef(false);
-  const updates = window.opendirectorDesktop?.updates;
   const [category, setCategory] = useState<(typeof categories)[number]["id"]>(initialCategory);
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -194,7 +193,7 @@ export function SettingsDialog({
             className="cw-settings-navigation"
             aria-label={t("settings.categories")}
           >
-            {categories.filter(item => item.id !== "about" || updates).map((item) => (
+            {categories.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -237,8 +236,8 @@ export function SettingsDialog({
                 </button>
               </div>
             )}
-            {category === "about" && updates ? (
-              <UpdatePanel updates={updates} onClose={onClose} />
+            {category === "about" ? (
+              <UpdatePanel onClose={onClose} />
             ) : category === "general" ? (
               <GeneralSettings catalog={catalog} theme={theme} />
             ) : (

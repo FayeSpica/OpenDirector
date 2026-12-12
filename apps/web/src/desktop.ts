@@ -9,6 +9,10 @@ export interface DesktopBridge {
 }
 
 export interface UpdateSnapshot {
+  installation?: "desktop" | "editable" | "pip" | "uv" | "source" | "unknown";
+  upgradeMethod?: "download" | "source" | "pip" | "uv" | "manual";
+  releaseUrl?: string;
+  downloadUrl?: string | null;
   current: string;
   platform: string;
   latest: string | null;
@@ -33,7 +37,7 @@ export interface DesktopUpdates {
   open(kind: "release" | "download", version: string): Promise<boolean>;
   open(kind: "releases"): Promise<boolean>;
   subscribe(listener: (snapshot: UpdateSnapshot) => void): () => void;
-  onMenu(listener: () => void): () => void;
+  onMenu?(listener: () => void): () => void;
 }
 
 declare global {

@@ -1174,3 +1174,93 @@ def test_cli_main_preserves_http_duplicate_project_id_command_conflict_message(t
     assert exited.value.code == 1
     payload = json.loads(capsys.readouterr().out)
     assert payload == {"error": "This project ID is already in use.", "code": "command_conflict"}
+
+
+def test_cli_version_is_local_unless_url_is_explicit(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENDIRECTOR_ROOT", str(tmp_path))
+    monkeypatch.setenv("OPENDIRECTOR_DESKTOP_EXECUTABLE", "/test/OpenDirector")
+    runner = CliRunner()
+    local = runner.invoke(cli.app, ["version", "--json"])
+    assert local.exit_code == 0, local.output
+    assert json.loads(local.output)["installation"] == "desktop"
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("args, language, expected, absent", [
+    ([], "zh-CN", ["更新说明", "Timeline", "更新源码"], ["Release notes"]),
+    (["--check"], "en-US", ["Available update", "1.0.0"], ["Timeline", "pip install"]),
+    (["--dry-run"], "en-US", ["pip install -e ."], ["Timeline"]),
+])
+def test_cli_checks_the_local_installation_without_a_server(args, language, expected, absent, monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENDIRECTOR_ROOT", str(tmp_path))
+    monkeypatch.setenv("OPENDIRECTOR_LANGUAGE", language)
+    monkeypatch.delenv("OPENDIRECTOR_DESKTOP_EXECUTABLE", raising=False)
+    monkeypatch.setattr("opendirector.updates._installation", lambda desktop: ("0.1.0", "source"))
+    original = httpx.AsyncClient
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, json=[dict(
+            tag_name="v1.0.0", draft=False, prerelease=False, assets=[],
+            html_url="https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v1.0.0",
+            body="# Timeline\n\x1b]0;attack\x07")])
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs:
+                        original(transport=httpx.MockTransport(handle), **kwargs))
+    result = CliRunner().invoke(cli.app, ["update", *args], color=True)
+    assert result.exit_code == 0, result.output
+    assert all(item in result.output for item in expected)
+    assert not any(item in result.output for item in [*absent, "\x1b", "\x07"])
+    request, = requests
+    assert request.url.host == "api.github.com"
+    assert "authorization" not in request.headers
+
+
+def test_cli_explicit_url_checks_server_without_project_context(monkeypatch, tmp_path):
+    from opendirector.updates import Updates
+    state = Updates(tmp_path).snapshot()
+    state.update(current="0.1.2", platform="Linux x64", installation="pip", upgradeMethod="pip")
+    original = httpx.Client
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(200, json={**state, "error": "limited"})
+        return httpx.Response(200, json=state)
+
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs:
+                        original(transport=httpx.MockTransport(handle), **kwargs))
+    runner = CliRunner()
+    session = str(uuid4())
+    opts = ["--url", "http://server.test", "--session", session]
+    version = runner.invoke(cli.app, [*opts, "version", "--json"])
+    assert version.exit_code == 0, version.output
+    assert json.loads(version.output) == dict(current="0.1.2", platform="Linux x64", installation="pip")
+    update = runner.invoke(cli.app, [*opts, "update", "--json"])
+    assert update.exit_code == 1
+    assert json.loads(update.output)["error"] == "limited"
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", "/api/updates"), ("POST", "/api/updates/check")]
+    assert all("X-OpenDirector-Session" not in request.headers for request in requests)
+
+
+@pytest.mark.parametrize("change", [
+    {"latest": None},
+    {"compatible": None},
+    {"releaseUrl": "https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.0.1"},
+    {"downloadUrl": "https://example.org/fake.dmg"},
+])
+def test_cli_rejects_invalid_remote_updates(monkeypatch, tmp_path, change):
+    from opendirector.updates import Updates
+    state = Updates(tmp_path).snapshot()
+    state.update(current="0.1.2", latest="1.0.0", compatible="1.0.0", status="available",
+                 releaseUrl="https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v1.0.0")
+    state.update(change)
+    original = httpx.Client
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=state))
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: original(transport=transport, **kwargs))
+    result = CliRunner().invoke(cli.app, ["--url", "http://server.test", "update", "--json"])
+    assert result.exit_code == 1
+    assert json.loads(result.output) == {"error": "invalid"}
