@@ -31,18 +31,33 @@ try {
   await page.addInitScript(() =>
     localStorage.setItem("opendirector.modelSetup.v1", "dismissed"),
   );
-  let connected = false;
+  const connected = new Set();
+  const capabilities = {
+    "video.matting": "视频抠像",
+    "video.motion_capture": "深度动作捕捉",
+  };
   await page.route("**/api/tools", async (route) => {
     const response = await route.fetch();
     const catalog = await response.json();
-    const tool = catalog.tools.find((item) => item.id === "video-matting");
-    tool.available = connected;
-    tool.models["video.matting"] = connected
-      ? [{ id: "test", label: "SAM 3" }]
-      : [];
-    tool.reason = connected
-      ? undefined
-      : "需要接入具备「视频抠像」能力的模型。";
+    for (const tool of catalog.tools) {
+      if (
+        ![
+          "video-matting",
+          "video-depth-capture",
+          "video-structure-reference",
+        ].includes(tool.id)
+      )
+        continue;
+      const missing = [];
+      for (const key of Object.keys(tool.models)) {
+        tool.models[key] = connected.has(key) ? [{ id: key, label: key }] : [];
+        if (!connected.has(key)) missing.push(capabilities[key]);
+      }
+      tool.available = missing.length === 0;
+      tool.reason = tool.available
+        ? undefined
+        : `需要接入具备「${missing.join("、")}」能力的模型。`;
+    }
     await route.fulfill({ response, json: catalog });
   });
   await page.goto(base + "/ai-tool/ai-canvas/" + projectId);
@@ -69,24 +84,68 @@ try {
       mimeType: "video/mp4",
       buffer,
     });
-  await page.locator(".react-flow__node").click({ position: { x: 40, y: 60 } });
+  const selectVideo = () =>
+    page.locator(".react-flow__node").click({ position: { x: 40, y: 60 } });
+  const guide = button("Connect video model");
+  async function checkGuide(segmentation, depth) {
+    await guide.waitFor();
+    assert.ok(await button("Generate").isDisabled());
+    const text = await page.locator(".cw-va-unavailable").innerText();
+    assert.equal(
+      text.includes("vLLM-Omni segmentation API (SAM 3)"),
+      segmentation,
+      text,
+    );
+    assert.equal(
+      text.includes("vLLM-Omni depth API (Video Depth Anything"),
+      depth,
+      text,
+    );
+    await guide.click();
+    await button("Add service").waitFor();
+    assert.equal(await button("Video").getAttribute("aria-pressed"), "true");
+    await button("Close settings").click();
+  }
+  const closeEditor = () =>
+    page
+      .getByRole("button", { name: /^Close / })
+      .and(page.locator(".cw-video-action-editor button"))
+      .click();
+
+  await selectVideo();
+  await button("Depth motion capture").click();
+  await checkGuide(false, true);
+  await closeEditor();
+
+  await selectVideo();
+  await button("Structure reference").click();
+  connected.add("video.matting");
+  await checkGuide(true, true);
+  await page
+    .getByText(/vLLM-Omni segmentation API/)
+    .waitFor({ state: "hidden" });
+  connected.delete("video.matting");
+  connected.add("video.motion_capture");
+  await checkGuide(false, true);
+  await page.getByText(/vLLM-Omni depth API/).waitFor({ state: "hidden" });
+  connected.clear();
+  await checkGuide(true, false);
+  await page.getByText(/vLLM-Omni depth API/).waitFor();
+  await closeEditor();
+
+  await selectVideo();
   await button("Tools").click();
   await page.getByRole("menuitem", { name: "Video matting" }).click();
   await page.getByRole("textbox", { name: "Subjects to matte" }).fill("runner");
-  assert.ok(await button("Generate").isDisabled());
-  await page.getByText(/vLLM-Omni segmentation API \(SAM 3\)/).waitFor();
-  await button("Connect video model").click();
-  await button("Add service").waitFor();
-  assert.equal(await button("Video").getAttribute("aria-pressed"), "true");
-  await button("Close settings").click();
+  await checkGuide(true, false);
   assert.equal(
     await page.getByRole("textbox", { name: "Subjects to matte" }).inputValue(),
     "runner",
   );
-  connected = true;
-  await button("Connect video model").click();
+  connected.add("video.matting");
+  await guide.click();
   await button("Close settings").click();
-  await button("Connect video model").waitFor({ state: "hidden" });
+  await guide.waitFor({ state: "hidden" });
   assert.ok(await button("Generate").isEnabled());
   assert.equal(
     await page.getByRole("textbox", { name: "Subjects to matte" }).inputValue(),

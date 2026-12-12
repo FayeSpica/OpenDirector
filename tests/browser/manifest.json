@@ -766,7 +766,7 @@
       "lanes": [
         "extended"
       ],
-      "note": "Real video import with a simulated change in tool availability. Checks the settings destination and preserved matting draft without submitting a task."
+      "note": "Checks model guidance for video matting, depth motion capture and structure reference with a real clip and simulated capabilities. Verifies partial setup and draft retention without submitting a task."
     },
     {
       "file": "media-tools/tool_drafts.mjs",
