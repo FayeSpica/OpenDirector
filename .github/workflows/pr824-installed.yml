@@ -1,0 +1,53 @@
+name: Installed Windows Pi validation
+on:
+  push:
+    tags: ['check-installed-824-*']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  installed:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 8270082b63866c2d9eb05f2a3071affcf1b233a4
+          persist-credentials: false
+      - name: Verify and install the NSIS candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch 49011994274 --exit-status --interval 20
+          if ($LASTEXITCODE) { throw 'Windows validation failed' }
+          gh run download 49011994274 -n desktop-windows -D installer
+          if ($LASTEXITCODE) { throw 'Download failed' }
+          $exe = Get-Item installer/*.exe
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          if ($hash -ne (Get-Content installer/*.sha256).Split(' ')[0]) { throw 'Installer digest mismatch' }
+          Write-Host "Installer $hash bytes $($exe.Length)"
+          $setup = Start-Process $exe.FullName -ArgumentList "/S /D=$env:RUNNER_TEMP\OpenDirector" -Wait -PassThru
+          if ($setup.ExitCode) { throw 'Install failed' }
+      - name: Check installed readiness, persisted turns, asset creation and recovery with the loopback model
+        run: |
+          $app = "$env:RUNNER_TEMP\OpenDirector"
+          $rt = "$app\resources\runtime"
+          $py = Join-Path $rt (Get-Content "$rt/manifest.json" | ConvertFrom-Json).python
+          $env:OPENDIRECTOR_TEST_ELECTRON = "$app\OpenDirector.exe"
+          $env:OPENDIRECTOR_DESKTOP_EXECUTABLE = $env:OPENDIRECTOR_TEST_ELECTRON
+          $env:OPENDIRECTOR_TEST_PI_CLI = (Get-Item "$rt/python/*/Lib/site-packages/opendirector/_bundled/pi/dist/bundle/cli.js").FullName
+          $env:PATH = "$rt\bin;$env:PATH"
+          $env:PYTHONUTF8 = '1'
+          python -m pip install --target "$env:RUNNER_TEMP/runner" pytest==9.1.1
+          if ($LASTEXITCODE) { throw 'Test dependencies failed' }
+          @'
+          import asyncio, os, sys
+          sys.path.append(os.path.join(os.environ['RUNNER_TEMP'], 'runner'))
+          import pytest
+          from opendirector.agent.runtime import runtime_readiness
+          status = asyncio.run(runtime_readiness('default'))
+          print('Installed default readiness:', status)
+          assert status == 'ready'
+          sys.exit(pytest.main(['-vv', '--tb=short', 'tests/python/agent/test_bundled_pi.py']))
+          '@ | & $py -I -B -X utf8 -
+          if ($LASTEXITCODE) { throw 'Pi validation failed' }
