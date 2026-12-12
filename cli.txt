@@ -1,0 +1,29 @@
+$ opendirector version --json
+{"current": "0.1.8", "platform": "macOS arm64", "installation": "desktop"}
+
+$ opendirector --url http://127.0.0.1:19916 version
+OpenDirector 0.1.8  macOS arm64  source
+
+$ opendirector --url http://127.0.0.1:19916 update
+OpenDirector 0.1.8  macOS arm64  source
+Latest release  1.0.0
+Available update  1.0.0
+Release notes
+## Highlights
+
+- **Timeline** preview
+- `MP4` [export](https://example.org)
+
+![remote](https://example.org/test.png)
+Save local changes, update the source and run python -m pip install -e . in the checkout.
+https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v1.0.0
+
+$ opendirector --url http://127.0.0.1:19916 update --dry-run
+OpenDirector 0.1.8  macOS arm64  source
+Latest release  1.0.0
+Available update  1.0.0
+Save local changes, update the source and run python -m pip install -e . in the checkout.
+https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v1.0.0
+
+$ opendirector --url http://127.0.0.1:19916 update --check --json
+{"current": "0.1.8", "platform": "macOS arm64", "installation": "source", "latest": "1.0.0", "compatible": "1.0.0", "status": "available", "notes": "## Highlights\n\n- **Timeline** preview\n- `MP4` [export](https://example.org)\n\n![remote](https://example.org/test.png)", "error": null, "upgradeMethod": "source", "releaseUrl": "https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v1.0.0", "downloadUrl": null, "lastSuccess": 1797093799636, "retryAt": null, "checking": false, "automatic": true, "canAutomate": true, "badge": false, "skipped": "1.0.0"}
