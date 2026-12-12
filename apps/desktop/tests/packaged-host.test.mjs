@@ -20,7 +20,7 @@ test('Packaged Python serves local web and API, writes discovery file, inspects 
   try {
     const updates = createUpdates({ current: manifest.application, packaged: true, directory, log() {}, notify() {} });
     const snapshot = updates.snapshot;
-    const prefix = 'a'.repeat(8191);
+    const prefix = '修复当前版本支持。'.padEnd(8191, 'a');
     updates.snapshot = async () => ({ ...await snapshot(), notes: prefix + '🚀' });
     host = new Host({ python: join(root, manifest.python), directory, updates,
       env: { ...process.env, OPENDIRECTOR_ROOT: directory, PATH: join(root, 'bin') }, log,
