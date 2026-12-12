@@ -145,6 +145,19 @@ class ModelConfigs:
         if token:
             item['nextLabsToken'] = token
 
+    def add_checked(self, config: dict, source: dict | None) -> dict:
+        with self.lock:
+            models = self._read()
+            if source and source not in models:
+                raise ProjectError('检测期间服务配置已变化，请刷新后重试。', 409, code='tool_connection_changed')
+            for item in models:
+                if all(item.get(key) == value for key, value in config.items()):
+                    return self._public(item)
+            return self.save(config['kind'], config['url'], config['modelId'], config['apiKey'],
+                             connection_type=config['connectionType'], protocol=config['protocol'],
+                             auth_mode=config['authMode'], proxy_mode=config['proxyMode'],
+                             capability_auto_check=source.get('capabilityAutoCheck') if source else None)
+
     def save(self, kind: str, url: str, model_id: str, api_key: str, config_id: str | None = None, *, connection_type='api', protocol=None, auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, capabilities_supplied=False, input_modalities=None, capability_auto_check=None, next_labs_token=None, local_capabilities=None) -> dict:
         if capability_auto_check is not None and type(capability_auto_check) is not bool:
             raise ProjectError('自动能力检查设置必须为布尔值。')

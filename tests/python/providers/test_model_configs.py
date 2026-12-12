@@ -693,3 +693,73 @@ def test_magi_migration_preserves_private_upload_token_and_source(tmp_path, exis
     assert 'nlab_fixture_upload' not in json.dumps(public)
     assert 'fixture-model-key' not in json.dumps(public)
     assert source.path.read_bytes() == original
+
+
+@pytest.mark.parametrize(('capability', 'model_id', 'protocol'), [
+    ('video.matting', 'facebook/sam3', 'vllm_omni_segmentation'),
+    ('video.camera', 'depth-anything/DA3-LARGE-1.1', 'vllm_omni_depth'),
+    ('video.motion_capture', 'depth-anything/Video-Depth-Anything-Small', 'vllm_omni_depth'),
+    ('video.body_capture', 'jetjodh/sam-3d-body-dinov3', 'vllm_omni_bodies'),
+    ('video.edit', 'MiniMaxAI/MiniMax-H3', 'vllm_omni'),
+])
+def test_connect_tool_checks_then_adds_once(api, monkeypatch, capability, model_id, protocol):
+    client, _ = api
+
+    async def models(config):
+        assert config['protocol'] == protocol and config['authMode'] == 'none'
+        return [{'id': model_id}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    data = dict(capability=capability, modelId=model_id, url='http://localhost:9011/v1')
+    first = client.post('/api/model-configs/connect-tool', json=data)
+    assert first.status_code == 200, first.text
+    assert client.post('/api/model-configs/connect-tool', json=data).json() == first.json()
+    assert len(client.get('/api/model-configs').json()) == 1
+    tools = client.get('/api/tools').json()['tools']
+    assert any(first.json()['id'] in [m['id'] for m in tool['models'].get(capability, [])] for tool in tools)
+
+
+def test_connect_tool_reuses_only_original_endpoint_and_preserves_peers(api, monkeypatch):
+    client, _ = api
+    saved = client.post('/api/model-configs/batch', json=payload(
+        'video', protocol='vllm_omni_depth', modelIds=['vda', 'other'])).json()
+    calls = []
+
+    async def models(config):
+        calls.append((config['url'], config['apiKey']))
+        return [{'id': 'DA3-LARGE'}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    data = dict(capability='video.camera', modelId='DA3-LARGE', configId=saved[0]['id'])
+    path = '/api/model-configs/connect-tool'
+    assert client.post(path, json={**data, 'url': 'https://other.example/v1'}).status_code == 400
+    assert client.post(path, json={**data, 'modelId': 'Video-Depth-Anything-Small'}).status_code == 400
+    assert calls == []
+    response = client.post(path, json=data)
+    assert response.status_code == 200 and 'test-secret' not in response.text
+    assert calls == [('https://models.example/v1', 'test-secret')]
+    assert {entry['modelId'] for entry in client.get('/api/model-configs').json()} == {'vda', 'other', 'DA3-LARGE'}
+
+
+def test_connect_tool_rejects_unlisted_model_and_changed_source(api, monkeypatch):
+    client, store = api
+    saved = client.post('/api/model-configs', json=payload('video', protocol='vllm_omni_depth')).json()
+    path = '/api/model-configs/connect-tool'
+    data = dict(capability='video.camera', modelId='DA3-LARGE', configId=saved['id'])
+
+    async def models(config):
+        return [{'id': 'other'}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', models)
+    failure = client.post(path, json=data, headers={'Accept-Language': 'en-US'})
+    assert failure.json()['code'] == 'tool_model_not_listed'
+    assert 'Check the model ID' in failure.json()['detail']
+    assert len(client.get('/api/model-configs').json()) == 1
+
+    async def deleted(config):
+        ModelConfigs(store.repository).delete(saved['id'])
+        return [{'id': 'DA3-LARGE'}]
+
+    monkeypatch.setattr('opendirector.application.providers.model_catalog.read_service_models', deleted)
+    assert client.post(path, json=data).json()['code'] == 'tool_connection_changed'
+    assert client.get('/api/model-configs').json() == []

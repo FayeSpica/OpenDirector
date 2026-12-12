@@ -1,7 +1,7 @@
 """Model discovery, capability probes, and connection tests.
 
 A saved credential is reused only for the address it belongs to. These
-operations never write configuration.
+probes never write configuration. Tool setup saves only after discovery.
 """
 import asyncio
 import time
@@ -14,6 +14,14 @@ from opendirector.integrations.chat_completions import ChatCompletions, chat_pay
 from opendirector.integrations.model_capabilities import read_service_models, read_video_capabilities
 from opendirector.application.providers.model_availability import ModelAvailability, requests_for
 
+
+TOOL_PROTOCOLS = {
+    'video.matting': 'vllm_omni_segmentation',
+    'video.motion_capture': 'vllm_omni_depth',
+    'video.camera': 'vllm_omni_depth',
+    'video.body_capture': 'vllm_omni_bodies',
+    'video.edit': 'vllm_omni',
+}
 
 _SAVED_KEY = '请填写该服务的 API Key；新地址不能复用原地址的密钥。'
 AGENT_TEST_TIMEOUT_SECONDS = 30
@@ -80,6 +88,31 @@ class ModelCatalog:
             return config
         existing = await self._existing(config_id, kind, threaded=threaded)
         return _reuse_saved_key(config, existing, require_key=require_key)
+
+    async def connect_tool(self, capability, model_id, url='', api_key='', config_id=None):
+        from opendirector.integrations.model_adapters import capabilities_of
+
+        protocol = TOOL_PROTOCOLS.get(capability)
+        source = await self._existing(config_id, 'video', threaded=True)
+        if source and (url or api_key or source['protocol'] not in TOOL_PROTOCOLS.values()):
+            raise ProjectError('请选择已保存的 vLLM-Omni 服务，或单独填写新地址。', code='tool_connection_invalid')
+        if source:
+            url, api_key = source['url'], source['apiKey']
+        config = _draft('video', url, model_id, api_key, source['connectionType'] if source else 'self_hosted',
+                        protocol, source['authMode'] if source else ('bearer' if api_key.strip() else 'none'),
+                        source['proxyMode'] if source else 'direct')
+        if not protocol or capability not in capabilities_of(config):
+            raise ProjectError('模型与协议不支持所需能力，请检查模型 ID。', code='tool_model_incompatible')
+        try:
+            models = await read_service_models(config)
+        except ProjectError as error:
+            if error.code == 'model_list_http_error':
+                raise
+            raise ProjectError('无法读取模型列表，请检查服务地址、密钥和 /models 接口。',
+                               code='tool_model_probe_failed') from None
+        if not any(item['id'] == config['modelId'] for item in models):
+            raise ProjectError('服务未列出此模型，请检查模型 ID 和服务地址。', code='tool_model_not_listed')
+        return await asyncio.to_thread(self.configs.add_checked, config, source)
 
     async def discover(self, kind, url, model_id, api_key, config_id=None, *, connection_type='api', protocol=None,
                        auth_mode=None, proxy_mode=None):
