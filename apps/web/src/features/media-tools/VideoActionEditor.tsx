@@ -38,6 +38,7 @@ import {
   videoActionInputError,
   type VideoTimeRange,
 } from "./videoActionRuntime";
+import { VideoModelSetup, type VideoSetup } from "./VideoModelSetup";
 import "./video-action-editor.css";
 import { AssetMedia } from "../library/useAssetMedia.tsx";
 
@@ -56,7 +57,7 @@ export interface VideoActionEditorProps {
   onGenerate?: (task: CanvasToolTask) => void;
   /** Why the connected services cannot run this tool, from the tool catalog. */
   unavailableReason?: string;
-  videoModelSetup?: { protocols: readonly string[]; open: () => void };
+  videoModelSetup?: VideoSetup;
   /** Canvas nodes offered as the second source of two-source tools. */
   nodes?: readonly CanvasNode[];
   fields?: readonly ToolField[];
@@ -748,11 +749,14 @@ function VideoActionSession({
     videoActionInputError(tool, parameters, duration, range) ??
     (needsMask && !maskSource ? t("errors.videoAction.maskSource") : undefined);
   const canSubmit = !!onGenerate && !!node.data.src && !inputError;
-  const showSubmitStatus =
-    tool === "video-matting" ||
-    tool === "video-depth-capture" ||
-    tool === "video-structure-reference" ||
-    tool === "video-blockout";
+  const [setupOpen, setSetupOpen] = useState(false);
+  const setup = !local && !onGenerate && videoModelSetup?.missing.length
+    ? videoModelSetup
+    : undefined;
+  const configuring = setupOpen && !onGenerate && !!videoModelSetup;
+  useEffect(() => {
+    if (onGenerate) setSetupOpen(false);
+  }, [onGenerate]);
   const choices = (
     label: string,
     field: string,
@@ -928,9 +932,10 @@ function VideoActionSession({
       onWheel={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          close();
+          if (configuring) setSetupOpen(false);
+          else close();
         }
       }}
     >
@@ -944,11 +949,11 @@ function VideoActionSession({
       <header>
         <div>
           <strong>{definition.title}</strong>
-          {showSubmitStatus && !busy && (
+          {videoModelSetup && (setup || onGenerate || !videoModelSetup.refreshError) && !busy && (
             <span className="cw-va-submit-status" role="status" data-ready={canSubmit}>
               {canSubmit
                 ? t("tools.videoEditor.readyToSubmit")
-                : videoModelSetup
+                : setup
                   ? t("tools.videoEditor.setupNeeded")
                   : onGenerate
                     ? t("tools.videoEditor.checkInput")
@@ -965,7 +970,10 @@ function VideoActionSession({
           <CanvasIcon name="close" size={16} />
         </TooltipButton>
       </header>
-      <div className="cw-va-body">
+      {configuring && (
+        <VideoModelSetup {...videoModelSetup} onBack={() => setSetupOpen(false)} />
+      )}
+      <div className="cw-va-body" hidden={configuring}>
         {promptField && (
           <label className="cw-va-prompt">
             <span>{t(promptField.label)}</span>
@@ -1380,7 +1388,7 @@ function VideoActionSession({
             {t("tools.videoEditor.probing")}
           </p>
         )}
-        {!local && !onGenerate && !videoModelSetup && (
+        {!local && !onGenerate && !setup && (
           <p className="cw-va-unavailable">
             {unavailableReason ?? t("tools.videoEditor.unavailableFallback")}{" "}
             {t("tools.videoEditor.unavailableHint")}
@@ -1398,16 +1406,21 @@ function VideoActionSession({
           </p>
         )}
       </div>
-      <footer>
-        {!local && !onGenerate && videoModelSetup && (
+      <footer hidden={configuring}>
+        {setup && (
           <p className="cw-va-unavailable">
             <span>
               {unavailableReason ?? t("tools.videoEditor.unavailableFallback")}{" "}
               {t("tools.videoEditor.protocolHint", {
-                protocols: new Intl.ListFormat(locale).format(videoModelSetup.protocols),
+                protocols: new Intl.ListFormat(locale).format(
+                  setup.missing.map((item) => t(item.protocol)),
+                ),
               })}
             </span>
-            <button type="button" onClick={videoModelSetup.open}>
+            <button type="button" onClick={() => {
+              setSetupOpen(true);
+              void setup.catalog.refresh();
+            }}>
               {t("tools.videoEditor.connectVideoModel")}
             </button>
           </p>

@@ -118,6 +118,7 @@ import { ToolEditor } from "../../media-tools/ToolEditor";
 import { MotionEditor } from "../../motion/MotionEditor";
 import { TooltipButton } from "../TooltipButton";
 
+import { videoModelSetup } from "../../media-tools/VideoModelSetup";
 import { VideoActionEditor } from "../../media-tools/VideoActionEditor";
 import { captureVideoEndpoint, extractVideoAudio } from "../../media-tools/videoActionRuntime";
 import "../workspace.css";
@@ -366,13 +367,6 @@ export function WorkspaceView({ rt, editingState, editSession }: {
 
   const canvasEntry = useRef<((ready: boolean) => void) | null>(null);
   const actionCapability = activeAction ? toolCatalog.capabilities[activeAction.tool] : undefined;
-  const actionModels = actionCapability?.models;
-  const missingVideoProtocols = [
-    ...(actionModels?.["video.matting"]?.length === 0 ? [t("models.protocolOption.segmentation")] : []),
-    ...(actionModels?.["video.motion_capture"]?.length === 0 ? [t("models.protocolOption.depth")] : []),
-    ...(actionModels?.["video.camera"]?.length === 0 ? [t("tools.videoEditor.cameraProtocol")] : []),
-    ...(actionModels?.["video.body_capture"]?.length === 0 ? [t("models.protocolOption.bodies")] : []),
-  ];
   function openModelSettings(kind: SettingsModelKind | null = null) {
     setSettingsCategory("models");
     setSettingsModelKind(kind);
@@ -1919,13 +1913,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                     : undefined
                 }
                 unavailableReason={actionCapability?.reason}
-                videoModelSetup={missingVideoProtocols.length ? {
-                  protocols: missingVideoProtocols,
-                  open: () => {
-                    openModelSettings("video");
-                    void backendCatalog.refresh();
-                  },
-                } : undefined}
+                videoModelSetup={videoModelSetup(
+                  actionCapability?.models,
+                  backendCatalog,
+                  () => openModelSettings("video"),
+                  backendCatalog.error || toolCatalog.error,
+                )}
                 onClose={closeAction}
               />
             ) : (

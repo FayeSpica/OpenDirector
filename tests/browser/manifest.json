@@ -766,7 +766,7 @@
       "lanes": [
         "extended"
       ],
-      "note": "Checks model guidance for video matting, depth motion capture, structure reference and video blockout with a real clip and simulated capabilities. Verifies partial setup and draft retention without submitting a task."
+      "note": "Checks inline setup for seven video tools with a real clip and simulated services. Verifies batch retry, retained inputs, advanced settings and no automatic generation."
     },
     {
       "file": "media-tools/tool_drafts.mjs",

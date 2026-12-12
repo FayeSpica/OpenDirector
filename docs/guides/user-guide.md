@@ -83,7 +83,11 @@ For detailed video settings, see [Video model capability configuration](video-mo
 
 Automatic region selection in images and video matting require a model with segmentation capabilities. Image generation and editing still require the corresponding generation or editing model.
 
-If video matting, depth motion capture, structure reference, or video blockout reports a missing model, click **Connect video model**. In the video settings, choose **vLLM-Omni segmentation API (SAM 3)** for matting or **vLLM-Omni depth API** for depth motion capture. Structure reference needs both. Save and close settings, review the values kept in the original panel, then click **Generate**.
+For video matting, depth motion capture, structure reference, video blockout, partial reshoot, video edit and subtitle erasure, choose **Connect video model** in the tool panel. Only missing capabilities appear. OpenDirector suggests a protocol and model ID for each. Choose a saved video service or **New service**, then enter the base URL and an API key if required. Match the ID to the one your server advertises. Depth Anything 3 estimates the camera for blockout. Video Depth Anything Small handles depth motion capture.
+
+If a single endpoint serves all missing models, select **Use one service for all models**. Choose **Check and connect** to check all rows, or connect one row at a time. The check reads the service’s `/models` list without uploading your clip or running inference. Successful connections are saved in application settings. If a check fails, correct the remaining row and retry. For a service without model listing, open **Advanced settings**.
+
+When all required models are connected, the panel returns to your original inputs. Review them and choose **Generate** when ready.
 
 **Ready to submit** beside the title means the current configuration and inputs allow submission. The remote service may still fail during processing.
 
