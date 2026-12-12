@@ -326,19 +326,19 @@
 <rect x="46" y="988" width="6" height="5" rx="2" fill="#304fbe"/>
 <rect x="58" y="988" width="16" height="5" rx="2" fill="#304fbe"/>
 <text x="99" y="991" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">自部署 vLLM-Omni</text>
-<text x="40" y="1046" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#304fbe">可用能力取决于部署的模型</text>
+<text x="40" y="1046" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#304fbe">可自部署的模型示例</text>
 <rect x="34" y="1060" width="492" height="162" rx="11" fill="white"/>
 <text x="50" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">图片</text>
-<text x="140" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">生成与编辑</text>
+<text x="140" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Qwen-Image-2.1 · Z-Image-Turbo</text>
 <rect x="49" y="1101" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
 <text x="50" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">视频</text>
-<text x="140" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">H3 图生视频</text>
+<text x="140" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Wan2.2 · MiniMax-H3</text>
 <rect x="49" y="1141" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
 <text x="50" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">音频</text>
-<text x="140" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">配音与音乐</text>
+<text x="140" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Qwen3-TTS · YuE2</text>
 <rect x="49" y="1181" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
 <text x="50" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">视觉</text>
-<text x="140" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">分割与深度估计</text>
+<text x="140" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">SAM 3 · Video Depth Anything</text>
 <rect x="560" y="948" width="520" height="290" rx="18" fill="#d4f2ea"/>
 <rect x="560" y="948" width="520" height="66" rx="16" fill="#007566"/>
 <rect x="560" y="993" width="520" height="21" rx="0" fill="#007566"/>

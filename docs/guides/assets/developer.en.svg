@@ -110,20 +110,20 @@
 <text x="99" y="983" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">Self-hosted vLLM-Omni</text>
 <text x="40" y="1038" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#304fbe">Optional GET /v1/omni/capabilities</text>
 <rect x="34" y="1052" width="522" height="202" rx="11" fill="white"/>
-<text x="50" y="1079" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Images</text>
-<text x="140" y="1079" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#1b324f">/images/generations · /images/edits</text>
+<text x="50" y="1079" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Qwen-Image-2.1</text>
+<text x="264" y="1079" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/images/edits</text>
 <rect x="49" y="1093" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1119" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Video</text>
-<text x="140" y="1119" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/videos</text>
+<text x="50" y="1119" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Z-Image-Turbo</text>
+<text x="264" y="1119" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/images/generations</text>
 <rect x="49" y="1133" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1159" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Audio</text>
-<text x="140" y="1159" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/audio/speech</text>
+<text x="50" y="1159" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Wan2.2 · MiniMax-H3</text>
+<text x="264" y="1159" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/videos</text>
 <rect x="49" y="1173" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1199" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Vision</text>
-<text x="140" y="1199" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#1b324f">/videos/segmentations · /videos/depth</text>
+<text x="50" y="1199" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Qwen3-TTS · YuE2</text>
+<text x="264" y="1199" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/audio/speech</text>
 <rect x="49" y="1213" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1239" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Base path</text>
-<text x="140" y="1239" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1</text>
+<text x="50" y="1239" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">SAM 3</text>
+<text x="264" y="1239" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/videos/segmentations</text>
 <rect x="590" y="940" width="550" height="330" rx="18" fill="#d4f2ea"/>
 <rect x="590" y="940" width="550" height="66" rx="16" fill="#007566"/>
 <rect x="590" y="985" width="550" height="21" rx="0" fill="#007566"/>

@@ -82,7 +82,7 @@ In the lighthouse example, the assistant turns a photo into a clip. You pick a t
 
 Choose a service in **Settings → Model connections**, then select a model for the shot.
 
-- **Self-hosted vLLM-Omni** supports MiniMax-H3 for animating the lighthouse photo. Depending on the models you deploy, you can also edit images with Qwen-Image, isolate a subject with SAM 3, or generate narration and music.
+- **Self-hosted vLLM-Omni** lets you generate a lighthouse image with Z-Image-Turbo, edit it with Qwen-Image-2.1, and animate it with Wan2.2-I2V or MiniMax-H3. Use Qwen3-TTS for narration and YuE2 for music. Available models depend on the [server version and deployment](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/).
 - **Commercial cloud APIs** let you use provider credentials to generate images with Seedream, video with Seedance 2.5, Kling 4.0, HappyWan, MAGI-2, or MiniMax-H3, and audio with Seed Audio 1.5.
 
 <details>
@@ -104,7 +104,7 @@ Dashed arrows show runtime calls. Solid arrows point to imported Python modules.
 
 `application/` and `infrastructure/` cannot import each other. At startup, [wiring.py](packages/core/src/opendirector/wiring.py) registers the storage gateway and command dispatcher through `ports/`. Import Linter enforces four [dependency contracts](pyproject.toml).
 
-**vLLM-Omni integration** The optional [capability probe](packages/core/src/opendirector/integrations/capability_probe.py) reads service declarations without running inference. Follow the [image adapter](packages/core/src/opendirector/integrations/vllm_omni_image.py), [H3 video adapter](packages/core/src/opendirector/integrations/vllm_omni.py), and [model protocols](packages/core/src/opendirector/integrations/model_adapters.py) for inference requests.
+**vLLM-Omni integration** The optional [capability probe](packages/core/src/opendirector/integrations/capability_probe.py) reads service declarations without running inference. Follow the [image adapter](packages/core/src/opendirector/integrations/vllm_omni_image.py), [H3 video adapter](packages/core/src/opendirector/integrations/vllm_omni.py), and [model protocols](packages/core/src/opendirector/integrations/model_adapters.py) for inference requests. The diagram shows example routes. Video Depth Anything uses `/v1/videos/depth`.
 
 **Commercial cloud APIs** [Provider routing](packages/core/src/opendirector/integrations/providers.py) selects the video adapter for the configured protocol. [Seedance](packages/core/src/opendirector/integrations/volcengine.py) · [HappyWan](packages/core/src/opendirector/integrations/happywan_video.py) · [Kling](packages/core/src/opendirector/integrations/kling_video.py) · [MAGI-2](packages/core/src/opendirector/integrations/opendev_magi.py) · [MiniMax-H3](packages/core/src/opendirector/integrations/minimax_video.py)
 

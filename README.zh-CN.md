@@ -82,7 +82,7 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 在「设置 → 模型接入」中选择服务，再为镜头选择模型。
 
-- **自部署 vLLM-Omni**　用 MiniMax-H3 把灯塔照片做成视频。根据部署的模型，还可以用 Qwen-Image 编辑图片、用 SAM 3 分割主体，或生成旁白和音乐。
+- **自部署 vLLM-Omni**　用 Z-Image-Turbo 生成灯塔图片，用 Qwen-Image-2.1 修图，再用 Wan2.2-I2V 或 MiniMax-H3 生成视频。Qwen3-TTS 可合成旁白，YuE2 可生成配乐。实际可用的模型取决于[服务版本和部署配置](https://docs.vllm.ai/projects/vllm-omni/en/latest/models/supported_models/)。
 - **云端商业 API**　配置服务商凭证后，可以用 Seedream 生成图片，用 Seedance 2.5、Kling 4.0、HappyWan、MAGI-2 或 MiniMax-H3 生成视频，也可以用 Seed Audio 1.5 生成音频。
 
 <details>
@@ -104,7 +104,7 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 `application/` 和 `infrastructure/` 不能互相导入。启动时，[wiring.py](packages/core/src/opendirector/wiring.py) 将存储实现和命令分发器注册到 `ports/`。四条[导入约束](pyproject.toml)由 Import Linter 检查。
 
-**vLLM-Omni 接入** [能力探测](packages/core/src/opendirector/integrations/capability_probe.py)可读取服务声明，不触发推理。实际请求由[图片适配器](packages/core/src/opendirector/integrations/vllm_omni_image.py)、[H3 视频适配器](packages/core/src/opendirector/integrations/vllm_omni.py)和[模型协议实现](packages/core/src/opendirector/integrations/model_adapters.py)处理。
+**vLLM-Omni 接入** [能力探测](packages/core/src/opendirector/integrations/capability_probe.py)可读取服务声明，不触发推理。实际请求由[图片适配器](packages/core/src/opendirector/integrations/vllm_omni_image.py)、[H3 视频适配器](packages/core/src/opendirector/integrations/vllm_omni.py)和[模型协议实现](packages/core/src/opendirector/integrations/model_adapters.py)处理。 图中列出部分模型的请求路径。Video Depth Anything 使用 `/v1/videos/depth`。
 
 **云端商业 API** [服务分发代码](packages/core/src/opendirector/integrations/providers.py)按配置选择视频适配器。[Seedance](packages/core/src/opendirector/integrations/volcengine.py) · [HappyWan](packages/core/src/opendirector/integrations/happywan_video.py) · [Kling](packages/core/src/opendirector/integrations/kling_video.py) · [MAGI-2](packages/core/src/opendirector/integrations/opendev_magi.py) · [MiniMax-H3](packages/core/src/opendirector/integrations/minimax_video.py)
 
