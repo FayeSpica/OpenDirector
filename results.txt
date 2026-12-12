@@ -1,0 +1,29 @@
+Original UDZO bytes
+293861376
+293862912
+293860352
+293859840
+293860352
+Candidate ULMO bytes
+151447552
+cc14120859d28cff69cabb611bc82dfc91924a1e9d2d2944bcaf127a3f93ce5a  OpenDirector-v0.1.8-Pi-arm64.dmg
+Packaged first run, canvas, media drag-and-drop, video fullscreen, authenticated API, isolation, both locales, hidden-window Host, reopen and sidebar preferences: passed
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8698.109166
+45 passed, 1 warning in 12.91s
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2420.374417
+i18n: 4109 keys, 0 problem(s), 170 Chinese source lines (baseline 170)
+{"tests": 4684, "layers": {"ready": 4559, "merge": 113, "nightly": 12}, "unmarked": 4214, "capabilities": 18, "representative_cases": 152, "representative_outcomes": {"not_run": 152}, "browser_gate": 1, "shards": {"core": 128, "agent-cli": 29, "media": 34}}

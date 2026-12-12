@@ -1,0 +1,16 @@
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "codec_name": "h264",
+            "pix_fmt": "yuv420p",
+            "nb_frames": "48"
+        },
+        {
+            "codec_name": "aac",
+            "nb_frames": "88"
+        }
+    ]
+}
