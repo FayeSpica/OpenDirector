@@ -76,11 +76,14 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 桌面应用、浏览器和命令行共用本地工程服务（Project Host）。你在画布上操作，或在对话里让助手代办，都可以在同一个工程里继续编辑。
 
-[![桌面与浏览器、AI 助手和命令行共用本地工程服务。服务内有素材库、画布与生成、媒体工具、动效工作室、时间线和模型目录，底部是工程存储、媒体处理和模型适配。 可选的自部署 vLLM-Omni 服务提供图片、视频、音频和视觉工具。](docs/guides/assets/modules.zh-CN.svg)](docs/guides/assets/modules.zh-CN.svg)
+[![桌面与浏览器、AI 助手和命令行共用本地工程服务。服务内有素材库、画布与生成、媒体工具、动效工作室、时间线和模型目录，底部是工程存储、媒体处理和模型适配。模型适配器可连接自部署 vLLM-Omni 或云端商业 API。](docs/guides/assets/modules.zh-CN.svg)](docs/guides/assets/modules.zh-CN.svg)
 
-以图中的灯塔为例，助手用照片生成视频，你在画布上选好版本，再把镜头加入时间线。三个入口共用权限、锁和版本校验。工程文件与编辑历史保存在本机，模型适配器负责连接托管或自部署的模型服务。
+以图中的灯塔为例，助手用照片生成视频，你在画布上选好版本，再把镜头加入时间线。三个入口共用权限、锁和版本校验。工程文件与编辑历史保存在本机，模型适配器负责连接自部署或托管的模型服务。
 
-在「模型接入」中配置自部署的 **vLLM-Omni** 后，你可以用 MiniMax-H3 把灯塔照片做成视频。按需接入其他模型，还可以用 Qwen-Image 编辑图片、用 SAM 3 分割视频中的主体，或用音频模型合成旁白和音乐。
+在「设置 → 模型接入」中选择服务，再为镜头选择模型。
+
+- **自部署 vLLM-Omni**　用 MiniMax-H3 把灯塔照片做成视频。根据部署的模型，还可以用 Qwen-Image 编辑图片、用 SAM 3 分割主体，或生成旁白和音乐。
+- **云端商业 API**　配置服务商凭证后，可以用 Seedream 生成图片，用 Seedance 2.5、Kling 4.0、HappyWan、MAGI-2 或 MiniMax-H3 生成视频，也可以用 Seed Audio 1.5 生成音频。
 
 <details>
 <summary>助手生成的镜头，怎么接着剪？</summary>
@@ -95,13 +98,15 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 ### 开发者视角 · 模块与依赖
 
-[![客户端经 HTTP 连接 API。核心包内，Agent 工具调用应用服务，应用服务和持久化模块分别依赖接口与领域规则。 integrations 模块通过 HTTP 调用 vLLM-Omni。](docs/guides/assets/developer.zh-CN.svg)](docs/guides/assets/developer.zh-CN.svg)
+[![客户端经 HTTP 连接 API。核心包内，Agent 工具调用应用服务，应用服务和持久化模块分别依赖接口与领域规则。integrations 模块通过 HTTP 调用自部署 vLLM-Omni 或云端商业 API。](docs/guides/assets/developer.zh-CN.svg)](docs/guides/assets/developer.zh-CN.svg)
 
 虚线表示运行时调用，实线指向被导入的 Python 模块。图中选取主要依赖，左下角列出 `application/` 的六个业务子包。
 
 `application/` 和 `infrastructure/` 不能互相导入。启动时，[wiring.py](packages/core/src/opendirector/wiring.py) 将存储实现和命令分发器注册到 `ports/`。四条[导入约束](pyproject.toml)由 Import Linter 检查。
 
 **vLLM-Omni 接入** [能力探测](packages/core/src/opendirector/integrations/capability_probe.py)可读取服务声明，不触发推理。实际请求由[图片适配器](packages/core/src/opendirector/integrations/vllm_omni_image.py)、[H3 视频适配器](packages/core/src/opendirector/integrations/vllm_omni.py)和[模型协议实现](packages/core/src/opendirector/integrations/model_adapters.py)处理。
+
+**云端商业 API** [服务分发代码](packages/core/src/opendirector/integrations/providers.py)按配置选择视频适配器。[Seedance](packages/core/src/opendirector/integrations/volcengine.py) · [HappyWan](packages/core/src/opendirector/integrations/happywan_video.py) · [Kling](packages/core/src/opendirector/integrations/kling_video.py) · [MAGI-2](packages/core/src/opendirector/integrations/opendev_magi.py) · [MiniMax-H3](packages/core/src/opendirector/integrations/minimax_video.py)
 
 **按模块查找源码**
 

@@ -76,11 +76,14 @@ You and your agent work on the same editable project. Switch between **Chat** an
 
 The desktop app, browser, and CLI share a local Project Host. Whether you edit on the canvas or delegate to the assistant in Chat, you can pick up the work in the same project.
 
-[![Desktop and web, the AI assistant, and the CLI share a local Host. It groups the library, canvas and generation, media tools, Motion Studio, timeline, and model catalog above project storage, media processing, and model adapters. An optional self-hosted vLLM-Omni service supports images, video, audio, and vision tools.](docs/guides/assets/modules.en.svg)](docs/guides/assets/modules.en.svg)
+[![Desktop and web, the AI assistant, and the CLI share a local Host. It groups the library, canvas and generation, media tools, Motion Studio, timeline, and model catalog above project storage, media processing, and model adapters. Model adapters connect to self-hosted vLLM-Omni or commercial cloud APIs.](docs/guides/assets/modules.en.svg)](docs/guides/assets/modules.en.svg)
 
-In the lighthouse example, the assistant turns a photo into a clip. You pick a take on the canvas and add it to the timeline. All three entry points share permission, lock, and version checks. Project files and edit history stay on your machine. Model adapters connect to hosted or self-hosted services.
+In the lighthouse example, the assistant turns a photo into a clip. You pick a take on the canvas and add it to the timeline. All three entry points share permission, lock, and version checks. Project files and edit history stay on your machine. Model adapters connect to self-hosted or hosted services.
 
-Connect a self-hosted **vLLM-Omni** service in **Model connections** to turn the lighthouse photo into a video with MiniMax-H3. Depending on the models you deploy, you can also edit images with Qwen-Image, isolate a subject with SAM 3, or generate narration and music with audio models.
+Choose a service in **Settings → Model connections**, then select a model for the shot.
+
+- **Self-hosted vLLM-Omni** supports MiniMax-H3 for animating the lighthouse photo. Depending on the models you deploy, you can also edit images with Qwen-Image, isolate a subject with SAM 3, or generate narration and music.
+- **Commercial cloud APIs** let you use provider credentials to generate images with Seedream, video with Seedance 2.5, Kling 4.0, HappyWan, MAGI-2, or MiniMax-H3, and audio with Seed Audio 1.5.
 
 <details>
 <summary>How do I edit a shot the assistant made?</summary>
@@ -95,13 +98,15 @@ Attach a lighthouse photo in **Chat** and ask for a slow zoom into the scene. Sw
 
 ### For developers · Modules and dependencies
 
-[![Clients reach the API over HTTP. Agent tools call application services. Application and persistence modules both depend on ports and domain rules. The integrations package calls vLLM-Omni over HTTP.](docs/guides/assets/developer.en.svg)](docs/guides/assets/developer.en.svg)
+[![Clients reach the API over HTTP. Agent tools call application services. Application and persistence modules both depend on ports and domain rules. The integrations package calls self-hosted vLLM-Omni or commercial cloud APIs over HTTP.](docs/guides/assets/developer.en.svg)](docs/guides/assets/developer.en.svg)
 
 Dashed arrows show runtime calls. Solid arrows point to imported Python modules. The map shows selected dependencies and lists the six feature packages under `application/` at bottom left.
 
 `application/` and `infrastructure/` cannot import each other. At startup, [wiring.py](packages/core/src/opendirector/wiring.py) registers the storage gateway and command dispatcher through `ports/`. Import Linter enforces four [dependency contracts](pyproject.toml).
 
 **vLLM-Omni integration** The optional [capability probe](packages/core/src/opendirector/integrations/capability_probe.py) reads service declarations without running inference. Follow the [image adapter](packages/core/src/opendirector/integrations/vllm_omni_image.py), [H3 video adapter](packages/core/src/opendirector/integrations/vllm_omni.py), and [model protocols](packages/core/src/opendirector/integrations/model_adapters.py) for inference requests.
+
+**Commercial cloud APIs** [Provider routing](packages/core/src/opendirector/integrations/providers.py) selects the video adapter for the configured protocol. [Seedance](packages/core/src/opendirector/integrations/volcengine.py) · [HappyWan](packages/core/src/opendirector/integrations/happywan_video.py) · [Kling](packages/core/src/opendirector/integrations/kling_video.py) · [MAGI-2](packages/core/src/opendirector/integrations/opendev_magi.py) · [MiniMax-H3](packages/core/src/opendirector/integrations/minimax_video.py)
 
 **Find the code by module**
 

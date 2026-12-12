@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1106" viewBox="0 0 1100 1106"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#859ded"/><stop offset="1" stop-color="#ffc1a2"/></linearGradient></defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1258" viewBox="0 0 1100 1258"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#859ded"/><stop offset="1" stop-color="#ffc1a2"/></linearGradient></defs>
 <title>OpenDirector architecture by layer</title>
-<rect x="0" y="0" width="1100" height="1106" fill="#f1f5fb" rx="18" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1100" height="1258" fill="#f1f5fb" rx="18" stroke="none" stroke-width="2"/>
 <text x="32" y="46" font-family="Arial, sans-serif" text-anchor="start" font-size="31" font-weight="700" fill="#112641">OpenDirector</text>
 <text x="262" y="45" font-family="Arial, sans-serif" text-anchor="start" font-size="25" font-weight="700" fill="#3455ce">One project, three ways to work</text>
 <rect x="32" y="71" width="332" height="101" fill="white" rx="16" stroke="#d7e1f2" stroke-width="2"/>
@@ -311,55 +311,50 @@
 </g>
 <text x="840" y="779" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="#112641">Model adapters</text>
 <text x="840" y="812" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#415772">Connect to models</text>
-<path d="M892 848V906" stroke="#4363da" stroke-width="3" stroke-dasharray="none"/><path d="M885 902h14l-7 11Z" fill="#4363da"/>
-<rect x="20" y="913" width="1060" height="171" rx="18" fill="#dce5ff"/>
-<text x="44" y="954" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="30" font-weight="700" fill="#2442ae">vLLM-Omni</text>
-<text x="250" y="953" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#294589">Self-hosted option   ·   Available tools depend on the models you deploy</text>
-<rect x="40" y="975" width="246" height="89" rx="12" fill="white"/>
-<g transform="translate(52 993)">
-<rect x="0" y="4" width="59" height="46" rx="6" fill="url(#sky)"/>
-<circle cx="17" cy="17" r="6" fill="#ffe69d"/>
-<path d="M0 45L17 27L27 36L41 17L59 38V49H0Z" stroke="none" stroke-width="0" fill="#3559bb" stroke-linejoin="round" stroke-linecap="round"/>
-</g>
-<text x="124" y="1012" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#172e5c">Images</text>
-<text x="124" y="1041" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="400" fill="#415772">Generate or edit</text>
-<rect x="298" y="975" width="246" height="89" rx="12" fill="white"/>
-<g transform="translate(310 993)">
-<rect x="0" y="4" width="59" height="46" rx="7" fill="#3455ce"/>
-<rect x="5" y="8" width="5" height="4" rx="1" fill="white"/>
-<rect x="5" y="42" width="5" height="4" rx="1" fill="white"/>
-<rect x="16" y="8" width="5" height="4" rx="1" fill="white"/>
-<rect x="16" y="42" width="5" height="4" rx="1" fill="white"/>
-<rect x="27" y="8" width="5" height="4" rx="1" fill="white"/>
-<rect x="27" y="42" width="5" height="4" rx="1" fill="white"/>
-<rect x="38" y="8" width="5" height="4" rx="1" fill="white"/>
-<rect x="38" y="42" width="5" height="4" rx="1" fill="white"/>
-<rect x="49" y="8" width="5" height="4" rx="1" fill="white"/>
-<rect x="49" y="42" width="5" height="4" rx="1" fill="white"/>
-<path d="M23 17l17 10 -17 10Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round" stroke-linecap="round"/>
-</g>
-<text x="382" y="1012" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#172e5c">Video</text>
-<text x="382" y="1041" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="400" fill="#415772">H3 photo to video</text>
-<rect x="556" y="975" width="246" height="89" rx="12" fill="white"/>
-<g transform="translate(568 993)">
-<path d="M4 20.0v14" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M12 13.0v28" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M20 6.0v42" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M28 16.5v21" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M36 1.5v51" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M44 11.0v32" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M52 19.5v15" stroke="#087f80" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-</g>
-<text x="640" y="1012" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#172e5c">Audio</text>
-<text x="640" y="1041" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="400" fill="#415772">Speech and music</text>
-<rect x="814" y="975" width="246" height="89" rx="12" fill="white"/>
-<g transform="translate(826 993)">
-<rect x="3" y="3" width="49" height="47" rx="6" fill="#d9d8ff"/>
-<rect x="11" y="9" width="40" height="40" rx="6" fill="#a5aff7"/>
-<rect x="19" y="15" width="31" height="33" rx="6" fill="#6974da"/>
-<rect x="27" y="21" width="22" height="26" rx="6" fill="#354085"/>
-<path d="M1 14V1H14M44 53h13V40" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
-</g>
-<text x="898" y="1012" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#172e5c">Vision</text>
-<text x="898" y="1041" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="400" fill="#415772">Masks and depth</text>
+<path d="M892 848V912H280" stroke="#4363da" stroke-width="3" stroke-dasharray="none" fill="none"/>
+<path d="M280 912V941" stroke="#4363da" stroke-width="3" stroke-dasharray="none"/><path d="M273 937h14l-7 11Z" fill="#4363da"/>
+<path d="M820 912V941" stroke="#4363da" stroke-width="3" stroke-dasharray="none"/><path d="M813 937h14l-7 11Z" fill="#4363da"/>
+<circle cx="820" cy="912" r="5" fill="#4363da"/>
+<text x="550" y="937" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#4363da">Choose a model service</text>
+<rect x="20" y="948" width="520" height="290" rx="18" fill="#dce5ff"/>
+<rect x="20" y="948" width="520" height="66" rx="16" fill="#304fbe"/>
+<rect x="20" y="993" width="520" height="21" rx="0" fill="#304fbe"/>
+<rect x="40" y="963" width="41" height="15" rx="4" fill="white"/>
+<rect x="46" y="968" width="6" height="5" rx="2" fill="#304fbe"/>
+<rect x="58" y="968" width="16" height="5" rx="2" fill="#304fbe"/>
+<rect x="40" y="983" width="41" height="15" rx="4" fill="white"/>
+<rect x="46" y="988" width="6" height="5" rx="2" fill="#304fbe"/>
+<rect x="58" y="988" width="16" height="5" rx="2" fill="#304fbe"/>
+<text x="99" y="991" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">Self-hosted vLLM-Omni</text>
+<text x="40" y="1046" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#304fbe">Capabilities depend on deployed models</text>
+<rect x="34" y="1060" width="492" height="162" rx="11" fill="white"/>
+<text x="50" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Images</text>
+<text x="140" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Generate and edit</text>
+<rect x="49" y="1101" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
+<text x="50" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Video</text>
+<text x="140" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">H3 image to video</text>
+<rect x="49" y="1141" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
+<text x="50" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Audio</text>
+<text x="140" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Speech and music</text>
+<rect x="49" y="1181" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
+<text x="50" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Vision</text>
+<text x="140" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Segmentation and depth</text>
+<rect x="560" y="948" width="520" height="290" rx="18" fill="#d4f2ea"/>
+<rect x="560" y="948" width="520" height="66" rx="16" fill="#007566"/>
+<rect x="560" y="993" width="520" height="21" rx="0" fill="#007566"/>
+<path d="M588 996a12 12 0 0 1 -1 -24a16 16 0 0 1 31 3a11 11 0 0 1 -1 21Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="639" y="991" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">Commercial cloud APIs</text>
+<text x="580" y="1046" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#007566">Connect with provider credentials</text>
+<rect x="574" y="1060" width="492" height="162" rx="11" fill="white"/>
+<text x="590" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Images</text>
+<text x="680" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Seedream · MiniMax-H3-Image</text>
+<rect x="589" y="1101" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
+<text x="590" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Video</text>
+<text x="680" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Seedance 2.5 · Kling 4.0</text>
+<rect x="589" y="1141" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
+<text x="590" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Video</text>
+<text x="680" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">HappyWan · MAGI-2 · MiniMax-H3</text>
+<rect x="589" y="1181" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
+<text x="590" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Audio</text>
+<text x="680" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Seed Audio 1.5 · MiniMax TTS</text>
 </svg>
