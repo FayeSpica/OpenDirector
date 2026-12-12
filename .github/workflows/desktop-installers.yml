@@ -112,14 +112,12 @@ jobs:
           choco install uv --yes --no-progress
           if ($LASTEXITCODE -ne 0) { throw 'uv installation failed' }
           $media = Join-Path $env:RUNNER_TEMP 'desktop-media'
-          New-Item -ItemType Directory -Path $media | Out-Null
-          foreach ($tool in 'ffmpeg', 'ffprobe') {
-            curl.exe --fail --silent --show-error --location --retry 3 `
-              "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/${tool}-win32-x64" `
-              --output (Join-Path $media "$tool.exe")
-            if ($LASTEXITCODE -ne 0) { throw "Failed to download $tool" }
-          }
-          "OPENDIRECTOR_FFMPEG_DIR=$media" >> $env:GITHUB_ENV
+          ./apps/desktop/scripts/ffmpeg-win/fetch.ps1 $media
+          "OPENDIRECTOR_FFMPEG_DIR=$media/bin" >> $env:GITHUB_ENV
+          curl.exe --fail --silent --show-error --location --retry 3 `
+            https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-win32-x64 `
+            --output "$env:RUNNER_TEMP/baseline.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline download failed' }
       - name: Build Windows installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -138,6 +136,10 @@ jobs:
           $install = Join-Path $env:RUNNER_TEMP 'OpenDirector'
           $setup = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$install" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          $rt = Join-Path $install 'resources/runtime'
+          $python = Join-Path $rt (Get-Content "$rt/manifest.json" | ConvertFrom-Json).python
+          & $python -I -B -X utf8 apps/desktop/scripts/ffmpeg-win/verify.py "$rt/bin" "$env:RUNNER_TEMP/baseline.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed media verification failed' }
           node apps/desktop/scripts/smoke.mjs (Join-Path $install 'OpenDirector.exe')
           if ($LASTEXITCODE -ne 0) {
             $rt = Join-Path $install 'resources/runtime'

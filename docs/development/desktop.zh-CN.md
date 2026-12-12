@@ -6,7 +6,7 @@
 
 ## 构建与检查
 
-在目标系统和架构上构建，需要 `.nvmrc` 指定的 Node.js、npm、uv 和完整的媒体工具目录。macOS arm64 构建还需要 Xcode 命令行工具、pkgconf、CMake、Ninja 和 Meson。在仓库根目录运行 `bash apps/desktop/scripts/ffmpeg-mac/build.sh "$PWD/build-media"`，输出路径应尚不存在。将下面的示例路径替换为该目录的绝对路径。FFmpeg 6.1.1 和 ffprobe 从自身目录加载同一套动态库，安装后无需下载依赖。Windows 继续使用独立的可执行文件。
+在目标系统和架构上构建，需要 `.nvmrc` 指定的 Node.js、npm、uv 和完整的媒体工具目录。macOS arm64 构建还需要 Xcode 命令行工具、pkgconf、CMake、Ninja 和 Meson。在仓库根目录运行 `bash apps/desktop/scripts/ffmpeg-mac/build.sh "$PWD/build-media"`，输出路径应尚不存在。将下面的示例路径替换为该目录的绝对路径。FFmpeg 6.1.1 和 ffprobe 从自身目录加载同一套动态库，安装后无需下载依赖。Windows x64 在 PowerShell 中运行 `./apps/desktop/scripts/ffmpeg-win/fetch.ps1 build-media` 并设置 `$env:OPENDIRECTOR_FFMPEG_DIR = "$PWD/build-media/bin"`。固定版本的 FFmpeg 6.1.2 与 ffprobe 共用八个 DLL。运行 `npm run pack:windows --prefix apps/desktop` 生成采用固实压缩的 NSIS 离线安装包，不生成差分更新元数据。
 
 ```bash
 npm ci --prefix apps/desktop

@@ -47,6 +47,7 @@
       "target": "dir"
     },
     "nsis": {
+      "differentialPackage": false,
       "artifactName": "OpenDirector-v${version}-win-${arch}-unsigned.${ext}",
       "deleteAppDataOnUninstall": false,
       "oneClick": false,
