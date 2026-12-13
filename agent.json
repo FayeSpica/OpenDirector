@@ -1,0 +1,81 @@
+{
+  "revision": "570224dcffe2aa1e4e7ffd42b4afac311b3b1ef4",
+  "sourceAssetId": "22bf7bb2-1fe3-5e44-9ffd-3af60eb5a691",
+  "sourceSha256": "6d6fcf45cc5c4692b0462e5604ee99ddba4133c7eaf99d3fff44a983c8e46980",
+  "tasks": [
+    {
+      "id": "c2098e31-e35d-4574-9c6f-5c4858e62db2",
+      "tool": "video-matting",
+      "sourceAssetIds": [
+        "22bf7bb2-1fe3-5e44-9ffd-3af60eb5a691"
+      ],
+      "parameters": {
+        "background": "mask",
+        "prompt": "person"
+      },
+      "placement": "placed",
+      "status": "succeeded",
+      "agentTool": "video_matting",
+      "calls": [
+        {
+          "capability": "video.matting",
+          "state": "succeeded",
+          "model": "facebook/sam3"
+        }
+      ],
+      "output": {
+        "assetId": "687583af-ac9d-5a3c-b390-47a1b42fd063",
+        "canvasItemId": "886b08dc-9ecd-56fa-81cc-9b89de153655",
+        "file": "mask.mp4",
+        "sha256": "4ba4d8da4a372393686ad2dd196c229e35a7b5081c1c0022ffe042b5308395fa"
+      }
+    },
+    {
+      "id": "e39dc650-55ba-4baf-87de-c1b7d90945e2",
+      "tool": "video-depth-capture",
+      "sourceAssetIds": [
+        "22bf7bb2-1fe3-5e44-9ffd-3af60eb5a691"
+      ],
+      "parameters": {
+        "resolution": "480P"
+      },
+      "placement": "placed",
+      "status": "succeeded",
+      "agentTool": "video_depth_capture",
+      "calls": [
+        {
+          "capability": "video.motion_capture",
+          "state": "succeeded",
+          "model": "depth-anything/Video-Depth-Anything-Small"
+        }
+      ],
+      "output": {
+        "assetId": "2cccf592-287b-52b7-bea0-5bc3cfc3e8b1",
+        "canvasItemId": "7361bb14-0669-5e85-923b-144b3d255162",
+        "file": "depth.mp4",
+        "sha256": "8c023efd53e82188500572defb094eeff6122e6cc936c06c4c77eced05535d1c"
+      }
+    },
+    {
+      "id": "3736cd63-0157-4da3-a140-bb9b458410ba",
+      "tool": "video-mask-composite",
+      "sourceAssetIds": [
+        "2cccf592-287b-52b7-bea0-5bc3cfc3e8b1",
+        "687583af-ac9d-5a3c-b390-47a1b42fd063"
+      ],
+      "parameters": {
+        "stretch": false
+      },
+      "placement": "placed",
+      "status": "succeeded",
+      "agentTool": "video_mask_composite",
+      "calls": [],
+      "output": {
+        "assetId": "8a60d563-53a5-50f9-8479-ec5299aabc64",
+        "canvasItemId": "020a804b-f383-5c63-b56d-dc33db6ab4df",
+        "file": "composite.mp4",
+        "sha256": "08ca5054f6b2f4ffde64fa8770daabc3efa92daea091a9503d0f682a37de1a6e"
+      }
+    }
+  ]
+}
