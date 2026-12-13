@@ -221,17 +221,20 @@ def submit_and_capture(tmp_path, model_name, task, assets):
     return seen
 
 
-@pytest.mark.parametrize('model_name', ['MiniMax-H3-Ref2VA-BF16-Turbo8', 'FastH3-Omni'])
-def test_the_multipart_carries_the_scaled_bytes_and_their_mime(tmp_path, model_name):
-    data = noise(6336, 300)
-    meta = meta_for(6336, 300)
+@pytest.mark.parametrize(('model_name', 'height', 'scaled_height'), [
+    ('MiniMax-H3-Ref2VA-BF16-Turbo8', 300, 272),
+    ('FastH3-Omni', 2688, 2444),
+])
+def test_the_multipart_carries_the_scaled_bytes_and_their_mime(tmp_path, model_name, height, scaled_height):
+    data = noise(6336, height)
+    meta = meta_for(6336, height)
     task = {**task_for(meta['id']), 'parameters': {'duration': 5, 'size': '832x480'}}
     seen = submit_and_capture(tmp_path, model_name, task, {meta['id']: (data, meta)})
 
     parts = seen.get('input_reference', []) + seen.get('input_references', [])
     assert len(parts) == 1
     mime, encoded, size = uploaded_image(parts[0])
-    assert size == (5760, 272)
+    assert size == (5760, scaled_height)
     assert (mime, encoded) == ('image/jpeg', 'JPEG')
 
 
