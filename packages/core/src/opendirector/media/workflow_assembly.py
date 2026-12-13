@@ -61,11 +61,9 @@ def probe_video_frames(path: Path, *, fps: int, width: int | None = None,
 
 
 def prepare_clip(source: Path, output: Path, *, fps: int, width: int, height: int,
-                 in_frame: int, out_frame: int, reverse: bool = False, frame_limit: int | None = None,
-                 normalize_size: bool = False) -> None:
+                 in_frame: int, out_frame: int, reverse: bool = False, frame_limit: int | None = None) -> None:
     """Write a silent MP4 from a half-open window in the capped, oriented clip."""
-    total = probe_video_frames(source, fps=fps,
-                               width=None if normalize_size else width, height=None if normalize_size else height)
+    total = probe_video_frames(source, fps=fps, width=width, height=height)
     capped_end = total if frame_limit is None else min(frame_limit, total)
     if not 0 <= in_frame < out_frame <= capped_end:
         raise _invalid('裁切范围超出了工作流片段的有效帧数。')
@@ -75,9 +73,6 @@ def prepare_clip(source: Path, output: Path, *, fps: int, width: int, height: in
     filters = [f'trim=start_frame={start}:end_frame={end}']
     if reverse:
         filters.append('reverse')
-    if normalize_size:
-        filters.extend([f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2',
-                        f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2'])
     filters.extend([f'settb=1/{fps}', 'setpts=N', 'setsar=1'])
     count = out_frame - in_frame
     _execute(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-n', '-protocol_whitelist', 'file,pipe',

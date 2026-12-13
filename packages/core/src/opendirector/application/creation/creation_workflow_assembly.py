@@ -22,18 +22,12 @@ from opendirector.ports.gateway import gateway
 
 
 @dataclass(frozen=True)
-class SourceWindow:
-    inFrame: int
-    outFrame: int
-
-
-@dataclass(frozen=True)
 class AssemblyInputs:
     recipe: GroupAssembly
     timeline: TimelineCanvasItem
     document: TimelineDocument
     soundtrack: TimelineClip
-    sources: tuple[tuple[WorkflowClip | SourceWindow, Asset], ...]
+    sources: tuple[tuple[WorkflowClip, Asset], ...]
 
     @property
     def frames(self):
@@ -184,15 +178,11 @@ class CreationWorkflowAssembly:
             workspace = Path(folder)
             rendered = []
             for index, (window, asset) in enumerate(inputs.sources):
-                original = isinstance(window, SourceWindow)
-                raw = workspace / ('source.mp4' if original else f'raw-{index}.mp4')
+                raw = workspace / f'raw-{index}.mp4'
                 prepared = workspace / f'clip-{index}.mp4'
-                if not raw.exists():
-                    self._copy(snapshot, asset, raw)
+                self._copy(snapshot, asset, raw)
                 prepare_clip(raw, prepared, **geometry, in_frame=window.inFrame, out_frame=window.outFrame,
-                             reverse=window.reverse if isinstance(window, WorkflowClip) else False,
-                             frame_limit=window.frameLimit if isinstance(window, WorkflowClip) else None,
-                             normalize_size=original)
+                             reverse=window.reverse, frame_limit=window.frameLimit)
                 rendered.append(prepared)
             audio = workspace / 'soundtrack'
             original = self.assets._reference(snapshot, inputs.soundtrack.resource.asset)
@@ -204,7 +194,7 @@ class CreationWorkflowAssembly:
             try:
                 for index, ((window, raw), prepared) in enumerate(zip(inputs.sources, rendered, strict=True)):
                     provenance = AssetProvenance(source='edited',
-                        sourceItemId=window.itemId if isinstance(window, WorkflowClip) else None,
+                        sourceItemId=window.itemId,
                         editorDocumentId=inputs.document.id, editorRevision=inputs.document.revision + 1, sources=(asset_ref(raw),))
                     staged.append(self._stage(project_id, prepared, f'Segment {index + 1}.mp4', provenance))
                 finish, write = self._stage(project_id, final, filename, AssetProvenance(source='upload'))
