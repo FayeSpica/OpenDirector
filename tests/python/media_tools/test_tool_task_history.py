@@ -180,6 +180,10 @@ def test_pending_target_contract_rejects_partial_or_source_identities(tool_proje
     from opendirector_api.models import ToolTaskCreate
     from pydantic import ValidationError
     _, _, _, _, _, _, value, _ = tool_project
+    text = {**value['canvas'], 'targetNodeId': str(uuid4()), 'targetKind': 'text', 'targetTitle': 'Transcript'}
+    ToolTaskCreate.model_validate({**value, 'tool': 'audio-transcribe', 'canvas': text})
+    with pytest.raises(ValidationError):
+        ToolTaskCreate.model_validate({**value, 'tool': 'audio-transcribe', 'canvas': {**text, 'targetKind': 'audio'}})
     for extra in ({'targetNodeId': str(uuid4())},
                   {'targetNodeId': value['canvas']['nodeId'], 'targetKind': 'image', 'targetTitle': 'Pending'},
                   {'targetNodeId': str(uuid4()), 'targetKind': 'text', 'targetTitle': 'Pending'}):

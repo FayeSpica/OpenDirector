@@ -213,6 +213,7 @@ export function referenceIssue(
   // Provenance records an already produced result. It must not be interpreted as a generation input.
   if (intent === "post_edit_result") {
     if (a.id === b.id) return "self_connection";
+    if (b.type === "text" && (a.type === "audio" || a.type === "video")) return null;
     if (!["image", "video", "audio"].includes(b.type))
       return "target_type_unsupported";
     return null;

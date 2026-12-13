@@ -44,10 +44,12 @@ def _model_label(config):
 
 
 def output_item_id(task, index, kind):
+    canvas = task.get('canvas') or {}
+    if task.get('tool') == 'audio-transcribe' and canvas.get('targetKind') == 'text' and index > 0:
+        return None
     outputs = task.get('outputs', [])
     if index < len(outputs) and outputs[index].get('canvasItemId'):
         return outputs[index]['canvasItemId']
-    canvas = task.get('canvas') or {}
     if index == 0 and canvas.get('targetNodeId') and canvas.get('targetKind') == kind:
         return canvas['targetNodeId']
     return str(uuid5(UUID(task['id']), f'canvas-output-{index}'))

@@ -9,6 +9,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 from uuid import UUID, uuid4
+from opendirector.application.creation.creation_canvas import asset_ref
+from opendirector.domain.creation.commands import parse_command
 import wave
 
 import httpx
@@ -99,12 +101,29 @@ def test_invalid_transcription_cannot_be_registered_as_valid_output(changes):
         transcription_result({**RESULT, **changes})
 
 
-@pytest.mark.parametrize('entry', ['ui', 'agent'])
-def test_transcription_tool_saves_text_and_structured_segments_as_project_assets(tmp_path, entry):
+@pytest.mark.parametrize(('entry', 'target'), [('agent', 'none'), ('ui', 'none'), ('ui', 'moved'), ('ui', 'edited')])
+def test_transcription_tool_saves_text_and_structured_segments_as_project_assets(tmp_path, entry, target):
     projects, project_id, session = new_project(tmp_path, 'Transcription')
     project_id = str(project_id)
     assets = CreationToolAssets(projects)
     source = assets.import_file(project_id, uuid4(), 'speech.wav', wav(), session)['id']
+    source_node = uuid4()
+    item = dict(id=source_node, projectId=project_id, kind='audio', binding=dict(
+        role='material', objectRef=asset_ref(assets.assets.get(project_id, source))))
+    command = parse_command(dict(commandId=uuid4(), projectId=project_id, type='canvas.show', payload=dict(item=item)))
+    assert projects.execute(command, session=session).status == 'applied'
+    canvas = {'nodeId': str(source_node), 'sourceNodeIds': [str(source_node)]}
+    if target != 'none':
+        target_id, spec_id = uuid4(), uuid4()
+        spec = dict(id=spec_id, projectId=project_id, kind='text', purpose='draft')
+        placeholder = dict(id=target_id, projectId=project_id, kind='text', title='Transcript',
+                           binding=dict(role='empty', draftSpec=dict(id=spec_id)))
+        show = parse_command(dict(commandId=uuid4(), projectId=project_id, type='creation.batch', payload=dict(operations=[
+            dict(type='generationSpec.create', payload=dict(spec=spec)),
+            dict(type='canvas.show', payload=dict(item=placeholder)),
+        ])))
+        assert projects.execute(show, session=session).status == 'applied'
+        canvas.update(targetNodeId=str(target_id), targetKind='text', targetTitle='Transcript')
     configs = ModelConfigs(projects.local.repository)
     model = configs.save('audio', 'http://asr.test/v1', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', '',
                          connection_type='self_hosted', protocol='vllm_omni_asr', capability_auto_check=False)
@@ -123,7 +142,7 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
                 arguments = dict(taskId=task_id, sourceAssetId=str(source), modelConfigId=model['id'])
                 task = await call('audio_transcribe', arguments)
             else:
-                task = await service.submit(project_id, {'id': task_id, 'tool': 'audio-transcribe',
+                task = await service.submit(project_id, {'id': task_id, 'tool': 'audio-transcribe', 'canvas': canvas,
                     'sourceAssetIds': [str(source)], 'boxes': [], 'parameters': {},
                     'modelConfigIds': {'audio.transcribe': model['id']}}, session)
             await asyncio.gather(*service.jobs.values())
@@ -135,13 +154,45 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
                 assert (await call('transcription_task', dict(taskId=task_id, action='publish')))['placement'] == 'placed'
                 with pytest.raises(ProjectError):
                     await call('compression_task', dict(taskId=task_id, action='get'))
-            return result
+                return service.get(project_id, task_id)
+            if target != 'none':
+                current = projects.snapshot(project_id).canvasItems[1]
+                if target == 'moved':
+                    operation = dict(type='canvas.move', payload=dict(items=[dict(itemId=target_id, position=dict(x=650, y=125))]))
+                else:
+                    own = assets.import_file(project_id, uuid4(), 'edit.txt', b'My own text', session)
+                    operation = dict(type='canvas.materialize', payload=dict(itemId=target_id, asset=asset_ref(
+                        assets.assets.get(project_id, own['id']))))
+                edit = parse_command(dict(commandId=uuid4(), projectId=project_id,
+                    expectedVersions=[dict(objectType='canvas_item', id=target_id, revision=current.revision)], **operation))
+                assert projects.execute(edit, session=session).status == 'applied'
+            placed = service.placement(project_id, task['id'], 'placed', session)
+            if target == 'edited':
+                assert placed['placement'] == 'unplaced'
+                return placed
+            assert placed['placement'] == 'placed'
+            assert service.placement(project_id, task['id'], 'placed', session, policy='explicit') == placed
+            return placed
         finally:
             await service.close()
     result = asyncio.run(run())
     assert result['status'] == 'succeeded', result
     assert calls == ['/v1/audio/transcriptions']
     outputs = {item['name'].rsplit('.', 1)[-1]: item for item in result['outputs']}
+    assert (outputs['json']['canvasItemId'] is None) == (target != 'none')
+    reopened_project = type(projects)(projects.local).snapshot(project_id)
+    original, transcript, *extra = reopened_project.canvasItems
+    assert len(extra) == (1 if target == 'none' else 0)
+    assert original.id == source_node
+    assert transcript.kind == 'text' and transcript.id == UUID(outputs['txt']['canvasItemId'])
+    if target != 'none':
+        assert transcript.id == target_id and transcript.visible
+    if target == 'moved':
+        assert (transcript.position.x, transcript.position.y) == (650, 125)
+    if target == 'edited':
+        assert assets.read_bytes(project_id, str(transcript.binding.objectRef.assetId)) == b'My own text'
+        return
+    assert str(transcript.binding.objectRef.assetId) == outputs['txt']['id']
     assert assets.read_bytes(project_id, outputs['txt']['id']).decode() == RESULT['text']
     assert json.loads(assets.read_bytes(project_id, outputs['json']['id'])) == RESULT
     reopened = CreationToolAssets(type(projects)(projects.local))

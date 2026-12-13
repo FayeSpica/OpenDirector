@@ -9,6 +9,7 @@ import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 test("tool progress messages are localized, including counters", () => {
   setActiveLocale("en-US");
   assert.equal(toolTaskPhase("准备素材"), "Preparing media");
+  assert.equal(toolTaskPhase("transcription.running"), "Transcribing speech");
   assert.equal(
     toolTaskPhase("正在增强细节（2/4）"),
     "Enhancing details (2/4)",
@@ -30,6 +31,7 @@ test("tool progress messages are localized, including counters", () => {
   assert.equal(toolTaskPhase("正在生成产品三视图（1/1）"), "Generating Product three-view (1/1)");
   setActiveLocale("zh-CN");
   assert.equal(toolTaskPhase("准备素材"), "准备素材");
+  assert.equal(toolTaskPhase("transcription.running"), "正在识别语音");
 });
 
 test("tool task errors never leak persisted Chinese", () => {

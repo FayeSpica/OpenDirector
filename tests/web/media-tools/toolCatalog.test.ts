@@ -5,6 +5,7 @@ import {
   createCanvasToolTask,
   initialToolParameters,
   toolFields,
+  toolModelConfigIds,
   validateToolTask,
   type ToolSource,
   type ToolParameters,
@@ -509,4 +510,24 @@ test("every tool's title and description read in English in the English interfac
   const blockout = CANVAS_TOOLS.find((tool) => tool.id === "video-blockout")!;
   assert.equal(translateToolText("en-US", blockout.title), "3D blockout");
   assert.equal(translateToolText("zh-CN", blockout.title), "三维白模");
+});
+
+test("transcription accepts one audio or video source and selects only ASR models", () => {
+  const tool = CANVAS_TOOLS.find((entry) => entry.id === "audio-transcribe")!;
+  const capability = {
+    available: true,
+    parametersConfirmed: true,
+    models: {
+      "audio.transcribe": [{ id: "asr", label: "ASR" }],
+      "image.edit": [{ id: "image", label: "Image" }],
+    },
+  };
+  const values = initialToolParameters(tool, capability);
+  assert.equal(values.transcriptionModelConfigId, "asr");
+  const task = createCanvasToolTask(tool.id, ["clip"], values);
+  assert.deepEqual(toolModelConfigIds(task), { "audio.transcribe": "asr" });
+  for (const kind of ["audio", "video", "image"] as const) {
+    const clip = { ...source, nodeId: "clip", kind, mimeType: kind + "/mp4", src: "clip.mp4" };
+    assert.equal(validateToolTask(task, [clip], capability).length === 0, kind !== "image");
+  }
 });

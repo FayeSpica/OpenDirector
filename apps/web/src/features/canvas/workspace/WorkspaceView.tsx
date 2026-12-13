@@ -1934,7 +1934,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 }
                 onClose={closeAction}
               />
-            ) : actionNode.type === "video" ? (
+            ) : actionNode.type === "video" && activeAction.tool !== "audio-transcribe" ? (
               <VideoActionEditor
                 key={activeAction.token}
                 node={actionNode}
@@ -2686,8 +2686,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                             "explicit",
                           );
                           adoptedIds.push(
-                            ...placed.outputs.map(
-                              (output) => output.canvasItemId,
+                            ...placed.outputs.flatMap(
+                              (output) => output.canvasItemId ?? [],
                             ),
                           );
                         }

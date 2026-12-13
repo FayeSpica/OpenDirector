@@ -133,9 +133,9 @@ export function toolTaskPhase(
   t: Translate = defaultTranslate,
 ): string | undefined {
   if (!text) return undefined;
-  if (!CJK.test(text)) return text;
   const exact = PHASE[text];
   if (exact) return t(exact);
+  if (!CJK.test(text)) return text;
   const parts = phaseParts(text);
   if (parts) return t(parts.key, parts.params);
   return t("errors.tools.phase.generic");

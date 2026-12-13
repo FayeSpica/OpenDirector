@@ -28,25 +28,26 @@ export function jobActivities(
       job.toolTask.placement === "pending",
     );
     if (job.status !== "running" && !finishing) return [];
+    const transcription = job.tool?.tool === "audio-transcribe";
     const kind =
       job.targetKind ??
       job.outputKind ??
       job.resultSource?.kind ??
       job.request?.kind ??
       "image";
+    const runningPhase: GenerationPhase = transcription ? "transcribing" : "generating";
+    const phase: GenerationPhase = finishing
+      ? "finishing"
+      : job.activityPhase ?? (job.taskId ? runningPhase : "preparing");
     return [
       {
         documentId,
         nodeId: job.targetNodeId ?? job.nodeId,
         startedAt: job.createdAt,
-        expectedMs: expectedDuration(
-          job.durationKey ?? `tool:${job.tool?.tool}`,
-          kind,
-        ),
-        phase: finishing
-          ? ("finishing" as const)
-          : (job.activityPhase ??
-            (job.taskId ? ("generating" as const) : ("preparing" as const))),
+        expectedMs: transcription
+          ? undefined
+          : expectedDuration(job.durationKey ?? `tool:${job.tool?.tool}`, kind),
+        phase,
       },
     ];
   });
@@ -58,6 +59,7 @@ export type GenerationPhase =
   | "submitting"
   | "queued"
   | "generating"
+  | "transcribing"
   | "finishing";
 
 import type { MessageKey } from "../../i18n/types.ts";
@@ -67,6 +69,7 @@ export const GENERATION_LABELS: Record<GenerationPhase, MessageKey> = {
   submitting: "generation.activity.submitting",
   queued: "generation.activity.queued",
   generating: "generation.activity.generating",
+  transcribing: "localModels.transcribing",
   finishing: "generation.activity.finishing",
 };
 
@@ -114,6 +117,7 @@ const PRIORITY: Record<GenerationPhase, number> = {
   preparing: 2,
   submitting: 3,
   generating: 4,
+  transcribing: 4,
 };
 
 /** One batch may have tasks in different phases. Show active work until every
@@ -139,12 +143,8 @@ export function generationActivities(
         previous && PRIORITY[previous.phase] > PRIORITY[run.phase]
           ? previous.phase
           : run.phase,
-      ...(startedAt.length && expectedMs.length
-        ? {
-            startedAt: Math.min(...startedAt),
-            expectedMs: Math.max(...expectedMs),
-          }
-        : {}),
+      ...(startedAt.length ? { startedAt: Math.min(...startedAt) } : {}),
+      ...(expectedMs.length ? { expectedMs: Math.max(...expectedMs) } : {}),
     });
   }
   return nodes;

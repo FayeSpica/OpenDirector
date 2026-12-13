@@ -136,6 +136,8 @@ class ToolTaskCreate(Model):
 
     @model_validator(mode='after')
     def bounded_parameters(self):
+        if self.canvas and self.canvas.targetKind and (self.canvas.targetKind == 'text') != (self.tool == 'audio-transcribe'):
+            raise ValueError('pending result kind')
         if any(len(key) > 64 or (isinstance(value, str) and len(value) > 100_000) for key, value in self.parameters.items()):
             raise ValueError('parameters')
         return self
@@ -152,7 +154,7 @@ class ToolCanvasOrigin(Model):
     nodeId: UUID
     sourceNodeIds: list[UUID] = Field(min_length=1, max_length=20)
     targetNodeId: UUID | None = None
-    targetKind: Literal['image', 'video', 'audio'] | None = None
+    targetKind: Literal['image', 'video', 'audio', 'text'] | None = None
     targetTitle: str | None = Field(default=None, min_length=1, max_length=255)
 
     @model_validator(mode='after')
