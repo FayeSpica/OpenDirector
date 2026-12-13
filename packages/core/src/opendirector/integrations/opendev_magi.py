@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import httpx
 
-from opendirector.domain import opendev_magi
+from opendirector.domain.providers import opendev_magi
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.generation_errors import protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment

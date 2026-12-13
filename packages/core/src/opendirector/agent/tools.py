@@ -1,6 +1,6 @@
 """Business commands shared by every agent runtime."""
 import asyncio
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.providers.model_availability import ModelAvailability
 import difflib
 import errno
 from hashlib import sha256
@@ -14,14 +14,14 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 from opendirector.agent.command_help import COMMANDS, EXCLUDED, command_help
 from opendirector.domain.creation.base import agent_command_id
-from opendirector.application.creation_artifacts import publish_artifact
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_timeline_packages import CreationTimelinePackages
+from opendirector.application.creation.creation_artifacts import publish_artifact
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.timeline.creation_timeline_packages import CreationTimelinePackages
 from opendirector.domain.creation.timeline_packages import TimelinePackageExportFile, TimelinePackageImportFile
-from opendirector.application.creation_canvas import CreationCanvas
+from opendirector.application.creation.creation_canvas import CreationCanvas
 from opendirector.application.prompt_optimization import AssistantModel, PromptOptimization, PromptOptimizationInput
 from opendirector.integrations.chat_completions import ChatCompletions
-from opendirector.application.voice_library import VoiceLibrary
+from opendirector.application.library.voice_library import VoiceLibrary
 from opendirector.domain.creation.assets import AssetDownloadFile, AssetProvenance
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import Query, COMMAND_MODELS, parse_command
@@ -198,13 +198,51 @@ def tools() -> list[dict]:
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
          'required': ['taskId', 'action'], 'additionalProperties': False}))
+    result.append(tool_schema('video_matting',
+        'Start video matting or produce a black and white tracked mask. Uses the same video-matting submission validation as the UI; the source remains unchanged. '
+        'Returns a durable task; inspect with matting_task and publish explicitly after success.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetId': {'type': 'string', 'format': 'uuid'},
+         'background': {'type': 'string', 'enum': ['black', 'green', 'transparent', 'mask'], 'default': 'black'},
+         'prompt': {'type': 'string'}},
+         'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
+    result.append(tool_schema('matting_task',
+        'Inspect, request cancellation, or publish a successful matting result as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
+    result.append(tool_schema('video_depth_capture',
+        'Start a grayscale depth video through the same model and media validation as the UI. The source remains unchanged. '
+        'Returns a durable task; inspect with depth_capture_task and publish explicitly after success.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetId': {'type': 'string', 'format': 'uuid'},
+         'resolution': {'type': 'string', 'enum': ['480P', '720P'], 'default': '480P'}},
+         'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
+    result.append(tool_schema('depth_capture_task',
+        'Inspect, request cancellation, or publish a successful depth video as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
+    result.append(tool_schema('video_mask_composite',
+        'Locally apply a black and white mask to a content video, preserving content only in white regions. '
+        'Pass exactly two sourceAssetIds in order: content video, then mask video. Stretch is opt-in.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetIds': {'type': 'array', 'items': {'type': 'string', 'format': 'uuid'}, 'minItems': 2, 'maxItems': 2},
+         'stretch': {'type': 'boolean', 'default': False}},
+         'required': ['taskId', 'sourceAssetIds'], 'additionalProperties': False}))
+    result.append(tool_schema('mask_composite_task',
+        'Inspect, request cancellation, or publish a successful mask composite as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
     result.append(tool_schema('video_structure_reference',
-        'Start a structure reference of a video (gray relief scene and one solid color per tracked subject, frame-aligned and silent) '
-        'without overwriting the source. Needs video tracking and depth models; clips up to 30 seconds. '
+        'Start a structure reference of a video (gray relief scene and one solid color per tracked subject) or a subject-depth video '
+        '(tracked subject depth on black), frame-aligned and silent, without overwriting the source. Needs video tracking and depth models; clips up to 30 seconds. '
         'Returns a durable task; inspect with structure_reference_task and publish explicitly after success.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'sourceAssetId': {'type': 'string', 'format': 'uuid'},
          'resolution': {'type': 'string', 'enum': ['480P', '720P']},
+         'output': {'type': 'string', 'enum': ['structure', 'subject-depth'], 'default': 'structure'},
          'subjects': {'type': 'string', 'description': 'Comma-separated subjects to color, e.g. "person, dog". People when omitted.'}},
          'required': ['taskId', 'sourceAssetId', 'resolution'], 'additionalProperties': False}))
     result.append(tool_schema('structure_reference_task',
@@ -235,7 +273,7 @@ def tools() -> list[dict]:
     result.append(tool_schema('timeline_package_export', 'Export an exact saved timeline revision to a new .timeline.zip file in the active execution directory. No editing session or open editor UI is required.', TimelinePackageExportFile.model_json_schema()))
     result.append(tool_schema('timeline_package_import', 'Import a .timeline.zip file from this execution directory. Reuse operationId and archiveFingerprint on retry. Omit replacement fields to create a new editable timeline.', TimelinePackageImportFile.model_json_schema()))
 
-    from opendirector.application.motion_composition import MotionEditInput
+    from opendirector.application.motion.motion_composition import MotionEditInput
     edit_schema = MotionEditInput.model_json_schema()
     edit_schema['properties'].update({
         'operationId': {'type': 'string', 'format': 'uuid'},
@@ -305,6 +343,9 @@ async def cli_prompt_rewrite(runtime, model, thinking, messages):
 
 
 TASK_TOOLS = {'compression_task': ('video-compress', 'Select a video compression task.'),
+              'matting_task': ('video-matting', 'Select a video matting task.'),
+              'depth_capture_task': ('video-depth-capture', 'Select a depth capture task.'),
+              'mask_composite_task': ('video-mask-composite', 'Select a mask composite task.'),
               'structure_reference_task': ('video-structure-reference', 'Select a structure reference task.'),
               'blockout_task': ('video-blockout', 'Select a video blockout task.')}
 
@@ -324,7 +365,8 @@ class AgentTools:
                       name: str, arguments: dict, roots: list[Path], config: dict | None, native_runtime: str | None = None,
                       execution_directory: Path | None = None, *, runtime_model=None, thinking='auto',
                       motion_inspect_session=None) -> JsonValue:
-        if name in {'video_compress', 'video_structure_reference', 'video_blockout', *TASK_TOOLS}:
+        if name in {'video_compress', 'video_matting', 'video_depth_capture', 'video_mask_composite',
+                    'video_structure_reference', 'video_blockout', *TASK_TOOLS}:
             service = self.generation.tool_tasks
             task_id = str(UUID(arguments['taskId']))
             pid = str(project_id)
@@ -332,10 +374,24 @@ class AgentTools:
                 return await service.submit(pid, dict(id=task_id, tool='video-compress',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
                     parameters={'preset': arguments['preset']}), session)
+            if name == 'video_matting':
+                return await service.submit(pid, dict(id=task_id, tool='video-matting',
+                    sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
+                    parameters={'background': arguments.get('background', 'black'),
+                                'prompt': arguments.get('prompt', '')}), session)
+            if name == 'video_depth_capture':
+                return await service.submit(pid, dict(id=task_id, tool='video-depth-capture',
+                    sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
+                    parameters={'resolution': arguments.get('resolution', '480P')}), session)
+            if name == 'video_mask_composite':
+                return await service.submit(pid, dict(id=task_id, tool='video-mask-composite',
+                    sourceAssetIds=[str(UUID(source_id)) for source_id in arguments['sourceAssetIds']],
+                    parameters={'stretch': arguments.get('stretch', False)}), session)
             if name == 'video_structure_reference':
                 return await service.submit(pid, dict(id=task_id, tool='video-structure-reference',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
-                    parameters={'resolution': arguments['resolution'], 'prompt': arguments.get('subjects', '')}), session)
+                    parameters={'resolution': arguments['resolution'], 'prompt': arguments.get('subjects', ''),
+                                'output': arguments.get('output', 'structure')}), session)
             if name == 'video_blockout':
                 return await service.submit(pid, dict(id=task_id, tool='video-blockout',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))], parameters={}), session)
@@ -364,18 +420,18 @@ class AgentTools:
         if name in {'motion_skills', 'motion_skill_read', 'motion_scene', 'motion_edit', 'motion_inspect', 'motion_render'}:
             import json as _json
             import time as _time
-            from opendirector.application.creation_media_publication import (
+            from opendirector.application.creation.creation_media_publication import (
                 prepare_motion_publication,
                 publish_rendered_motion_mp4,
             )
-            from opendirector.application.motion_composition import (
+            from opendirector.application.motion.motion_composition import (
                 MotionEditInput,
                 edit_motion_document,
                 inspect_motion_document_scene,
                 write_motion_inspect_sheets,
             )
-            from opendirector.application.motion_skills import get_motion_skill_or_raise, motion_skills_catalog
-            from opendirector.application.motion_web_render import inspect_web_motion_frames, motion_web_render_manager
+            from opendirector.application.motion.motion_skills import get_motion_skill_or_raise, motion_skills_catalog
+            from opendirector.application.motion.motion_web_render import inspect_web_motion_frames, motion_web_render_manager
 
             def _resolve_work_dir() -> Path:
                 with self.projects.local.transaction() as db:
@@ -758,7 +814,7 @@ class AgentTools:
                 return await executor.status(project_id, query.objectId)
             generation = self.generation
             if generation is None and query.type == 'generation.precheck':
-                from opendirector.application.creation_generation import CreationGeneration
+                from opendirector.application.creation.creation_generation import CreationGeneration
                 generation = CreationGeneration(self.projects, self.configs, availability=self.availability)
                 generation.voices = self.voices
             result = await CreationCanvas(self.projects).query(query, generation=generation, availability=self.availability)

@@ -15,7 +15,7 @@ import httpx
 
 from opendirector.domain.generation import GenerationError, GenerationFailure
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.video_capabilities import mixed_h3_guide_error
+from opendirector.domain.providers.video_capabilities import mixed_h3_guide_error
 from opendirector.integrations.fasth3 import generation_fields as fasth3_generation_fields
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure

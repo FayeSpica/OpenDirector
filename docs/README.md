@@ -40,6 +40,7 @@ This directory is the entry point for the repository's shared documentation. The
 | [BigModel video](guides/bigmodel-video.md) ([中文](guides/bigmodel-video.zh-CN.md)) | CogVideoX-3 text, single-image and first/last-frame generation, task recovery and adoption | BigModel protocol, inputs, output sizes or recovery behavior change |
 | [BigModel GLM-Image](guides/bigmodel-image.md) ([中文](guides/bigmodel-image.zh-CN.md)) | Account setup, text-to-image generation, adoption and recovery | BigModel integration fields or behavior change |
 | [GLM-Image validation](development/glm-image-validation.md) | Real provider workflow screenshots and automated checks | GLM-Image acceptance is repeated |
+| [Seed Audio 1.5 follow-up validation](development/seed-audio-1-5-followups.md) | Before/after screenshots and recordings for the composer, voice library, video link and captions | The captured workflow or evidence changes |
 | [Desktop application](development/desktop.md) ([中文](development/desktop.zh-CN.md)) | Desktop build, CLI registration, and release checks | Build, CLI registration, or release checks change |
 | [Assistant turn timing](development/turn-timing.md) ([中文](development/turn-timing.zh-CN.md)) | Turn duration fields, measurement boundary, states, and the Trace Timing Overview design | Timing fields, boundary, or Trace overview design change |
 | [Agent runtime](architecture/agent-runtime.md) | Agent runtime architecture and Job origin tracing | Runtime architecture or Job origin semantics change |

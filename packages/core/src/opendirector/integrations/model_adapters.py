@@ -1,7 +1,7 @@
 """Capability adapters: the only place operations reach a model API.
 
 Each adapter declares the capabilities it serves for a configuration and turns
-capability requests (opendirector.domain.capabilities) into that API's calls.
+capability requests (opendirector.domain.providers.capabilities) into that API's calls.
 Adding a model means adding or extending an adapter; operations stay unchanged.
 """
 
@@ -19,23 +19,24 @@ import httpx
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from opendirector.domain.assets import MAX_ASSET_BYTES
-from opendirector.domain.capability_messages import constraint_rejection
-from opendirector.domain.capabilities import (BodyCapture, BodyRequest, CameraRequest, CameraTrack, ChatRequest, CutoutRequest,
+from opendirector.domain.generation import GenerationError, GenerationFailure
+from opendirector.domain.library.assets import MAX_ASSET_BYTES
+from opendirector.domain.providers.capability_messages import constraint_rejection
+from opendirector.domain.providers.capabilities import (BodyCapture, BodyRequest, CameraRequest, CameraTrack, ChatRequest, CutoutRequest,
                                           DepthRequest, EditMask, ImageRequest, MediaResult, MusicRequest, ScoreRequest, Segment,
                                           SegmentRequest, SpeechRequest, TrackRequest, Tracks, VideoEditRequest, VideoRequest)
 from opendirector.domain.input_rules import input_rules
-from opendirector.domain.image_inputs import image_input_policy, validate_image_request
-from opendirector.domain.bigmodel_image import validate_bigmodel_image
-from opendirector.domain.minimax_image import validate_minimax_image_reference
-from opendirector.domain.minimax_speech import validate_minimax_speech_input
+from opendirector.domain.media.image_inputs import image_input_policy, validate_image_request
+from opendirector.domain.providers.bigmodel_image import validate_bigmodel_image
+from opendirector.domain.providers.minimax_image import validate_minimax_image_reference
+from opendirector.domain.providers.minimax_speech import validate_minimax_speech_input
 from opendirector.media import heif_type
-from opendirector.domain.moss_image import validate_moss_image_prompt, validate_moss_image_size
-from opendirector.domain.moss_speech import validate_moss_speech_input
-from opendirector.domain.omni_capabilities import RequestConstraints
-from opendirector.domain.zhipu_speech import validate_zhipu_speech_input
+from opendirector.domain.providers.moss_image import validate_moss_image_prompt, validate_moss_image_size
+from opendirector.domain.providers.moss_speech import validate_moss_speech_input
+from opendirector.domain.providers.omni_capabilities import RequestConstraints
+from opendirector.domain.providers.zhipu_speech import validate_zhipu_speech_input
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.request_constraints import constraint_failure
+from opendirector.domain.providers.request_constraints import constraint_failure
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
 from opendirector.integrations.reference_inputs import data_uri, image_type, request_size
@@ -984,13 +985,19 @@ class VllmOmniDepth(ModelAdapter):
 
         async def work():
             # Depth runs in 32-frame windows; a 26-second 720P clip took about 30 s on one H200 (Small).
-            async with _client(self, config, timeout=1800) as client:
-                async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
-                                         data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
-                                         extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
-                    # Base64 inflates the MP4 by a third.
-                    value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
-                                                     limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
+            try:
+                async with _client(self, config, timeout=1800) as client:
+                    async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
+                                             data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
+                                             extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
+                        value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
+                                                         limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+                failure = GenerationError(GenerationFailure(
+                    stage='prepare', category='local', message='无法连接深度模型服务，深度请求未发送。',
+                    suggestion='请检查模型服务和端口转发，连接恢复后再试。'), status=503)
+                failure.code = 'tool_depth_unreachable'
+                raise failure from None
             meters = (float(value['depth_min']), float(value['depth_max'])) if value['metric'] is True else None
             return base64.b64decode(value['video'], validate=True), meters
         data, meters = await _call('submit', work)
