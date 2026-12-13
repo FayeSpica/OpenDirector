@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 bin=${1:?expected runtime/bin}
+scripts=$(cd "$(dirname "$0")" && pwd)
+(cd "$bin/ffmpeg-licenses" && shasum -a 256 -c "$scripts/notices.sha256")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export PATH=/usr/bin:/bin

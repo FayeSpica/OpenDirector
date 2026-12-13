@@ -8,6 +8,8 @@ See [Desktop architecture](../architecture/desktop.md) for the processes, projec
 
 Build on the target OS and architecture with Node.js from `.nvmrc`, npm, uv and a self-contained media directory. On macOS arm64, install the Xcode command line tools, pkgconf, CMake, Ninja and Meson. Run `bash apps/desktop/scripts/ffmpeg-mac/build.sh "$PWD/build-media"` from the repository root with a new output path. Substitute its absolute path below. FFmpeg 6.1.1 and ffprobe load the same libraries from their own directory. Installation needs no dependency downloads. On Windows x64, run `./apps/desktop/scripts/ffmpeg-win/fetch.ps1 build-media` in PowerShell and set `$env:OPENDIRECTOR_FFMPEG_DIR = "$PWD/build-media/bin"`. Windows installers include the en-US and zh-CN Electron language packs. The smoke test also launches with an unavailable locale and checks both application languages. The pinned FFmpeg 6.1.2 build shares eight DLLs with ffprobe. Run `npm run pack:windows --prefix apps/desktop` for the solid NSIS offline installer without differential update metadata.
 
+The macOS build retrieves notices missing from six MacPorts packages at build time. When changing a version in `ports.sha256`, verify the corresponding upstream files and update `notices.sha256`. Both the build and installed app checks verify the files. Installation remains offline.
+
 ```bash
 npm ci --prefix apps/desktop
 npm test --prefix apps/desktop

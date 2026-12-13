@@ -14,8 +14,8 @@ curl -fsSL --retry 3 https://distfiles.macports.org/ffmpeg/ffmpeg-6.1.1.tar.xz -
 echo '8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968  source.tar.xz' | shasum -a 256 -c -
 tar xf source.tar.xz
 bash "$scripts/deps.sh"
+bash "$scripts/notices.sh" licenses
 cp -R licenses "$output/"
-cp -R "$scripts/licenses/" "$output/licenses/"
 d=$PWD/local
 a=$PWD/aux1/prefix
 b=$PWD/aux2/prefix
