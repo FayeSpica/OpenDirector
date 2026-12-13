@@ -13,7 +13,7 @@ from opendirector.domain.rule_facts import SERVICE_VOICE_PATTERN
 from .base import Contract
 
 ModelKind = Literal['agent', 'image', 'video', 'audio', 'vision']
-Protocol = Literal['openai', 'volcengine', 'higgsfield_open', 'opendev_magi', 'bigmodel_video', 'happywan_video', 'kling_video', 'minimax_video_v2', 'vllm_omni', 'vllm_omni_segmentation', 'vllm_omni_music', 'vllm_omni_depth', 'vllm_omni_score', 'vllm_omni_bodies', 'comfyui']
+Protocol = Literal['openai', 'volcengine', 'higgsfield_open', 'opendev_magi', 'bigmodel_video', 'happywan_video', 'kling_video', 'minimax_video_v2', 'vllm_omni', 'vllm_omni_segmentation', 'vllm_omni_music', 'vllm_omni_depth', 'vllm_omni_score', 'vllm_omni_bodies', 'vllm_omni_asr', 'comfyui']
 VideoMode = Literal['first_frame', 'reference', 'continuation', 'control', 'edit', 'extend']
 ImageQuality = Literal['auto', 'low', 'medium', 'high']
 Count = Annotated[int, Field(strict=True, ge=0)]

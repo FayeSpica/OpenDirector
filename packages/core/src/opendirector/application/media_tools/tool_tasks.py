@@ -44,10 +44,12 @@ def _model_label(config):
 
 
 def output_item_id(task, index, kind):
+    canvas = task.get('canvas') or {}
+    if task.get('tool') == 'audio-transcribe' and canvas.get('targetKind') == 'text' and index > 0:
+        return None
     outputs = task.get('outputs', [])
     if index < len(outputs) and outputs[index].get('canvasItemId'):
         return outputs[index]['canvasItemId']
-    canvas = task.get('canvas') or {}
     if index == 0 and canvas.get('targetNodeId') and canvas.get('targetKind') == kind:
         return canvas['targetNodeId']
     return str(uuid5(UUID(task['id']), f'canvas-output-{index}'))
@@ -58,6 +60,7 @@ class ToolTasks(ToolTaskLifecycle):
         self.store, self.configs, self.assets = store, configs, assets
         self.transport, self.poll_interval = transport, poll_interval
         self.jobs: dict[tuple[str, str], asyncio.Task] = {}
+        self.model_jobs = {}
         self.limit = asyncio.Semaphore(concurrency)
         self.projects = projects
         self.availability = availability or ModelAvailability(configs)
@@ -118,7 +121,7 @@ class ToolTasks(ToolTaskLifecycle):
         public = next((item for item in candidates if item['id'] == chosen), None) if chosen else (candidates[0] if candidates else None)
         if public is None:
             raise MissingToolModelError(capability)
-        config = self.configs.resolve(public['id'], public['kind'])
+        config = self.configs.resolve(public['id'], public['kind'], require_running=True)
         return config, adapter_for(config, self.transport, self.poll_interval)
 
     async def selection_preview(self, project_id, value, session):
@@ -426,7 +429,12 @@ class ToolTasks(ToolTaskLifecycle):
                 if records is not None and key not in self.jobs:
                     job = asyncio.create_task(self._run(task, directory, records))
                     self.jobs[key] = job
-                    job.add_done_callback(lambda done: self.jobs.pop(key, None) if self.jobs.get(key) is done else None)
+                    self.model_jobs[key] = set(task['modelConfigIds'].values())
+                    def finished(done):
+                        if self.jobs.get(key) is done:
+                            self.jobs.pop(key, None)
+                            self.model_jobs.pop(key, None)
+                    job.add_done_callback(finished)
                 return task
             finally:
                 self.accepting.discard(key)
@@ -539,6 +547,10 @@ class ToolTasks(ToolTaskLifecycle):
                     config, adapter = frozen_model('video.body_capture')
                     return await self._model_call(task, 'video.body_capture', lambda _: adapter.bodies(config, request))
 
+                async def transcription_model(request):
+                    config, adapter = frozen_model('audio.transcribe')
+                    return await self._model_call(task, 'audio.transcribe', lambda _: adapter.transcribe(config, request))
+
                 keeps_layout, edit_max_images = True, 1
                 if 'image.edit' in task['requires']:
                     _, painter = frozen_model('image.edit')
@@ -562,7 +574,7 @@ class ToolTasks(ToolTaskLifecycle):
                                       annotation=annotation, edit_max_images=edit_max_images,
                                       native_mask=task.get('imageExecutionPolicy') is not None and task.get('imageExecution', {}).get('mode') == 'native_mask',
                                       segment_available='image.segment' in task['requires'], depth_model=depth_model,
-                                      camera_model=camera_model, body_model=body_model)
+                                      camera_model=camera_model, body_model=body_model, transcription_model=transcription_model)
                 outputs = await spec.recipe(context)
                 # Preserve already-produced bytes even if cancellation arrives
                 # during registration. Each asset is checkpointed independently.

@@ -23,7 +23,7 @@ WIDTH, HEIGHT = 1344, 768
 # vLLM-Omni starts an edit at step int(steps * (1 - strength)), so 9 steps would
 # start a strong edit from almost pure noise.
 SAMPLING = {'num_inference_steps': 9, 'guidance_scale': 0.0}
-SAMPLING_FIELDS = ('num_inference_steps', 'guidance_scale')
+SAMPLING_FIELDS = ('num_inference_steps', 'guidance_scale', 'flow_shift')
 
 
 class VllmOmniImageGeneration:

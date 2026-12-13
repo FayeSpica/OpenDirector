@@ -76,16 +76,21 @@ def freeze_inputs(service, project_id, value):
         if (first.kind not in {'image', 'video'} or box['x'] < 0 or box['y'] < 0 or box['width'] <= 0 or box['height'] <= 0
                 or box['x'] + box['width'] > first.metadata.width or box['y'] + box['height'] > first.metadata.height):
             raise ProjectError('选区矩形超出实际来源媒体。', 422)
-    target = None
+    target = intent = None
     if canvas and canvas.get('targetNodeId'):
         target = editable(snapshot, canvas['targetNodeId'])
-        if target.kind != canvas['targetKind'] or target.binding.role != 'empty':
+        intent = target_intent(snapshot, target)
+        spec = intent['spec'] or {}
+        if (target.kind != canvas['targetKind'] or target.binding.role != 'empty'
+                or (target.kind == 'text') != (value['tool'] == 'audio-transcribe')
+                or (target.kind == 'text' and (target.binding.manualText or intent['references']
+                    or spec.get('prompt') or spec.get('modelConfigId') or spec.get('promptContent')))):
             raise ProjectError('工具结果占位节点已变化。', 409)
     return dict(draftSnapshot=document.model_dump(mode='json') if document else None,
                 draftBinding=value.get('draft'), sourceAssets=sources,
                 auxiliaryAssets=auxiliary_assets,
                 targetSnapshot=target.model_dump(mode='json') if target else None,
-                targetIntent=target_intent(snapshot, target) if target else None)
+                targetIntent=intent)
 
 
 def _numbered(title):
@@ -110,6 +115,15 @@ def result_title(snapshot, base, used=(), exclude=None):
     return f'{family} {max(numbers) + 1}'
 
 
+def unchanged_placeholder(snapshot, task, target):
+    saved = task.get('targetSnapshot')
+    if not saved or target.binding.role != 'empty':
+        return False
+    presentation = {'revision', 'position', 'width', 'height', 'zIndex'}
+    return (target.model_dump(mode='json', exclude=presentation) == {k:v for k,v in saved.items() if k not in presentation}
+            and target_intent(snapshot, target) == task.get('targetIntent'))
+
+
 def release_placeholder(service, task, session=None):
     """Release only the accepted task's unchanged target; never infer UI defaults."""
     snapshot = service.projects.snapshot(task['projectId'])
@@ -117,12 +131,7 @@ def release_placeholder(service, task, session=None):
     target = next((item for item in snapshot.canvasItems if saved and str(item.id) == saved['id']), None)
     if not target or not target.visible or target.binding.role != 'empty':
         return 'unplaced'
-    # Layout is presentation. Creative changes, parent/lock changes and attached
-    # configuration edits remain protected even when the task has failed.
-    presentation = {'revision', 'position', 'width', 'height', 'zIndex'}
-    current = target.model_dump(mode='json')
-    if ({k:v for k,v in current.items() if k not in presentation} != {k:v for k,v in saved.items() if k not in presentation}
-            or target_intent(snapshot, target) != task.get('targetIntent')):
+    if not unchanged_placeholder(snapshot, task, target):
         return 'unplaced'
     try:
         editable(snapshot, target.id)
@@ -145,10 +154,12 @@ def publish_outputs(service, task, session, policy):
     operations, versions = [], {}
     # Recover a committed publication before consulting subsequently edited
     # sources. Hidden outputs stay hidden on automatic acknowledgement.
-    if policy == 'if_current' and task['outputs'] and all(
+    canvas_outputs = [(index, output) for index, output in enumerate(task['outputs'])
+                      if output_item_id(task, index, output['kind']) is not None]
+    if policy == 'if_current' and canvas_outputs and all(
             (item := next((item for item in snapshot.canvasItems if str(item.id) == output_item_id(task, index, output['kind'])), None)) is not None
             and (asset := current_asset(snapshot, item)) is not None and str(asset.id) == output['id']
-            for index, output in enumerate(task['outputs'])):
+            for index, output in canvas_outputs):
         return 'placed'
     def unplaced():
         return release_placeholder(service, task, session)
@@ -182,7 +193,7 @@ def publish_outputs(service, task, session, policy):
     if policy == 'if_current' and not matching:
         return unplaced()
     titles = []
-    for index, output in enumerate(task['outputs']):
+    for index, output in canvas_outputs:
         item_id = UUID(output_item_id(task, index, output['kind']))
         item = next((item for item in snapshot.canvasItems if item.id == item_id), None)
         asset = service.assets.assets.get(task['projectId'], output['id'])
@@ -191,7 +202,8 @@ def publish_outputs(service, task, session, policy):
             saved = task.get('targetSnapshot')
             pristine = saved and str(item.id) == saved['id'] and item.binding.role == 'empty' and item.title == saved['title'] and target_intent(snapshot, item) == task.get('targetIntent')
             allowed_hidden = policy == 'explicit' and task.get('placement') == 'unplaced' and pristine and not item.visible and item.revision == saved['revision'] + 1
-            if not pristine or (item.revision != saved['revision'] and not allowed_hidden) or (not item.visible and not allowed_hidden):
+            moved_text = item.kind == 'text' and item.visible and unchanged_placeholder(snapshot, task, item)
+            if not pristine or (item.revision != saved['revision'] and not allowed_hidden and not moved_text) or (not item.visible and not allowed_hidden):
                 if policy == 'if_current':
                     return unplaced()
                 # Publish separately when the user edited the placeholder.

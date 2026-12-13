@@ -89,7 +89,7 @@ class GenerationProviders(VolcengineGeneration):
             return self.minimax_video
         profile = input_rules(config)['profile'] if config else None
         return {'vllm-omni-h3': self.vllm_omni, 'vllm-omni-image': self.vllm_omni_image,
-                'vllm-omni-qwen-image': self.vllm_omni_image}.get(profile)
+                'vllm-omni-qwen-image': self.vllm_omni_image, 'vllm-omni-moss-image': self.vllm_omni_image}.get(profile)
 
     def prepare_inputs(self, project_id, node, config, *, complete=True):
         adapter = self._profile_adapter(config)
@@ -98,6 +98,8 @@ class GenerationProviders(VolcengineGeneration):
         return super().prepare_inputs(project_id, node, config, complete=complete)
 
     def validate(self, kind, config):
+        if config.get('protocol') == 'vllm_omni_asr':
+            raise ProjectError('语音识别模型仅用于转录，请选择语音合成模型。', code='transcription_generation')
         if input_rules(config)['profile'] == 'vllm-omni-segmentation':
             raise ProjectError('视觉分割模型仅用于选区、分割和抠像，请选择生成模型。')
         if input_rules(config)['profile'] == 'vllm-omni-depth':

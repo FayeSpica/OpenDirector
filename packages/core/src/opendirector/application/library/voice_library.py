@@ -44,7 +44,7 @@ class VoiceLibrary:
         self.configs, self.transport, self.resolve_public = configs, transport, resolve_public
 
     def _config(self, model_config_id):
-        config = dict(self.configs.resolve(str(model_config_id), 'audio'))
+        config = dict(self.configs.resolve(str(model_config_id), 'audio', require_running=True))
         capabilities = voice_library_capabilities(config)
         if capabilities is None: raise voice_error('voice_library_unsupported', 409)
         return config, capabilities

@@ -108,6 +108,7 @@ try {
   logOffset = log.length;
   if (result !== 0 || !latest) throw new Error(`Packaged desktop smoke failed on launch ${attempt + 1} (${result}):\n${log}`);
   const receipt = JSON.parse(latest.slice(6));
+  if (!receipt.reactivationDuringShutdown) throw new Error('Activation during window teardown was not verified');
   if (process.platform !== 'win32') {
     if (receipt.inheritedUserPath?.status !== 'ready' || !receipt.inheritedUserPath?.models?.includes('smoke/smoke-model')) {
       throw new Error(`Desktop Host did not inherit user shell PATH: ${JSON.stringify(receipt.inheritedUserPath)}`);

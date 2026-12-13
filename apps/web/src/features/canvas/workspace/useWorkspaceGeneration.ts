@@ -43,7 +43,7 @@ import {
 } from "../workspaceInteraction.ts";
 import { generationPrepareBlock } from "./entryPoints.ts";
 import { JobFailureNotifications } from "./jobFailureNotifications.ts";
-import { CANVAS_TOOLS, type CanvasToolTask } from "../../media-tools/toolCatalog";
+import { CANVAS_TOOLS, toolModelConfigIds, type CanvasToolTask } from "../../media-tools/toolCatalog";
 
 import { translateToolText } from "../../media-tools/toolText.ts";
 import { imagePresetsFromFields, presetImageTitles, presetSkillText } from "../../assistant/promptSkill.ts";
@@ -384,7 +384,7 @@ export function useWorkspaceGeneration(
         outputKind,
         title,
         targetNodeId,
-        snapshotModel(outputKind).settings,
+        outputKind === "text" ? undefined : snapshotModel(outputKind).settings,
       );
       if (pending.error) {
         notify(pending.error);
@@ -459,11 +459,7 @@ export function useWorkspaceGeneration(
           tool: task.tool,
           sources,
           parameters: task.parameters,
-          modelConfigIds:
-            typeof task.parameters.imageModelConfigId === "string" &&
-            task.parameters.imageModelConfigId
-              ? { "image.edit": task.parameters.imageModelConfigId }
-              : undefined,
+          modelConfigIds: toolModelConfigIds(task),
           annotatedDataUrl: sources[0]
             ? await imageAnnotationPayload(
                 task,
@@ -478,6 +474,12 @@ export function useWorkspaceGeneration(
       );
       Object.assign(run, submitted);
       updateJob(id, { taskId: submitted.taskId });
+      const current = historyRef.current.present;
+      if (outputKind === "text" && mounted.current && current.id === origin.documentId &&
+          rt.selectedRef.current[0] === origin.nodeId) {
+        const pair = current.nodes.filter((node) => node.id === origin.nodeId || node.id === targetNodeId);
+        if (pair.length === 2) rt.revealCreatedNodes.current(pair, current.nodes);
+      }
       setJobs(await readJobs());
     } catch (error) {
       const uncertain = error instanceof ToolSubmissionError && error.uncertain;

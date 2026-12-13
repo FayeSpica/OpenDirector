@@ -952,6 +952,7 @@ export function AssistantPanel({
               includeAgent={false}
               models={catalog.models}
               selections={value.modelSelections}
+              onStartLocal={catalog.localModels.start}
               disabled={readOnly || !chat.loaded || !catalog.connected}
               onChange={chat.selectMediaModel}
               onConfigure={onOpenSettings}

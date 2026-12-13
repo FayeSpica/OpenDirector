@@ -82,7 +82,7 @@ class ProviderMedia:
 
     def frozen_model(self, frozen):
         """Credentials for a helper model an accepted job froze, while its connection is unchanged."""
-        config = self.runtime.configs.resolve(frozen['id'], frozen['kind'])
+        config = self.runtime.configs.resolve(frozen['id'], frozen['kind'], require_running=True)
         if any(config.get(key) != frozen.get(key) for key in SNAPSHOT_KEYS):
             raise ProjectError('已接受任务的扒谱模型配置已变化，请新建尝试。', 409)
         return config
@@ -225,6 +225,8 @@ class CreationGeneration(GenerationRuntime):
         if spec.kind == 'image':
             from opendirector.domain.media.image_output import resolve_image_output
             params['size'] = resolve_image_output(config, input_rules(config), intent)
+            if input_rules(config)['profile'] == 'vllm-omni-moss-image':
+                params.update(num_inference_steps=50, guidance_scale=3.0, flow_shift=5.0)
             if input_rules(config)['profile'] == 'openai-gpt-image' and spec.parameters.quality != 'auto':
                 params['quality'] = spec.parameters.quality
             if (input_rules(config)['profile'] == 'vllm-omni-image'
@@ -423,7 +425,7 @@ class CreationGeneration(GenerationRuntime):
             if mode not in {'submit', 'remote', 'download', 'local'} or latest.cancelRequested and (latest.remoteCancellation == 'confirmed' or mode == 'submit'):
                 return
             if mode in {'submit', 'remote'} and config is None:
-                config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'])
+                config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
             token = _INPUTS.set(latest)
             await super()._run(task, pinned, config, mode)
         finally:
@@ -456,7 +458,7 @@ class CreationGeneration(GenerationRuntime):
         resolved_inputs=None,
     ):
         if resolved_inputs is None:
-            config = self.configs.resolve(str(spec.modelConfigId), 'agent' if spec.kind == 'text' else spec.kind)
+            config = self.configs.resolve(str(spec.modelConfigId), 'agent' if spec.kind == 'text' else spec.kind, require_running=True)
             public = ModelConfigPublic.from_service(config, self.availability.effective_input_rules(config))
             effective_spec, resolved = current_generation_inputs(snapshot, spec, public.inputRules)
             effective_spec = execution_spec(effective_spec, resolved, public.inputRules)
@@ -594,7 +596,7 @@ class CreationGeneration(GenerationRuntime):
                 issues.append({'code': 'invalid_input', 'message': '请选择生成模型。', 'objectId': str(spec.id)})
             else:
                 try:
-                    config = self.configs.resolve(str(spec.modelConfigId), 'agent' if spec.kind == 'text' else spec.kind)
+                    config = self.configs.resolve(str(spec.modelConfigId), 'agent' if spec.kind == 'text' else spec.kind, require_running=True)
                     rules_dict = self.availability.effective_input_rules(config)
                     public = ModelConfigPublic.from_service(config, rules_dict)
                     by_connection[public.connectionType] = by_connection.get(public.connectionType, 0) + 1
@@ -729,14 +731,14 @@ class CreationGeneration(GenerationRuntime):
         capability_failure = None
         if voice_spec is not None and voice_spec.modelConfigId:
             try:
-                capability_config = self.configs.resolve(str(voice_spec.modelConfigId), 'agent' if voice_spec.kind == 'text' else voice_spec.kind)
+                capability_config = self.configs.resolve(str(voice_spec.modelConfigId), 'agent' if voice_spec.kind == 'text' else voice_spec.kind, require_running=True)
                 capability_identity = self.availability.prepare(capability_config)
             except ProjectError as error:
                 capability_failure = error
         voice_config, voice_failure = None, None
         if voice_spec is not None and voice_spec.kind == 'audio' and voice_spec.parameters.creationType == 'audio':
             try:
-                voice_config = self.configs.resolve(str(voice_spec.modelConfigId), 'audio')
+                voice_config = self.configs.resolve(str(voice_spec.modelConfigId), 'audio', require_running=True)
                 public = ModelConfigPublic.from_service(voice_config, input_rules(voice_config))
                 prepared_spec, references = current_generation_inputs(initial, voice_spec, public.inputRules)
                 validate_generation(prepared_spec, public, references)
@@ -969,7 +971,7 @@ class CreationGeneration(GenerationRuntime):
                 except ContractError:
                     eligible = False
             try:
-                selected = self.configs.resolve(str(current_spec.modelConfigId), current_job.inputSnapshot.model.kind)
+                selected = self.configs.resolve(str(current_spec.modelConfigId), current_job.inputSnapshot.model.kind, require_running=True)
                 model = current_job.inputSnapshot.model
                 eligible = eligible and (selected['url'], selected['modelId'], selected['protocol'], selected.get('videoAdapter', 'auto')) == (model.url, model.modelId, model.protocol, model.videoAdapter)
             except ProjectError:
@@ -1067,7 +1069,7 @@ class CreationGeneration(GenerationRuntime):
         config = None
         if mode != 'local':
             try:
-                config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'])
+                config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 valid = (config['url'], config['modelId'], config['protocol'], config.get('videoAdapter', 'auto')) == (task['baseURL'], task['model'], task['protocol'], job.inputSnapshot.model.videoAdapter)
                 if valid and job.inputSnapshot.spec.kind == 'audio' and job.inputSnapshot.spec.parameters.voiceSelection is not None:
                     from opendirector.domain.voices import voice_library_capabilities
@@ -1098,7 +1100,7 @@ class CreationGeneration(GenerationRuntime):
         if job and job.externalTaskId and (worker is None or worker.future.cancelled()) and job.status not in {'succeeded', 'cancelled'}:
             task = self.task(job)
             try:
-                config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'])
+                config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 if (config['url'], config['modelId'], config['protocol']) != (task['baseURL'], task['model'], task['protocol']):
                     raise ProjectError('原模型配置已变化，供应商取消未确认。', 409)
                 trace_token = MODEL_JOB_CONTEXT.set((str(project_id), str(job_id)))

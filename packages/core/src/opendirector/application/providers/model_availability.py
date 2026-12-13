@@ -69,6 +69,8 @@ def requests_for(config, *, inputs=None):
                 for profile in profiles]
     if kind == 'audio' and protocol in {'openai', 'vllm_omni_music'}:
         return [request('speech', 'lyrics_to_music' if protocol == 'vllm_omni_music' else 'text_to_speech', '/audio/speech', 'audio')]
+    if kind == 'audio' and protocol == 'vllm_omni_asr':
+        return [request('transcription', 'audio_to_text', '/audio/transcriptions', 'text')]
     return []
 
 
@@ -150,6 +152,8 @@ def generation_request(config, spec, references, *, parameters=None):
 def tool_request(config, capability, *, actual=False):
     if config['kind'] == 'video' and config.get('protocol') == 'volcengine':
         return None
+    if capability == 'audio.transcribe' and config.get('protocol') == 'vllm_omni_asr' and config['kind'] == 'audio':
+        return replace(requests_for(config)[0], inputs=frozenset({'audio'}), input_counts=(('audio', 1),))
     # RGBA cutout sends an image edit with background=transparent. Its adapter
     # still decides whether cutout is offered; the contract has no cutout profile.
     upstream_capability = 'image.edit' if capability == 'image.cutout' else capability

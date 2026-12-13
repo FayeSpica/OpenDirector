@@ -9,6 +9,8 @@ from ..providers.bigmodel_image import BIGMODEL_IMAGE_OUTPUTS
 
 
 def image_outputs(config, profile):
+    if profile == 'vllm-omni-moss-image':
+        return [dict(aspectRatio='1:1', size=size) for size in ('512x512', '1024x1024')]
     if profile == 'bigmodel-glm-image':
         return [dict(aspectRatio=ratio, size=size) for ratio, size in BIGMODEL_IMAGE_OUTPUTS]
     if profile == 'minimax-h3-image':

@@ -18,8 +18,10 @@ from opendirector.domain.providers.capabilities import Capability
 from opendirector.domain.providers.capability_messages import english_capability_message, missing_tool_model_message
 
 from opendirector.domain.creation.assets import ASSET_DOWNLOAD_ENGLISH
+from opendirector.domain.providers.local_models import ERRORS as LOCAL_MODEL_ERRORS
 
 ENGLISH_BY_CODE = {
+    "canvas_position_space_required": "Specify canvas or parent positionSpace when creating an item inside a group.",
     "h3_timeline_guides_single_model": "Configure native timeline guides for one FastH3 model at a time.",
     "h3_timeline_guides_mixed": "Use either generated-video guides or standalone keyframes for this segment.",
     "workflow_assembly_busy": "This assembly run is already processing. Wait for its result.",
@@ -51,6 +53,9 @@ ENGLISH_BY_CODE = {
     'local_h3_uninstall_empty': 'Select at least one local model item to remove.',
     'local_h3_path': 'That install path cannot be used. Choose an empty absolute folder.',
     'local_h3_folder_picker': 'The folder picker could not be opened.',
+    'transcription_source': 'Provide one audio or video recording.',
+    'transcription_generation': 'Speech recognition models serve the transcription tool. Choose a speech synthesis model for generation.',
+    **{code: text[1] for code, text in LOCAL_MODEL_ERRORS.items()},
     'model_storage_invalid': 'The object storage settings are not valid. Check the access key, secret key, bucket and region.',
     'model_storage_incomplete': 'Object storage needs an access key, secret key, bucket and region. Fill in all four or leave them empty.',
     'video_compression_preset': 'Choose a valid compression preset.',

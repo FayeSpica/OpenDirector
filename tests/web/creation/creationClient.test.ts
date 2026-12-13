@@ -2226,3 +2226,26 @@ test("cancelling a link import while its registration receipt is pending keeps t
     globalThis.fetch = original;
   }
 });
+
+test("new grouped UI nodes declare parent coordinates without shifting their positions", async () => {
+  const snapshot = empty();
+  const client = new CommandCapture(snapshot.project.id);
+  client.install(snapshot);
+  const projection = new CreationProjection(client);
+  projection.basis = snapshot;
+  projection.baseline = { ...createDocument(), id: client.id };
+  const group = createNode("group", { x: 400, y: 300 });
+  const image = { ...createNode("image", { x: 50, y: 50 }), parentId: group.id };
+  const video = { ...createNode("video", { x: 430, y: 50 }), parentId: group.id };
+  const document = { ...createDocument(), id: client.id, nodes: [group, image, video] };
+  const prepared = await projection.prepare(document);
+  const shows = prepared.operations.filter(operation => operation.type === "canvas.show");
+  assert.equal(shows.length, 3);
+  for (const node of [image, video]) {
+    const show = shows.find(operation => operation.payload.item.id === node.id);
+    assert.ok(show);
+    assert.equal(show.payload.positionSpace, "parent");
+    assert.equal(show.payload.item.parentId, group.id);
+    assert.deepEqual(show.payload.item.position, node.position);
+  }
+});

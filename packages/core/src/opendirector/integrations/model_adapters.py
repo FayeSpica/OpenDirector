@@ -454,9 +454,11 @@ class OpenAIImages(ModelAdapter):
     OPENAI_SIZES = ((1024, 1024), (1536, 1024), (1024, 1536))
 
     def __init__(self, transport=None, poll_interval=3, *, free_size=False, max_edge=1536, grid=16, strength=False, max_images=1,
-                 transparent=False, response_format=True, reference_field='image', image_policy=None, legacy_image_policy=False):
+                 transparent=False, response_format=True, reference_field='image', image_policy=None, legacy_image_policy=False,
+                 request_timeout=240):
         super().__init__(transport, poll_interval)
         self.free_size, self.max_edge, self.grid = free_size, max_edge, grid
+        self.request_timeout = request_timeout
         # img2img services honour strength; instruction editors ignore it.
         self.strength, self.max_images = strength, max_images
         # gpt-image omits `response_format`: it is documented base64 output only.
@@ -525,7 +527,7 @@ class OpenAIImages(ModelAdapter):
         fields = {key: value for key, value in parameters.items() if key not in {'width', 'height'}}
 
         async def work():
-            async with _client(self, config) as client:
+            async with _client(self, config, timeout=self.request_timeout) as client:
                 if not images:
                     payload = {'model': config['modelId'], 'prompt': request.prompt, **fields}
                     async with client.stream('POST', endpoint(config['url'], '/images/generations'),
@@ -1154,6 +1156,9 @@ def adapter_for(config, transport=None, poll_interval=3, *, image_policy=None, l
         return VllmOmniBodies(transport, poll_interval)
     if profile == 'vllm-omni-score':
         return VllmOmniScore(transport, poll_interval)
+    if profile == 'vllm-omni-asr':
+        from .speech_transcription import SpeechTranscription
+        return SpeechTranscription(transport, poll_interval)
     if kind == 'agent':
         return OpenAIChat(transport, poll_interval)
     if profile == 'bigmodel-glm-image':
@@ -1168,6 +1173,11 @@ def adapter_for(config, transport=None, poll_interval=3, *, image_policy=None, l
         return MinimaxSpeech(transport, poll_interval)
     if profile == 'zhipu-speech':
         return ZhipuSpeech(transport, poll_interval)
+    if kind == 'image' and profile == 'vllm-omni-moss-image':
+        adapter = OpenAIImages(transport, poll_interval, free_size=True, max_edge=1024,
+                               request_timeout=1800, **image_options)
+        adapter.capabilities = frozenset({'image.generate'})
+        return adapter
     if kind == 'image' and profile == 'vllm-omni-image':
         return OpenAIImages(transport, poll_interval, free_size=True, strength=True, **image_options)
     if kind == 'image' and profile == 'vllm-omni-qwen-image':

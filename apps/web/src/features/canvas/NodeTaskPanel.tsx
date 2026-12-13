@@ -353,7 +353,7 @@ export function NodeTaskPanel({
       </div>
       <p className="cw-node-task-note">
         {runnable
-          ? (errors[0] ?? t("tools.nodeTask.remoteNote"))
+          ? (errors[0] ?? (tool === "audio-transcribe" ? t("localModels.transcribeDescription") : t("tools.nodeTask.remoteNote")))
           : `${toolReasonText(capability?.reason, t) ?? t("tools.nodeTask.unavailable")} ${t("tools.nodeTask.saveHint")}`}
       </p>
       <footer>

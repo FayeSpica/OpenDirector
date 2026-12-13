@@ -1,6 +1,8 @@
 """Local API process entrypoint and shared console logging configuration."""
 import argparse
 import os
+import sys
+import threading
 
 import uvicorn
 
@@ -34,6 +36,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Run the OpenDirector API')
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--log-level', choices=('debug', 'info', 'warning', 'error', 'critical'), default='info')
+    parser.add_argument('--parent-control', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     workspace = data_root()
     discovery = None
@@ -54,9 +57,18 @@ def main() -> None:
                 remove_server_discovery(discovery, pid=os.getpid())
 
     config = uvicorn.Config('opendirector_api.main:create_app', factory=True, host='127.0.0.1', port=args.port,
-                            log_config=logging_config(args.log_level))
+                            log_config=logging_config(args.log_level), timeout_graceful_shutdown=10)
+    server = LocalServer(config)
+    if args.parent_control:
+        def watch_parent():
+            try:
+                while os.read(sys.stdin.fileno(), 1):
+                    pass
+            finally:
+                server.should_exit = True
+        threading.Thread(target=watch_parent, name='opendirector-parent-watch', daemon=True).start()
     try:
-        LocalServer(config).run()
+        server.run()
     finally:
         remove_server_discovery(discovery, pid=os.getpid())
 

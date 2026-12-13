@@ -543,6 +543,8 @@ export function NodeSelectionToolbar({
   } else if (editLabels[node.type]) {
     addEditor("edit", t(editLabels[node.type]!), node.type, "default");
   }
+  if (hasMedia && (node.type === "audio" || node.type === "video"))
+    addTool("audio-transcribe", t("localModels.transcribeTitle"), "text");
   if (onAssistant && node.type !== "group" && hasNodeActions)
     editing.push({
       id: "assistant",

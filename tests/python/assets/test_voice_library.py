@@ -21,7 +21,7 @@ def config(model='MOSS-TTS-Nano', **patch):
 
 class Configs:
     def __init__(self, value): self.value = value
-    def resolve(self, identity, kind):
+    def resolve(self, identity, kind, *, require_running=False):
         assert identity == self.value['id'] and kind == 'audio'
         return self.value
 

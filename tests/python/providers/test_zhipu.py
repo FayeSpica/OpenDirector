@@ -76,7 +76,7 @@ def wav(seconds=5.0, rate=24000):
 
 class Configs:
     def __init__(self, value): self.value = value
-    def resolve(self, identity, kind):
+    def resolve(self, identity, kind, *, require_running=False):
         assert identity == self.value['id'] and kind == 'audio'
         return self.value
 

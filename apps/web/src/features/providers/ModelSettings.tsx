@@ -1,5 +1,6 @@
 import { ModelAvailabilityCard } from "./ModelAvailabilityCard";
 import { ModelSetup } from "./ModelSetup";
+import { LocalModelsPanel } from "./LocalModelsPanel";
 import { ModelLogo } from "./ModelLogo";
 import { providerLabel } from "./providerPresets";
 import { useEffect, useState } from "react";
@@ -45,9 +46,10 @@ export function ModelSettings({
   };
   const models = catalog.models.filter(
     (model) =>
-      model.kind === category ||
-      ((category === "image" || category === "video") &&
-        model.kind === "vision"),
+      !model.localDeployment &&
+      (model.kind === category ||
+        ((category === "image" || category === "video") &&
+          model.kind === "vision")),
   );
   const services = models.filter(
     (model, index) =>
@@ -58,7 +60,8 @@ export function ModelSettings({
   const visibleIds = models.map((model) => model.id).join(",");
   const checkAvailability = catalog.refreshAvailability;
   useEffect(() => {
-    if (visibleIds && catalog.connected) void checkAvailability(visibleIds.split(","));
+    if (visibleIds && catalog.connected)
+      void checkAvailability(visibleIds.split(","));
   }, [visibleIds, catalog.connected, checkAvailability]);
   return (
     <div className="cw-model-settings">
@@ -96,7 +99,11 @@ export function ModelSettings({
               </button>
             </div>
             {tab === "local" ? (
-              <LocalModelSettings catalog={catalog} />
+              catalog.localModels.snapshot?.device.platform === "Windows" ? (
+                <LocalModelSettings catalog={catalog} />
+              ) : (
+                <LocalModelsPanel client={catalog.localModels} initialKind={category} />
+              )
             ) : category === null ? (
               <ModelSetup catalog={catalog} onClose={onClose} onConfigure={setCategory} />
             ) : (
@@ -105,7 +112,9 @@ export function ModelSettings({
               className="cw-model-categories"
               aria-label={t("models.categories")}
             >
-              <button type="button" onClick={() => setCategory(null)}>{t("modelSetup.overview")}</button>
+              <button type="button" onClick={() => setCategory(null)}>
+                {t("modelSetup.overview")}
+              </button>
               {MODEL_KINDS.map((item) => (
                 <button
                   key={item.id}
@@ -200,15 +209,26 @@ export function ModelSettings({
                     </div>
                     <details className="cw-model-availability-details">
                       <summary>{t("availability.title")}</summary>
-                      {members.map((member) => <ModelAvailabilityCard key={member.id} title={member.modelId}
-                        value={member.availability} checking={catalog.checkingIds.has(member.id)}
-                        error={member.availability?.reasonCode === "query_failed" ? catalog.availabilityError || undefined : undefined}
-                        onRefresh={() => void catalog.refreshAvailability([member.id], true)} />)}
+                      {members.map((member) => (
+                        <ModelAvailabilityCard
+                          key={member.id}
+                          title={member.modelId}
+                          value={member.availability}
+                          checking={catalog.checkingIds.has(member.id)}
+                          error={
+                            member.availability?.reasonCode === "query_failed"
+                              ? catalog.availabilityError || undefined
+                              : undefined
+                          }
+                          onRefresh={() =>
+                            void catalog.refreshAvailability([member.id], true)
+                          }
+                        />
+                      ))}
                     </details>
                     <div className="cw-model-service-bottom">
                       <span>
-                        {providerLabel(model)}{" "}
-                        ·{" "}
+                        {providerLabel(model)} ·{" "}
                         {model.authMode === "none"
                           ? t("models.service.noKey")
                           : t("models.service.keyConfigured")}

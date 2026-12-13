@@ -10,6 +10,7 @@ _TOOL_OPERATIONS = {
     'image.cutout': 'subject cutout', 'video.generate': 'text-to-video generation',
     'video.first_frame': 'first-frame video generation', 'video.edit': 'video inpainting',
     'audio.speech': 'speech synthesis', 'audio.music': 'music generation', 'audio.score': 'music transcription',
+    'audio.transcribe': 'speech transcription',
     'image.segment': 'image segmentation', 'video.matting': 'video matting',
     'video.motion_capture': 'depth motion capture', 'video.camera': 'camera and scene estimation',
     'video.body_capture': '3D body reconstruction', 'audio.separate': 'audio separation',

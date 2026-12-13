@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from opendirector.application.media_tools.tool_context import Output, Source, ToolContext
+from opendirector.application.media_tools.tool_transcription import transcribe
 from opendirector.application.media_tools.tool_image_edits import (
     dynamic_poster, image_hd, image_presets, inpainting_remove, lighting, multi_size,
     outpaint, panorama, product_replacement, smart_edit, view_control,
@@ -64,6 +65,7 @@ def _preset_select():
             'options': options}
 
 TOOLS: dict[str, ToolSpec] = {item.id: item for item in [
+    ToolSpec('audio-transcribe', ('audio', 'video'), _needs('audio.transcribe'), transcribe),
     ToolSpec('smart-edit', ('image',), _needs('image.edit'), smart_edit),
     ToolSpec('outpaint', ('image',), _needs('image.edit'), outpaint),
     # Normal mode is local, so the catalog lists it available without an image model.

@@ -112,7 +112,7 @@ export function useSelectionPresentation({
     const startingViewport = flow.getViewport();
     const measure = () => {
       const rect = host.getBoundingClientRect();
-      const panels = [...host.querySelectorAll(".cw-side-panel,.cw-assistant-panel:not([hidden])")];
+      const panels = [...host.querySelectorAll(".cw-rail,.cw-side-panel,.cw-assistant-panel:not([hidden])")];
       const canvasRect = canvas?.getBoundingClientRect() ?? rect;
       const canvasOrigin = { x: canvasRect.left - rect.left, y: canvasRect.top - rect.top };
       const canvasLeft = canvasOrigin.x + (rect.width < 700 ? 64 : 80);
@@ -174,7 +174,7 @@ export function useSelectionPresentation({
     if (canvas) observer.observe(canvas);
     if (toolbar.current) observer.observe(toolbar.current);
     if (composer.current) observer.observe(composer.current);
-    for (const panel of host.querySelectorAll(".cw-side-panel,.cw-assistant-panel:not([hidden])")) observer.observe(panel);
+    for (const panel of host.querySelectorAll(".cw-rail,.cw-side-panel,.cw-assistant-panel:not([hidden])")) observer.observe(panel);
     measure();
     return () => observer.disconnect();
   }, [root, canvas, toolbar, composer, measurementKey, scaleComposer]);

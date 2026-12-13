@@ -126,6 +126,8 @@ try {
     await page.unroute(discoveryEndpoint);
   }
   await page.locator(".cw-model-row-toggle").first().click();
+  await page.locator(".cw-model-row-test").first().waitFor();
+  await page.locator(".cw-model-editor .cw-model-availability").first().waitFor();
   await page
     .getByText("Text-to-video / first-last frame / multimodal references", { exact: true }).first()
     .waitFor();

@@ -2381,7 +2381,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "spec": {
@@ -3416,7 +3416,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "itemId": {
@@ -3454,7 +3454,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           }
         },
@@ -3518,7 +3518,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "itemId": {
@@ -3870,7 +3870,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "item": {
@@ -4794,6 +4794,7 @@
               "timeline_bundled_font_fingerprint",
               "timeline_bundled_font_unavailable",
               "invalid_input",
+              "canvas_position_space_required",
               "revision_conflict",
               "version_required",
               "role_restricted",
@@ -10355,6 +10356,7 @@
               "video-compress",
               "video-structure-reference",
               "video-blockout",
+              "audio-transcribe",
               "extract-audio",
               "audio-separation",
               "video-trim",
@@ -10844,6 +10846,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -11040,6 +11043,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -11223,6 +11227,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -11358,6 +11363,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -23501,7 +23507,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "spec": {
@@ -24564,7 +24570,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "itemId": {
@@ -24602,7 +24608,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           }
         },
@@ -24666,7 +24672,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "itemId": {
@@ -25028,7 +25034,7 @@
               }
             ],
             "default": null,
-            "description": "Use parent-relative coordinates by default, or canvas for absolute coordinates.",
+            "description": "Use canvas for absolute coordinates or parent for group-relative coordinates. An explicit choice is required when creating a child item in a group.",
             "title": "Positionspace"
           },
           "item": {
@@ -25977,6 +25983,7 @@
               "timeline_bundled_font_fingerprint",
               "timeline_bundled_font_unavailable",
               "invalid_input",
+              "canvas_position_space_required",
               "revision_conflict",
               "version_required",
               "role_restricted",
@@ -31745,6 +31752,7 @@
               "video-compress",
               "video-structure-reference",
               "video-blockout",
+              "audio-transcribe",
               "extract-audio",
               "audio-separation",
               "video-trim",
@@ -32251,6 +32259,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -32438,6 +32447,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -32627,6 +32637,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",
@@ -32766,6 +32777,7 @@
               "vllm_omni_depth",
               "vllm_omni_score",
               "vllm_omni_bodies",
+              "vllm_omni_asr",
               "comfyui"
             ],
             "title": "Protocol",

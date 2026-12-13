@@ -73,7 +73,7 @@ export interface GenerationJob {
   tool?: CanvasToolTask;
   /** The pending result node a tool task fills, linked from its source. */
   targetNodeId?: string;
-  targetKind?: "image" | "video" | "audio";
+  targetKind?: ServiceResult["kind"];
   targetTitle?: string;
   /** Execution and placement facts read from the independent tool ledger. */
   toolTask?: {

@@ -59,6 +59,11 @@ def _adapter_rules(config):
             and model.rsplit('/', 1)[-1].lower() == 'minimax-h3-image'):
         rules.update(profile='vllm-omni-minimax-h3-image')
         return rules
+    if (kind == 'image' and config.get('protocol') == 'openai'
+            and config.get('connectionType') == 'self_hosted'
+            and model in {'OpenMOSS-Team/MOSS-Image-Base', 'OpenMOSS-Team/MOSS-Image-SFT'}):
+        rules.update(profile='vllm-omni-moss-image', allowedKinds=['text'], maxImages=0)
+        return rules
     if is_moss_image(config):
         rules.update(profile='moss-image', allowedKinds=['text'], maxImages=0,
                      maxPromptCharacters=MOSS_IMAGE_PROMPT_CHARACTERS)
@@ -88,6 +93,9 @@ def _adapter_rules(config):
         return rules
     if config.get('protocol') == 'vllm_omni_bodies':
         rules.update(profile='vllm-omni-bodies', allowedKinds=[], maxImages=0, videoModes=[])
+        return rules
+    if config.get('protocol') == 'vllm_omni_asr':
+        rules.update(profile='vllm-omni-asr', allowedKinds=[], maxImages=0)
         return rules
     if config.get('protocol') == 'vllm_omni_score':
         # SheetSage2 transcription service: it turns a reference recording into

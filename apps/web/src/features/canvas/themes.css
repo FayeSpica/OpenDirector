@@ -10,6 +10,10 @@
   --settings-input: #19191b;
   --settings-warning: #f3b7a6;
   --settings-warning-background: #45332c;
+  --settings-positive: #8ed3a8;
+  --settings-positive-background: #24382e;
+  --settings-negative: #f0a3a3;
+  --settings-negative-background: #43282a;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -25,6 +29,10 @@
   --settings-input: #fafbfc;
   --settings-warning: #9a4d36;
   --settings-warning-background: #fff1e9;
+  --settings-positive: #2f7a4f;
+  --settings-positive-background: #eaf6ee;
+  --settings-negative: #a63c3c;
+  --settings-negative-background: #fdeeee;
 }
 :root[data-theme="light"] .cw-workspace {
   background: #f7f8fa;

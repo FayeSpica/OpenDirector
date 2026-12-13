@@ -1,5 +1,6 @@
 from itertools import combinations
 from legacy_fixtures import legacy_project
+from project_paths import project_dir
 from uuid import uuid4
 import shutil
 import subprocess
@@ -116,7 +117,7 @@ def test_storage_reports_how_a_deleted_project_leaves_the_disk(api):
 def test_navigation_catalog_defers_commit_checks_to_open(api):
     client, local = api
     path, command, _ = create(client)
-    head = local.root / 'New project' / 'commits' / f"{command['commandId']}.json"
+    head = project_dir(local, command['projectId']) / 'commits' / f"{command['commandId']}.json"
     head.unlink()
     navigation = client.get('/api/creation/projects', params={'navigation': 'true'})
     assert navigation.is_success
@@ -248,7 +249,7 @@ def test_app_assembly_recovers_a_previously_interrupted_commit(tmp_path):
     with pytest.raises(OSError):
         storage.execute(command)
     app = create_app(LocalProjects(tmp_path))
-    assert (tmp_path / 'projects/Recovered/project.json').is_file()
+    assert (project_dir(tmp_path, project_id) / 'project.json').is_file()
     with TestClient(app, headers={'X-OpenDirector-Request': '1'}) as client:
         path = '/api/creation/projects/' + project_id
         assert client.get(path).json()['project']['name'] == 'Recovered'
@@ -374,7 +375,10 @@ def _show_layout_item(project_id, kind, **item):
         item.setdefault('binding', dict(role='empty'))
     defaults = dict(id=str(uuid4()), projectId=project_id, kind=kind,
                     position=dict(x=0, y=0), width=900, height=160)
-    return dict(type='canvas.show', payload=dict(item=defaults | item))
+    payload = dict(item=defaults | item)
+    if item.get('parentId') is not None:
+        payload['positionSpace'] = 'parent'
+    return dict(type='canvas.show', payload=payload)
 
 
 def _layout_item_id(operation):
@@ -676,21 +680,21 @@ def test_publish_segment_plan_persists_a_read_only_card(api, tmp_path):
                     status='rejected')
 
 
-def test_canvas_owner_survives_expiry_and_server_restart_until_takeover(api, monkeypatch):
+def test_canvas_owner_survives_expiry_and_server_restart_until_takeover(tmp_path, monkeypatch):
     from opendirector.infrastructure import local_projects
 
-    client, local = api
-    path, command, _ = create(client)
-    owner = client.headers['x-opendirector-session']
-    preview = str(uuid4())
+    owner, preview = str(uuid4()), str(uuid4())
     allow_preview = {'X-OpenDirector-Allow-Preview': 'true'}
-    opened = client.post(path + '/open-canvas', headers=allow_preview)
-    assert opened.json()['editing'] == {'mode': 'edit'}
+    headers = {'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': owner}
+    with TestClient(create_app(LocalProjects(tmp_path)), headers=headers) as client:
+        path, command, _ = create(client)
+        opened = client.post(path + '/open-canvas', headers=allow_preview)
+        assert opened.json()['editing'] == {'mode': 'edit'}
 
     clock = local_projects.time.time
     future = clock() + LocalProjects.LEASE_SECONDS + 1
     monkeypatch.setattr(local_projects.time, 'time', lambda: future)
-    restarted = LocalProjects(local.repository)
+    restarted = LocalProjects(tmp_path)
     with TestClient(create_app(restarted), headers={'X-OpenDirector-Request': '1'}) as other:
         viewer = {'X-OpenDirector-Session': preview}
         editor = {'X-OpenDirector-Session': owner}

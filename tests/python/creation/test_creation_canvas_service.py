@@ -892,7 +892,7 @@ def test_canvas_placement_persists_nested_coordinates_and_preserves_position_on_
         show(parent_id, 1600, 620),
         show(nested_id, 1620, 650, parent=parent_id, space='canvas'),
         show(child_id, 1650, 700, parent=nested_id, space='canvas'),
-        show(legacy_id, 24, 40, parent=parent_id),
+        show(legacy_id, 24, 40, parent=parent_id, space='parent'),
         dict(type='canvas.createGeneration', payload=dict(positionSpace='canvas',
             spec=dict(id=spec_id, projectId=pid, kind='image', purpose='generation'),
             item=dict(id=generation_id, projectId=pid, kind='image', parentId=parent_id, position=dict(x=1650, y=700),
@@ -945,7 +945,7 @@ def test_canvas_placement_rejects_entire_batch(project, fault):
     root_id, child_id, unrelated_id = uuid4(), uuid4(), uuid4()
     assert send(store, pid, 'creation.batch', session=session, operations=[
         dict(type='canvas.show', payload=dict(item=dict(id=root_id, projectId=pid, kind='group'))),
-        dict(type='canvas.show', payload=dict(item=dict(id=child_id, projectId=pid, kind='group',
+        dict(type='canvas.show', payload=dict(positionSpace='parent', item=dict(id=child_id, projectId=pid, kind='group',
                                                        parentId=root_id, locked=fault in {'locked_parent', 'locked_reparent'}))),
     ]).status == 'applied'
     before = store.snapshot(pid)
@@ -970,6 +970,43 @@ def test_canvas_placement_rejects_entire_batch(project, fault):
     }[fault]
     assert not receipt.canvasPlacements
     assert store.snapshot(pid) == before
+
+
+def test_group_creation_rejects_unlabeled_canvas_coordinates(project):
+    store, pid, session = project
+    group_id, child_id = uuid4(), uuid4()
+    parent = dict(id=group_id, projectId=pid, kind='group', position=dict(x=200, y=620),
+                  width=1900, height=520)
+    child = dict(id=child_id, projectId=pid, kind='group', parentId=group_id,
+                 position=dict(x=560, y=665))
+
+    def submit(space=None):
+        payload = dict(item=child)
+        if space:
+            payload['positionSpace'] = space
+        command = parse_command(dict(commandId=uuid4(), projectId=pid, type='creation.batch',
+            payload=dict(operations=[
+                dict(type='canvas.show', payload=dict(item=parent)),
+                dict(type='canvas.show', payload=payload),
+            ])))
+        return store.execute(command, session=session, source='agent')
+
+    rejected = submit()
+    assert rejected.status == 'rejected'
+    assert rejected.issues[0].code == 'canvas_position_space_required'
+    assert store.snapshot(pid).canvasItems == ()
+    original_position = child['position']
+    child['position'] = dict(x=24, y=45)
+    inside = submit()
+    assert inside.status == 'rejected'
+    assert inside.issues[0].code == 'canvas_position_space_required'
+    assert store.snapshot(pid).canvasItems == ()
+    child['position'] = original_position
+    applied = submit('canvas')
+    assert applied.status == 'applied'
+    placed, = applied.canvasPlacements
+    assert placed.position.model_dump() == dict(x=360, y=45)
+    assert placed.canvasPosition.model_dump() == dict(x=560, y=665)
 
 
 def settle(store, project_id, job_id, status):
@@ -1149,3 +1186,28 @@ def test_canvas_status_wait_copies_once_and_returns_on_a_commit(project, monkeyp
     changed = asyncio.run(canvas.wait_item_status(pid, item_id, 5))
     timer.join()
     assert changed['status'] == 'failed' and changed == canvas.item_status(pid, item_id)
+
+
+@pytest.mark.parametrize('kind', ['image', 'video'])
+@pytest.mark.parametrize('position', [dict(x=24, y=45), dict(x=560, y=665)])
+def test_grouped_generation_requires_coordinate_space_and_reopens(project, kind, position):
+    store, pid, session = project
+    group_id, item_id, spec_id = uuid4(), uuid4(), uuid4()
+    assert send(store, pid, 'canvas.show', session=session, item=dict(
+        id=group_id, projectId=pid, kind='group', position=dict(x=200, y=620))).status == 'applied'
+    before = store.snapshot(pid)
+    payload = dict(spec=dict(id=spec_id, projectId=pid, kind=kind, purpose='generation'),
+        item=dict(id=item_id, projectId=pid, kind=kind, parentId=group_id, position=position,
+                  binding=dict(role='generation', objectRef=dict(id=spec_id))))
+    rejected = send(store, pid, 'canvas.createGeneration', session=session, **payload)
+    assert rejected.status == 'rejected'
+    assert rejected.issues[0].code == 'canvas_position_space_required'
+    assert store.snapshot(pid) == before
+    receipt = send(store, pid, 'canvas.createGeneration', session=session, positionSpace='parent', **payload)
+    assert receipt.status == 'applied', receipt
+    reopened = CreationProjects(LocalProjects(store.local.repository)).snapshot(pid)
+    item = next(item for item in reopened.canvasItems if item.id == item_id)
+    assert item.position.model_dump() == position
+    assert item.parentId == group_id
+    assert item.binding.objectRef.id == spec_id
+    assert next(spec for spec in reopened.generationSpecs if spec.id == spec_id).kind == kind

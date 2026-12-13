@@ -4,12 +4,16 @@ import {
   availabilityCardDetails,
   availabilityNotice,
   availabilityRow,
+  availabilitySummary,
 } from "../../../apps/web/src/features/providers/availabilityPresentation.ts";
 import { assistantToolText } from "../../../apps/web/src/features/assistant/assistantToolText.ts";
 import { toolTaskError } from "../../../apps/web/src/features/media-tools/toolTaskText.ts";
 import { toolReasonText } from "../../../apps/web/src/features/media-tools/toolReasonText.ts";
 import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
-import { availabilityReason } from "../../../apps/web/src/backend/availability.ts";
+import {
+  availabilityProfile,
+  availabilityReason,
+} from "../../../apps/web/src/backend/availability.ts";
 import type {
   ModelAvailability,
   OperationAvailability,
@@ -43,6 +47,13 @@ const availability = (
   expiresAt: null,
   revision: "test",
   operations,
+});
+
+test("transcription has its own request label in both languages", () => {
+  setActiveLocale("zh-CN");
+  assert.equal(availabilityProfile("audio_to_text"), "语音转录");
+  setActiveLocale("en-US");
+  assert.equal(availabilityProfile("audio_to_text"), "Speech transcription");
 });
 
 test("normal cards have no aggregate summary; shared expiry is presented once", () => {
@@ -128,6 +139,30 @@ test("a shared failed check covers secondary unknown projections", () => {
       expected,
     );
   }
+});
+
+test("a failed query keeps its reason instead of expiring with the retry window", () => {
+  setActiveLocale("en-US");
+  const now = Date.now();
+  const failed = {
+    ...operation("text_to_image", "protocol_unavailable"),
+    checkedAt: now - 10_000,
+    expiresAt: now - 8_000,
+  };
+  assert.equal(
+    availabilitySummary(availability([failed])),
+    availabilityReason("protocol_unavailable"),
+  );
+
+  const expired = {
+    ...operation("text_to_image"),
+    checkedAt: now - 60_000,
+    expiresAt: now - 30_000,
+  };
+  assert.equal(
+    availabilitySummary(availability([expired])),
+    availabilityReason("observation_expired"),
+  );
 });
 
 test("shared input requirements appear once, differing route limits keep their scope", () => {

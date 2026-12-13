@@ -79,6 +79,7 @@ export interface InputRules {
 }
 
 export interface ModelConfig {
+  localDeployment?: { id: string; state: import("./localModels.ts").DeploymentState; operation: "image" | "tts" | "asr" } | null;
   capabilityAutoCheck?: boolean | null;
   availability?: ModelAvailability | null;
   storageReady?: boolean;
@@ -102,6 +103,7 @@ export interface ModelConfig {
     | "vllm_omni_music"
     | "vllm_omni_depth"
     | "vllm_omni_score"
+    | "vllm_omni_asr"
     | "vllm_omni_bodies"
     | "comfyui"
     | null;
@@ -238,6 +240,7 @@ export function isGenerationModel(
     !isDepthModel(model) &&
     !isScoreModel(model) &&
     !isBodyModel(model)
+    && model.protocol !== "vllm_omni_asr"
   );
 }
 

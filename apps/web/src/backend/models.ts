@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, json, request } from "./api.ts";
+import { useLocalModels } from "./localModels.ts";
 import type {
   ModelConfig,
   ModelKind,
@@ -9,7 +10,7 @@ import type {
 import {
   availabilityModelKey,
   availabilityMatchesModel,
-  currentAvailability,
+  currentAvailabilityForCatalog,
   failedAvailability,
   nextAvailabilityDelay,
   receiveAvailability,
@@ -323,7 +324,7 @@ export function useBackendModels() {
             model.availability
               ? {
                   ...model,
-                  availability: currentAvailability(model.availability),
+                  availability: currentAvailabilityForCatalog(model.availability),
                 }
               : model,
           ),
@@ -400,7 +401,9 @@ export function useBackendModels() {
       throw failure;
     }
   };
+  const localModels = useLocalModels(refresh);
   return {
+    localModels,
     models,
     settings,
     error,

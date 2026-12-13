@@ -71,6 +71,7 @@ class ModelConfigs:
             self.directory.chmod(0o700)
         self.path = child(self.directory, "models.json")
         self.lock = FileLock(self.directory / "models.lock", timeout=15)
+        self.running_check = lambda config_id: None
 
     def _read(self) -> list[dict]:
         path = self.path
@@ -156,12 +157,15 @@ class ModelConfigs:
         """Resolve a private credential snapshot for a backend call only."""
         return self.resolve(config_id, "agent")
 
-    def resolve(self, config_id: str, kind: str) -> dict:
+    def resolve(self, config_id: str, kind: str, *, require_running=False) -> dict:
         with self.lock:
             item = next((item for item in self._read() if item["id"] == config_id and item["kind"] == kind), None)
             if item is None:
                 raise ProjectError("所选模型不存在或类别不符，请在设置中配置并重新选择。", 409)
-            return dict(item)
+            result = dict(item)
+        if require_running:
+            self.running_check(config_id)
+        return result
 
     @staticmethod
     def _upload_token(item, existing, supplied):
@@ -185,7 +189,7 @@ class ModelConfigs:
                                   auth_mode=config['authMode'], proxy_mode=config['proxyMode'],
                                   capability_auto_check=source.get('capabilityAutoCheck') if source else None)[0]
 
-    def save(self, kind: str, url: str, model_id: str, api_key: str, config_id: str | None = None, *, connection_type='api', protocol=None, auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, capabilities_supplied=False, input_modalities=None, capability_auto_check=None, next_labs_token=None, local_capabilities=None) -> dict:
+    def save(self, kind: str, url: str, model_id: str, api_key: str, config_id: str | None = None, *, connection_type='api', protocol=None, auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, capabilities_supplied=False, input_modalities=None, capability_auto_check=None, next_labs_token=None, local_capabilities=None, _create=False) -> dict:
         if capability_auto_check is not None and type(capability_auto_check) is not bool:
             raise ProjectError('自动能力检查设置必须为布尔值。')
         if kind not in MODEL_KINDS:
@@ -199,7 +203,7 @@ class ModelConfigs:
             existing = next((item for item in models if item["id"] == config_id), None)
             if proxy_mode is None and existing:
                 connection['proxyMode'] = existing['proxyMode']
-            if config_id and not existing:
+            if config_id and not existing and not _create:
                 raise ProjectError("模型配置已被删除，请重新加载。", 404)
             # An old standalone SAM entry may be edited through either media
             # category without replacing its identity or credential.

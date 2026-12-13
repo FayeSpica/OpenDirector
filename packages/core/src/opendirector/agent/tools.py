@@ -187,6 +187,20 @@ def tools() -> list[dict]:
                               {'type': 'object', 'properties': {'type': command_type, 'payload': {'type': 'object'},
                                'expectedVersions': versions, 'expectedPreview': {'type': ['string', 'null']}}, '$defs': definitions,
                                'required': ['type', 'payload'], 'additionalProperties': False}))
+    result.append(tool_schema('audio_transcribe',
+        'Transcribe one registered audio or video recording with a speech recognition model. '
+        'Returns a durable task with text and timestamped speaker segments; inspect with transcription_task '
+        'and publish explicitly after success. This is separate from speech generation.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetId': {'type': 'string', 'format': 'uuid'},
+         'modelConfigId': {'type': 'string', 'format': 'uuid'}},
+         'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
+    result.append(tool_schema('transcription_task',
+        'Inspect, request cancellation, or publish a successful transcript and its segments as new canvas nodes. '
+        'Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
     result.append(tool_schema('video_compress',
         'Start local MP4 compression without overwriting the source. Returns a durable task; inspect with compression_task and publish explicitly after success.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
@@ -342,7 +356,8 @@ async def cli_prompt_rewrite(runtime, model, thinking, messages):
     return await prompt_rewrite.rewrite(runtime, model, thinking, messages)
 
 
-TASK_TOOLS = {'compression_task': ('video-compress', 'Select a video compression task.'),
+TASK_TOOLS = {'transcription_task': ('audio-transcribe', 'Select a transcription task.'),
+              'compression_task': ('video-compress', 'Select a video compression task.'),
               'matting_task': ('video-matting', 'Select a video matting task.'),
               'depth_capture_task': ('video-depth-capture', 'Select a depth capture task.'),
               'mask_composite_task': ('video-mask-composite', 'Select a mask composite task.'),
@@ -365,11 +380,15 @@ class AgentTools:
                       name: str, arguments: dict, roots: list[Path], config: dict | None, native_runtime: str | None = None,
                       execution_directory: Path | None = None, *, runtime_model=None, thinking='auto',
                       motion_inspect_session=None) -> JsonValue:
-        if name in {'video_compress', 'video_matting', 'video_depth_capture', 'video_mask_composite',
+        if name in {'audio_transcribe', 'video_compress', 'video_matting', 'video_depth_capture', 'video_mask_composite',
                     'video_structure_reference', 'video_blockout', *TASK_TOOLS}:
             service = self.generation.tool_tasks
             task_id = str(UUID(arguments['taskId']))
             pid = str(project_id)
+            if name == 'audio_transcribe':
+                selected = {'audio.transcribe': str(UUID(arguments['modelConfigId']))} if arguments.get('modelConfigId') else {}
+                return await service.submit(pid, dict(id=task_id, tool='audio-transcribe',
+                    sourceAssetIds=[str(UUID(arguments['sourceAssetId']))], parameters={}, modelConfigIds=selected), session)
             if name == 'video_compress':
                 return await service.submit(pid, dict(id=task_id, tool='video-compress',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],

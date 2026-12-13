@@ -32,6 +32,7 @@ const CODE: Record<string, MessageKey> = {
 };
 
 const PHASE: Record<string, MessageKey> = {
+  "transcription.running": "localModels.transcribing",
   正在压缩视频: "errors.tools.phase.compressVideo",
   准备素材: "errors.tools.phase.prepare",
   停止处理中: "errors.tools.phase.stopping",
@@ -132,9 +133,9 @@ export function toolTaskPhase(
   t: Translate = defaultTranslate,
 ): string | undefined {
   if (!text) return undefined;
-  if (!CJK.test(text)) return text;
   const exact = PHASE[text];
   if (exact) return t(exact);
+  if (!CJK.test(text)) return text;
   const parts = phaseParts(text);
   if (parts) return t(parts.key, parts.params);
   return t("errors.tools.phase.generic");

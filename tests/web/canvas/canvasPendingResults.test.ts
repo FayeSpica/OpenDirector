@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { canAddReference, createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
 import {
   appendPendingResult,
   fillPendingResult,
@@ -431,4 +431,30 @@ test("a regenerated node stays busy until its delivered result is displayed", ()
   assert.equal(jobActivities([job], "doc", [fresh])[0]?.phase, "finishing");
   // A succeeded job whose result is not the node's current content stays idle.
   assert.deepEqual(jobActivities([{ ...job, deliveredAssetId: undefined }], "doc", [node]), []);
+});
+
+test("transcription reserves a text result and displays activity only there", () => {
+  for (const kind of ["audio", "video"] as const) {
+    const source = createNode(kind, { x: 0, y: 0 }, { src: "speech" });
+    const document = { ...createDocument(), nodes: [source] };
+    const origin = { documentId: document.id, nodeId: source.id, kind, src: "speech" };
+    const pending = appendPendingResult(document, origin, "text", "Transcript", "result");
+    const node = pendingResultNode(pending.document, "result")!;
+    assert.equal(node.type, "text");
+    assert.equal(node.data.settings, undefined);
+    assert.ok(node.position.x > source.position.x + source.width);
+    assert.equal(pending.document.edges[0]?.intent, "post_edit_result");
+    assert.equal(canAddReference({ ...pending.document, edges: [] }, source.id, node.id, "post_edit_result"), true);
+    const jobs = jobActivities([{
+      id: "job", nodeId: source.id, title: "Transcript", time: "", status: "running",
+      targetNodeId: node.id, targetKind: "text", createdAt: 1000, taskId: "job",
+      tool: { version: 1, tool: "audio-transcribe", sourceNodeIds: [source.id], parameters: {} },
+    }], document.id);
+    const activities = generationActivities(jobs, document.id);
+    assert.equal(activities.has(source.id), false);
+    assert.deepEqual(activities.get(node.id), { count: 1, phase: "transcribing", startedAt: 1000 });
+    assert.deepEqual(removePendingResult(pending.document, node.id, node.data.title).nodes, [source]);
+    node.data.text = "My own edits";
+    assert.equal(pendingResultNode(pending.document, node.id), undefined);
+  }
 });

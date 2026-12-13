@@ -259,7 +259,7 @@ export function appendLinkedMediaResults(
 export function appendPendingResult(
   document: CanvasDocument,
   source: ResultSource,
-  kind: "image" | "video" | "audio",
+  kind: ServiceResult["kind"],
   title: string,
   resultId?: string,
   model?: Pick<GenerationSettings, "model" | "modelConfigId">,
@@ -272,18 +272,16 @@ export function appendPendingResult(
   const p = absolutePosition(target, document.nodes);
   const [placed] = placeResults(
     document,
-    [{ kind, src: "", mimeType: "", title }],
+    [kind === "text" ? { kind, text: "", title } : { kind, src: "", mimeType: "", title }],
     { x: p.x + target.width + 100, y: p.y },
   );
   // Start from the canonical placeholder shape and only freeze the model, so
   // the node is still recognisable as an unfilled placeholder.
-  const settings: GenerationSettings = model
-    ? {
-        ...pendingSettings(kind),
-        ...(model.model ? { model: model.model } : {}),
-        ...(model.modelConfigId ? { modelConfigId: model.modelConfigId } : {}),
-      }
-    : pendingSettings(kind);
+  const settings = kind === "text" ? undefined : {
+    ...pendingSettings(kind),
+    ...(model?.model ? { model: model.model } : {}),
+    ...(model?.modelConfigId ? { modelConfigId: model.modelConfigId } : {}),
+  };
   const node = {
     ...createNode(kind, placed!.position, {
       title,
@@ -340,7 +338,7 @@ export function pendingResultNode(
   const node = document.nodes.find((item) => item.id === id);
   if (
     !node ||
-    !["image", "video", "audio"].includes(node.type) ||
+    !["image", "video", "audio", "text"].includes(node.type) ||
     isNodeLocked(node, indexNodes(document.nodes)) ||
     node.data.src ||
     node.data.text ||
@@ -358,6 +356,7 @@ export function pendingResultNode(
     )
   )
     return undefined;
+  if (node.type === "text") return node.data.settings ? undefined : node;
   const settings = node.data.settings;
   const defaults = pendingSettings(node.type as "image" | "video" | "audio");
   // The model is frozen from the dialog when the node is created, so it never
