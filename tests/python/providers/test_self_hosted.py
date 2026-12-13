@@ -60,7 +60,7 @@ def test_fasth3_multipart_carries_video_and_image_and_resumes_without_reupload(t
     config=configs.resolve(public['id'],'video')
     image=io.BytesIO(); Image.new('RGB',(320,320),'red').save(image,'PNG')
     video={'id':str(uuid4()),'name':'原视频.mp4','kind':'video','type':'video/mp4','fingerprint':'fixture','durationMs':3000}
-    photo={'id':str(uuid4()),'name':'角色.png','kind':'image','type':'image/png','fingerprint':'fixture'}
+    photo={'id':str(uuid4()),'name':'角色.png','kind':'image','type':'image/png','fingerprint':'fixture','width':320,'height':320}
     assets={video['id']:(b'actual-video-payload',video),photo['id']:(image.getvalue(),photo)}
     store.asset=lambda project, asset: assets[asset]
     task={'kind':'video','projectId':owner,'prompt':'将 <Video 1> 人物替换为 <Picture 1>',

@@ -28,6 +28,7 @@ const workflows = [
   { name: "provider settings", script: "tests/browser/providers/provider_settings.mjs" },
   { name: "new model discovery", script: "tests/browser/providers/new_model_discovery.mjs" },
   { name: "model select all", script: "tests/browser/providers/model_select_all.mjs" },
+  { name: "shortcut hints", script: "tests/browser/shortcuts.mjs" },
   { name: "Zhipu model settings feedback", script: "tests/browser/providers/zhipu_provider.mjs" },
   { name: "capability discovery", script: "tests/browser/providers/capability_discovery.mjs" },
   { name: "canvas composer placement", script: "tests/browser/canvas/canvas_composer_placement.mjs" },

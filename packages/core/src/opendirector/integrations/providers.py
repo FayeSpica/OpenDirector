@@ -23,7 +23,7 @@ from opendirector.integrations.happywan_video import HappyWanVideoGeneration
 from opendirector.integrations.higgsfield_open import HiggsfieldOpenGeneration
 from opendirector.integrations.opendev_magi import OpenDevMagiGeneration
 from opendirector.integrations.bigmodel_video import BigModelVideoGeneration
-from opendirector.integrations.vllm_omni import VllmOmniGeneration, _continuation_failure, _missing_latents, _upload, continuation_rejection, timeline_guide_parts
+from opendirector.integrations.vllm_omni import VllmOmniGeneration, _continuation_failure, _missing_latents, _upload, continuation_rejection, timeline_guide_parts, reference_upload
 from opendirector.integrations.fasth3 import generation_fields as fasth3_generation_fields
 from opendirector.integrations.comfyui import ComfyLocalGeneration
 from opendirector.integrations.vllm_omni_image import VllmOmniImageGeneration
@@ -187,6 +187,8 @@ class GenerationProviders(VolcengineGeneration):
                 result_ready=result_ready, watermark=task['parameters'].get('watermark_enabled', True))
             return result.suffix, result.data
         adapter = self._profile_adapter(config)
+        if task['kind'] == 'video' and (task.get('h3Segment') or task.get('h3Guide')) and input_rules(config)['profile'] == 'fasth3-omni':
+            adapter = self.vllm_omni
         if adapter and task['kind'] != 'text':
             return await adapter.generate(config, task, submitted, result_ready=result_ready)
         if input_rules(config)['profile'] == 'minimax-h3-image':
@@ -234,9 +236,12 @@ class GenerationProviders(VolcengineGeneration):
                             files = [('input_references', _upload(image, 'first_frame' if index == 0 else 'last_frame'))
                                      for index, image in zip(frame_indices, prepared['images'], strict=True)]
                         else:
-                            for upload in prepared['uploads']:
+                            for index, upload in enumerate(prepared['uploads'], 1):
                                 field = 'control_reference' if fast and str(upload['assetId']) == str(prepared.get('control')) else ('input_references' if fast else 'input_reference')
-                                files.append((field, (upload['name'], upload['data'], upload['mime'])))
+                                part = (upload['name'], upload['data'], upload['mime'])
+                                if field == 'input_references' and upload['kind'] == 'video':
+                                    part = reference_upload(upload['data'], upload['mime'], f'video_{index}')
+                                files.append((field, part))
                         parameters = task['parameters']
                         form = {'model': config['modelId'], 'prompt': prepared['prompt']}
                         if not fast and 'duration' in parameters:

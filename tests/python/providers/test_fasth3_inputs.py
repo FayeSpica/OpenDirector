@@ -4,6 +4,8 @@ from uuid import uuid4
 
 import pytest
 
+from test_tool_tasks import png
+
 from opendirector.domain.creation.assets import AssetRef, MediaMetadata
 from opendirector.domain.creation.generation import (ResolvedReference, VideoGenerationSpec, VideoParameters,
                                                      validate_generation)
@@ -89,9 +91,9 @@ def test_native_prompt_and_full_duration_reach_actual_video_multipart():
     import httpx
     from opendirector.integrations.providers import GenerationProviders
     video = source('video', 'original.mp4', fingerprint='fixture', durationMs=15000, hasAudio=True)
-    picture = source('image', 'person.png', fingerprint='fixture')
+    picture = source('image', 'person.png', fingerprint='fixture', width=256, height=256)
     picture['type'] = 'image/png'
-    assets = {video['id']: (b'video-bytes', video), picture['id']: (b'\x89PNG\r\n\x1a\nfixture', picture)}
+    assets = {video['id']: (b'video-bytes', video), picture['id']: (png((256, 256)), picture)}
     store = SimpleNamespace(asset=lambda owner, key: assets[key])
     content = [{'type': 'text', 'text': '替换'}, {'type': 'reference', 'assetId': video['id'], 'name': video['name']},
                {'type': 'text', 'text': '的人物为'}, {'type': 'reference', 'assetId': picture['id'], 'name': picture['name']}]
@@ -287,7 +289,7 @@ def test_structure_control_reaches_the_multipart_as_control_reference():
     control = source('video', 'depth.mp4', fingerprint='fixture', durationMs=25000, width=1080, height=1920)
     picture = source('image', 'costume.png', fingerprint='fixture')
     picture['type'] = 'image/png'
-    assets = {control['id']: (b'control-bytes', control), picture['id']: (b'\x89PNG\r\n\x1a\nfixture', picture)}
+    assets = {control['id']: (b'control-bytes', control), picture['id']: (png((256, 256)), picture)}
     store = SimpleNamespace(asset=lambda owner, key: assets[key])
     content = [{'type': 'text', 'text': 'A dancer wearing '}, {'type': 'reference', 'assetId': picture['id'], 'name': picture['name']}]
     task = {'kind': 'video', 'projectId': 'owner', 'prompt': 'A dancer', 'promptContent': content,

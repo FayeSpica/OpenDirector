@@ -3,6 +3,7 @@ import { useT } from "../../i18n/I18nProvider";
 import { CanvasIcon } from "./CanvasIcon";
 import { CANVAS_CREATION_TOOLS } from "../media-tools/creationTools";
 import type { CanvasNodeKind } from "../providers/model";
+import { shortcutAriaKeys, shortcutKeys } from "./shortcuts";
 import { TooltipButton } from "./TooltipButton";
 
 const nodeTools = CANVAS_CREATION_TOOLS.filter((tool) => !tool.unavailable);
@@ -63,8 +64,10 @@ export function CanvasToolRail({
           className="cw-rail-button"
           label={t("canvas.rail.add", { label: t(tool.labelKey) })}
           tooltipSide="right"
-          shortcut={tool.kind === "text" ? "T" : undefined}
-          aria-keyshortcuts={tool.kind === "text" ? "T" : undefined}
+          shortcut={tool.kind === "text" ? shortcutKeys("add-text") : undefined}
+          aria-keyshortcuts={
+            tool.kind === "text" ? shortcutAriaKeys("add-text") : undefined
+          }
           tabIndex={tabStop === index ? 0 : -1}
           disabled={readOnly}
           onFocus={() => setTabStop(index)}
@@ -91,9 +94,7 @@ export function CanvasToolRail({
         type="button"
         className="cw-rail-button"
         aria-label={t("canvas.rail.uploadLocal")}
-        aria-keyshortcuts={
-          navigator.platform.includes("Mac") ? "Meta+O" : "Control+O"
-        }
+        aria-keyshortcuts={shortcutAriaKeys("upload")}
         disabled={readOnly}
         tabIndex={tabStop === nodeTools.length + 1 ? 0 : -1}
         onFocus={() => setTabStop(nodeTools.length + 1)}

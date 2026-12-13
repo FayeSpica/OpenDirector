@@ -21,6 +21,12 @@ from opendirector.domain.creation.assets import ASSET_DOWNLOAD_ENGLISH
 
 ENGLISH_BY_CODE = {
     "canvas_position_space_required": "Specify canvas or parent positionSpace when creating an item inside a group.",
+    "h3_timeline_guides_single_model": "Configure native timeline guides for one FastH3 model at a time.",
+    "h3_timeline_guides_mixed": "Use either generated-video guides or standalone keyframes for this segment.",
+    "h3_timeline_guides_unsupported": "This deployment or video mode does not support H3 segment timeline guides.",
+    "h3_timeline_guides_deployment": "Native timeline guide settings require a compatible self-hosted FastH3 endpoint.",
+    "h3_timeline_guides_source_limit": "Use exactly one source video for an H3 segment.",
+
     'local_h3_not_installed': 'The local H3 runtime is not installed. Open Settings, Local model, and install it first.',
     'local_h3_not_running': 'The local H3 runtime is not running. Start it before generating.',
     'local_h3_installing': 'The local H3 runtime is already being installed.',

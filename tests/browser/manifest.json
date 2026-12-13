@@ -823,6 +823,14 @@
       "note": "Discovers a loopback GET /models catalog, keeps one checkbox per model with per-row capability details, keeps an edited selection across refresh, and saves one service with every model enabled."
     },
     {
+      "file": "shortcuts.mjs",
+      "previewSafe": true,
+      "lanes": [
+        "gate"
+      ],
+      "note": "Checks the shared registry feeds application tooltips, hints, help rows and the app-wide keys, that canvas rows use the same spellings, and that open dialogs and text fields keep their keys."
+    },
+    {
       "file": "zhipu_catalog_fixture.mjs",
       "helper": true,
       "note": "Shared loopback catalog fixture for the new-model and Zhipu feedback tests."
