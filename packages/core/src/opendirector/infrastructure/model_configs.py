@@ -10,7 +10,7 @@ from filelock import FileLock
 
 from opendirector.domain.projects import ProjectError, identifier
 from opendirector.domain.providers.happywan import validate_connection as validate_happywan_connection
-from opendirector.domain.input_rules import input_rules
+from opendirector.domain.input_rules import input_rules, model_input_rules
 from opendirector.domain.providers.capabilities import agent_input_modalities
 from opendirector.domain.providers.model_connection import connection_fields, connection_key, model_fields
 from opendirector.domain.providers.video_capabilities import check_video_config
@@ -20,6 +20,16 @@ from opendirector.installation import legacy_state_file
 MODEL_KINDS = ("agent", "image", "video", "audio", "vision")
 LOCAL_CAPABILITIES = ("t2v", "i2v", "flf2v", "r2v")
 STORAGE_KEYS = ("accessKey", "secretKey", "bucket", "region")
+
+
+def _validate_model(item):
+    settings = {key: item[key] for key in ('kind', 'modelId', 'url', 'protocol', 'connectionType',
+                                          'videoAdapter', 'videoCapabilities', 'localCapabilities') if key in item}
+    settings['nextLabsToken'] = bool(item.get('nextLabsToken'))
+    profile = model_input_rules(settings)['profile']
+    if item['videoCapabilities'] is not None and profile in {'fasth3-omni', 'vllm-omni-h3'}:
+        adapter = 'fasth3' if profile == 'fasth3-omni' else 'minimax_h3'
+        check_video_config(item['kind'], 'vllm_omni', adapter, item['videoCapabilities'])
 
 
 def storage_settings(storage, *, existing=None):
@@ -196,9 +206,7 @@ class ModelConfigs:
                         or any(value not in LOCAL_CAPABILITIES for value in local)):
                     raise ProjectError('本地模型能力配置无效。', 409, code='local_h3_capabilities')
                 item['localCapabilities'] = list(dict.fromkeys(local))
-            profile = input_rules(item)['profile']
-            if item['videoCapabilities'] is not None and profile in {'fasth3-omni', 'vllm-omni-h3'}:
-                check_video_config(kind, 'vllm_omni', 'fasth3' if profile == 'fasth3-omni' else 'minimax_h3', item['videoCapabilities'])
+            _validate_model(item)
             if existing:
                 models[models.index(existing)] = item
             else:
@@ -343,9 +351,7 @@ class ModelConfigs:
                 item['inputModalities'] = agent_input_modalities(kind, modalities)
                 caps = options.get('videoCapabilities', video_capabilities if capabilities_supplied or video_capabilities is not None else (old or {}).get('videoCapabilities'))
                 item['videoCapabilities'] = check_video_config(kind, connection['protocol'], item['videoAdapter'], caps)
-                profile = input_rules(item)['profile']
-                if item['videoCapabilities'] is not None and profile in {'fasth3-omni', 'vllm-omni-h3'}:
-                    check_video_config(kind, 'vllm_omni', 'fasth3' if profile == 'fasth3-omni' else 'minimax_h3', item['videoCapabilities'])
+                _validate_model(item)
                 saved.append(item)
             if append_only:
                 additions = [item for item in saved if item['modelId'] not in peers]

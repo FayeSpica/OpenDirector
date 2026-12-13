@@ -917,3 +917,29 @@ def test_connect_tool_rejects_listed_model_excluded_from_discovery(api, monkeypa
         capability='video.motion_capture', url='http://gpu:8250/v1', modelId='facebook/sam3'))
     assert response.json().get('code') == 'tool_model_incompatible'
     assert client.get('/api/model-configs').json() == []
+
+
+def test_batch_validation_does_not_resolve_voice_accounts_before_commit(tmp_path, monkeypatch):
+    from opendirector.domain import voices
+
+    models = ModelConfigs(LocalProjects(tmp_path).repository)
+    original = voices.voice_library_capabilities
+    observed = []
+
+    def scoped(config):
+        observed.append(config['id'])
+        return original(config)
+
+    monkeypatch.setattr(voices, 'voice_library_capabilities', scoped)
+
+    def save(key, config_id=None):
+        return models.save_many('audio', 'https://voice.example/v1', ['MOSS-TTS'], key,
+                                connection_type='self_hosted', protocol='openai', auth_mode='bearer',
+                                config_id=config_id)[0]
+
+    first = save('test-account-one')
+    assert observed == [first['id']]
+    second = save('test-account-two', first['id'])
+    assert second['id'] == first['id']
+    assert second['inputRules']['voiceLibrary']['connectionId'] != first['inputRules']['voiceLibrary']['connectionId']
+    assert 'test-account' not in json.dumps([first, second])
