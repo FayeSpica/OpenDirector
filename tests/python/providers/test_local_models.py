@@ -1,4 +1,3 @@
-"""Managed deployments use fake inference, real configuration storage and HTTP controls."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager

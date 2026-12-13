@@ -1,4 +1,3 @@
-"""Speech-to-text tool; preserve readable text and the structured provider result."""
 import json
 from pathlib import Path
 

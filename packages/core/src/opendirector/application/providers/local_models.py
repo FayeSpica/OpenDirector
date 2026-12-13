@@ -1,4 +1,3 @@
-"""Application-owned local deployments; every model shares one inference runtime."""
 import asyncio
 import logging
 import secrets

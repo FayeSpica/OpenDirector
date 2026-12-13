@@ -1,4 +1,3 @@
-"""Frozen inference deployment must reject drift before publishing readiness."""
 import asyncio
 import hashlib
 import json

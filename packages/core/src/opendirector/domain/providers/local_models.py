@@ -1,4 +1,3 @@
-"""Managed local inference vocabulary, independent of installation and HTTP."""
 from importlib.resources import files
 import json
 

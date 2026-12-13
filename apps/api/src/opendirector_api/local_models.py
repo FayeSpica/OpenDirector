@@ -1,4 +1,3 @@
-"""Local deployment controls share the Host's normal local-request protection."""
 from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field

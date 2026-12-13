@@ -1,4 +1,3 @@
-"""Real loopback forwarding and subprocess ownership; no model or GPU downloads."""
 import asyncio
 import json
 import os

@@ -1,4 +1,3 @@
-"""OpenAI diarized transcription, retaining provider timestamps and speakers."""
 import json
 import math
 

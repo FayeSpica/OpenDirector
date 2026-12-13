@@ -1,8 +1,3 @@
-"""Small stdlib entry point executed by the shared inference Python, not the Host.
-
-stdout is a bounded JSON control channel. Model/pip logs go to stderr.
-The serve supervisor terminates its entire child group when the Host pipe closes.
-"""
 import io
 import json
 import os
@@ -20,7 +15,6 @@ EMIT_LOCK = threading.Lock()
 
 
 def verify_runtime(expected):
-    """Validate package versions and Metal's native ABI without importing ML."""
     from importlib.metadata import distribution, version
 
     for package, required in expected.items():
@@ -42,7 +36,6 @@ def emit(**value):
 
 
 class DownloadProgress:
-    """Logical cached/reconstructed bytes and a separate five-second network rate."""
     def __init__(self, sizes, *, clock=time.monotonic):
         self.sizes = sizes
         self.clock = clock

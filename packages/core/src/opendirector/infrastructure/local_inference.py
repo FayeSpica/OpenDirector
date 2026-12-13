@@ -1,4 +1,3 @@
-"""Filesystem, subprocess and loopback transport for one shared Omni runtime."""
 import asyncio
 from contextlib import contextmanager, suppress
 import hashlib

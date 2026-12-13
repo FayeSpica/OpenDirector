@@ -1,4 +1,3 @@
-"""Byte accounting includes cache/dependencies without inflating network speed."""
 import pytest
 
 from opendirector.infrastructure.local_model_worker import DownloadProgress
