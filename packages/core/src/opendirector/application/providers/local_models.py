@@ -68,7 +68,7 @@ class LocalModels:
 
     def status(self):
         return {'revision': self.revision, 'catalogRevision': self.catalog_revision,
-                'device': self.device, 'directory': str(self.backend.root),
+                'device': self.device, 'directory': str(self.backend.root), 'modelCacheDirectory': str(self.backend.cache),
                 'runtime': {'id': self.catalog['runtime']['id'], 'state': self.runtime_state, 'shared': True},
                 'recipes': [{key: item[key] for key in ('id', 'name', 'modelId', 'kind', 'operation',
                             'downloadBytes', 'experimental', 'referenceAudio')} for item in self.recipes.values()],

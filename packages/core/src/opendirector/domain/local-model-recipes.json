@@ -82,6 +82,7 @@
       "dependencies": [
         {
           "modelId": "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano",
+          "configKey": "audio_tokenizer_pretrained_name_or_path",
           "revision": "6aa02b01e445cc585582cf0ba480bc3ea6c8dd68",
           "downloadBytes": 88136424
         }

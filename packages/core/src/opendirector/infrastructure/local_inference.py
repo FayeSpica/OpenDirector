@@ -86,7 +86,9 @@ class LocalInferenceBackend:
         self.root = Path(os.environ.get('OPENDIRECTOR_LOCAL_MODELS_ROOT',
                                        Path(repository) / '.opendirector' / 'local-inference'))
         self.runtime = self.root / 'runtime'
-        self.cache = self.root / 'models' / 'hub'
+        self.hf_home = Path(os.environ.get('HF_HOME') or
+                            Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'huggingface').expanduser().absolute()
+        self.cache = Path(os.environ.get('HF_HUB_CACHE') or self.hf_home / 'hub').expanduser().absolute()
         self.state_file = self.root / 'local-models.json'
         self.lock = None
         self.gateway = None
@@ -136,8 +138,8 @@ class LocalInferenceBackend:
         env = {key: value for key, value in os.environ.items()
                if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY'}
                and not key.startswith('UV_')}
-        env.update(HF_HOME=str(self.cache.parent), HF_HUB_CACHE=str(self.cache),
-                   HF_MODULES_CACHE=str(self.cache.parent / 'modules'),
+        env.update(HF_HOME=str(self.hf_home), HF_HUB_CACHE=str(self.cache),
+                   HF_MODULES_CACHE=str(self.root / 'cache' / 'hf-modules'),
                    XDG_CACHE_HOME=str(self.root / 'cache'), TORCH_HOME=str(self.root / 'cache' / 'torch'),
                    PIP_CACHE_DIR=str(self.root / 'cache' / 'pip'),
                    VLLM_METAL_BACKEND='mps',
@@ -219,7 +221,7 @@ class LocalInferenceBackend:
             _atomic_json(marker, spec)
 
     async def download(self, recipe, revision, on_progress):
-        _private_directory(self.cache)
+        self.cache.mkdir(parents=True, exist_ok=True)
         result = {}
         def progress(value):
             if value.get('artifact') == recipe['modelId']:
@@ -234,14 +236,31 @@ class LocalInferenceBackend:
 
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
+        snapshot = Path(snapshot)
+        expected = self.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / snapshot.name
+        if snapshot.resolve() != expected.resolve() or not snapshot.is_dir():
+            raise local_error('local_model_download')
         env = self.environment()
         voices = _private_directory(_private_directory(self.root / 'voices') / recipe['id'])
         env.update(VLLM_API_KEY=token, HF_HUB_OFFLINE='1', SPEAKER_SAMPLES_DIR=str(voices))
+        args = list(recipe['args'])
+        overrides = {}
+        if '--hf-overrides' in args:
+            index = args.index('--hf-overrides')
+            overrides.update(json.loads(args[index + 1]))
+            del args[index:index + 2]
+        for dependency in recipe.get('dependencies', []):
+            path = self.cache / ('models--' + dependency['modelId'].replace('/', '--')) / 'snapshots' / dependency['revision']
+            if not path.is_dir():
+                raise local_error('local_model_download')
+            overrides[dependency['configKey']] = str(path)
+        if overrides:
+            args.extend(['--hf-overrides', json.dumps(overrides)])
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
-        arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', snapshot,
-                     '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *recipe['args']]
+        arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', str(snapshot),
+                     '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)

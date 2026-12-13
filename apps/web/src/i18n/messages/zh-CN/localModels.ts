@@ -77,6 +77,8 @@ export const localModels = {
   "localModels.switchHint":
     "支持同时下载和运行多个本地模型。每个模型分别占用内存，可按需停止空闲模型。",
   "localModels.storage": "存储与日志",
+  "localModels.weightsDirectory": "模型权重（Hugging Face 缓存）",
+  "localModels.runtimeDirectory": "推理环境与日志",
   "localModels.logHint": "部署与启动日志位于此目录的 logs 子目录。",
   "localModels.localBadge": "本地",
   "localModels.startFromSettings": "未启动 · 点击启动",

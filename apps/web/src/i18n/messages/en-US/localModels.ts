@@ -83,6 +83,8 @@ export const localModels = {
   "localModels.switchHint":
     "Download and run multiple local models at the same time. Each uses memory; stop idle models when needed.",
   "localModels.storage": "Storage and logs",
+  "localModels.weightsDirectory": "Model weights (Hugging Face cache)",
+  "localModels.runtimeDirectory": "Inference environment and logs",
   "localModels.logHint":
     "Setup and startup logs are stored in this directory's logs folder.",
   "localModels.localBadge": "Local",

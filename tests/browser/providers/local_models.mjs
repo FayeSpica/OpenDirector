@@ -171,6 +171,11 @@ try {
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
     assert.equal(await page.locator(".cw-local-card").count(), 4);
+    const storage = page.locator(".cw-local-storage");
+    await storage.locator("summary").click();
+    await storage.getByText(zh ? "模型权重（Hugging Face 缓存）" : "Model weights (Hugging Face cache)", { exact: true }).waitFor();
+    assert.deepEqual(await storage.locator("code").allTextContents(), [initial.modelCacheDirectory, initial.directory]);
+    await storage.locator("summary").click();
     await checkScrolling(page, `${locale} model list`);
     const categories = page.locator(".cw-omni-models .cw-model-categories");
     await categories

@@ -52,6 +52,7 @@ export interface LocalModelsSnapshot {
     freeBytes: number;
   };
   directory: string;
+  modelCacheDirectory: string;
   runtime: { id: string; state: string; shared: boolean };
   recipes: LocalRecipe[];
   deployments: LocalDeployment[];

@@ -464,6 +464,9 @@ export function LocalModelsPanel({
       )}
       <details className="cw-local-storage">
         <summary>{t("localModels.storage")}</summary>
+        <p>{t("localModels.weightsDirectory")}</p>
+        <code>{snapshot.modelCacheDirectory}</code>
+        <p>{t("localModels.runtimeDirectory")}</p>
         <code>{snapshot.directory}</code>
         <p>{t("localModels.logHint")}</p>
       </details>

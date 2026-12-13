@@ -133,9 +133,6 @@ def download(repo, revision, dependencies=()):
 
             path = snapshot_download(artifact, revision=info.sha, max_workers=2, tqdm_class=Progress)
             tracker.finish(artifact)
-            refs = cache / ('models--' + artifact.replace('/', '--')) / 'refs'
-            refs.mkdir(parents=True, exist_ok=True)
-            (refs / 'main').write_text(info.sha)
             if index == 0:
                 primary_snapshot = str(Path(path).resolve())
         tracker.select(repo, 'finalizing_download')

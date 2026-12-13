@@ -80,7 +80,26 @@ Nano and Transcribe were also started together and served concurrent real
 requests; stopping Transcribe left Nano running. A separate fresh-cache download
 checked byte accounting and network speed through the Nano codec dependency.
 
-The Storage and logs disclosure shows the managed directory. The desktop default
+The Storage and logs disclosure shows the weight cache and managed directory
+separately. New deployments reuse the user's Hugging Face cache at `$HF_HOME/hub`.
+Without `HF_HOME`, it defaults to `$XDG_CACHE_HOME/huggingface/hub`, then
+`~/.cache/huggingface/hub`. An explicit `HF_HUB_CACHE` takes precedence for weights.
+Set these variables
+before starting the app. An app opened from Finder does not necessarily inherit
+variables from terminal profiles.
+
+The Hugging Face downloader reuses existing files for the same repository and
+pinned revision and downloads missing files. Deployment still queries version and
+file metadata online. Downloads in ordinary folders are not automatically treated
+as Hub cache entries. The shared cache's permissions and `refs/main` are left
+unchanged, and removing a deployment retains its weights. Models and their pinned
+dependencies load from the currently configured HF cache. If a deployment record
+points to another directory, remove the record and set up the model again.
+Existing weights are not moved or deleted. If another tool removes required cached
+files, remove the deployment record and set it up again to restore them.
+
+Inference environments, deployment state, reference recordings, dynamic modules
+and logs remain application-managed. The desktop default
 is `~/Library/Application Support/OpenDirector/local-inference/`; source/API runs
 use `<OPENDIRECTOR_ROOT>/.opendirector/local-inference/`. Logs live in `logs/`.
 `runtime.log` diagnoses environment preparation; model-specific logs diagnose
@@ -167,7 +186,9 @@ collision must fail readiness rather than register an unrelated service.
 Download accounting tracks total and cached bytes for each artifact. Its silent
 tqdm adapter keeps the fields required by Xet while emitting JSON progress;
 idle callbacks let reported transfer speed decrease. Nested model repositories
-are resolved to cached pinned snapshots before offline serving. The image
+are resolved to pinned cached snapshots through model configuration overrides
+before offline serving, without patching upstream model code or shared branch
+references. The image
 adapter allows long synchronous inference because higher resolutions and more
 sampling steps can exceed a four-minute provider timeout. Browser regression
 checks use actual wheel events, since click helpers can scroll hidden overflow
