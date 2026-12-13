@@ -47,7 +47,13 @@ class SessionRegistration(BaseModel):
     sessionId: UUID
 
 
-CONTROL = TypeAdapter(Annotated[Control | SessionRegistration, Field(discriminator='type')])
+class UpdateResult(BaseModel):
+    type: Literal['update-result']
+    requestId: int
+    snapshot: dict
+
+
+CONTROL = TypeAdapter(Annotated[Control | SessionRegistration | UpdateResult, Field(discriminator='type')])
 
 
 def resolve_preferred_port(preferred_port: int | None = None) -> int:
@@ -115,11 +121,25 @@ async def serve(preferred_port: int | None = None, migration_token: str | None =
         output.write(json.dumps(event) + '\n')
         output.flush()
 
+    pending: dict[int, asyncio.Future] = {}
+    next_id = 0
+
+    async def desktop_updates(action, value):
+        nonlocal next_id
+        next_id += 1
+        key = next_id
+        future = pending[key] = asyncio.get_running_loop().create_future()
+        try:
+            emit(dict(type='updates', requestId=key, action=action, value=value))
+            return await asyncio.wait_for(future, 12)
+        finally:
+            pending.pop(key, None)
+
     emit({'type': 'starting', 'version': 1})
     with redirect_stdout(sys.stderr):
         versions = await asyncio.to_thread(runtime_check)
         store = LocalProjects(data_root())
-        app = create_app(store)
+        app = create_app(store, desktop_updates=desktop_updates)
     migration = DesktopMigration(store.repository, legacy_workspace(), migration_token)
     app.include_router(migration.routes())
     listener = bind_local_listener(preferred_port)
@@ -157,6 +177,11 @@ async def serve(preferred_port: int | None = None, migration_token: str | None =
                 server.should_exit = True
                 return
             message = CONTROL.validate_json(line)
+            if message.type == 'update-result':
+                future = pending.get(message.requestId)
+                if future and not future.done():
+                    future.set_result(message.snapshot)
+                continue
             if message.type == 'session':
                 sessions.add(str(message.sessionId))
                 continue

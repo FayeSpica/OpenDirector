@@ -368,6 +368,7 @@ export const errors = {
   "errors.tools.error.generic": "The tool task did not complete. Try again.",
   "errors.tools.error.conceptTranslation":
     'Could not translate "{label}" into an English object name. Enter a short English description or check the chat model used for translation.',
+  "errors.tools.error.depthUnreachable": "Could not connect to the depth model. No depth request was sent. Check the service and port forwarding, then try again.",
   "errors.tools.error.noVideoMatch":
     'Could not find "{label}" in the video. Try a different description.',
   "errors.tools.error.localStopped": "Local processing stopped.",

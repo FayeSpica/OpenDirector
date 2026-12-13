@@ -1,3 +1,4 @@
+import { updates } from "./updates.ts";
 import { workspaceModes } from "./workspaceModes.ts";
 import { localModels } from "./localModels.ts";
 import { availability } from "./availability.ts";
@@ -26,6 +27,7 @@ import { tools } from "./tools.ts";
 export const zhCN = {
   ...localModels,
   ...common,
+  ...updates,
   ...workspaceModes,
   ...availability,
   ...voiceLibrary,

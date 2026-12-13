@@ -73,6 +73,32 @@ Default 的模型网关在 `agent-runs/<turn-id>.model.jsonl` 记录实际转发
 
 English summary: a native CLI line is not guaranteed to be an event. Events are recognized by each runtime's own type set and required fields; other lines are kept as diagnostics in the turn's trace, truncated to 2000 characters with the turn token and provider key redacted, and the turn continues; only a turn whose output holds no readable event fails. A failed turn stores both an explanatory text and a stable `errorCode` (`agent_cli_login` for a rejected CLI credential, `agent_cli_exit` for a process that exited, carrying its own first output line, and `agent_cli_output_invalid` for unreadable output only), so reopening the project still explains the failure. The UI renders that code in the language currently shown, and the raw output stays in the trace.
 
+## 问答与计划状态存储
+
+`DecisionStore` 在工程的 `agent-runs/decisions.json` 中原子保存任务、题组、答复回执和计划草稿。任务与题组关联原会话。题组的调用标识和输入指纹用于验证重放。`answer_saved` 表示已保存答案并分配接续标识，由执行层认领和启动接续。接续回合认领后才能继续保存计划或发起新题组，原题组的相同调用仍可重放回执。会话最新任务处于 `answer_saved` 时，带 `continue_existing=True` 的新 Ask 回合会另建任务，原答案和待接续标识仍归原任务。对于等待接续或重试的已保存答案，只有当前问题仍是同一题组，且记录的计划和引用素材版本仍匹配，才能重放。接续正在运行、已经完成或状态未知时，重复提交同一答案会返回已保存的回执。对可重放的回执提交不同答案会被拒绝。
+
+`get_task` 按任务标识读取已保存的任务，`task_for_turn` 按原始回合或历史分段回合查找任务。工程不存在时，`get_task` 抛出 404 `ProjectError`，`task_for_turn` 返回 `None`。写入权限仍由当前阶段、计划版本和获准回合决定。引用素材不可用时，保存新题组及其附带的计划变更会被拒绝。读取、回答或重放当前待处理题组时，检查计划版本以及每个显式引用素材的版本。保存失效状态时，同时更新题组及其对应的任务关联。画布发布占用工程锁时，`public_state` 仍可从已提交的工程状态返回失效结果，持久化留到工程锁可用时处理。
+
+Ask 或仅规划任务在正常规划流程中保存计划后进入 `waiting_confirmation`，普通 Auto 任务保持 `running`。保存计划时保留任务已有的仅规划要求，新版本清除对旧版本的确认。用户开始修订后，旧回合迟到的保存不能把旧草稿重新置为待确认。用户直接调整草稿后，原作者回合也不能覆盖这次编辑。对于未记录作者来源的旧版多次修订草稿，可以开启新回合继续调整。当前修订回合，以及正在接续或执行的获准回合，可以保存草稿。
+
+用户调整计划时，可用 `retainStepIds` 指定当前 `planRevision` 中无需重做的步骤。选中的步骤须在新旧计划中按内容和类型唯一对应，且执行证据允许沿用原操作标识。传空列表表示新版采用新的操作标识。自动沿用原操作标识要求计划说明和已有步骤的顺序、内容及类型一致。普通 Auto 正在运行时，可以在这些步骤后追加不同的步骤，保留已有操作标识并继续运行。用户也可明确选择沿用哪些步骤，调整后的普通 Auto 仍处于运行状态。Markdown 和结构化计划中的步骤重排都可能改变写入输入，例如将设置修改移到写入之前。修订若会丢失已执行写入的操作标识，用户须在当前版本明确选择。
+
+用户移除已执行的写入步骤后，原回执继续保存在执行记录中。有成功的业务写入回执无法匹配当前步骤时，保存包含写入步骤的新版本须由用户在当前版本明确选择，即使新旧计划内容一致。原样重放保存请求可返回当前版本。读取、检查和可重试的拒绝记录不触发该要求。待核对的写入必须保留原操作标识，无法保留时需先核对执行结果。若待核对的写入没有对应的当前步骤，包含写入步骤的新版也须等到核对完成。执行层在派发写入前校验当前版本的确认及执行回合。
+
+已开启计划修订回合时，明确选择须通过 `expectedTurnId` 指向当前 `latestTurnId`。答复已保存或正在接续时，明确选择须绑定当前计划版本，并通过 `expectedTurnId` 指向 `pendingContinuationId`。存储层校验依赖版本，保留原答案回执、完成该次答复接续，并把新版置为待确认。旧接续不能再写计划。
+
+调整时可通过 `steps` 提交有序的结构化步骤，使用与 `update_plan` 相同的内容和类型字段。这可保留 `read` 和 `inspection` 类型。仅提交 `steps` 时沿用现有计划说明。使用 `prompt` 提交 Markdown 时，列表条目按写入步骤解析。
+
+English summary: `DecisionStore` atomically saves conversation-bound tasks, question groups, answer receipts and drafts in `agent-runs/decisions.json`. In `answer_saved`, the continuation must be claimed before it can save a plan or ask a new question. Replaying the original question call still returns its receipt. When the conversation's latest task is `answer_saved`, a new Ask turn with `continue_existing=True` starts a separate task and leaves the saved answer and pending continuation on the original task. Saving a new question group and its accompanying plan changes requires all referenced assets to be available. Reading, answering or replaying the current pending question checks the plan version and the recorded version of every explicitly referenced asset. Invalidation is saved with the corresponding task links. Running, completed or unknown continuations can still replay the same answer and reject a different one. For a missing project, `get_task` raises a 404 `ProjectError` and `task_for_turn` returns `None`. Saving an Ask or plan-only draft normally moves it to `waiting_confirmation`, while plain Auto stays `running`. Each revision clears approval. The current authorized turn can save drafts, and refinement or a direct user edit revokes the old turn's draft authority. Legacy multi-revision drafts without an author marker can be refined in a new turn.
+
+In a user adjustment, `retainStepIds` selects steps from the current `planRevision` with execution evidence and a unique match by content and kind. An empty list explicitly starts the new revision with fresh operation IDs. Automatic reuse requires the same summary and the same ordered contents and kinds for the existing steps. Plain Auto can append distinct steps after that unchanged prefix and keep running with the original operation IDs. A user adjustment with an explicit selection also keeps a plain Auto task running. A reorder in Markdown or structured steps can change a write's input, for example by moving a settings change before the write. When a revision would discard an executed write's operation ID, the user must make an explicit selection for the current revision.
+
+After a user removes an executed write step, its receipt remains in the execution journal. If a successful business write receipt has no matching current step, a new revision containing a write requires an explicit selection for the current revision, even when the draft contents match. An exact save replay can return the current revision. Read and inspection results and retryable rejections do not trigger this requirement. An unresolved write must keep its operation ID or be reconciled before the revision can detach it. An unmatched unresolved write must also be reconciled before saving a new revision containing a write. The execution layer checks approval of the current revision and its bound execution turn before dispatching writes.
+
+An explicit selection during a planning refinement must set `expectedTurnId` to the current `latestTurnId`. While an answer is saved or resuming, the selection must bind the current plan revision and set `expectedTurnId` to `pendingContinuationId`. The store verifies the recorded dependencies, preserves the answer receipt, completes that continuation, and saves the new revision for confirmation. The old continuation loses plan-save authority.
+
+An adjustment can provide ordered `steps` with the same content and kind fields as `update_plan`, preserving `read` and `inspection` kinds. Providing `steps` alone keeps the current plan summary. When the adjustment uses `prompt` for Markdown, list items are interpreted as write steps.
+
 ## Agent 来源追溯
 
 Agent 的 `generation.submit` 接受任务时，把本轮标识和工具调用标识写入 Job 自身：

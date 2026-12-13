@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { CanvasIcon } from "./CanvasIcon";
+import { UpdatePanel } from "./DesktopUpdates";
 import { ModelSettings } from "../providers/ModelSettings";
 import { errorMessage } from "../../backend/api";
 import type { BackendModels } from "../../backend/models";
 import type { SettingsModelKind } from "../providers/ModelServiceForm";
 import type { Theme, ThemeControls } from "./theme";
-import { useI18n, useT } from "../../i18n/I18nProvider";
+import { useI18n } from "../../i18n/I18nProvider";
 import type { Locale } from "../../i18n/types";
 
 const categories = [
   { id: "models", labelKey: "settings.models", icon: "model" },
   { id: "general", labelKey: "settings.general", icon: "settings" },
+  { id: "about", labelKey: "updates.about", icon: "help" },
 ] as const;
 
 function GeneralSettings({
@@ -141,9 +143,7 @@ export function SettingsDialog({
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPressed = useRef(false);
-  const [category, setCategory] = useState<"general" | "models">(
-    initialCategory,
-  );
+  const [category, setCategory] = useState<(typeof categories)[number]["id"]>(initialCategory);
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -215,9 +215,7 @@ export function SettingsDialog({
         >
           <header className="cw-settings-header">
             <h2 id="settings-section-title">
-              {category === "general"
-                ? t("settings.general")
-                : t("settings.models")}
+              {t(categories.find(item => item.id === category)!.labelKey)}
             </h2>
           </header>
           <div className="cw-settings-body">
@@ -238,7 +236,9 @@ export function SettingsDialog({
                 </button>
               </div>
             )}
-            {category === "general" ? (
+            {category === "about" ? (
+              <UpdatePanel onClose={onClose} />
+            ) : category === "general" ? (
               <GeneralSettings catalog={catalog} theme={theme} />
             ) : (
               <ModelSettings

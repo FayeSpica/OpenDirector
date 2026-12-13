@@ -32,7 +32,6 @@ def test_runtime_lock_matches_manifest_and_pins_upstream_omni_with_matching_meta
     for name in ['torch', 'torchvision', 'torchaudio']:
         assert packages[name]['source']['url'].startswith('https://download-r2.pytorch.org/whl/nightly/cpu/')
         assert packages[name]['wheels'][0]['hash'].startswith('sha256:')
-    # Deployment does not assume Git/Xcode are installed on a user's Mac.
     assert all('git' not in item['source'] for item in lock['package'])
     for item in lock['package']:
         if item['source'].get('virtual') is not None:
@@ -64,8 +63,6 @@ def test_existing_manifest_does_not_skip_frozen_sync_and_repairs_drift(tmp_path,
     monkeypatch.setattr(backend, '_run', run)
     asyncio.run(backend.prepare(spec))
     command, options = commands[0]
-    # Isolated mode ignores PYTHONDONTWRITEBYTECODE. -B must be explicit so
-    # importing bundled uv cannot write into the signed desktop bundle.
     assert command[1:6] == ['-I', '-B', '-m', 'uv', 'sync']
     assert '--frozen' in command and '--no-managed-python' in command
     assert options['env']['UV_PROJECT_ENVIRONMENT'] == str(backend.runtime)

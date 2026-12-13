@@ -91,6 +91,7 @@ def start(mode: str = "serve", port: int = 8000, web_port: int = 5173, log_level
     workspace.mkdir(parents=True, exist_ok=True)
     environment = {**os.environ, "OPENDIRECTOR_ROOT": str(workspace), "OPENDIRECTOR_API_URL": f"http://127.0.0.1:{port}"}
     source_paths = [str(ROOT / "packages/core/src"), str(ROOT / "apps/api/src")] if ROOT else []
+    environment["OPENDIRECTOR_DEVELOPMENT"] = "1" if mode == "dev" else "0"
     if environment.get("PYTHONPATH"):
         source_paths.append(environment["PYTHONPATH"])
     environment["PYTHONPATH"] = os.pathsep.join(source_paths)
@@ -164,7 +165,6 @@ def start(mode: str = "serve", port: int = 8000, web_port: int = 5173, log_level
         print(str(error), file=sys.stderr)
         return 1
     finally:
-        # A second Ctrl+C must not interrupt cleanup and orphan the Host.
         for sig in previous_signals:
             signal.signal(sig, signal.SIG_IGN)
         try:
@@ -176,8 +176,6 @@ def start(mode: str = "serve", port: int = 8000, web_port: int = 5173, log_level
                         process.terminate()
                     except ProcessLookupError:
                         pass
-            # Model supervisors allow eight seconds for their workers to exit.
-            # Give the Host time to finish its lifespan and stop them in parallel.
             deadline = time.monotonic() + 25
             for process in processes:
                 try:

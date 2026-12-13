@@ -44,8 +44,6 @@ async function checkScrolling(page, section) {
       bounds.x + bounds.width - 20,
       bounds.y + Math.min(bounds.height, host.height) / 2,
     );
-    // Click helpers can programmatically scroll overflow:hidden elements.
-    // Real wheel input must reach the last disclosure and return to the top.
     await page.mouse.wheel(0, 10000);
     await page.waitForFunction(
       () => {

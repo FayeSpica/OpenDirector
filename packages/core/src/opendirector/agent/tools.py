@@ -198,13 +198,51 @@ def tools() -> list[dict]:
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
          'required': ['taskId', 'action'], 'additionalProperties': False}))
+    result.append(tool_schema('video_matting',
+        'Start video matting or produce a black and white tracked mask. Uses the same video-matting submission validation as the UI; the source remains unchanged. '
+        'Returns a durable task; inspect with matting_task and publish explicitly after success.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetId': {'type': 'string', 'format': 'uuid'},
+         'background': {'type': 'string', 'enum': ['black', 'green', 'transparent', 'mask'], 'default': 'black'},
+         'prompt': {'type': 'string'}},
+         'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
+    result.append(tool_schema('matting_task',
+        'Inspect, request cancellation, or publish a successful matting result as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
+    result.append(tool_schema('video_depth_capture',
+        'Start a grayscale depth video through the same model and media validation as the UI. The source remains unchanged. '
+        'Returns a durable task; inspect with depth_capture_task and publish explicitly after success.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetId': {'type': 'string', 'format': 'uuid'},
+         'resolution': {'type': 'string', 'enum': ['480P', '720P'], 'default': '480P'}},
+         'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
+    result.append(tool_schema('depth_capture_task',
+        'Inspect, request cancellation, or publish a successful depth video as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
+    result.append(tool_schema('video_mask_composite',
+        'Locally apply a black and white mask to a content video, preserving content only in white regions. '
+        'Pass exactly two sourceAssetIds in order: content video, then mask video. Stretch is opt-in.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'sourceAssetIds': {'type': 'array', 'items': {'type': 'string', 'format': 'uuid'}, 'minItems': 2, 'maxItems': 2},
+         'stretch': {'type': 'boolean', 'default': False}},
+         'required': ['taskId', 'sourceAssetIds'], 'additionalProperties': False}))
+    result.append(tool_schema('mask_composite_task',
+        'Inspect, request cancellation, or publish a successful mask composite as a new canvas node. Reuse the original task ID.',
+        {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
+         'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
+         'required': ['taskId', 'action'], 'additionalProperties': False}))
     result.append(tool_schema('video_structure_reference',
-        'Start a structure reference of a video (gray relief scene and one solid color per tracked subject, frame-aligned and silent) '
-        'without overwriting the source. Needs video tracking and depth models; clips up to 30 seconds. '
+        'Start a structure reference of a video (gray relief scene and one solid color per tracked subject) or a subject-depth video '
+        '(tracked subject depth on black), frame-aligned and silent, without overwriting the source. Needs video tracking and depth models; clips up to 30 seconds. '
         'Returns a durable task; inspect with structure_reference_task and publish explicitly after success.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'sourceAssetId': {'type': 'string', 'format': 'uuid'},
          'resolution': {'type': 'string', 'enum': ['480P', '720P']},
+         'output': {'type': 'string', 'enum': ['structure', 'subject-depth'], 'default': 'structure'},
          'subjects': {'type': 'string', 'description': 'Comma-separated subjects to color, e.g. "person, dog". People when omitted.'}},
          'required': ['taskId', 'sourceAssetId', 'resolution'], 'additionalProperties': False}))
     result.append(tool_schema('structure_reference_task',
@@ -305,6 +343,9 @@ async def cli_prompt_rewrite(runtime, model, thinking, messages):
 
 
 TASK_TOOLS = {'compression_task': ('video-compress', 'Select a video compression task.'),
+              'matting_task': ('video-matting', 'Select a video matting task.'),
+              'depth_capture_task': ('video-depth-capture', 'Select a depth capture task.'),
+              'mask_composite_task': ('video-mask-composite', 'Select a mask composite task.'),
               'structure_reference_task': ('video-structure-reference', 'Select a structure reference task.'),
               'blockout_task': ('video-blockout', 'Select a video blockout task.')}
 
@@ -324,7 +365,8 @@ class AgentTools:
                       name: str, arguments: dict, roots: list[Path], config: dict | None, native_runtime: str | None = None,
                       execution_directory: Path | None = None, *, runtime_model=None, thinking='auto',
                       motion_inspect_session=None) -> JsonValue:
-        if name in {'video_compress', 'video_structure_reference', 'video_blockout', *TASK_TOOLS}:
+        if name in {'video_compress', 'video_matting', 'video_depth_capture', 'video_mask_composite',
+                    'video_structure_reference', 'video_blockout', *TASK_TOOLS}:
             service = self.generation.tool_tasks
             task_id = str(UUID(arguments['taskId']))
             pid = str(project_id)
@@ -332,10 +374,24 @@ class AgentTools:
                 return await service.submit(pid, dict(id=task_id, tool='video-compress',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
                     parameters={'preset': arguments['preset']}), session)
+            if name == 'video_matting':
+                return await service.submit(pid, dict(id=task_id, tool='video-matting',
+                    sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
+                    parameters={'background': arguments.get('background', 'black'),
+                                'prompt': arguments.get('prompt', '')}), session)
+            if name == 'video_depth_capture':
+                return await service.submit(pid, dict(id=task_id, tool='video-depth-capture',
+                    sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
+                    parameters={'resolution': arguments.get('resolution', '480P')}), session)
+            if name == 'video_mask_composite':
+                return await service.submit(pid, dict(id=task_id, tool='video-mask-composite',
+                    sourceAssetIds=[str(UUID(source_id)) for source_id in arguments['sourceAssetIds']],
+                    parameters={'stretch': arguments.get('stretch', False)}), session)
             if name == 'video_structure_reference':
                 return await service.submit(pid, dict(id=task_id, tool='video-structure-reference',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))],
-                    parameters={'resolution': arguments['resolution'], 'prompt': arguments.get('subjects', '')}), session)
+                    parameters={'resolution': arguments['resolution'], 'prompt': arguments.get('subjects', ''),
+                                'output': arguments.get('output', 'structure')}), session)
             if name == 'video_blockout':
                 return await service.submit(pid, dict(id=task_id, tool='video-blockout',
                     sourceAssetIds=[str(UUID(arguments['sourceAssetId']))], parameters={}), session)

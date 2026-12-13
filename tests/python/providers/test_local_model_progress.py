@@ -27,7 +27,6 @@ def test_cached_and_reconstructed_bytes_are_separate_from_network_rate():
     value = progress.snapshot()
     assert value['completedBytes'] == 800 and value['artifact'] == 'codec'
     assert value['bytesPerSecond'] == 50
-    # Idle callbacks age the speed down rather than keeping an old positive rate.
     now[0] = 12
     assert progress.snapshot()['bytesPerSecond'] == 0
     progress.finish('main')

@@ -47,7 +47,6 @@ class LocalModels:
                                               'state': 'stopped', 'errorCode': None, 'progress': None}
             if any(item['registered'] for item in self.records.values()):
                 await self.backend.start_gateway(self.acquire)
-                # Rotate credentials and endpoint on every Host incarnation.
                 for record in self.records.values():
                     if record['registered']:
                         self._register(record)
@@ -262,7 +261,6 @@ class LocalModels:
             self._save()
             self.revision += 1
             self.catalog_revision += 1
-        # Cached weights are intentionally retained for offline reinstallation.
 
     async def _monitor(self):
         while True:

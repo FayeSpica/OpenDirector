@@ -11,11 +11,9 @@ import {
 import { errorMessage } from "../../backend/api.ts";
 import {
   MODEL_KINDS,
-  discoverModels,
   readModelStorage,
   testAgentModel,
   type BackendModels,
-  type ModelConfigInput,
   type ModelOptions,
   type ModelStorageInput,
 } from "../../backend/models.ts";
@@ -41,7 +39,13 @@ import {
 import { ModelPicker, type ModelTestResult } from "./ModelPicker";
 import { mergeLoadedStorage } from "./modelStorage.ts";
 import { useT } from "../../i18n/I18nProvider";
-import type { MessageKey } from "../../i18n/types";
+import {
+  ConnectionFields,
+  connectionRequirements,
+  loadServiceModels,
+  useConnectionDraft,
+  type ConnectionPatch,
+} from "./ConnectionFields";
 import { firstRunModelKind, type FirstRunCapability } from "./firstRunModels";
 
 export type SettingsModelKind = Exclude<ModelKind, "vision">;
@@ -52,39 +56,9 @@ const NO_STORAGE: ModelStorageInput = {
   bucket: "",
   region: "",
 };
-const PROTOCOLS: Record<
-  SettingsModelKind,
-  readonly [ModelConfigInput["protocol"], MessageKey][]
-> = {
-  agent: [["openai", "models.protocolOption.openaiAgent"]],
-  image: [
-    ["openai", "models.protocolOption.openaiImage"],
-    ["volcengine", "models.protocolOption.volcengine"],
-    ["vllm_omni_segmentation", "models.protocolOption.segmentation"],
-  ],
-  video: [
-    ["comfyui", "models.protocolOption.comfyuiLocal"],
-    ["vllm_omni", "models.protocolOption.videos"],
-    ["minimax_video_v2", "models.protocolOption.minimaxVideo"],
-    ["happywan_video", "models.protocolOption.happywanVideo"],
-    ["kling_video", "models.protocolOption.klingVideo"],
-    ["higgsfield_open", "models.protocolOption.higgsfieldOpen"],
-    ["opendev_magi", "models.protocolOption.opendevMagi"],
-    ["bigmodel_video", "models.protocolOption.bigmodelVideo"],
-    ["volcengine", "models.protocolOption.volcengine"],
-    ["vllm_omni_segmentation", "models.protocolOption.segmentation"],
-    ["vllm_omni_depth", "models.protocolOption.depth"],
-    ["vllm_omni_bodies", "models.protocolOption.bodies"],
-  ],
-  audio: [
-    ["openai", "models.protocolOption.tts"],
-    ["volcengine", "models.protocolOption.volcengineAudio"],
-    ["vllm_omni_music", "models.protocolOption.music"],
-    ["vllm_omni_score", "models.protocolOption.score"],
-  ],
-};
 
 export function ModelServiceForm({
+  mode,
   kind,
   existing,
   catalog,
@@ -94,6 +68,7 @@ export function ModelServiceForm({
   cancelButtonRef,
   onLockChange,
 }: {
+  mode: "setup" | "manage";
   kind: SettingsModelKind;
   existing?: ModelConfig;
   catalog: BackendModels;
@@ -105,25 +80,21 @@ export function ModelServiceForm({
 }) {
   const t = useT();
   const connectionFieldId = useId();
-  const audioPreset = capability === "lyrics_to_music" ? "vllm-omni-music" : "vllm-omni-speech";
-  const initialProtocol = capability === "lyrics_to_music" ? "vllm_omni_music" : PROTOCOLS[kind][0][0];
+  const defaultPresetId = kind === "agent" ? "custom"
+    : capability === "lyrics_to_music" ? "vllm-omni-music"
+      : kind === "audio" ? "vllm-omni-speech" : "vllm-omni-" + kind;
+  const defaultProtocol = PROVIDER_PRESETS.find((item) => item.id === defaultPresetId)?.protocol ?? "openai";
   const [connection, setConnection] = useState(existing);
   const [presetId, setPresetId] = useState(
-    existing
-      ? providerPresetFor(existing)
-      : kind === "video"
-        ? "vllm-omni-video"
-        : kind === "image"
-          ? "vllm-omni-image"
-          : kind === "audio"
-            ? audioPreset
-            : "custom",
+    existing ? providerPresetFor(existing) : defaultPresetId,
   );
+  const appendOnly = mode === "setup" && !existing;
+  const reuseOnly = appendOnly && !!connection;
   const [modelOptions, setModelOptions] = useState<
     Record<string, ModelOptions>
   >({});
   const [modelErrors, setModelErrors] = useState<Record<string, string>>({});
-  const [value, setValue] = useState<ModelConfigInput>({
+  const { value, patchConnection, resetConnection } = useConnectionDraft({
     kind,
     url: existing?.url ?? "",
     modelId: existing?.modelId ?? "",
@@ -133,7 +104,7 @@ export function ModelServiceForm({
     protocol:
       existing && isSegmentationModel(existing)
         ? "vllm_omni_segmentation"
-        : (existing?.protocol ?? initialProtocol),
+        : (existing?.protocol ?? defaultProtocol),
     authMode: existing?.authMode ?? "none",
     proxyMode: existing ? (existing.proxyMode ?? "system") : "direct",
     videoAdapter: existing?.videoAdapter ?? "auto",
@@ -163,7 +134,6 @@ export function ModelServiceForm({
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [showKey, setShowKey] = useState(false);
   const [connectionOpen, setConnectionOpen] = useState(!existing);
   const [storage, setStorage] = useState<ModelStorageInput>(NO_STORAGE);
   const [storageConfigured, setStorageConfigured] = useState(false);
@@ -205,18 +175,9 @@ export function ModelServiceForm({
   const preset = PROVIDER_PRESETS.find((item) => item.id === presetId);
   const mediaPresetModels = kind === "agent" ? undefined : preset?.modelsByKind?.[kind];
   const bailian = value.protocol === "happywan_video";
-  const hasSavedKey = Boolean(
-    connection &&
-    connection.authMode === "bearer" &&
-    connection.url === value.url.trim(),
-  );
   const fetchPrerequisite = bailian && !bailianWorkspaceUrl(workspace)
     ? "models.service.bailianWorkspaceRequired"
-    : !value.url.trim()
-      ? "generation.picker.addressRequired"
-      : value.authMode === "bearer" && !value.apiKey.trim() && !hasSavedKey
-        ? "generation.picker.keyRequired"
-        : null;
+    : connectionRequirements(value, connection).prerequisite;
   const canFetch = fetchPrerequisite === null;
   const storageNeeded = needsObjectStorage(value.protocol, selectedModels, kind);
   const storageEntered = [
@@ -237,45 +198,15 @@ export function ModelServiceForm({
     );
   const canSave = canFetch && selectedModels.length > 0 && selectedModels.length <= 200 &&
     !selectedTestFailed && !selectedModels.some((id) => modelErrors[id]) && !storageInvalid;
-  const update = (patch: Partial<ModelConfigInput>) => {
-    setValue((current) => ({
-      ...current,
-      ...patch,
-      ...(["minimax_video_v2", "happywan_video", "kling_video", "bigmodel_video", "higgsfield_open", "opendev_magi"].includes(patch.protocol ?? "")
-        ? ({
-            connectionType: "api",
-            authMode: "bearer",
-            videoAdapter: "auto",
-          } as const)
-        : {}),
-    }));
-    const connectionChanged =
-      patch.url !== undefined ||
-      patch.apiKey !== undefined ||
-      patch.protocol !== undefined ||
-      patch.connectionType !== undefined ||
-      patch.authMode !== undefined;
-    if (connectionChanged || patch.proxyMode !== undefined) {
+  const update = (patch: ConnectionPatch) => {
+    patchConnection(patch);
+    if (patch.url !== undefined || patch.apiKey !== undefined ||
+        patch.authMode !== undefined || patch.proxyMode !== undefined) {
       setModelIds(selectedModels);
       setLoaded(false);
       setDiscoveryError("");
     }
-    if (
-      connectionChanged ||
-      patch.proxyMode !== undefined ||
-      patch.capabilityAutoCheck !== undefined
-    ) setResults({});
-    if (patch.protocol !== undefined && patch.protocol !== value.protocol) {
-      setModelOptions(
-        Object.fromEntries(
-          selectedModels.map((id) => [
-            id,
-            { videoAdapter: "auto", videoCapabilities: null },
-          ]),
-        ),
-      );
-      setModelErrors({});
-    }
+    setResults({});
     setError("");
   };
   const updateWorkspace = (next: typeof workspace) => {
@@ -293,7 +224,7 @@ export function ModelServiceForm({
     try {
       const models = mediaPresetModels
         ? [...mediaPresetModels]
-        : (await discoverModels(value, connection?.id)).models;
+        : await loadServiceModels(value, connection);
       setModelIds(models);
       if (mediaPresetModels) {
         if (!connection) setSelectedModels(models);
@@ -358,6 +289,7 @@ export function ModelServiceForm({
           selectedModels.map((id) => [id, optionsFor(id)]),
         ),
         storageNeeded && storageEntered ? storage : null,
+        appendOnly,
       );
       if (onSaved) onSaved(saved);
       else onClose();
@@ -385,13 +317,13 @@ export function ModelServiceForm({
     setStorage(NO_STORAGE);
     setStorageConfigured(false);
     setConnectionOpen(id === "custom" || !preset || preset.connectionType === "self_hosted");
-    setValue({
+    resetConnection({
       kind,
       modelId: "",
       apiKey: "",
       videoAdapter: "auto",
       url: preset?.url ?? "",
-      protocol: preset?.protocol ?? PROTOCOLS[kind][0][0],
+      protocol: preset?.protocol ?? defaultProtocol,
       connectionType: preset?.connectionType ?? "self_hosted",
       authMode: preset?.authMode ?? "none",
       proxyMode: "direct",
@@ -400,7 +332,7 @@ export function ModelServiceForm({
   const reuseConnection = (model: ModelConfig) => {
     setConnection(model);
     setWorkspace(bailianWorkspace(model.url));
-    setValue({
+    resetConnection({
       kind,
       url: model.url,
       modelId: model.modelId,
@@ -409,7 +341,7 @@ export function ModelServiceForm({
       inputModalities: model.inputModalities,
       videoAdapter: model.videoAdapter,
       videoCapabilities: model.videoCapabilities,
-      protocol: model.protocol ?? PROTOCOLS[kind][0][0],
+      protocol: model.protocol ?? defaultProtocol,
       authMode: model.authMode ?? "bearer",
       proxyMode: model.proxyMode ?? "system",
       apiKey: "",
@@ -504,7 +436,7 @@ export function ModelServiceForm({
           </div>
         )}
         {bailian && (
-          <fieldset className="cw-model-connection" aria-label={t("models.service.connectionInfo")} disabled={locked}>
+          <fieldset className="cw-model-connection" aria-label={t("models.service.connectionInfo")} disabled={locked || reuseOnly}>
             <div className="cw-model-connection-field">
               <label>
                 {t("models.service.bailianWorkspaceId")}
@@ -538,143 +470,34 @@ export function ModelServiceForm({
             </div>
           </fieldset>
         )}
-        <details
-          className="cw-model-connection-details"
+        <ConnectionFields
+          mode={mode}
+          value={value}
+          saved={connection}
+          disabled={locked || reuseOnly}
           open={connectionOpen}
-          onToggle={(event) => setConnectionOpen(event.currentTarget.open)}
+          onToggle={setConnectionOpen}
+          onChange={update}
+          beijing={presetId === "bailian-beijing"}
         >
-          <summary>
-            <span>{t("models.service.advancedConnection")}</span>
-            <span title={value.url}>
-              {connectionOpen
-                ? t("models.service.addressAndAuth")
-                : value.url || t("models.service.notConfigured")}
-            </span>
-            <CanvasIcon name="chevron" size={16} />
-          </summary>
-          <fieldset
-            className="cw-model-connection"
-            aria-label={t("models.service.connectionInfo")}
-            disabled={locked}
-          >
-            {!bailian && <div className="cw-model-connection-field">
+          {value.protocol === "opendev_magi" && (
+            <fieldset className="cw-model-connection" disabled={locked || reuseOnly}>
               <label>
-                {t("models.service.url")}
-                <input
-                  type="url"
-                  required
-                  maxLength={2048}
-                  value={value.url}
-                  placeholder={t("models.service.urlPlaceholder")}
-                  aria-describedby={`${connectionFieldId}-url-note`}
-                  onChange={(event) => update({ url: event.target.value })}
-                />
+                {t("models.service.nextLabsToken")}
+                <input type="password" autoComplete="off" spellCheck={false} maxLength={8192}
+                  value={value.nextLabsToken ?? ""}
+                  placeholder={connection?.inputRules.maxImages ? t("models.service.savedKeyPlaceholder") : "nlab_…"}
+                  onChange={(event) => update({ nextLabsToken: event.target.value || undefined })} />
               </label>
-              <p className="cw-model-note" id={`${connectionFieldId}-url-note`}>
-                {t(presetId === "bailian-beijing"
-                  ? "models.service.beijingWorkspaceUrl"
-                  : "models.service.urlNote")}
-              </p>
-            </div>}
-            <div className="cw-model-connection-field">
-              <label>
-                {t("models.service.proxyMode")}
-                <select
-                  value={value.proxyMode}
-                  aria-describedby={`${connectionFieldId}-proxy-note`}
-                  onChange={(event) =>
-                    update({
-                      proxyMode: event.target.value as "system" | "direct",
-                    })
-                  }
-                >
-                  <option value="system">
-                    {t("models.service.proxySystem")}
-                  </option>
-                  <option value="direct">
-                    {t("models.service.proxyDirect")}
-                  </option>
-                </select>
-              </label>
-              <p className="cw-model-note" id={`${connectionFieldId}-proxy-note`}>
-                {t("models.service.proxyNote")}
-              </p>
-            </div>
-            <div className="cw-model-connection-field">
-              <label><input type="checkbox" checked={value.capabilityAutoCheck ?? value.connectionType === "self_hosted"}
-                onChange={(event) => update({ capabilityAutoCheck: event.target.checked })} />{t("availability.autoCheck")}</label>
-            </div>
-          </fieldset>
-        </details>
-        {value.protocol === "opendev_magi" && (
-          <fieldset className="cw-model-connection" disabled={locked}>
-            <label>
-              {t("models.service.nextLabsToken")}
-              <input type="password" autoComplete="off" spellCheck={false} maxLength={8192}
-                value={value.nextLabsToken ?? ""}
-                placeholder={connection?.inputRules.maxImages ? t("models.service.savedKeyPlaceholder") : "nlab_…"}
-                onChange={(event) => update({ nextLabsToken: event.target.value || undefined })} />
-            </label>
-            <p className="cw-model-note">{t("models.service.nextLabsNote")}</p>
-            {connection?.inputRules.maxImages ? (
-              <label><input type="checkbox" checked={value.nextLabsToken === ""}
-                onChange={(event) => update({ nextLabsToken: event.target.checked ? "" : undefined })} />
-                {t("models.service.nextLabsRemove")}</label>
-            ) : null}
-          </fieldset>
-        )}
-        <fieldset
-          className="cw-model-connection cw-provider-key"
-          disabled={locked}
-        >
-          <div className="cw-model-key-heading">
-            <label htmlFor={`${connectionFieldId}-key`}>API Key</label>
-            {!bailian && <label className="cw-model-no-auth">
-              <input
-                type="checkbox"
-                checked={value.authMode === "none"}
-                onChange={(event) =>
-                  update({
-                    authMode: event.target.checked ? "none" : "bearer",
-                  })
-                }
-              />
-              {t("models.service.noKey")}
-            </label>}
-          </div>
-          <div className="cw-model-key-input">
-            <input
-              id={`${connectionFieldId}-key`}
-              type={showKey ? "text" : "password"}
-              disabled={value.authMode === "none"}
-              required={value.authMode === "bearer" && !hasSavedKey}
-              maxLength={8192}
-              value={value.authMode === "none" ? "" : value.apiKey}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={
-                value.authMode === "none"
-                  ? t("models.service.noAuthPlaceholder")
-                  : hasSavedKey
-                    ? t("models.service.savedKeyPlaceholder")
-                    : value.protocol === "higgsfield_open"
-                      ? "KEY_ID:KEY_SECRET"
-                    : t("models.service.apiKeyPlaceholder")
-              }
-              onChange={(event) => update({ apiKey: event.target.value })}
-            />
-            <button
-              type="button"
-              disabled={value.authMode === "none"}
-              aria-label={
-                showKey ? t("models.service.hideKey") : t("models.service.showKey")
-              }
-              onClick={() => setShowKey(!showKey)}
-            >
-              {showKey ? t("models.service.hide") : t("models.service.show")}
-            </button>
-          </div>
-        </fieldset>
+              <p className="cw-model-note">{t("models.service.nextLabsNote")}</p>
+              {connection?.inputRules.maxImages ? (
+                <label><input type="checkbox" checked={value.nextLabsToken === ""}
+                  onChange={(event) => update({ nextLabsToken: event.target.checked ? "" : undefined })} />
+                  {t("models.service.nextLabsRemove")}</label>
+              ) : null}
+            </fieldset>
+          )}
+        </ConnectionFields>
         {storageNeeded && (
           <details
             className="cw-model-connection-details"
@@ -693,7 +516,7 @@ export function ModelServiceForm({
             <fieldset
               className="cw-model-connection"
               aria-label={t("models.service.storage")}
-              disabled={locked || storageLoading}
+              disabled={locked || storageLoading || reuseOnly}
               aria-busy={storageLoading}
             >
               <p className="cw-model-note">

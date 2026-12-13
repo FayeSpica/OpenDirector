@@ -1,5 +1,11 @@
 /** Model connection and service forms. */
 export const models = {
+  "models.connection.service": "服务",
+  "models.connection.serviceChanged": "服务已变更，请重新选择",
+  "models.connection.newService": "新服务",
+  "models.connection.serviceUrl": "服务地址",
+  "models.connection.key": "API Key",
+  "models.connection.apiKey": "API 密钥（选填）",
   "models.service.nextLabsToken": "NextLabs 上传令牌",
   "models.service.nextLabsNote": "配置 NextLabs 个人令牌（works:write 权限），即可连接本地图片生成视频。生成时图片将上传至 NextLabs，并产生可公开访问的临时链接。此令牌与模型 API Key 不同；留空保留已保存令牌。",
   "models.service.nextLabsRemove": "移除已保存的上传令牌",

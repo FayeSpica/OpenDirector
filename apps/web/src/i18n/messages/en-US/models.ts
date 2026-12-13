@@ -1,5 +1,11 @@
 /** Model connection and service forms. */
 export const models = {
+  "models.connection.service": "Service",
+  "models.connection.serviceChanged": "Service changed. Select again.",
+  "models.connection.newService": "New service",
+  "models.connection.serviceUrl": "Service URL",
+  "models.connection.key": "API Key",
+  "models.connection.apiKey": "API key (optional)",
   "models.service.nextLabsToken": "NextLabs upload token",
   "models.service.nextLabsNote": "Add a NextLabs personal token with works:write permission to use connected local images. Generation uploads images to NextLabs with temporary publicly accessible URLs. This is separate from the model API key; leave blank to keep the saved token.",
   "models.service.nextLabsRemove": "Remove the saved upload token",

@@ -32,6 +32,21 @@ test("structured matting failures survive changed backend wording in both locale
   }
 });
 
+test("depth connection failure explains that no depth request was sent", () => {
+  const task: ToolTask = {
+    id: "offline", tool: "video-depth-capture", status: "failed", outputs: [],
+    phase: null, error: "offline", errorDetails: { code: "tool_depth_unreachable" },
+  };
+  try {
+    setActiveLocale("en-US");
+    assert.match(toolTaskMessage(task)!, /No depth request was sent/);
+    setActiveLocale("zh-CN");
+    assert.match(toolTaskMessage(task)!, /深度请求未发送/);
+  } finally {
+    setActiveLocale("zh-CN");
+  }
+});
+
 test("tool cancellation messages distinguish stopping, remote acknowledgement and historical uncertainty", () => {
   const task: ToolTask = {
     id: "task",

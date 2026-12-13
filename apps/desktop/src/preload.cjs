@@ -1,5 +1,20 @@
 const { contextBridge, ipcRenderer } = require('electron');
+function listen(channel, callback) {
+  const listener = (_event, value) => callback(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('opendirectorDesktop', {
+  updates: {
+    snapshot: () => ipcRenderer.invoke('updates:snapshot'),
+    check: () => ipcRenderer.invoke('updates:check'),
+    setAutomatic: value => ipcRenderer.invoke('updates:automatic', value),
+    skip: version => ipcRenderer.invoke('updates:skip', version),
+    open: (kind, version) => ipcRenderer.invoke('updates:open', kind, version),
+    subscribe: callback => listen('updates:changed', callback),
+    onMenu: callback => listen('updates:menu', callback),
+  },
   registerSession: id => ipcRenderer.send('desktop:session', id),
   setLocale: locale => ipcRenderer.send('desktop:locale', locale),
   ...(['darwin', 'win32'].includes(process.platform) ? { showMore: () => ipcRenderer.send('desktop:more') } : {}),

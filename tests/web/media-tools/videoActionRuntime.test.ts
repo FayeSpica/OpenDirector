@@ -1,5 +1,12 @@
+import {
+  videoOrigins,
+  videoSelection,
+  resolveComposite,
+} from "../../../apps/web/src/features/media-tools/videoSelection.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import type { GenerationJob } from "../../../apps/web/src/features/canvas/generationHistory.ts";
 import {
   captureVideoEndpoint,
   captureVideoFrame,
@@ -344,4 +351,77 @@ test("quick audio extraction uses the decoded sample count when no range was sup
       Object.defineProperty(globalThis, "FileReader", readerBefore);
     else Reflect.deleteProperty(globalThis, "FileReader");
   }
+});
+
+test("mask composite matches the original asset, not node names or every video", () => {
+  const video = (id: string) =>
+    createNode("video", undefined, {
+      title: "Mask",
+      src: id,
+      backendAssetId: id,
+    });
+  const clip = video("clip"),
+    depth = video("depth"),
+    mask = video("mask");
+  const other = video("other"),
+    second = video("second");
+  const nodes = [clip, depth, other, mask, video("mask"), second];
+  const result = (
+    id: string,
+    source: string,
+    background: string,
+  ): GenerationJob => ({
+    id,
+    nodeId: clip.id,
+    title: id,
+    time: "",
+    status: "succeeded",
+    tool: createCanvasToolTask(
+      id === "depth" ? "video-depth-capture" : "video-matting",
+      [clip.id],
+      { background },
+    ),
+    toolTask: {
+      placement: "placed",
+      outputIds: [],
+      sourceAssetId: source,
+      videoRole: background === "mask" ? "mask" : id === "depth" ? "depth" : "other",
+      outputAssetIds: [id],
+    },
+  });
+  const jobs = [
+    result("depth", "clip", ""),
+    result("other", "clip", "black"),
+    result("second", "old", "mask"),
+  ];
+  const context = (...selection: typeof nodes) =>
+    videoSelection(selection, nodes, videoOrigins(jobs));
+  const matches = () =>
+    context(clip)?.apply?.binding.masks.map((m) => m.nodeId);
+  assert.equal(context(clip)?.apply, undefined);
+  assert.equal(context(clip, depth), undefined);
+  assert.equal(context(other, clip), undefined);
+  assert.equal(context(clip, video("raw"))?.choices?.length, 2);
+  jobs.push(result("mask", "clip", "mask"));
+  assert.deepEqual(matches(), [mask.id]);
+  assert.equal(context(mask)?.apply?.content, clip);
+  assert.equal(context(mask, depth)?.apply?.content, depth);
+  assert.equal(context(depth, mask)?.apply?.binding.custom, false);
+  assert.equal(context(other, mask)?.apply?.binding.custom, true);
+  assert.equal(context(other)?.apply, undefined);
+  const binding = context(depth)!.apply!.binding;
+  assert.equal(resolveComposite(binding, depth, nodes).masks[0].id, mask.id);
+  assert.deepEqual(resolveComposite(binding, depth, [depth]), {
+    ...binding,
+    masks: [],
+  });
+  jobs.splice(2, 1, result("second", "clip", "mask"));
+  assert.deepEqual(matches(), [mask.id, second.id]);
+  assert.equal(context(mask, second), undefined);
+  second.data.assetState = "missing";
+  assert.deepEqual(matches(), [mask.id]);
+  clip.data.backendAssetId = "replacement";
+  assert.equal(matches(), undefined);
+  mask.data.backendAssetId = "replacement-mask";
+  assert.equal(resolveComposite(binding, depth, nodes).masks.length, 0);
 });

@@ -33,8 +33,6 @@ GIB = 1024 ** 3
 class LocalGatewayServer(uvicorn.Server):
     @contextmanager
     def capture_signals(self):
-        # This server shares the Host's event loop. Only the outer API server
-        # owns process signals; capturing them here steals/replays Ctrl+C.
         yield
 
 
@@ -136,7 +134,6 @@ class LocalInferenceBackend:
         _atomic_json(self.state_file, {'version': 1, 'deployments': deployments})
 
     def environment(self):
-        # Do not inherit the Host's import/virtualenv settings into inference.
         env = {key: value for key, value in os.environ.items()
                if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY'}
                and not key.startswith('UV_')}
@@ -198,8 +195,6 @@ class LocalInferenceBackend:
                     raise local_error('local_model_runtime')
             except PackageNotFoundError:
                 raise local_error('local_model_runtime') from None
-            # Verify the shipped project and lock before allowing frozen sync:
-            # --frozen deliberately does not resolve changed project metadata.
             for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
                 if hashlib.sha256((RUNTIME_PROJECT / filename).read_bytes()).hexdigest() != spec[field]:
                     raise local_error('local_model_runtime')
@@ -210,15 +205,10 @@ class LocalInferenceBackend:
                 UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_PYTHON_DOWNLOADS='never',
                 UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
             on_progress({'phase': 'installing_dependencies'})
-            # uv is an application dependency shipped in desktop installers.
-            # It creates/synchronizes the isolated environment without asking
-            # users to install uv, Git, or a separate Python interpreter.
-            # Sync on every Host incarnation also repairs dependency drift.
             await self._run([sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
                 '--no-editable', '--project', RUNTIME_PROJECT, '--python',
                 getattr(sys, '_base_executable', sys.executable),
                 '--no-managed-python'], log_id='runtime', timeout=3600, env=install_env)
-        # Metadata checks do not import MLX/Torch into the Host or inspect a GPU.
         on_progress({'phase': 'checking_environment'})
         try:
             await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])], log_id='runtime', timeout=30)
@@ -248,8 +238,6 @@ class LocalInferenceBackend:
         env = self.environment()
         voices = _private_directory(_private_directory(self.root / 'voices') / recipe['id'])
         env.update(VLLM_API_KEY=token, HF_HUB_OFFLINE='1', SPEAKER_SAMPLES_DIR=str(voices))
-        # Omni currently accepts an explicit port. Close the reservation before
-        # exec; a collision fails readiness and never publishes another service.
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]

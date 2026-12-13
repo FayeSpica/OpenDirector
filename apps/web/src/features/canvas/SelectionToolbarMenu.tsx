@@ -91,9 +91,10 @@ export function SelectionToolbarMenu({
           ? '[role="menuitem"]:not(:disabled),[role="menuitemradio"]:not(:disabled)'
           : 'input:not(:disabled),button:not(:disabled):not([tabindex="-1"])',
       );
-      (items[initialFocus === "last" ? items.length - 1 : 0] ?? panel).focus({
-        preventScroll: true,
-      });
+      const target = items[initialFocus === "last" ? items.length - 1 : 0] ?? panel;
+      target.focus({ preventScroll: true });
+      if (initialFocus === "last")
+        target.scrollIntoView({ block: "nearest" });
     }
     const dismiss = (event: PointerEvent) => {
       if (

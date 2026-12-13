@@ -29,6 +29,7 @@ from uuid import UUID, uuid4, uuid5
 import httpx
 from pydantic import ValidationError
 import typer
+from typer._click.core import ParameterSource
 from typer._click.exceptions import UsageError
 from typer.core import TyperCommand
 
@@ -85,7 +86,7 @@ def group(name: str) -> typer.Typer:
 
 # Discovery must not fall behind the parser: commands that are not built from a
 # command model are described from the registered click command itself.
-HIDDEN_COMMANDS = frozenset({"capabilities", "serve", "dev", "desktop", "migration"})
+HIDDEN_COMMANDS = frozenset({"capabilities", "serve", "dev", "desktop", "migration", "update", "version"})
 
 
 def registered_commands():
@@ -1353,7 +1354,12 @@ def options(ctx: typer.Context,
             take_over: Annotated[bool, typer.Option("--take-over",
                 help="Take editing over from a window that holds the project instead of failing; that window switches to preview. Agents: ask the user first.")] = False):
     from opendirector.infrastructure.server_discovery import workspace_server_url
-    client = Client(project, url or workspace_server_url(), session, operation_id, take_over)
+    if ctx.invoked_subcommand in {"update", "version"}:
+        if ctx.get_parameter_source("url") != ParameterSource.COMMANDLINE:
+            return
+        client = Client(None, url, None, None)
+    else:
+        client = Client(project, url or workspace_server_url(), session, operation_id, take_over)
     ctx.obj = client
 
     def close():
@@ -1381,6 +1387,26 @@ VideoGatewayOption = Annotated[Path | None, typer.Option(
     help="Video gateway configuration to start with the application; defaults to .opendirector/video-gateway.yaml in the "
          "data directory when that file exists. / 随应用启动的视频转发层配置；默认使用数据目录中已存在的 "
          ".opendirector/video-gateway.yaml。")]
+
+
+JsonOutput = Annotated[bool, typer.Option("--json", help="Print JSON. / 输出 JSON。")]
+
+
+@app.command("version", help="Show the local version, or the server version with --url. / 查看本地或 --url 指定服务的版本。")
+def version(ctx: typer.Context, json_output: JsonOutput = False):
+    from opendirector.cli_updates import report
+    report(ctx.obj, "version", json_output)
+
+
+@app.command("update", help="Check for updates without installing. / 检查更新，不执行安装。")
+def update(ctx: typer.Context,
+           check: Annotated[bool, typer.Option("--check", help="Show a summary. / 仅显示检查摘要。")] = False,
+           dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview upgrade steps. / 预览升级步骤。")] = False,
+           json_output: JsonOutput = False):
+    from opendirector.cli_updates import report
+    if check and dry_run:
+        raise typer.BadParameter("Choose --check or --dry-run. / 请只选 --check 或 --dry-run。")
+    report(ctx.obj, "check" if check else "dry-run" if dry_run else "update", json_output)
 
 
 @app.command("desktop", help="Open the desktop application installed with this terminal command. / 打开此终端命令所属的桌面应用。")

@@ -28,6 +28,7 @@ try {
     await context.addInitScript((value) => {
       localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
       localStorage.setItem("opendirector.locale.v1", value);
+      localStorage.setItem("opendirector.theme.v1", value === "en-US" ? "dark" : "light");
     }, locale);
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
@@ -91,10 +92,37 @@ try {
     assert.equal(other.url(), url);
     assert.equal(await preview.getByText(copy.removed, { exact: true }).count(), 0);
     const requestButton = preview.getByRole("button", { name: copy.request });
-    assert.deepEqual(await requestButton.evaluate((button) => {
+    const colors = await requestButton.evaluate((button) => {
       const style = getComputedStyle(button);
-      return [style.backgroundColor, style.color];
-    }), ["rgb(37, 99, 235)", "rgb(255, 255, 255)"]);
+      const probe = document.createElement("span");
+      button.append(probe);
+      const resolve = (token) => {
+        probe.style.color = style.getPropertyValue(token);
+        return getComputedStyle(probe).color;
+      };
+      const result = [
+        resolve("--cw-control-accent"),
+        resolve("--cw-control-on-accent"),
+        resolve("--cw-control-accent-hover"),
+      ];
+      probe.remove();
+      return result;
+    });
+    const [accent, foreground, hover] = colors;
+    const buttonColors = () => requestButton.evaluate((button) => {
+      const style = getComputedStyle(button);
+      return [style.backgroundColor, style.borderTopColor, style.color];
+    });
+    assert.deepEqual(await buttonColors(), [accent, accent, foreground]);
+    await requestButton.hover();
+    await requestButton.evaluate((button) => Promise.all(button.getAnimations().map((animation) => animation.finished)));
+    assert.deepEqual(await buttonColors(), [hover, hover, foreground]);
+    await other.mouse.move(0, 0);
+    await requestButton.focus();
+    await other.keyboard.press("Shift+Tab");
+    await other.keyboard.press("Tab");
+    assert.equal(await requestButton.evaluate((button) =>
+      button.matches(":focus-visible") && getComputedStyle(button).outlineColor), accent);
 
     const oldSession = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
     const itemId = crypto.randomUUID(), specId = crypto.randomUUID();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Conversation } from "../../../apps/web/src/backend/chat.ts";
-import { flushChatDraft, rememberChat } from "../../../apps/web/src/backend/chatDrafts.ts";
+import { draftOf, flushChatDraft, rememberChat } from "../../../apps/web/src/backend/chatDrafts.ts";
 
 const conversation = (extra: Record<string, unknown>): Conversation =>
   ({
@@ -54,6 +54,26 @@ test("the saved draft sends only the fields the draft endpoint takes", async (t)
     "thinking",
   ]);
   assert.equal(body.draft, "写一段开场");
+});
+
+test("draftOf strips revision, activeTurnId, and messages for strict draft endpoints", () => {
+  const payload = draftOf(conversation({ activeTurnId: "turn-1", revision: 72 }));
+  assert.ok(!("activeTurnId" in payload));
+  assert.ok(!("revision" in payload));
+  assert.ok(!("messages" in payload));
+  assert.deepEqual(Object.keys(payload).sort(), [
+    "assets",
+    "builtinModelThinking",
+    "conversationId",
+    "draft",
+    "draftContent",
+    "harnessModels",
+    "modelSelections",
+    "runtime",
+    "runtimeModel",
+    "skills",
+    "thinking",
+  ]);
 });
 
 test("a busy draft is retried with the same serialized input", async (t) => {

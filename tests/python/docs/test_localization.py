@@ -2,6 +2,8 @@
 import pytest
 from types import SimpleNamespace
 
+from opendirector.agent.decision_models import AnswerItemInput, QuestionItemModel, normalize_answers
+from opendirector.domain.projects import ProjectError
 from opendirector_api.localization import (
     localized_error,
     localized_error_for_language,
@@ -14,6 +16,51 @@ pytestmark = pytest.mark.cpu
 
 def request(language: str):
     return SimpleNamespace(headers={"accept-language": language})
+
+
+@pytest.mark.parametrize(('code', 'chinese', 'english'), [
+    ('ask_mode_runtime_unsupported', '当前 Agent 运行时暂不支持询问模式。',
+     'This Agent runtime does not support Ask mode. Choose a runtime that supports Ask mode.'),
+    ('task_conversation_changed', '请切回任务所属对话后再继续。',
+     'Switch back to the conversation that owns this task before continuing.'),
+    ('task_waiting_input', '当前任务已有待回答的问题，请等待用户回答后再继续。',
+     'This task already has an unanswered question. Wait for the answer before continuing.'),
+    ('decision_answer_conflict', '该问题已在其他页面提交了不同答案，已展示当前保存的结果。',
+     'A different answer was already submitted for this question. Review the saved answer before continuing.'),
+    ('decision_version_invalidated', '该问题已失效。请查看当前任务状态后再继续。',
+     'This question is no longer valid. Check the current task status before continuing.'),
+    ('plan_revision_stale', '计划版本已变更，请按最新版本调整。',
+     'This turn or plan revision is no longer current. Check the current task status before continuing.'),
+    ('plan_revision_stale', '此回合已无权更新任务，请查看当前任务状态。',
+     'This turn or plan revision is no longer current. Check the current task status before continuing.'),
+    ('plan_confirmation_required', '当前计划不能调整。',
+     'Check the current plan status and complete any required confirmation before continuing.'),
+    ('plan_step_reexecution_required', '修订可能重做已执行的写入。请先确认要沿用或重做的步骤。',
+     'This revision may repeat a write. Confirm which executed steps to keep or run again before revising the plan.'),
+    ('continuation_status_unknown', '原操作状态待核对，暂不能执行新版计划。',
+     'Verify the status of the previous operation before running a revised plan.'),
+])
+def test_decision_errors_are_localized_by_code(code, chinese, english):
+    assert localized_error(request('zh-CN'), chinese=chinese, status=409, code=code) == chinese
+    assert localized_error(request('en-US'), chinese=chinese, status=409, code=code) == english
+
+
+def test_blank_custom_answer_validation_is_localized():
+    question = QuestionItemModel(
+        id='duration', question='How long?',
+        options=[{'id': '8s', 'label': '8 seconds', 'impact': 'Standard pace'}],
+    )
+    with pytest.raises(ProjectError) as caught:
+        normalize_answers([question.model_dump()], [
+            AnswerItemInput(questionId=question.id, source='custom', customText=' '),
+        ])
+    error = caught.value
+    assert (error.status, error.code) == (422, 'decision_answer_invalid')
+    assert localized_error(request('zh-CN'), chinese=str(error), status=error.status, code=error.code) == '自定义回答不能为空。'
+    assert localized_error(request('en-US'), chinese=str(error), status=error.status, code=error.code) == (
+        'Answer every required question and submit at most one answer per current question. '
+        'Choose from the available options or enter nonblank custom text.'
+    )
 
 
 def test_capability_messages_preserve_the_specific_input_failure():

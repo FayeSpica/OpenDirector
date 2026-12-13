@@ -149,6 +149,30 @@ active calls, and keeps the model's actual service port out of saved connections
 Each Host incarnation rotates gateway credentials. Closing the supervisor's
 parent control pipe terminates the model's process group, including workers.
 
+Lifecycle controls use a lock per recipe. Start waits for an earlier stop or
+remove, then reads the current deployment again; an old deployment ID cannot
+recreate a removed record. Process references remain owned until shutdown
+finishes, including interrupted failure cleanup. The monitor checks the exact
+process object before acting on a snapshot. Other recipes remain independent.
+The gateway leaves signal handling to the outer API server; supervisors drain
+their own process groups, and repeated Ctrl+C must not interrupt that cleanup.
+
+Inference subprocesses exclude the Host's Python and virtual environment
+variables. Explicit isolated/no-bytecode flags also prevent bundled imports
+from writing into the signed application. Package verification reads metadata
+before importing native libraries; native ABI verification is still required.
+The temporary port reservation is released before launching Omni, so a bind
+collision must fail readiness rather than register an unrelated service.
+
+Download accounting tracks total and cached bytes for each artifact. Its silent
+tqdm adapter keeps the fields required by Xet while emitting JSON progress;
+idle callbacks let reported transfer speed decrease. Nested model repositories
+are resolved to cached pinned snapshots before offline serving. The image
+adapter allows long synchronous inference because higher resolutions and more
+sampling steps can exceed a four-minute provider timeout. Browser regression
+checks use actual wheel events, since click helpers can scroll hidden overflow
+without proving that users can reach the panel's bottom.
+
 Run the focused checks with:
 
 ```sh

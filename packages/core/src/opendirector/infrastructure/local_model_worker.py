@@ -44,7 +44,7 @@ def emit(**value):
 class DownloadProgress:
     """Logical cached/reconstructed bytes and a separate five-second network rate."""
     def __init__(self, sizes, *, clock=time.monotonic):
-        self.sizes = sizes  # artifact -> (full bytes, already cached bytes)
+        self.sizes = sizes
         self.clock = clock
         self.reconstructed = {}
         self.transferred = {}
@@ -125,8 +125,6 @@ def download(repo, revision, dependencies=()):
                     description = kwargs.get('desc') or ''
                     self.channel = ('transfer' if description == 'Downloading bytes' else
                                     'reconstruct' if description.startswith('Reconstructing') else None)
-                    # Xet reads format_dict even for silent bars. Initialize all
-                    # tqdm fields, discard its display, and report bytes as JSON.
                     kwargs.update(disable=False, file=io.StringIO())
                     super().__init__(*args, **kwargs)
                     self.last_report = 0.0
@@ -142,7 +140,6 @@ def download(repo, revision, dependencies=()):
 
             path = snapshot_download(artifact, revision=info.sha, max_workers=2, tqdm_class=Progress)
             tracker.finish(artifact)
-            # Resolve nested Transformers repositories offline to pinned weights.
             refs = cache / ('models--' + artifact.replace('/', '--')) / 'refs'
             refs.mkdir(parents=True, exist_ok=True)
             (refs / 'main').write_text(info.sha)
@@ -187,7 +184,6 @@ def serve(args, *, forward_stdout=False):
             child.wait(timeout=8)
         except subprocess.TimeoutExpired:
             pass
-        # Workers may outlive the API process; kill the remaining owned group.
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:

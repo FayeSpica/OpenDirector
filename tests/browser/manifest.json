@@ -242,6 +242,12 @@
       "note": "Requires a fresh isolated assistant fixture workspace."
     },
     {
+      "file": "canvas/welcome_draft_preview.mjs",
+      "previewSafe": true,
+      "lanes": ["gate"],
+      "note": "Bilingual existing draft preview, explicit takeover, saved-model selection, real draft PUT and persisted result; revision and runtime readiness are fixtures."
+    },
+    {
       "file": "canvas/first_run.mjs",
       "previewSafe": true,
       "lanes": [
@@ -389,7 +395,7 @@
       "lanes": [
         "extended"
       ],
-      "note": "Filters video models from this page's fixture catalog and verifies the empty selector opens settings without losing the draft."
+      "note": "Checks inline video setup and advanced settings without losing the generation or chat draft."
     },
     {
       "file": "canvas/composer_duration.mjs",
@@ -759,6 +765,18 @@
       "args": [
         "--full-creation"
       ]
+    },
+    {
+      "file": "media-tools/image_model_setup.mjs",
+      "lanes": ["extended"],
+      "note": "Verifies image tools can connect only missing models while keeping prompts, manual selections and local controls."
+    },
+    {
+      "file": "media-tools/video_model_guide.mjs",
+      "lanes": [
+        "extended"
+      ],
+      "note": "Checks inline setup for seven video tools with a real clip and simulated services. Verifies batch retry, retained inputs, advanced settings and no automatic generation."
     },
     {
       "file": "media-tools/tool_drafts.mjs",

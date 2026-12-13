@@ -2,8 +2,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { errorMessage } from "../../backend/api";
 import {
   chatRuntimeInventory, chatRuntimeStatus, conversation, saveChatDraft,
-  type RuntimeInfo,
+  type Conversation, type RuntimeInfo,
 } from "../../backend/chat";
+import { draftOf } from "../../backend/chatDrafts";
 import type { BackendModels } from "../../backend/models";
 import type { ModelConfig } from "../../backend/rules";
 import { useI18n } from "../../i18n/I18nProvider";
@@ -237,22 +238,21 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
         return;
       }
       const selected = restoreAgentSelection(projectId, stored);
-      const { messages, ...draft } = stored;
       const runtimeModel = runtime !== "default" && status.modelSource === "cli"
         ? selected.harnessModels?.[runtime] ?? (selected.runtime === runtime ? selected.runtimeModel : null) ?? null
         : null;
-      const next = {
-        ...draft,
+      const next: Conversation = {
+        ...stored,
         runtime,
         runtimeModel,
         harnessModels: {
           ...selected.harnessModels,
           ...(runtime === "default" ? {} : { [runtime]: agent?.id ?? runtimeModel }),
         },
-        modelSelections: { ...draft.modelSelections, agent: agent?.id ?? draft.modelSelections.agent },
+        modelSelections: { ...stored.modelSelections, agent: agent?.id ?? stored.modelSelections.agent },
       };
-      await saveChatDraft(projectId, next);
-      rememberAgentSelection(projectId, { ...next, messages });
+      await saveChatDraft(projectId, draftOf(next));
+      rememberAgentSelection(projectId, next);
       setAssistant(label);
       navigate("mode");
     } catch (error) {
@@ -354,6 +354,7 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
 
   function modelForm(editor: ModelEditor) {
     return <ModelServiceForm
+      mode="setup"
       key={editor.existing?.id ?? editor.capability}
       kind={firstRunCapabilities[editor.capability]}
       capability={editor.capability}

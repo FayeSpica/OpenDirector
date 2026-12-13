@@ -86,6 +86,7 @@ const workflows = [
     env: { PYTHON: "python" },
   },
   { name: "first-run setup", script: "tests/browser/canvas/first_run.mjs" },
+  { name: "welcome draft preview", script: "tests/browser/canvas/welcome_draft_preview.mjs" },
   { name: "selection toolbar hover", script: "tests/browser/canvas/selection_toolbar_hover.mjs" },
   { name: "model editor hosts", script: "tests/browser/providers/model_editor_hosts.mjs" },
   { name: "motion studio", script: "tests/browser/motion/motion_studio.mjs" },
