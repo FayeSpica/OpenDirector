@@ -13,19 +13,19 @@ from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, co
 from opendirector.installation import data_root, web_root
 from opendirector.wiring import configure_runtime
 from opendirector.domain.projects import ProjectError, identifier
-from opendirector.domain.capability_messages import MissingToolModelError
+from opendirector.domain.providers.capability_messages import MissingToolModelError
 from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.settings import GeneralSettings, GeneralSettingsPatch
-from opendirector.application.creation_generation import CreationGeneration
-from opendirector.application.creation_pipeline import PipelineExecutor
-from opendirector.application.model_catalog import ModelCatalog
-from opendirector.application.model_availability import ModelAvailability
+from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.creation.creation_pipeline import PipelineExecutor
+from opendirector.application.providers.model_catalog import ModelCatalog
+from opendirector.application.providers.model_availability import ModelAvailability
 from opendirector.application.preferences import Preferences
 from opendirector.application.prompt_optimization import PromptOptimization
-from opendirector.application.motion_generation import MotionGeneration
-from opendirector.application.motion_web_render import motion_web_render_manager
-from opendirector.application.tool_tasks import ToolTasks
-from opendirector.application.creation_tool_assets import CreationToolAssets
+from opendirector.application.motion.motion_generation import MotionGeneration
+from opendirector.application.motion.motion_web_render import motion_web_render_manager
+from opendirector.application.media_tools.tool_tasks import ToolTasks
+from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
@@ -37,10 +37,11 @@ from opendirector_api.library import library_routes
 from opendirector_api.voices import voice_routes
 from opendirector_api.local_h3 import local_h3_routes
 from opendirector.local_h3.manager import LocalH3Manager
+from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
 from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
-    ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
+    ToolModelConnection, ToolModelDiscovery, ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
     ToolTaskCreate, ToolPlacement, ImageSelectionCreate, AvailabilityRefresh, AvailabilityCatalog,
     ModelAvailability as ModelAvailabilityResponse, ModelStorage, ModelStoragePublic)
 
@@ -58,7 +59,8 @@ def model_options(value: ModelBatchInput):
     return {key: item.model_dump(exclude_unset=True) for key, item in value.modelOptions.items()}
 
 
-def create_app(store: LocalProjects | None = None, chat_provider=None, generation_provider=None, capability_probe=None) -> FastAPI:
+def create_app(store: LocalProjects | None = None, chat_provider=None, generation_provider=None, capability_probe=None,
+               *, desktop_updates=None) -> FastAPI:
     configure_runtime()
     repository = data_root()
     if store is None:
@@ -108,7 +110,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                 availability.probe.close()
                 await asyncio.to_thread(local_h3.shutdown)
 
-    app = FastAPI(title="OpenDirector Local API", version="0.1.7", lifespan=lifespan)
+    app = FastAPI(title="OpenDirector Local API", version="0.1.8", lifespan=lifespan)
+    app.include_router(update_routes(store.state_dir, desktop_updates))
     app.include_router(creation_routes(creation_projects, creation_generation,
         PromptOptimization(creation_projects, model_configs, chat_provider or ChatCompletions(),
             cli_rewrite=_cli_prompt_rewrite)))
@@ -294,10 +297,20 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                                  str(value.configId) if value.configId else None, connection_type=value.connectionType,
                                  protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode, video_adapter=value.videoAdapter,
                                  video_capabilities=video_capabilities(value), input_modalities=value.inputModalities,
-                                 model_options=model_options(value),
+                                 model_options=model_options(value), append_only=value.appendOnly,
                                  capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck,
                                  next_labs_token=value.nextLabsToken.get_secret_value() if value.nextLabsToken is not None else None,
                                  storage=value.storage.model_dump() if value.storage is not None else None)
+
+    @app.post('/api/model-configs/connect-tool', response_model=ModelConfigPublic)
+    async def connect_tool_model(value: ToolModelConnection):
+        return await catalog.connect_tool(value.capability, value.modelId, value.url, value.apiKey.get_secret_value(),
+                                          str(value.configId) if value.configId else None)
+
+    @app.post('/api/model-configs/discover-tool')
+    async def discover_tool_models(value: ToolModelDiscovery):
+        return await catalog.discover_tool(value.capabilities, value.url, value.apiKey.get_secret_value(),
+                                           str(value.configId) if value.configId else None)
 
     @app.post('/api/model-configs/discover')
     async def discover_models(value: ModelDiscoveryRequest):

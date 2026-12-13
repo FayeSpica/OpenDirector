@@ -3,8 +3,8 @@ from uuid import UUID
 
 from pydantic import model_validator, BaseModel, ConfigDict, Field, SecretStr
 from opendirector.domain.creation.editors import ToolDraftBinding
-from opendirector.domain.capabilities import AgentInputModality
-from opendirector.domain.video_capabilities import VideoAdapter, VideoCapabilities
+from opendirector.domain.providers.capabilities import AgentInputModality
+from opendirector.domain.providers.video_capabilities import VideoAdapter, VideoCapabilities
 from opendirector.domain.creation.models import ModelAvailability, AvailabilityCatalog, ModelStorage, ModelStoragePublic
 
 
@@ -60,11 +60,27 @@ class ModelOptions(Model):
 
 
 class ModelBatchInput(ModelConfigInput):
+    appendOnly: bool = Field(default=False, strict=True)
     modelId: str = ""
     modelIds: list[str] = Field(min_length=1, max_length=200)
     modelOptions: dict[str, ModelOptions] = Field(default_factory=dict, max_length=200)
     configId: UUID | None = None
     storage: ModelStorage | None = None
+
+
+class ToolService(Model):
+    configId: UUID | None = None
+    url: str = Field(default="", max_length=2048)
+    apiKey: SecretStr = Field(default=SecretStr(""), max_length=8192)
+
+
+class ToolModelConnection(ToolService):
+    capability: str = Field(min_length=1, max_length=80)
+    modelId: str = Field(min_length=1, max_length=200)
+
+
+class ToolModelDiscovery(ToolService):
+    capabilities: list[str] = Field(min_length=1, max_length=32)
 
 
 class ModelDiscoveryRequest(ModelConfigInput):
@@ -90,6 +106,7 @@ class ModelConfigPublic(ModelConnection):
     localCapabilities: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
     localRuntimeRunning: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     inputModalities: list[AgentInputModality] | None = None
+    storageReady: bool = True
     inputRules: dict = Field(default_factory=dict)
     id: UUID
     kind: Literal["agent", "image", "video", "audio", "vision"]

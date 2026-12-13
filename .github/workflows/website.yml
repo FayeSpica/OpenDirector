@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'website/**'
+      - 'apps/desktop/src/releases.mjs'
       - 'scripts/build-website.sh'
       - 'tests/browser/engine.mjs'
       - 'docs/guides/assets/dota2-short-film-canvas.jpg'
@@ -18,6 +19,7 @@ on:
     branches: [main]
     paths:
       - 'website/**'
+      - 'apps/desktop/src/releases.mjs'
       - 'scripts/build-website.sh'
       - 'tests/browser/engine.mjs'
       - 'docs/guides/assets/dota2-short-film-canvas.jpg'
