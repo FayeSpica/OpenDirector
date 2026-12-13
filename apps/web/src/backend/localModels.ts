@@ -49,7 +49,8 @@ export interface LocalModelsSnapshot {
     platform: string;
     arch: string;
     memoryBytes: number | null;
-    freeBytes: number;
+    runtimeFreeBytes: number;
+    weightsFreeBytes: number;
   };
   directory: string;
   modelCacheDirectory: string;

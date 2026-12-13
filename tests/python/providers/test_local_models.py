@@ -58,7 +58,10 @@ class FakeBackend(LocalInferenceBackend):
         self.hold_ready.set()
 
     def device(self):
-        return {'supported': True, 'platform': 'Darwin', 'arch': 'arm64', 'memoryBytes': 16 * 1024 ** 3, 'freeBytes': 80 * 1024 ** 3}
+        return {'supported': True, 'platform': 'Darwin', 'arch': 'arm64', 'memoryBytes': 16 * 1024 ** 3, **self.disk_space()}
+
+    def disk_space(self):
+        return {'runtimeFreeBytes': 80 * 1024 ** 3, 'weightsFreeBytes': 40 * 1024 ** 3}
 
     async def prepare(self, spec, *, on_progress=lambda value: None):
         self.prepare_calls += 1
@@ -129,6 +132,19 @@ def deploy(client, recipe='moss-image-base'):
     assert response.status_code == 202, response.text
     value = response.json()
     return wait_state(client, value['id'], 'ready')
+
+
+def test_status_refreshes_runtime_and_weight_disk_space_independently(tmp_path, monkeypatch):
+    with application(tmp_path) as (client, service, backend):
+        first = client.get('/api/local-models').json()['device']
+        assert first['runtimeFreeBytes'] == 80 * 1024 ** 3
+        assert first['weightsFreeBytes'] == 40 * 1024 ** 3
+        monkeypatch.setattr(backend, 'disk_space', lambda: {
+            'runtimeFreeBytes': 12 * 1024 ** 3, 'weightsFreeBytes': 1024 ** 3})
+        latest = client.get('/api/local-models').json()['device']
+        assert latest['runtimeFreeBytes'] == 12 * 1024 ** 3
+        assert latest['weightsFreeBytes'] == 1024 ** 3
+        assert 'freeBytes' not in latest
 
 
 def test_models_share_one_environment_and_register_only_after_readiness(tmp_path):

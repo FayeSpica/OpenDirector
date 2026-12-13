@@ -172,8 +172,12 @@ export function LocalModelsPanel({
           </dd>
         </div>
         <div>
-          <dt>{t("localModels.freeDisk")}</dt>
-          <dd>{gib(snapshot!.device.freeBytes)} GiB</dd>
+          <dt>{t("localModels.runtimeFreeDisk")}</dt>
+          <dd>{gib(snapshot!.device.runtimeFreeBytes)} GiB</dd>
+        </div>
+        <div>
+          <dt>{t("localModels.weightsFreeDisk")}</dt>
+          <dd>{gib(snapshot!.device.weightsFreeBytes)} GiB</dd>
         </div>
         <div>
           <dt>{t("localModels.engine")}</dt>

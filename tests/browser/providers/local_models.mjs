@@ -204,6 +204,11 @@ try {
         name: zh ? "部署 MOSS-Image-Base" : "Set up MOSS-Image-Base",
       })
       .waitFor();
+    const facts = page.locator(".cw-omni-models .cw-local-facts");
+    const runtimeSpace = facts.locator("div").filter({ has: page.getByText(zh ? "推理环境可用空间" : "Free space for inference environment", { exact: true }) });
+    const weightsSpace = facts.locator("div").filter({ has: page.getByText(zh ? "模型权重可用空间" : "Free space for model weights", { exact: true }) });
+    assert.equal(await runtimeSpace.locator("dd").textContent(), "80.0 GiB");
+    assert.equal(await weightsSpace.locator("dd").textContent(), "40.0 GiB");
     await checkScrolling(page, `${locale} setup wizard`);
     if (evidence)
       await page.screenshot({ path: `${evidence}/wizard-${locale}.png` });

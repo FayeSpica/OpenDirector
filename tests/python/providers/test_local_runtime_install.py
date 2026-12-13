@@ -42,7 +42,9 @@ def test_runtime_lock_matches_manifest_and_pins_upstream_omni_with_matching_meta
 def backend_at(tmp_path, monkeypatch):
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     backend = local_inference.LocalInferenceBackend(tmp_path)
-    monkeypatch.setattr(backend, 'device', lambda: {'supported': True, 'freeBytes': 20 * local_inference.GIB})
+    monkeypatch.setattr(backend, 'device', lambda: {'supported': True})
+    monkeypatch.setattr(backend, 'disk_space', lambda: {
+        'runtimeFreeBytes': 20 * local_inference.GIB, 'weightsFreeBytes': 20 * local_inference.GIB})
     return backend
 
 

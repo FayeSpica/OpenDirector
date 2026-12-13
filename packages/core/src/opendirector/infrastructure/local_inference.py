@@ -29,6 +29,13 @@ RUNTIME_PROJECT = Path(__file__).parents[1] / 'domain' / 'local-omni-runtime'
 GIB = 1024 ** 3
 
 
+def _free_bytes(path):
+    path = path.resolve()
+    while not path.exists():
+        path = path.parent
+    return shutil.disk_usage(path).free
+
+
 class LocalGatewayServer(uvicorn.Server):
     @contextmanager
     def capture_signals(self):
@@ -98,6 +105,9 @@ class LocalInferenceBackend:
         self.python = None
         self.gateway_lock = asyncio.Lock()
 
+    def disk_space(self):
+        return {'runtimeFreeBytes': _free_bytes(self.runtime), 'weightsFreeBytes': _free_bytes(self.cache)}
+
     def device(self):
         mac_version = platform.mac_ver()[0]
         supported = (platform.system() == 'Darwin' and platform.machine() == 'arm64'
@@ -110,7 +120,7 @@ class LocalInferenceBackend:
             except (OSError, ValueError, subprocess.SubprocessError):
                 pass
         return {'supported': supported, 'platform': platform.system(), 'arch': platform.machine(),
-                'memoryBytes': memory, 'freeBytes': shutil.disk_usage(self.root if self.root.exists() else self.root.parent if self.root.parent.exists() else Path.home()).free}
+                'memoryBytes': memory, **self.disk_space()}
 
     def open(self):
         _private_directory(self.root)
@@ -199,7 +209,7 @@ class LocalInferenceBackend:
             for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
                 if hashlib.sha256((RUNTIME_PROJECT / filename).read_bytes()).hexdigest() != spec[field]:
                     raise local_error('local_model_runtime')
-            if not prepared and self.device()['freeBytes'] < 6 * GIB:
+            if not prepared and self.disk_space()['runtimeFreeBytes'] < 6 * GIB:
                 raise local_error('local_model_disk')
             install_env = self.environment()
             install_env.update(UV_PROJECT_ENVIRONMENT=str(self.runtime),

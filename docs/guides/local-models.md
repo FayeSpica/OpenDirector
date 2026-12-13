@@ -88,6 +88,13 @@ Set these variables
 before starting the app. An app opened from Finder does not necessarily inherit
 variables from terminal profiles.
 
+The setup wizard reports free space for the inference environment and model-weight
+cache separately, refreshing both with status queries. If a directory does not yet
+exist, its nearest existing ancestor determines the filesystem; directory symlinks
+are resolved to their targets. Initial environment preparation checks the runtime
+volume. Weight downloads check uncached bytes plus reserved space on the HF cache
+volume. Free space on one volume does not satisfy the other volume's requirement.
+
 The Hugging Face downloader reuses existing files for the same repository and
 pinned revision and downloads missing files. Deployment still queries version and
 file metadata online. Downloads in ordinary folders are not automatically treated
