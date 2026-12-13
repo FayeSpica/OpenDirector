@@ -12,12 +12,6 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Evidence / 证据：** [PR #824 static job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/49013131994/job/150756937398) rewrote `fetch.ps1` after checkout even though a second local hook run passed. / 本地第二次检查通过后，CI 在全新检出时仍改写了该脚本。
 - **Check / 检查：** In a fresh checkout, inspect `git ls-files --eol` and run the PR's static hooks once. Align the file's checkout format with its interpreter and hook. / 在全新检出中用 `git ls-files --eol` 核对换行符，首次运行 PR 静态检查，确保检出格式同时符合解释器和钩子的要求。
 
-## Free-space checks follow the destination filesystem
-
-- **Trigger / 触发：** Model weights use an overridden HF cache on another volume. / 通过 HF 配置将模型权重放在另一块卷。
-- **Evidence / 证据：** [PR #759](https://github.com/ThinkFlowLab/OpenDirector/pull/759) switched weights to the shared cache while `device().freeBytes` and the setup page still reported the application directory's capacity. / 权重切换到共享缓存后，设备信息和部署页仍展示应用目录的空间。
-- **Check / 检查：** Report runtime and weight capacity separately, resolve symlinks and missing directories to the actual destination filesystem, and refresh capacity with status reads. The [mounted-volume regression](../../tests/python/providers/test_local_model_space.py) checks cold deployment in both directions without downloading model payloads. / 分别展示两处容量，按实际目标文件系统处理链接和尚未创建的目录，并随状态读取刷新；挂载卷回归覆盖两种空间不足方向，不下载模型数据。
-
 ## Bound external text on the desktop control pipe
 
 - **Trigger / 触发：** Sending third-party text through the desktop Host control stream. / 通过桌面控制通道传递外部文本。
@@ -170,6 +164,12 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Evidence:** The Omni recipe in `c4453a8` pinned a dated torchvision nightly that later disappeared from the live index, while its direct artifact remained downloadable. A clean desktop deployment failed although the bundled Host started successfully. Replacing Torch alone also exposed Metal's native ABI requirement during real ASR startup; a basic MPS tensor operation had passed.
 - **Check:** Lock package versions, artifact URLs and hashes; validate an empty environment and download cache. Check Metal's native ABI stamp and start representative real models. An existing runtime, a Host-only smoke test, or a model-independent GPU operation cannot substitute for this. See [runtime checks](../../tests/python/providers/test_local_runtime_install.py).
 - **Release-selection follow-up:** Omni 0.34.0 predates the merged [MOSS-Image MPS fix](https://github.com/vllm-project/vllm-omni/pull/11025), so moving from a working upstream snapshot to that release regressed image warmup. Verify required fixes in the selected source, keep exact upstream commits when a release lacks them, and qualify the whole engine/Metal/Torch/MLX combination rather than changing Omni alone.
+
+## Free-space checks follow the destination filesystem
+
+- **Trigger / 触发：** Model weights use an overridden HF cache on another volume. / 通过 HF 配置将模型权重放在另一块卷。
+- **Evidence / 证据：** [PR #759](https://github.com/ThinkFlowLab/OpenDirector/pull/759) switched weights to the shared cache while `device().freeBytes` and the setup page still reported the application directory's capacity. / 权重切换到共享缓存后，设备信息和部署页仍展示应用目录的空间。
+- **Check / 检查：** Report runtime and weight capacity separately, resolve symlinks and missing directories to the actual destination filesystem, and refresh capacity with status reads. The [mounted-volume regression](../../tests/python/providers/test_local_model_space.py) checks cold deployment in both directions without downloading model payloads. / 分别展示两处容量，按实际目标文件系统处理链接和尚未创建的目录，并随状态读取刷新；挂载卷回归覆盖两种空间不足方向，不下载模型数据。
 
 ## A process exit and ownership of its descendants are separate facts
 
