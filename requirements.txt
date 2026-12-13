@@ -114,7 +114,6 @@ typing-inspection==0.4.4
     #   fastapi
     #   pydantic
 uv==0.11.16
-    # via opendirector (pyproject.toml)
 uvicorn==0.54.0
     # via opendirector (pyproject.toml)
 yt-dlp==2026.11.23
