@@ -40,9 +40,9 @@ jobs:
           test "$(uname -m)" = arm64
       - name: Prepare build tools
         run: |
-          brew install uv pkgconf cmake ninja meson
+          brew install uv
           media="$RUNNER_TEMP/desktop-media"
-          bash apps/desktop/scripts/ffmpeg-mac/build.sh "$media"
+          bash apps/desktop/scripts/ffmpeg-mac/fetch.sh "$media"
           echo "OPENDIRECTOR_FFMPEG_DIR=$media" >> "$GITHUB_ENV"
       - name: Build desktop application
         env:
