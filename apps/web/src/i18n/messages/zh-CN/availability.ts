@@ -85,6 +85,7 @@ export const availability = {
   "availability.profile.video_to_video": "视频变换",
   "availability.profile.video_continuation": "视频续写",
   "availability.profile.text_to_speech": "语音朗读",
+  "availability.profile.audio_to_text": "语音转录",
   "availability.profile.lyrics_to_music": "歌词与风格生成音乐",
   "availability.profile.text_to_audio": "通用音频生成",
   "availability.profile.other": "其他请求方式",

@@ -30,6 +30,8 @@ MOSS-TTS-Nano 还需要 MOSS-Audio-Tokenizer-Nano，两者一起下载。合成�
 语音识别通过音频或视频素材上的 **语音转录** 工具使用。识别模型与语音合成模型
 分别选择。工具会把识别文本保存为 UTF-8 文本，并把原始结构化结果保存为 JSON，
 保留分段时间戳和说话人信息。任务沿用已有工程资产、取消和重开机制。
+Agent 和 CLI 使用 `audio transcribe` 提交，使用 `audio transcription-task` 查询、
+取消或发布结果。具体命令见 [CLI 指南](cli.md#speech-transcription--语音转录)。
 
 模型卡片和部署详情会显示已下载字节、包含附属模型的总量、百分比和近期网络
 下载速度。缓存和断点续传计入完成进度，速度按实际接收的网络字节计算。启动时

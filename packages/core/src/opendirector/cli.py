@@ -59,6 +59,7 @@ GROUP_HELP = {
     "asset": "Import or download files and manage registered project assets.",
     "canvas": "Display, arrange, hide and configure canvas items.",
     "video": "Create video generation nodes or trim a source video.",
+    "audio": "Transcribe audio or video recordings and inspect transcription tasks.",
     "job": "Inspect, wait for, cancel or recover generation jobs.",
     "receipt": "Inspect persisted receipts for earlier commands or operation IDs.",
     "artifact": "Register files from the active agent execution directory.",
@@ -1072,6 +1073,29 @@ def timeline_import(ctx: typer.Context, file: Path, operation_id: Annotated[UUID
         value = client.request("POST", client.path("/timeline-package-imports"), json=request.model_dump(mode='json'))
     emit(value)
     if value['status'] != 'applied': raise typer.Exit(1)
+
+
+@group("audio").command("transcribe", help="Transcribe one audio or video asset into text and timestamped speaker segments. Query the returned task ID.")
+def audio_transcribe(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
+                     operation_id: Annotated[UUID, typer.Option()],
+                     model: Annotated[UUID | None, typer.Option(help='Speech recognition model configuration ID; uses the first matching model when omitted.')] = None):
+    client = ctx.obj
+    client.command = ctx.command_path
+    if client.live:
+        value = client.call('audio_transcribe', dict(taskId=str(operation_id), sourceAssetId=str(asset_id),
+            **({'modelConfigId': str(model)} if model else {})), identity=operation_id)
+    else:
+        client.open()
+        value = client.request('POST', client.path('/tool-tasks'), json=dict(id=str(operation_id),
+            tool='audio-transcribe', sourceAssetIds=[str(asset_id)], parameters={},
+            **({'modelConfigIds': {'audio.transcribe': str(model)}} if model else {})))
+    emit(value)
+
+
+@group("audio").command("transcription-task", help="Query a transcription task, request cancellation or publish its text and segment outputs.")
+def transcription_task(ctx: typer.Context, task_id: Annotated[UUID, typer.Argument()],
+                       action: Annotated[Literal['get', 'cancel', 'publish'], typer.Option()] = 'get'):
+    tool_task_command(ctx, 'transcription_task', 'audio-transcribe', 'Select a transcription task.', task_id, action)
 
 
 @group("video").command("compress", help="Compress one asset in the background; keeps the original. Query the returned task ID.")

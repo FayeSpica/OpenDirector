@@ -51,6 +51,8 @@ transcription model is a tool model, separate from speech synthesis. The tool sa
 the transcript as UTF-8 text and the original structured response as JSON, including
 segment timestamps and speaker information. Tool tasks use the existing project
 asset, cancellation and reopening mechanisms.
+Agents and the CLI submit with `audio transcribe` and query, cancel or publish
+with `audio transcription-task`. See the [CLI guide](cli.md#speech-transcription--语音转录).
 
 ## Compatibility and diagnostics
 

@@ -260,6 +260,22 @@ opendirector --project PROJECT_UUID asset download --id ASSET_UUID --revision 1 
 
 Use `project show` to get the asset ID and revision. `asset download` copies the original bytes of that revision to a new file. This read requires no editing lease or asset registration. In Agent Shell the active project is already selected, and the output path must stay inside the current execution directory.
 
+## Speech transcription / 语音转录
+
+Use `audio transcribe` with one registered audio or video asset. `--model` selects a speech recognition configuration; when omitted, the first matching model is used. It shares the UI's transcription service and saves a text transcript plus JSON containing timestamped speaker segments. The task ID is the stable operation ID: query it, cancel it, or explicitly publish successful outputs to the canvas. Agents use `audio_transcribe` and `transcription_task` with the same project scope and validation.
+
+用 `audio transcribe` 转录一段已登记的音频或视频。`--model` 指定语音识别模型配置；省略时使用第一个匹配模型。它和界面共用转录服务，保存文本及包含时间戳、说话人分段的 JSON。固定的操作 ID 同时是任务 ID，可用来查询、取消，或明确发布成功结果到画布。Agent 使用 `audio_transcribe` 和 `transcription_task`，遵守相同的工程范围和校验规则。
+
+```sh
+opendirector audio transcribe --asset-id ASSET_ID --operation-id TASK_ID --model ASR_MODEL_CONFIG_ID
+opendirector audio transcription-task TASK_ID
+opendirector audio transcription-task TASK_ID --action publish
+```
+
+MOSS-Transcribe-Diarize performs recognition rather than speech generation, so it is not listed in the audio generation picker. A missing optional capability declaration stays `unknown` and does not disable the configured transcription adapter; a running process alone does not prove a successful transcription.
+
+MOSS-Transcribe-Diarize 用于识别语音，因此不列入音频生成选择器。服务未提供可选能力声明时保持 `unknown`，不会因此禁用已配置的转录适配器；进程运行也不代表转录任务已成功。
+
 ## Video compression / 视频压缩
 
 Open **Compress Video** on a video node, choose a preset, and start compression. The local FFmpeg task keeps the original and places a compressed H.264 MP4 on a new canvas node when it succeeds. The presets are original resolution, 1080p, 720p and 480p. Resolution presets cap the short edge and do not upscale the video. Audio is encoded as AAC when present.

@@ -94,6 +94,7 @@ export const availability = {
   "availability.profile.video_to_video": "Video transformation",
   "availability.profile.video_continuation": "Video continuation",
   "availability.profile.text_to_speech": "Speech synthesis",
+  "availability.profile.audio_to_text": "Speech transcription",
   "availability.profile.lyrics_to_music": "Music from lyrics and style",
   "availability.profile.text_to_audio": "General audio generation",
   "availability.profile.other": "Other request mode",

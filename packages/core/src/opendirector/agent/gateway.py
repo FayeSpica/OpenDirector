@@ -146,11 +146,12 @@ _LEASE_MUTATION_TOOLS = frozenset({
     'execute_command',
     'motion_edit',
     'timeline_package_import',
+    'audio_transcribe',
     'video_compress',
     'video_structure_reference',
     'video_blockout',
 })
-_LEASE_TASK_TOOLS = frozenset({'compression_task', 'structure_reference_task', 'blockout_task'})
+_LEASE_TASK_TOOLS = frozenset({'transcription_task', 'compression_task', 'structure_reference_task', 'blockout_task'})
 
 
 def _requires_edit_lease(name: str, arguments: object) -> bool:
