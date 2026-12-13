@@ -1276,7 +1276,15 @@ def test_agent_video_tools_share_submission_status_and_publish_validation(projec
             assert composite['status'] in {'queued', 'running'}
             await asyncio.gather(*service.jobs.values())
             done = await call('mask_composite_task', taskId=composite_id, action='get')
-            assert done['status'] == 'succeeded' and done['parameters'] == {'stretch': False}
+            def frame_count(task):
+                path = tmp_path / f"{task['tool']}.mp4"
+                path.write_bytes(CreationToolAssets(store).read_bytes(project_id, task['outputs'][0]['id']))
+                return processing.frame_count(path)
+
+            counts = {'depth': frame_count(depth_task), 'mask': frame_count(mask_task)}
+            assert done['status'] == 'succeeded', (done.get('error'), counts)
+            assert done['parameters'] == {'stretch': False}
+            assert frame_count(done) == counts['depth'] == counts['mask'] == 24, counts
             for task_name, task_id in (('matting_task', mask_id), ('depth_capture_task', depth_id), ('mask_composite_task', composite_id)):
                 assert (await call(task_name, taskId=task_id, action='publish'))['placement'] == 'placed'
         finally:

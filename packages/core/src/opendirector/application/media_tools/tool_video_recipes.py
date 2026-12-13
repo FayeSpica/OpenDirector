@@ -124,9 +124,11 @@ async def video_matting(ctx: ToolContext):
         if info['duration'] * info['fps'] > MATTE_MAX_FRAMES:
             raise ProjectError(f'视频抠像单次最多处理 {MATTE_MAX_FRAMES} 帧（约 {MATTE_MAX_FRAMES / info["fps"]:.0f} 秒），请先裁剪视频。', 422)
         await ctx.progress('正在整理视频')
-        # A constant-rate, even-sized clip decodes to the same frames for the tracker and ffmpeg.
-        clip = await blocking(media.conform, raw, work.path / 'clip.mp4', width=info['width'] - info['width'] % 2,
-                                       height=info['height'] - info['height'] % 2, fps=info['fps'])
+        width, height = info['width'] // 2 * 2, info['height'] // 2 * 2
+        if background == 'mask':
+            clip = await blocking(media.picture, raw, work.path / 'clip.mp4', width=width, height=height)
+        else:
+            clip = await blocking(media.conform, raw, work.path / 'clip.mp4', width=width, height=height, fps=info['fps'])
         await ctx.progress(f"正在识别并跟踪「{'、'.join(label for _, label in pairs)}」")
         tracks = await ctx.track(clip.read_bytes(), tuple(concept for concept, _ in pairs))
         if not any(tracks.frames):
