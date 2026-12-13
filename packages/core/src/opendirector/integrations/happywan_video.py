@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 from PIL import Image, UnidentifiedImageError
 
-from opendirector.domain.happywan import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, validate_connection, validate_intent
+from opendirector.domain.providers.happywan import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, validate_connection, validate_intent
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.generation_errors import protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment

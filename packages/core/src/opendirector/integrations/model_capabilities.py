@@ -5,12 +5,12 @@ import logging
 import httpx
 
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.minimax_models import MINIMAX_MODELS
-from opendirector.domain.kling_models import KLING_MODELS, kling_capabilities
-from opendirector.domain.bigmodel_video import COGVIDEO_MODEL, cogvideo_capabilities
-from opendirector.domain.higgsfield import MODEL as MAGI2_MODEL, magi2_capabilities
-from opendirector.domain import opendev_magi
-from opendirector.domain.video_capabilities import VideoCapabilities
+from opendirector.domain.providers.minimax_models import MINIMAX_MODELS
+from opendirector.domain.providers.kling_models import KLING_MODELS, kling_capabilities
+from opendirector.domain.providers.bigmodel_video import COGVIDEO_MODEL, cogvideo_capabilities
+from opendirector.domain.providers.higgsfield import MODEL as MAGI2_MODEL, magi2_capabilities
+from opendirector.domain.providers import opendev_magi
+from opendirector.domain.providers.video_capabilities import VideoCapabilities
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
 from opendirector.integrations.volcengine import endpoint
 
@@ -42,7 +42,7 @@ async def read_service_models(config, transport=None):
     if config.get('protocol') == 'bigmodel_video':
         return [{'id': COGVIDEO_MODEL, 'videoCapabilities': cogvideo_capabilities()}]
     if config.get('protocol') == 'happywan_video':
-        from opendirector.domain.happywan import MODELS, capabilities
+        from opendirector.domain.providers.happywan import MODELS, capabilities
         return [{'id': name, 'videoCapabilities': capabilities()} for name in MODELS]
     if config.get('protocol') == 'kling_video':
         return [{'id': name, 'videoCapabilities': kling_capabilities(name)} for name in KLING_MODELS]

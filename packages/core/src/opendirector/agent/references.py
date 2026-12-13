@@ -5,7 +5,7 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
-from opendirector.application.creation_canvas import asset_ref, current_asset
+from opendirector.application.creation.creation_canvas import asset_ref, current_asset
 from opendirector.domain.creation.assets import AssetRef
 from opendirector.domain.creation.base import CanvasItemVersion, Contract, Fingerprint
 from opendirector.domain.creation.project import ProjectSnapshot

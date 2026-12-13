@@ -14,8 +14,8 @@ from uuid import UUID
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
-from opendirector.application.creation_assets import CreationAssets
-from opendirector.application.creation_canvas import resolve_reference
+from opendirector.application.library.creation_assets import CreationAssets
+from opendirector.application.creation.creation_canvas import resolve_reference
 from opendirector.domain.agent_runtime import RuntimeId
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.projects import ProjectError

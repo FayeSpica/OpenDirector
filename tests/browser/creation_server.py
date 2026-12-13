@@ -12,7 +12,7 @@ import subprocess
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from PIL import Image
 import uvicorn
 
@@ -20,8 +20,8 @@ from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector_api.main import create_app
-from opendirector.application.tool_operations import TOOLS, Output
-from opendirector.domain.capabilities import Segment, MediaResult
+from opendirector.application.media_tools.tool_operations import TOOLS, Output
+from opendirector.domain.providers.capabilities import Segment, MediaResult
 from opendirector.integrations.model_adapters import OpenAIImages, VllmOmniSegmentation
 from opendirector.integrations.providers import GenerationProviders
 
@@ -133,7 +133,7 @@ class FixtureProvider:
 provider = FixtureProvider()
 http_generation_calls = []
 if args.http_generation_fixture:
-    from opendirector.application import creation_generation
+    from opendirector.application.creation import creation_generation
 
     class HttpFixtureProvider(GenerationProviders):
         """Exercise request preparation and saved remote IDs with a local test service."""
@@ -164,6 +164,8 @@ if args.assistant_fixture:
 
     async def fixture_agent(self, run):
         assistant_contexts.append(run.messages)
+        if run.runtime == 'codex' and not run.runtime_model:
+            yield {'type': 'model', 'model': 'gpt-fixture'}
         prompt = run.messages[-1]['content'].partition('\n')[0]
         if prompt == 'Result card: timeline':
             # A timeline-only delivery uses the same command and run ledger as an Agent turn.
@@ -278,10 +280,15 @@ async def gate_assistant(request: Request):
 @app.post('/api/creation-test-legacy-projects')
 async def legacy_fixture(request: Request):
     import json
+    import os
     from opendirector.domain.projects import identifier, project_name
     value = await request.json()
     project_id, name = identifier(value['id']), project_name(value['name'])
-    directory = root / 'projects' / name
+    projects_root = os.path.realpath(str(root / 'projects'))
+    target = os.path.normpath(os.path.join(projects_root, name))
+    if not target.startswith(projects_root + os.sep):
+        raise HTTPException(status_code=400, detail='Invalid project name')
+    directory = Path(target)
     directory.mkdir(parents=True, exist_ok=False)
     (directory / 'project.json').write_text(json.dumps(dict(formatVersion=1, id=project_id, name=name)))
     (directory / 'conversation.json').write_text('{"version":1,"messages":[],"draft":"preserve"}')

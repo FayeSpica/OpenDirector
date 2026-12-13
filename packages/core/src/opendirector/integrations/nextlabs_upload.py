@@ -6,7 +6,7 @@ from uuid import UUID
 
 import httpx
 
-from opendirector.domain.opendev_magi import public_https_url
+from opendirector.domain.providers.opendev_magi import public_https_url
 from opendirector.integrations.generation_errors import checked, protocol_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, public_target, trust_environment
 from opendirector.integrations.volcengine import bounded

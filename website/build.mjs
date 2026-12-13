@@ -2,18 +2,22 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { resolveInstallers, versionOrder } from "./installers.mjs";
 import { cloudVideoModels, messages } from "./messages.mjs";
+import { guides } from "./guides.mjs";
 
 const siteUrl = "https://thinkflowlab.github.io/OpenDirector/";
 const repository = "https://github.com/ThinkFlowLab/OpenDirector";
+const guidesPath = "guides/";
 const pages = {
   "en-US": { path: "en/", hreflang: "en" },
   "zh-CN": { path: "zh-cn/", hreflang: "zh-CN" },
 };
 
-const alternates = [
-  ...Object.values(pages).map(({ path, hreflang }) => [hreflang, siteUrl + path]),
-  ["x-default", siteUrl],
-].map(([lang, url]) => `<link rel="alternate" hreflang="${lang}" href="${url}">`).join("\n  ");
+function alternateLinks(suffix = "") {
+  return [
+    ...Object.values(pages).map(({ path, hreflang }) => [hreflang, siteUrl + path + suffix]),
+    ["x-default", suffix ? siteUrl + pages["en-US"].path + suffix : siteUrl],
+  ].map(([lang, url]) => `<link rel="alternate" hreflang="${lang}" href="${url}">`).join("\n  ");
+}
 
 function escapeHtml(value) {
   return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -120,6 +124,7 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     canonical: siteUrl + page.path,
     ogLocale: locale.replace("-", "_"),
     shareImage: `${siteUrl}canvas.jpg`,
+    guidesHref: `./${guidesPath}`,
     installHref: `${repository}/blob/main/docs/guides/installation${chinese ? ".zh-CN" : ""}.md`,
     aiInstallHref: chinese ? `${repository}/blob/main/README.zh-CN.md#一句话安装` : `${repository}#install-with-ai`,
     dshHref: `${repository}/blob/main/plugins/deepseek-harness/README${chinese ? ".zh-CN" : ""}.md`,
@@ -129,7 +134,9 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     releaseBadge: latest ? `${latest.version} · ${copy.latestRelease}` : "",
   };
   const html = {
-    alternates,
+    alternates: alternateLinks(),
+    guideLinks: Object.entries(guides).map(([slug, guide]) =>
+      `<a href="${values.guidesHref}${slug}/">${escapeHtml(guide[locale].link)}</a>`).join(""),
     englishCurrent: chinese ? "" : ' aria-current="page"',
     chineseCurrent: chinese ? ' aria-current="page"' : "",
     primaryHidden: notes.size ? " hidden" : "",
@@ -151,17 +158,109 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
   return renderPage(template, values, html);
 }
 
+function renderGuidePage(template, locale, { suffix, heading, description, shareImage, ogType, content }) {
+  const siteRoot = "../".repeat(suffix.split("/").length);
+  const chinese = locale === "zh-CN";
+  return renderPage(template, {
+    ...messages[locale],
+    locale,
+    siteRoot,
+    title: `${heading} | OpenDirector by ThinkFlowLab`,
+    description,
+    canonical: siteUrl + pages[locale].path + suffix,
+    ogLocale: locale.replace("-", "_"),
+    shareImage: siteUrl + shareImage,
+    ogType,
+    homeHref: siteRoot + pages[locale].path,
+    englishHref: siteRoot + pages["en-US"].path + suffix,
+    chineseHref: siteRoot + pages["zh-CN"].path + suffix,
+  }, {
+    alternates: alternateLinks(suffix),
+    englishCurrent: chinese ? "" : ' aria-current="page"',
+    chineseCurrent: chinese ? ' aria-current="page"' : "",
+    content,
+  });
+}
+
+function renderGuideIndex(template, locale) {
+  const { navGuides: heading, guidesDescription: description } = messages[locale];
+  const links = Object.entries(guides).map(([slug, guide]) => {
+    const copy = guide[locale];
+    return `<li><a href="./${slug}/"><strong>${escapeHtml(copy.link)}</strong><span>${escapeHtml(copy.description)}</span></a></li>`;
+  }).join("");
+  return renderGuidePage(template, locale, {
+    suffix: guidesPath,
+    heading,
+    description,
+    shareImage: "poster.jpg",
+    ogType: "website",
+    content: `
+      <h1>${escapeHtml(heading)}</h1>
+      <p class="guide-lead">${escapeHtml(description)}</p>
+      <ul class="doc-list guide-list">${links}</ul>`,
+  });
+}
+
+function renderGuide(template, slug, guide, locale) {
+  const { downloads, allGuides } = messages[locale];
+  const copy = guide[locale];
+  const media = guide.film ? `
+      <figure class="guide-film">
+        <video controls playsinline preload="none" width="1280" height="720" poster="../../../film/poster.jpg" src="../../../film/we-can-still-win.mp4" aria-labelledby="film-caption"></video>
+        <figcaption id="film-caption">${escapeHtml(copy.videoCaption)}</figcaption>
+      </figure>
+      <figure class="guide-film">
+        <a href="../../../canvas.jpg"><img src="../../../canvas.jpg" width="1280" height="720" loading="lazy" alt="${escapeHtml(copy.imageAlt)}"></a>
+      </figure>` : "";
+  const sections = copy.sections.map(({ title, paragraphs }) => `
+      <section>
+        <h2>${escapeHtml(title)}</h2>
+        ${paragraphs.map(text => `<p>${escapeHtml(text)}</p>`).join("")}
+      </section>`).join("");
+  return renderGuidePage(template, locale, {
+    suffix: `${guidesPath}${slug}/`,
+    heading: copy.heading,
+    description: copy.description,
+    shareImage: guide.film ? "film/poster.jpg" : "poster.jpg",
+    ogType: "article",
+    content: `
+      <article aria-labelledby="guide-title">
+        <header>
+          <a class="guide-back" href="../">${escapeHtml(allGuides)}</a>
+          <h1 id="guide-title">${escapeHtml(copy.heading)}</h1>
+          <p class="guide-lead">${escapeHtml(copy.description)}</p>
+        </header>
+        ${media}
+        ${sections}
+        <div class="guide-actions">
+          <a class="primary" href="../../#download">${escapeHtml(downloads)}</a>
+          <a class="ghost" href="${repository}/blob/main/${escapeHtml(copy.referencePath)}">${escapeHtml(copy.referenceLabel)}</a>
+        </div>
+      </article>`,
+  });
+}
+
 if (import.meta.main) {
   const output = process.argv[2];
-  const [template, entry] = await Promise.all([
-    readFile(new URL("index.html", import.meta.url), "utf8"),
-    readFile(new URL("entry.html", import.meta.url), "utf8"),
-  ]);
+  const [template, entry, guideTemplate] = await Promise.all(
+    ["index.html", "entry.html", "guide.html"].map(name => readFile(new URL(name, import.meta.url), "utf8")),
+  );
   const installers = await resolveInstallers();
+  const paths = [];
   for (const [locale, { path }] of Object.entries(pages)) {
     const pageDirectory = join(output, path);
     await mkdir(pageDirectory, { recursive: true });
     await writeFile(join(pageDirectory, "index.html"), renderDownloadPage(template, installers, locale));
+    const guidesDirectory = join(pageDirectory, guidesPath);
+    await mkdir(guidesDirectory, { recursive: true });
+    await writeFile(join(guidesDirectory, "index.html"), renderGuideIndex(guideTemplate, locale));
+    paths.push(path, path + guidesPath);
+    for (const [slug, guide] of Object.entries(guides)) {
+      const guideDirectory = join(guidesDirectory, slug);
+      await mkdir(guideDirectory, { recursive: true });
+      await writeFile(join(guideDirectory, "index.html"), renderGuide(guideTemplate, slug, guide, locale));
+      paths.push(`${path}${guidesPath}${slug}/`);
+    }
   }
   await writeFile(join(output, "index.html"), renderPage(entry, {
     canonical: siteUrl,
@@ -169,8 +268,8 @@ if (import.meta.main) {
     chineseHref: `./${pages["zh-CN"].path}`,
     englishLanguage: messages["en-US"].language,
     chineseLanguage: messages["zh-CN"].language,
-  }, { alternates }));
-  const urls = Object.values(pages).map(({ path }) => `  <url><loc>${siteUrl}${path}</loc></url>`);
+  }, { alternates: alternateLinks() }));
+  const urls = paths.map(path => `  <url><loc>${siteUrl}${path}</loc></url>`);
   await writeFile(join(output, "sitemap.xml"), [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

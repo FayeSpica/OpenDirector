@@ -8,7 +8,7 @@ Harness 指承担模型调用、工具执行和上下文管理的 Agent 执行�
 
 | Runtime | 执行程序 | 模型与认证来源 |
 | --- | --- | --- |
-| Default | 固定版本的 bundled OpenCode | OpenDirector 模型配置，经本地模型代理访问服务 |
+| Default | 桌面版内置 Pi，独立 Python 包和源码版内置 OpenCode | OpenDirector 模型配置，经本地模型代理访问服务 |
 | OpenCode CLI | opencode，优先 PATH，再查找常见 CLI 安装目录 | CLI 原生配置与模型目录 |
 | Codex | 优先 PATH 中的 codex，再查找常见桌面版与 CLI 安装目录 | 原生认证与模型目录；隔离启动前解析所选模型或默认模型 |
 | Claude Code | claude，优先 PATH，再查找常见 CLI 安装目录 | 原生认证、环境变量与初始化模型目录 |
@@ -19,7 +19,9 @@ Harness 指承担模型调用、工具执行和上下文管理的 Agent 执行�
 
 Default 与 OpenCode CLI 分别配置。外部 CLI 不读取 OpenDirector 保存的模型凭证。进程继承服务端环境，包括 PATH 和第三方 API 配置。
 
-Pi 沿用用户自己的 `~/.pi` 认证与设置，因此命令行里不传模型凭证。它以 `--mode json --print` 在一次运行中输出 JSONL 事件，适配层读取 `session`、`message_update`、`message_end` 和 `agent_end`：增量只用于显示，完成的助手消息是正文依据，被重试的失败尝试不结束本轮，只有 `agent_end` 最后一条助手消息的错误才作为失败原因返回。pi 在 print/json 模式下不询问信任，启动时显式传 `--approve`；否则本工程的 `.agents/skills`、`AGENTS.md` 与 `.pi` 设置会被静默跳过。会话写入工程内的 `agent-runs/pi-sessions/native/`，续聊用 `--session-id` 复用同一执行目录，不写入用户全局会话列表。
+桌面版 Default 通过 Electron 的 Node.js 模式启动随包提供的 Pi。模型网关负责鉴权、模型选择与推理参数。每轮生成临时配置，使用本轮技能快照，关闭扩展、MCP 与自动发现。原生会话索引包含引擎标记。旧索引不匹配或 Pi 会话文件缺失时，从工程消息重建上下文。
+
+外部 Pi 沿用用户自己的 `~/.pi` 认证与设置，因此命令行里不传模型凭证。它以 `--mode json --print` 在一次运行中输出 JSONL 事件，适配层读取 `session`、`message_update`、`message_end` 和 `agent_end`：增量只用于显示，完成的助手消息是正文依据，被重试的失败尝试不结束本轮，只有 `agent_end` 最后一条助手消息的错误才作为失败原因返回。pi 在 print/json 模式下不询问信任，启动时显式传 `--approve`；否则本工程的 `.agents/skills`、`AGENTS.md` 与 `.pi` 设置会被静默跳过。会话写入工程内的 `agent-runs/pi-sessions/native/`，续聊用 `--session-id` 复用同一执行目录，不写入用户全局会话列表。
 
 Antigravity 沿用本机 agy 的账号登录，命令行里不传模型凭证。`-p` 不读 stdin，而完整的对话回放会超过 Windows 命令行长度上限，所以提示以一条 `{"event":"user"}` 的 stream-json 消息写入 stdin。CLI 没有系统提示参数，新会话把运行说明放在第一条消息里，续聊时不再重复。适配层把 `agent_response` 步骤的 `text_delta` 作为显示增量，以 `result.response` 为正文依据，只补出流里没有显示的部分。`result.status` 不是 `SUCCESS` 时本轮失败；headless 模式下被拒绝的工具会让 CLI 返回 `SUCCESS` 但 `response` 为空，并附带 `denied_actions`，这种情况同样判为失败并列出被拒绝的动作。续聊用 `--conversation` 复用同一执行目录；原生会话固定写在 `~/.gemini/antigravity-cli/conversations/`，被截断的工具输出写在 `~/.gemini/antigravity-cli/brain/<会话>/`；CLI 不提供改到工程目录的参数，因此会出现在用户的 agy 会话列表和全局历史中。续接前检查该会话文件，缺失时保留执行目录并以完整历史重新开始。agy 还会加载用户全局的 Skill、插件与 MCP 配置，CLI 没有按次关闭的参数。`agy models` 返回的均为自带推理档位后缀的具体模型 ID（含 `xhigh`）或不支持 `--effort` 的编排模型；对这类具体 ID 追加 `--effort` 会导致 `agy` 直接报错退出，因此适配层原样暴露模型列表并返回空 `efforts`，启动时不传 `--effort`。
 
@@ -55,15 +57,15 @@ The server validates the canvas session when it accepts a turn and grants the tu
 
 ## Skill 加载与媒体输入
 
-技能发现范围包括工程和工作空间的 `.opendirector/skills/`，以及内置的 `packages/agent/skills/`。发现阶段调用 bundled OpenCode 的原生加载器；执行阶段将发现的技能复制到本轮目录，向所选 harness 提供目录和显式选择信息，由其加载正文与资源。
+技能发现范围包括工程和工作空间的 `.opendirector/skills/`，以及内置的 `packages/agent/skills/`。桌面版读取 SKILL.md 的 YAML 元数据，按工程、工作空间、内置的优先级处理同名技能。其他安装方式调用内置 OpenCode 的原生加载器；执行阶段将发现的技能复制到本轮目录，向所选 harness 提供目录和显式选择信息，由其加载正文与资源。
 
-Default 将模型配置中的输入模态传入 bundled OpenCode。外部 harness 使用自身的模型能力配置。媒体引用和前端预览不直接构成模型视觉输入，实际观察能力取决于模型/API 以及原生工具传入的内容。
+Default 将模型配置中的输入模态传入内置引擎。外部 harness 使用自身的模型能力配置。媒体引用和前端预览不直接构成模型视觉输入，实际观察能力取决于模型/API 以及原生工具传入的内容。
 
 ## 运行生命周期
 
 Search citations keep their native markers in the original reply and trace. Completed Codex MCP web-search results supply validated source IDs, HTTP(S) URLs and titles through `sources` events; the conversation retains this metadata with the reply. The UI splits tool activities using raw text offsets before formatting prose citations as source links, and uses the same formatting for copying. Code examples remain literal. Missing sources and incomplete final markers have a localized fallback. For saved Codex replies without source metadata, queries derive it from the matching turn's project-local trace without rewriting the conversation; a bounded metadata cache is invalidated by trace modification time and size. Reading a trace never requests a model call.
 
-同一工程同时只执行一个回复。运行期间仍可提交补充消息：`POST /assistant/messages` 在空闲时直接开始一轮，在运行中返回 202 并按 `queueSeq` 把消息排入投递队列，本轮结束后依次运行。`end` 事件带 `nextTurnId` 时事件流不关闭，客户端因此能在同一条连接上接着收到下一轮；断线重连用 `GET /turns/{turn_id}/events?after=<seq>` 从已收到的最后一帧续读；链已经推进到下一轮时，客户端手里上一轮的 turn id 同样能找到这条链，不必等页面刷新。排队消息立即出现在会话里并可读；停止时整条链一起停止，排队消息标记为 `cancelled` 并保留下来供用户重新发送。运行事件转换为回复正文和工具活动，保存到对应会话；原生事件与业务工具事件追加到 `agent-runs/<turn-id>.<runtime>.jsonl`。Default 使用 `opencode` 作为轨迹文件的 runtime 名称。
+同一工程同时只执行一个回复。运行期间仍可提交补充消息：`POST /assistant/messages` 在空闲时直接开始一轮，在运行中返回 202 并按 `queueSeq` 把消息排入投递队列，本轮结束后依次运行。`end` 事件带 `nextTurnId` 时事件流不关闭，客户端因此能在同一条连接上接着收到下一轮；断线重连用 `GET /turns/{turn_id}/events?after=<seq>` 从已收到的最后一帧续读；链已经推进到下一轮时，客户端手里上一轮的 turn id 同样能找到这条链，不必等页面刷新。排队消息立即出现在会话里并可读；停止时整条链一起停止，排队消息标记为 `cancelled` 并保留下来供用户重新发送。运行事件转换为回复正文和工具活动，保存到对应会话；原生事件与业务工具事件追加到 `agent-runs/<turn-id>.<runtime>.jsonl`。桌面版 Default 的新回复记录 `traceEngine: pi`，按轮次读取 Pi 和模型轨迹。未标记的 Default 回复沿用 OpenCode 轨迹。
 
 Default 的模型网关在 `agent-runs/<turn-id>.model.jsonl` 记录实际转发的请求体，包括生效的系统消息、会话上下文、工具 Schema 与模型参数。请求 ID 关联上游 HTTP 状态、响应头等待耗时和传输错误。该文件仅供本地调试，创建权限为 `0600`，不记录 HTTP 鉴权头。回复片段、工具结果和 token 用量仍见原生轨迹。
 
@@ -72,6 +74,32 @@ Default 的模型网关在 `agent-runs/<turn-id>.model.jsonl` 记录实际转发
 原生 CLI 的 stdout 不保证每行都是事件：它会在事件之间输出警告、横幅、纯文本错误或结构化日志。事件按各运行时自己的类型集合与必需字段识别，其余行按诊断记入本轮轨迹（截断到 2000 字符，并替换本轮任务令牌与 provider 密钥），本轮继续；失败信息里保留它的首行，按 200 字符截断；只有整轮没有任何可读事件才判为失败。失败的一轮在助手消息上同时保存解释文字和稳定的 `errorCode`：`agent_cli_login` 表示命令行凭据被拒绝，`agent_cli_exit` 表示进程退出并附带它自己的首行输出，`agent_cli_output_invalid` 表示只有不可读输出而没有事件。界面按当前显示语言重新渲染该代码，事后切换语言仍是同一句解释；原始输出留在轨迹与错误文本里供排查。
 
 English summary: a native CLI line is not guaranteed to be an event. Events are recognized by each runtime's own type set and required fields; other lines are kept as diagnostics in the turn's trace, truncated to 2000 characters with the turn token and provider key redacted, and the turn continues; only a turn whose output holds no readable event fails. A failed turn stores both an explanatory text and a stable `errorCode` (`agent_cli_login` for a rejected CLI credential, `agent_cli_exit` for a process that exited, carrying its own first output line, and `agent_cli_output_invalid` for unreadable output only), so reopening the project still explains the failure. The UI renders that code in the language currently shown, and the raw output stays in the trace.
+
+## 问答与计划状态存储
+
+`DecisionStore` 在工程的 `agent-runs/decisions.json` 中原子保存任务、题组、答复回执和计划草稿。任务与题组关联原会话。题组的调用标识和输入指纹用于验证重放。`answer_saved` 表示已保存答案并分配接续标识，由执行层认领和启动接续。接续回合认领后才能继续保存计划或发起新题组，原题组的相同调用仍可重放回执。会话最新任务处于 `answer_saved` 时，带 `continue_existing=True` 的新 Ask 回合会另建任务，原答案和待接续标识仍归原任务。对于等待接续或重试的已保存答案，只有当前问题仍是同一题组，且记录的计划和引用素材版本仍匹配，才能重放。接续正在运行、已经完成或状态未知时，重复提交同一答案会返回已保存的回执。对可重放的回执提交不同答案会被拒绝。
+
+`get_task` 按任务标识读取已保存的任务，`task_for_turn` 按原始回合或历史分段回合查找任务。工程不存在时，`get_task` 抛出 404 `ProjectError`，`task_for_turn` 返回 `None`。写入权限仍由当前阶段、计划版本和获准回合决定。引用素材不可用时，保存新题组及其附带的计划变更会被拒绝。读取、回答或重放当前待处理题组时，检查计划版本以及每个显式引用素材的版本。保存失效状态时，同时更新题组及其对应的任务关联。画布发布占用工程锁时，`public_state` 仍可从已提交的工程状态返回失效结果，持久化留到工程锁可用时处理。
+
+Ask 或仅规划任务在正常规划流程中保存计划后进入 `waiting_confirmation`，普通 Auto 任务保持 `running`。保存计划时保留任务已有的仅规划要求，新版本清除对旧版本的确认。用户开始修订后，旧回合迟到的保存不能把旧草稿重新置为待确认。用户直接调整草稿后，原作者回合也不能覆盖这次编辑。对于未记录作者来源的旧版多次修订草稿，可以开启新回合继续调整。当前修订回合，以及正在接续或执行的获准回合，可以保存草稿。
+
+用户调整计划时，可用 `retainStepIds` 指定当前 `planRevision` 中无需重做的步骤。选中的步骤须在新旧计划中按内容和类型唯一对应，且执行证据允许沿用原操作标识。传空列表表示新版采用新的操作标识。自动沿用原操作标识要求计划说明和已有步骤的顺序、内容及类型一致。普通 Auto 正在运行时，可以在这些步骤后追加不同的步骤，保留已有操作标识并继续运行。用户也可明确选择沿用哪些步骤，调整后的普通 Auto 仍处于运行状态。Markdown 和结构化计划中的步骤重排都可能改变写入输入，例如将设置修改移到写入之前。修订若会丢失已执行写入的操作标识，用户须在当前版本明确选择。
+
+用户移除已执行的写入步骤后，原回执继续保存在执行记录中。有成功的业务写入回执无法匹配当前步骤时，保存包含写入步骤的新版本须由用户在当前版本明确选择，即使新旧计划内容一致。原样重放保存请求可返回当前版本。读取、检查和可重试的拒绝记录不触发该要求。待核对的写入必须保留原操作标识，无法保留时需先核对执行结果。若待核对的写入没有对应的当前步骤，包含写入步骤的新版也须等到核对完成。执行层在派发写入前校验当前版本的确认及执行回合。
+
+已开启计划修订回合时，明确选择须通过 `expectedTurnId` 指向当前 `latestTurnId`。答复已保存或正在接续时，明确选择须绑定当前计划版本，并通过 `expectedTurnId` 指向 `pendingContinuationId`。存储层校验依赖版本，保留原答案回执、完成该次答复接续，并把新版置为待确认。旧接续不能再写计划。
+
+调整时可通过 `steps` 提交有序的结构化步骤，使用与 `update_plan` 相同的内容和类型字段。这可保留 `read` 和 `inspection` 类型。仅提交 `steps` 时沿用现有计划说明。使用 `prompt` 提交 Markdown 时，列表条目按写入步骤解析。
+
+English summary: `DecisionStore` atomically saves conversation-bound tasks, question groups, answer receipts and drafts in `agent-runs/decisions.json`. In `answer_saved`, the continuation must be claimed before it can save a plan or ask a new question. Replaying the original question call still returns its receipt. When the conversation's latest task is `answer_saved`, a new Ask turn with `continue_existing=True` starts a separate task and leaves the saved answer and pending continuation on the original task. Saving a new question group and its accompanying plan changes requires all referenced assets to be available. Reading, answering or replaying the current pending question checks the plan version and the recorded version of every explicitly referenced asset. Invalidation is saved with the corresponding task links. Running, completed or unknown continuations can still replay the same answer and reject a different one. For a missing project, `get_task` raises a 404 `ProjectError` and `task_for_turn` returns `None`. Saving an Ask or plan-only draft normally moves it to `waiting_confirmation`, while plain Auto stays `running`. Each revision clears approval. The current authorized turn can save drafts, and refinement or a direct user edit revokes the old turn's draft authority. Legacy multi-revision drafts without an author marker can be refined in a new turn.
+
+In a user adjustment, `retainStepIds` selects steps from the current `planRevision` with execution evidence and a unique match by content and kind. An empty list explicitly starts the new revision with fresh operation IDs. Automatic reuse requires the same summary and the same ordered contents and kinds for the existing steps. Plain Auto can append distinct steps after that unchanged prefix and keep running with the original operation IDs. A user adjustment with an explicit selection also keeps a plain Auto task running. A reorder in Markdown or structured steps can change a write's input, for example by moving a settings change before the write. When a revision would discard an executed write's operation ID, the user must make an explicit selection for the current revision.
+
+After a user removes an executed write step, its receipt remains in the execution journal. If a successful business write receipt has no matching current step, a new revision containing a write requires an explicit selection for the current revision, even when the draft contents match. An exact save replay can return the current revision. Read and inspection results and retryable rejections do not trigger this requirement. An unresolved write must keep its operation ID or be reconciled before the revision can detach it. An unmatched unresolved write must also be reconciled before saving a new revision containing a write. The execution layer checks approval of the current revision and its bound execution turn before dispatching writes.
+
+An explicit selection during a planning refinement must set `expectedTurnId` to the current `latestTurnId`. While an answer is saved or resuming, the selection must bind the current plan revision and set `expectedTurnId` to `pendingContinuationId`. The store verifies the recorded dependencies, preserves the answer receipt, completes that continuation, and saves the new revision for confirmation. The old continuation loses plan-save authority.
+
+An adjustment can provide ordered `steps` with the same content and kind fields as `update_plan`, preserving `read` and `inspection` kinds. Providing `steps` alone keeps the current plan summary. When the adjustment uses `prompt` for Markdown, list items are interpreted as write steps.
 
 ## Agent 来源追溯
 
@@ -107,7 +135,8 @@ English summary: a Job created by an Agent `generation.submit` records `agentRun
 | Claude Code | 明确允许 Skill、Bash、Read 和业务 CLI |
 | JiuwenSwarm | 明确允许 skill_tool、list_skill、read_file、bash 和业务 CLI |
 | DeepSeek Harness | 沿用原生工具与权限；Skill 限于本轮快照，业务操作通过 Shell 调用 opendirector，未承接的审批不自动批准 |
-| Pi | `--approve --tools read,bash,write,edit`：只读、Shell 和文件编辑；Skill 与 `AGENTS.md` 由原生加载器从本轮目录读取，业务操作通过 Shell 调用 opendirector |
+| 桌面版 Default | 内置 Pi 使用 read 和系统 Shell，Windows 使用 PowerShell，业务操作经 opendirector CLI 校验 |
+| 外部 Pi | `--approve --tools read,bash,write,edit`：只读、Shell 和文件编辑；Skill 与 `AGENTS.md` 由原生加载器从本轮目录读取，业务操作通过 Shell 调用 opendirector |
 | Antigravity | `--settings` 仅本次生效：固定 `agentMode` 为默认模式、开启终端沙箱并使用 `proceed-in-sandbox`，命令在沙箱内自动运行；沙箱会拦截 opendirector 连接本地应用的 socket，因此只允许 `command(opendirector)` 在沙箱外运行。另允许 `read_file(*)` 和写入本轮执行目录，拒绝 `execute_url(*)`、`download_url(*)`；其他命令申请离开沙箱或其余需审批的动作在 headless 模式下自动拒绝，不使用 `--dangerously-skip-permissions`。用户全局设置可能启用 auto 模式（v1.5.7 起默认），该模式会自行判断沙箱外命令，所以按次固定模式。Skill 由原生加载器从本轮目录的 `.agents/skills` 读取，业务操作通过 Shell 调用 opendirector |
 
 Antigravity 的上述策略只在 macOS 上用已登录的 agy 验证过；Linux 与 Windows 上 agy 是否按该策略执行沙箱尚未验证，目前不承诺这两个平台的支持。
@@ -126,9 +155,9 @@ CLI 通过环境变量中的本轮本地 Socket 地址连接业务网关，不�
 
 ## 对话轨迹页 / Conversation trace page
 
-轨迹页 `/?traceProject=…&conversation=…&turn=…` 在一页内按顺序列出一个对话的全部已执行轮次，每轮可独立展开，展开时才读取该轮日志与关联 Job；“下载原始轨迹”是用户显式触发的例外，见下。轮次索引来自只读接口 `GET .../assistant/conversations/{conversation_id}/trace`，它解析当前对话、已归档对话和 `reusedCreateIds` 别名，只返回轮次元数据（序号、用户输入摘要、运行时、状态），不读取日志正文，不激活对话，不获取编辑租约。轮次由持久化的身份关系确定：用户消息与 id 为 `uuid5(用户消息 id, 'assistant')` 的助手消息成对才算已执行的一轮；没有该助手记录的用户消息（例如排队中、未执行）不出现。每轮使用自己记录的运行时选择日志源和解析器，仅 Default（opencode）显示模型原始请求。`GET .../traces/{turn_id}/conversation` 供旧的单轮链接查找所属对话；找不到时保持原单轮页面。
+轨迹页 `/?traceProject=…&conversation=…&turn=…` 在一页内按顺序列出一个对话的全部已执行轮次，每轮可独立展开，展开时才读取该轮日志与关联 Job；“下载原始轨迹”是用户显式触发的例外，见下。轮次索引来自只读接口 `GET .../assistant/conversations/{conversation_id}/trace`，它解析当前对话、已归档对话和 `reusedCreateIds` 别名，只返回轮次元数据（序号、用户输入摘要、运行时、状态），不读取日志正文，不激活对话，不获取编辑租约。轮次由持久化的身份关系确定：用户消息与 id 为 `uuid5(用户消息 id, 'assistant')` 的助手消息成对才算已执行的一轮；没有该助手记录的用户消息（例如排队中、未执行）不出现。每轮使用自己记录的运行时选择日志源和解析器，Default 还显示模型原始请求。`GET .../traces/{turn_id}/conversation` 供旧的单轮链接查找所属对话；找不到时保持原单轮页面。
 
-English summary: the trace page lists every executed turn of a conversation, expanded one at a time, and reads a turn's logs and linked Jobs only when it is opened; the user-triggered original trace download is the one exception (below). The turn index comes from the read-only `GET .../assistant/conversations/{conversation_id}/trace`, which resolves current, archived and aliased (`reusedCreateIds`) conversation ids and returns metadata only (number, input summary, runtime, status). It never reads log bodies, activates a conversation or takes a lease. A turn is a user message paired with the assistant message whose id is `uuid5(user id, 'assistant')`, so queued or never executed user messages are not listed. Each turn uses its own recorded runtime for the log source and parser, and raw model requests are offered for the Default (opencode) runtime only. `GET .../traces/{turn_id}/conversation` lets old single-turn links find their conversation; when none is found the single-turn page remains.
+English summary: the trace page lists every executed turn of a conversation, expanded one at a time, and reads a turn's logs and linked Jobs only when it is opened; the user-triggered original trace download is the one exception (below). The turn index comes from the read-only `GET .../assistant/conversations/{conversation_id}/trace`, which resolves current, archived and aliased (`reusedCreateIds`) conversation ids and returns metadata only (number, input summary, runtime, status). It never reads log bodies, activates a conversation or takes a lease. A turn is a user message paired with the assistant message whose id is `uuid5(user id, 'assistant')`, so queued or never executed user messages are not listed. Each turn uses its own recorded runtime for the log source and parser, and raw model requests are offered for the Default runtime. `GET .../traces/{turn_id}/conversation` lets old single-turn links find their conversation; when none is found the single-turn page remains.
 
 轨迹浏览使用 `GET .../traces/{turn_id}/{source}?cursor=…` 按字节读取追加日志。空游标从头开始，之后使用响应返回的游标；每个响应最多读取 512 KiB。浏览器跨响应保留未完成的 UTF-8 和 JSONL 记录，并增量合并同一消息或工具调用。回合结束后，浏览器读完剩余字节即停止轮询。无游标的同一路径继续提供原始文件。
 

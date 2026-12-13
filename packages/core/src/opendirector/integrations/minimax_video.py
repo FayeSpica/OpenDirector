@@ -7,7 +7,7 @@ import httpx
 
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.rule_facts import FRAME_IMAGE_LIMIT, REFERENCE_MEDIA_SECONDS
-from opendirector.domain.minimax_models import MINIMAX_MODELS
+from opendirector.domain.providers.minimax_models import MINIMAX_MODELS
 from opendirector.domain.projects import ProjectError
 from opendirector.integrations.generation_errors import protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment

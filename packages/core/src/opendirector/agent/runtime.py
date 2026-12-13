@@ -97,10 +97,15 @@ async def runtime_readiness(engine: str) -> str:
         return await antigravity_readiness(executable)
     if engine == 'opencode':
         return 'ready'
-    args = ['--version'] if engine == 'default' else ['login', 'status'] if engine == 'codex' else ['auth', 'status', '--json']
+    if engine == 'default':
+        args, env = native.version_command(str(executable))
+    else:
+        probe = ['login', 'status'] if engine == 'codex' else ['auth', 'status', '--json']
+        args = [str(executable), *probe]
+        env = None
     try:
         process = await asyncio.create_subprocess_exec(
-            str(executable), *args, stdout=asyncio.subprocess.PIPE,
+            *args, env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
     except OSError:
         return 'unknown'
@@ -146,6 +151,8 @@ class AgentRuntimes:
         runtime_spec(run.runtime)
         if run.runtime == 'codex' and not run.runtime_model:
             run = replace(run, runtime_model=await resolve_runtime_model(run.runtime, run.runtime_model))
+            if run.runtime_model:
+                yield {'type': 'model', 'model': run.runtime_model}
         gateway = ToolGateway(self.business, run)
         try:
             adapter = self.jiuwenswarm if run.runtime == 'jiuwenswarm' else self.adapter
