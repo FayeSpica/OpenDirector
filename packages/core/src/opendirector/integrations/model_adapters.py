@@ -19,6 +19,7 @@ import httpx
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
+from opendirector.domain.generation import GenerationError, GenerationFailure
 from opendirector.domain.library.assets import MAX_ASSET_BYTES
 from opendirector.domain.providers.capability_messages import constraint_rejection
 from opendirector.domain.providers.capabilities import (BodyCapture, BodyRequest, CameraRequest, CameraTrack, ChatRequest, CutoutRequest,
@@ -984,13 +985,19 @@ class VllmOmniDepth(ModelAdapter):
 
         async def work():
             # Depth runs in 32-frame windows; a 26-second 720P clip took about 30 s on one H200 (Small).
-            async with _client(self, config, timeout=1800) as client:
-                async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
-                                         data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
-                                         extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
-                    # Base64 inflates the MP4 by a third.
-                    value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
-                                                     limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
+            try:
+                async with _client(self, config, timeout=1800) as client:
+                    async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
+                                             data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
+                                             extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
+                        value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
+                                                         limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+                failure = GenerationError(GenerationFailure(
+                    stage='prepare', category='local', message='无法连接深度模型服务，深度请求未发送。',
+                    suggestion='请检查模型服务和端口转发，连接恢复后再试。'), status=503)
+                failure.code = 'tool_depth_unreachable'
+                raise failure from None
             meters = (float(value['depth_min']), float(value['depth_max'])) if value['metric'] is True else None
             return base64.b64decode(value['video'], validate=True), meters
         data, meters = await _call('submit', work)

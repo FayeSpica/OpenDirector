@@ -351,7 +351,13 @@ export function useWorkspaceGeneration(
             ?.options?.find((option) => option.value === task.parameters.preset)
             ?.label
         : undefined;
-    const title = translateToolText(
+    const resultLabel =
+      task.tool === "video-structure-reference" && task.parameters.output === "subject-depth"
+        ? t("tools.videoEditor.structureReference.subjectDepthOutput")
+        : task.tool === "video-matting" && task.parameters.background === "mask"
+          ? t("tools.videoEditor.composite.mask")
+          : undefined;
+    const title = resultLabel ?? translateToolText(
       locale,
       presetLabel ??
         CANVAS_TOOLS.find((tool) => tool.id === task.tool)?.title ??

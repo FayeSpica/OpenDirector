@@ -57,6 +57,14 @@ try {
       json: models.filter((item) => onlyChatModel ? item.kind === "agent" : item.kind !== "video"),
     });
   });
+  await page.route("**/api/tools", async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    for (const item of catalog.modelSetup) {
+      if (item.kind === "video") item.available = false;
+    }
+    await route.fulfill({response, json: catalog});
+  });
   page.setDefaultTimeout(15000);
   const errors = [];
   const generation = [];
@@ -95,6 +103,12 @@ try {
   await page.keyboard.press("Enter");
 
   const dialog = page.locator("dialog#settings-dialog");
+  const setup = page.locator(".cw-tool-model-setup");
+  await setup.waitFor();
+  const recommended = setup.getByRole("group", { name: "MiniMax H3", exact: true });
+  await recommended.getByRole("button", { name: "接入模型", exact: true }).waitFor();
+  assert.equal(await setup.getByLabel("模型 ID", { exact: true }).count(), 0);
+  await setup.getByRole("button", { name: "高级设置" }).click();
   await dialog.waitFor();
   assert.equal(
     await dialog
@@ -105,6 +119,7 @@ try {
 
   await dialog.getByRole("button", { name: "关闭设置", exact: true }).click();
   await dialog.waitFor({ state: "detached" });
+  await setup.getByRole("button", { name: "返回" }).click();
   assert.equal((await prompt.innerText()).trim(), "保留这段提示词");
   await action.waitFor();
   // Reopen the same project with only its chat model exposed to this page.

@@ -35,3 +35,13 @@ def model_fields(url: str, model_id: str, api_key: str) -> dict:
     if len(api_key) > 8192 or any(ord(character) < 32 for character in api_key):
         raise ProjectError("API Key 格式无效。")
     return {"url": url, "modelId": model_id, "apiKey": api_key}
+
+
+def connection_key(url: str, api_key: str, auth_mode: str, existing: dict | None, *, require_key=True) -> str:
+    if auth_mode == 'none':
+        return ''
+    if api_key:
+        return api_key
+    if not existing or existing['url'] != url or (require_key and not existing['apiKey']):
+        raise ProjectError('请填写该服务的 API Key；新地址不能复用原地址的密钥。', code='model_key_required')
+    return existing['apiKey']

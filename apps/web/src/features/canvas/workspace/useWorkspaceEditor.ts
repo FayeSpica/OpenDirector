@@ -433,7 +433,12 @@ export function useWorkspaceEditor(rt: WorkspaceRuntime, readOnly: boolean) {
     setActionSession(null);
     root.current?.focus({ preventScroll: true });
   };
-  const openNodeAction = (tool: CanvasToolId, source = single, parameters?: ToolParameters) => {
+  const openNodeAction = (
+    tool: CanvasToolId,
+    source = single,
+    parameters?: ToolParameters,
+    composite?: import("../../media-tools/videoSelection").CompositeBinding,
+  ) => {
     if (!source) return;
     const origin = sourceFor(source);
     const valid = validateNodeActionSource(historyRef.current.present, origin);
@@ -489,7 +494,7 @@ export function useWorkspaceEditor(rt: WorkspaceRuntime, readOnly: boolean) {
     }
     setEditing(null);
     editorOrigin.current = null;
-    setActionSession({ ...origin, tool, token: crypto.randomUUID(), parameters });
+    setActionSession({ ...origin, tool, token: crypto.randomUUID(), parameters, composite });
     focusSelection(source.id);
   };
   const saveActionDraft = (session: ResultSource, task: CanvasToolTask) => {

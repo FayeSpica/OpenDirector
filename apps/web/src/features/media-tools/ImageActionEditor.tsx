@@ -42,6 +42,7 @@ import {
   type ImagePoint,
   type ImageSize,
 } from "./imageActionGeometry";
+import { ToolModelSetup, type ToolSetup } from "../providers/ToolModelSetup";
 import "./image-action-editor.css";
 
 export interface ImageActionEditorProps {
@@ -64,6 +65,8 @@ export interface ImageActionEditorProps {
   onPreviewSelection?: PreviewSelection;
   selectionUnavailableReason?: string;
   models?: readonly { id: string; label: string }[];
+  modelSetup?: ToolSetup;
+  modelSetupFor?: (capability: string) => ToolSetup | undefined;
 }
 const IMAGE_ACTIONS: readonly CanvasToolId[] = [
   "smart-edit",
@@ -140,6 +143,8 @@ export function ImageActionEditor({
   onPreviewSelection,
   selectionUnavailableReason,
   models = [],
+  modelSetup,
+  modelSetupFor,
 }: ImageActionEditorProps) {
   const { t, locale } = useI18n();
   const definition = translateTool(
@@ -208,6 +213,18 @@ export function ImageActionEditor({
     tool === "cutout" ||
     tool === "inpainting-remove" ||
     (tool === "smart-edit" && editMode === "selection");
+  const [setupTarget, setSetupTarget] = useState<"edit" | "selection" | null>(null);
+  const editSetup = tool === "image-hd" && parameters.kind === "pro" && !models.length
+    ? modelSetupFor?.("image.edit")
+    : modelSetup;
+  const selectionSetup = maskMode && !onPreviewSelection
+    ? modelSetupFor?.("image.segment")
+    : undefined;
+  const activeSetup = setupTarget === "selection" ? selectionSetup : editSetup;
+  const configuring = setupTarget && activeSetup && (activeSetup.missing.length || activeSetup.refreshError);
+  useEffect(() => {
+    if (!configuring) setSetupTarget(null);
+  }, [configuring]);
   const annotation = tool === "smart-edit" || tool === "annotation";
   const localOnly = tool === "annotation";
   const drawing = annotation || maskMode;
@@ -1005,6 +1022,29 @@ export function ImageActionEditor({
       : null;
 
   if (!isImageActionTool(tool)) return null;
+  if (configuring) {
+    return (
+      <>
+        {overlay}
+        <section
+          className="image-action-editor nodrag nopan nowheel"
+          aria-label={t("tools.imageEditor.panelAria", { title: definition.title })}
+          onPointerDown={(event) => event.stopPropagation()}
+          onWheel={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              setSetupTarget(null);
+            }
+          }}
+        >
+          <header className="iae-header"><strong>{definition.title}</strong></header>
+          <ToolModelSetup {...activeSetup} onBack={() => setSetupTarget(null)} />
+        </section>
+      </>
+    );
+  }
   return (
     <>
       {overlay}
@@ -1285,6 +1325,11 @@ export function ImageActionEditor({
               <p className="iae-hint">
                 {selectionUnavailableReason ??
                   t("tools.imageEditor.selection.unavailable")}
+                {!!selectionSetup?.missing.length && (
+                  <button type="button" onClick={() => setSetupTarget("selection")}>
+                    {t("tools.imageEditor.connectSelectionModel")}
+                  </button>
+                )}
               </p>
             )}
             {maskMode && selectionTool === "box" && (
@@ -1637,6 +1682,11 @@ export function ImageActionEditor({
           </p>
         )}
         <footer className="iae-footer">
+          {!!editSetup?.missing.length && (
+            <button type="button" onClick={() => setSetupTarget("edit")}>
+              {t("tools.imageEditor.connectImageModel")}
+            </button>
+          )}
           {models.length > 0 && tool !== "cutout" && (
             <select
               className="iae-model"
@@ -1805,6 +1855,7 @@ export function ImageActionEditor({
                   : localOnly
                     ? false
                     : !onGenerate ||
+                      !!editSetup?.missing.length ||
                       modelMissing ||
                       (tool === "inpainting-remove" && !hasMask) ||
                       (tool === "smart-edit" &&

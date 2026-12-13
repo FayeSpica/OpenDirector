@@ -287,6 +287,7 @@ export const errors = {
   "errors.tools.error.generic": "工具任务未完成，请重试。",
   "errors.tools.error.conceptTranslation":
     "无法将「{label}」转换为英文对象名称。请改用简短的英文描述，或检查用于自动翻译的对话模型。",
+  "errors.tools.error.depthUnreachable": "无法连接深度模型服务，深度请求未发送。请检查模型服务和端口转发，连接恢复后再试。",
   "errors.tools.error.noVideoMatch":
     "视频中没有识别到「{label}」，请换一种描述后重试。",
   "errors.tools.error.localStopped": "已停止本地处理。",

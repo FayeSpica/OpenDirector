@@ -1,6 +1,8 @@
 import {
+  Fragment,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -32,6 +34,8 @@ export interface NodeSelectionToolbarProps {
   className?: string;
   /** Opens this operation's dedicated source-bound editing session. */
   onTool?: (tool: CanvasToolId) => void;
+  maskAction?: "apply" | "original" | "mask-only";
+  videoToolStatus?: (tool: CanvasToolId) => { setup: true } | { reason: string } | undefined;
   presets?: readonly { value: string | number; label: string }[];
   onPreset?: (preset: string) => void;
   onEdit?: (mode: SelectionEditorMode) => void;
@@ -79,7 +83,6 @@ type Action = {
   id: string;
   label: string;
   icon: string;
-  tooltip?: string;
   /** Solid tool glyph; tool actions outweigh the line icons used for chrome. */
   glyph?: ToolGlyphName;
   run?: () => void;
@@ -93,6 +96,8 @@ type MenuOption = {
   label: string;
   icon: string;
   description?: string;
+  setup?: boolean;
+  section?: string;
   run?: () => void;
   grid?: boolean;
   disabled?: boolean;
@@ -119,13 +124,6 @@ const imageTools: readonly [CanvasToolId, MessageKey, string, ToolGlyphName][] =
     ["image-hd", "canvas.selection.tool.upscale", "image", "image-hd"],
     ["cutout", "canvas.selection.tool.cutout", "subject", "cutout"],
   ];
-const videoTools: readonly [CanvasToolId, MessageKey, string][] = [
-  ["video-compress", "tools.compression.title", "video"],
-  ["video-partial-reshoot", "canvas.selection.tool.videoReshoot", "camera"],
-  ["video-upscale", "canvas.selection.tool.upscale", "video"],
-  ["video-edit", "canvas.selection.tool.videoEdit", "edit"],
-  ["video-extend", "canvas.selection.tool.videoExtend", "clock"],
-];
 const editLabels: Partial<Record<CanvasNode["type"], MessageKey>> = {
   text: "canvas.selection.edit.text",
   timeline: "canvas.selection.edit.timeline",
@@ -143,6 +141,8 @@ export function NodeSelectionToolbar({
   style,
   className = "",
   onTool,
+  videoToolStatus,
+  maskAction,
   presets = [],
   onPreset,
   onEdit,
@@ -200,6 +200,29 @@ export function NodeSelectionToolbar({
   }, []);
   const mediaKind = ["image", "video", "audio", "file"].includes(node.type);
   const hasNodeActions = !mediaKind || hasMedia;
+  const video = node.type === "video" && hasMedia;
+  const maxWidth = style?.maxWidth;
+  const [layout, setLayout] = useState<{
+    width: CSSProperties["maxWidth"];
+    translate: typeof t;
+    maskAction?: typeof maskAction;
+    visible: number;
+  }>();
+  const measuring = video && (!layout || layout.maskAction !== maskAction || layout.width !== maxWidth || layout.translate !== t);
+  useLayoutEffect(() => {
+    const bar = toolbar.current;
+    if (!measuring || !bar) return;
+    const menus = [...bar.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')];
+    const more = menus.pop();
+    if (!more) return;
+    const gap = parseFloat(getComputedStyle(more.parentElement!).columnGap);
+    let excess = bar.scrollWidth - bar.clientWidth;
+    if (excess > more.getBoundingClientRect().width + gap) {
+      while (excess > 0 && menus.length)
+        excess -= menus.pop()!.getBoundingClientRect().width + gap;
+    }
+    setLayout({ width: maxWidth, translate: t, maskAction, visible: menus.length });
+  }, [measuring, maxWidth, t, maskAction]);
   if (!hasNodeActions) return null;
 
   const editing: Action[] = [];
@@ -417,93 +440,103 @@ export function NodeSelectionToolbar({
       ],
       "tools",
     );
-  } else if (node.type === "video" && hasMedia) {
-    for (const [tool, labelKey, icon] of videoTools)
-      addTool(tool, t(labelKey), icon);
-    addMenu(
-      "video-frame-capture",
-      t("canvas.selection.captureFrame"),
-      "image",
-      [
-        {
-          id: "capture-first",
-          label: t("canvas.selection.firstFrame"),
-          icon: "image",
-          run: () => onCaptureFrame?.("first"),
-          disabled: !onCaptureFrame,
-        },
-        {
-          id: "capture-last",
-          label: t("canvas.selection.lastFrame"),
-          icon: "image",
-          run: () => onCaptureFrame?.("last"),
-          disabled: !onCaptureFrame,
-        },
-        {
-          id: "capture-custom",
-          label: t("canvas.selection.customFrame"),
-          icon: "camera",
-          run: () => onEdit?.("frame"),
-          disabled: !onEdit,
-        },
-      ],
-    );
-    addTool(
-      "video-depth-capture",
-      t("canvas.selection.depthCapture"),
-      "subject",
-    );
-    addTool(
-      "video-structure-reference",
-      t("canvas.selection.structureReference"),
-      "subject",
-    );
-    addTool("video-blockout", t("canvas.selection.videoBlockout"), "subject");
-    addEditor("video-trim", t("canvas.selection.trimVideo"), "trim", "trim");
-    addMenu(
-      "sound-separation",
-      t("canvas.selection.audioSeparation"),
-      "audio",
-      [
-        {
-          id: "extract-audio",
-          label: t("canvas.selection.extractAudio"),
-          icon: "audio",
-          description: t("canvas.selection.extractAudioHint"),
-          run: () => onEdit?.("extract-audio"),
-          disabled: !onEdit,
-        },
-        toolOption(
-          "audio-separation",
-          t("canvas.selection.separateTrack"),
-          "sliders",
-          t("canvas.selection.separateTrackHint"),
-        ),
-      ],
-    );
-    addMenu("tools", t("canvas.selection.tools"), "tool", [
-      toolOption(
-        "video-frame-interpolation",
-        t("canvas.selection.frameInterpolation"),
-        "video",
-      ),
-      toolOption(
-        "video-subtitle-erasure",
-        t("canvas.selection.subtitleErase"),
-        "text",
-      ),
-      toolOption(
-        "video-matting",
-        t("canvas.selection.videoMatting"),
-        "subject",
-      ),
-      toolOption(
-        "video-mask-composite",
-        t("canvas.selection.maskComposite"),
-        "stack",
-      ),
-      toolOption("video-crop", t("canvas.selection.videoCrop"), "crop"),
+  } else if (video) {
+    const videoTool = (id: CanvasToolId, label: MessageKey, icon: string): MenuOption => {
+      const status = videoToolStatus?.(id);
+      return {
+        ...toolOption(id, t(label), icon),
+        setup: status && "setup" in status,
+        description: status && "reason" in status ? status.reason : undefined,
+      };
+    };
+    addMenu("video-cut", t("canvas.selection.video.cut"), "trim", [
+      {
+        id: "video-trim",
+        label: t("canvas.selection.trimVideo"),
+        icon: "trim",
+        run: () => onEdit?.("trim"),
+        disabled: !onEdit,
+      },
+      videoTool("video-crop", "canvas.selection.videoCrop", "crop"),
+      {
+        id: "capture-first",
+        label: t("canvas.selection.firstFrame"),
+        icon: "image",
+        run: () => onCaptureFrame?.("first"),
+        disabled: !onCaptureFrame,
+      },
+      {
+        id: "capture-last",
+        label: t("canvas.selection.lastFrame"),
+        icon: "image",
+        run: () => onCaptureFrame?.("last"),
+        disabled: !onCaptureFrame,
+      },
+      {
+        id: "capture-custom",
+        label: t("canvas.selection.customFrame"),
+        icon: "camera",
+        run: () => onEdit?.("frame"),
+        disabled: !onEdit,
+      },
     ]);
+    addMenu("video-quality", t("canvas.selection.video.quality"), "sliders", [
+      videoTool("video-upscale", "canvas.selection.tool.upscale", "video"),
+      videoTool("video-frame-interpolation", "canvas.selection.frameInterpolation", "video"),
+      videoTool("video-compress", "tools.compression.title", "video"),
+    ]);
+    addMenu("video-rewrite", t("canvas.selection.video.rewrite"), "edit", [
+      videoTool("video-extend", "canvas.selection.tool.videoExtend", "clock"),
+      videoTool("video-partial-reshoot", "canvas.selection.tool.videoReshoot", "camera"),
+      videoTool("video-edit", "canvas.selection.tool.videoEdit", "edit"),
+      videoTool("video-subtitle-erasure", "canvas.selection.subtitleErase", "text"),
+    ]);
+    const subjects: MenuOption[] = [];
+    if (maskAction !== "original" && maskAction !== "mask-only") {
+      subjects.push(videoTool("video-matting", "canvas.selection.videoMatting", "subject"));
+    }
+    if (maskAction === "apply" || maskAction === "original") {
+      subjects.push(videoTool("video-mask-composite", maskAction === "original"
+        ? "canvas.selection.applyOriginal" : "canvas.selection.maskComposite", "stack"));
+    }
+    if (maskAction !== "original" && maskAction !== "mask-only") {
+      subjects.push(
+        videoTool("video-depth-capture", "canvas.selection.depthCapture", "subject"),
+        videoTool("video-structure-reference", "canvas.selection.structureReference", "subject"),
+        videoTool("video-blockout", "canvas.selection.videoBlockout", "subject"),
+      );
+    }
+    addMenu("video-structure", t("canvas.selection.video.structure"), "subject", subjects);
+    addMenu("video-sound", t("canvas.selection.video.sound"), "audio", [
+      {
+        id: "extract-audio",
+        label: t("canvas.selection.extractAudio"),
+        icon: "audio",
+        description: t("canvas.selection.extractAudioHint"),
+        run: () => onEdit?.("extract-audio"),
+        disabled: !onEdit,
+      },
+      toolOption(
+        "audio-separation",
+        t("canvas.selection.separateTrack"),
+        "sliders",
+        t("canvas.selection.separateTrackHint"),
+      ),
+    ]);
+    if (measuring || (layout && layout.visible < editing.length)) {
+      const folded = measuring ? [] : editing.splice(layout!.visible);
+      editing.push({
+        id: "video-more",
+        label: t("common.more"),
+        icon: "more",
+        disabled: locked,
+        options: folded.flatMap(({ label, options }) =>
+          (options ?? []).map((option, index) =>
+            index ? option : { ...option, section: label },
+          ),
+        ),
+      });
+    }
   } else if (node.type === "audio") {
     addEditor("audio-trim", t("canvas.selection.trimAudio"), "trim", "trim");
     addTool("audio-separation", t("canvas.selection.separateTrack"), "audio");
@@ -516,6 +549,7 @@ export function NodeSelectionToolbar({
       label: t("canvas.selection.assistant"),
       icon: "sparkle",
       glyph: "assistant",
+      iconOnly: video && typeof maxWidth === "number" && maxWidth < 340,
       run: onAssistant,
     });
 
@@ -665,11 +699,11 @@ export function NodeSelectionToolbar({
                 label={
                   action.disabled && locked
                     ? t("canvas.selection.locked", { label: action.label })
-                    : action.tooltip ?? action.label
+                    : action.label
                 }
                 tooltipSide="top"
                 // Labelled buttons already show their text; only icons and lock reasons need a tooltip.
-                showTooltip={Boolean(action.tooltip || action.iconOnly || (action.disabled && locked))}
+                showTooltip={Boolean(action.iconOnly || (action.disabled && locked))}
                 className={`${action.iconOnly ? "is-icon-only" : ""}${action.destructive ? " is-destructive" : ""}`}
                 disabled={action.disabled}
                 onClick={(event) => {
@@ -791,48 +825,57 @@ export function NodeSelectionToolbar({
             />
           ) : (
             menuAction.options?.map((option) => (
-              <TooltipButton
-                key={option.id}
-                data-action={option.id}
-                role={option.checked === undefined ? "menuitem" : "menuitemradio"}
-                aria-checked={option.checked}
-                aria-label={option.label}
-                label={
-                  option.disabled
-                    ? t("canvas.selection.unavailable", {
-                        label: option.label,
-                      })
-                    : (option.description ?? option.label)
-                }
-                tooltipSide="right"
-                // The item shows its label and description; only an unavailable item explains itself.
-                showTooltip={Boolean(option.disabled || locked)}
-                disabled={option.disabled || locked}
-                className="cw-selection-menu-item"
-                onClick={() => {
-                  if (option.grid) setOpenMenu({ ...openMenu, grid: true });
-                  else {
-                    setOpenMenu(null);
-                    option.run?.();
-                  }
-                }}
-              >
-                {option.swatch !== undefined ? (
-                  <span
-                    className={`cw-selection-swatch${option.swatch ? "" : " is-default"}`}
-                    style={option.swatch ? { background: option.swatch } : undefined}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <CanvasIcon name={option.icon} size={17} />
+              <Fragment key={option.id}>
+                {option.section && (
+                  <div className="cw-selection-section" role="separator" aria-label={option.section}>
+                    {option.section}
+                  </div>
                 )}
-                <span>
-                  <span>{option.label}</span>
-                  {option.description && <small>{option.description}</small>}
-                </span>
-                {option.grid && <CanvasIcon name="chevronRight" size={13} />}
-                {option.checked && <CanvasIcon name="check" size={14} />}
-              </TooltipButton>
+                <TooltipButton
+                  data-action={option.id}
+                  role={option.checked === undefined ? "menuitem" : "menuitemradio"}
+                  aria-checked={option.checked}
+                  aria-label={option.label}
+                  aria-description={option.setup ? t("canvas.selection.setup") : option.description}
+                  label={
+                    option.disabled
+                      ? t("canvas.selection.unavailable", {
+                          label: option.label,
+                        })
+                      : (option.description ?? option.label)
+                  }
+                  tooltipSide="right"
+                  showTooltip={Boolean(option.disabled || locked)}
+                  disabled={option.disabled || locked}
+                  className="cw-selection-menu-item"
+                  onClick={() => {
+                    if (option.grid) setOpenMenu({ ...openMenu, grid: true });
+                    else {
+                      setOpenMenu(null);
+                      option.run?.();
+                    }
+                  }}
+                >
+                  {option.swatch !== undefined ? (
+                    <span
+                      className={`cw-selection-swatch${option.swatch ? "" : " is-default"}`}
+                      style={option.swatch ? { background: option.swatch } : undefined}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CanvasIcon name={option.icon} size={17} />
+                  )}
+                  <span>
+                    <span>{option.label}</span>
+                    {option.description && <small>{option.description}</small>}
+                  </span>
+                  {option.setup && (
+                    <span className="cw-selection-setup-badge">{t("canvas.selection.setup")}</span>
+                  )}
+                  {(option.grid || option.setup) && <CanvasIcon name="chevronRight" size={13} />}
+                  {option.checked && <CanvasIcon name="check" size={14} />}
+                </TooltipButton>
+              </Fragment>
             ))
           )}
         </SelectionToolbarMenu>

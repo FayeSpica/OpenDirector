@@ -932,6 +932,27 @@ def test_depth_capture_is_available_only_with_a_depth_model(project):
     assert [model['label'] for model in catalog['capabilities'].get('video.generate', [])] == ['MiniMax-H3']
 
 
+@pytest.mark.parametrize('exception, state', [
+    (httpx.ConnectError, 'failed'), (httpx.ConnectTimeout, 'failed'), (httpx.PoolTimeout, 'failed'),
+    (httpx.ReadTimeout, 'unknown'), (httpx.WriteError, 'unknown'),
+])
+def test_depth_connection_failure_is_distinct_from_unknown_submission(project, exception, state):
+    store, project_id, session = project
+    source = upload(store, project_id, session, 'clip.mp4', sound_mp4(1))
+    calls = []
+
+    def offline(request):
+        calls.append(request.url.path)
+        raise exception('transport unavailable', request=request)
+
+    task = run(store, configure_depth(store), httpx.MockTransport(offline), project_id, session,
+               {'tool': 'video-depth-capture', 'sourceAssetIds': [source], 'parameters': {'resolution': '480P'}})
+    assert calls == ['/v1/videos/depth']
+    assert task['status'] == 'failed' and task['modelCalls'][0]['state'] == state
+    assert (task['errorDetails']['code'] == 'tool_depth_unreachable') == (state == 'failed')
+    assert ('提交结果不明' in task['error']) == (state == 'unknown')
+
+
 def test_depth_capture_sends_the_clip_at_the_chosen_resolution(project, tmp_path):
     store, project_id, session = project
     source = upload(store, project_id, session, 'clip.mp4', sound_mp4(1, size='1280x720'))
@@ -1100,6 +1121,28 @@ def test_structure_reference_without_a_subject_keeps_the_scene_unless_one_was_na
     assert prompts == ['person', 'person', 'cat'] and len(depths) == 2
 
 
+def test_structure_reference_can_render_subject_depth_without_publishing_intermediate_nodes(project, tmp_path):
+    store, project_id, session = project
+    source = upload(store, project_id, session, 'clip.mp4', sound_mp4(1))
+    depths = []
+    task = structure_reference(store, configure_structure_reference(store),
+                               structure_reference_server([], depths, tmp_path), project_id, session, source,
+                               output='subject-depth')
+    assert task['status'] == 'succeeded', task['error']
+    assert task['outputs'][0]['title'] == '主体深度 480P' and len(task['outputs']) == 1
+    frames, stream = output_frames(store, project_id, task, tmp_path)
+    assert len(frames) == depths[0]['frames'] == 24 and stream['r_frame_rate'] == '24/1'
+    assert max(frames[0].getpixel((8, 18))) > 0
+    assert max(frames[0].getpixel((56, 18))) < 20
+
+    no_match = structure_reference(store, configure_structure_reference(store),
+                                   structure_reference_server([], [], tmp_path, empty=True), project_id, session,
+                                   source, output='subject-depth')
+    assert no_match['status'] == 'failed'
+    assert no_match['errorDetails'] == {'code': 'tool_no_video_match', 'params': {'label': '人物'}}
+    assert no_match['outputs'] == []
+
+
 @pytest.mark.parametrize(('clip', 'parameters', 'code', 'text'), [
     ((31, '24'), {}, 'tool_structure_reference_duration', '不超过 30 秒'),
     ((25, '90'), {}, 'tool_structure_reference_frames', '最多处理 2048 帧'),
@@ -1178,12 +1221,12 @@ def test_structure_reference_runs_from_the_agent_tools_and_publishes_a_video_nod
             return await agent.execute(UUID(project_id), uuid4(), session, str(uuid4()), name, arguments, [], None)
         try:
             task_id = str(uuid4())
-            arguments = dict(taskId=task_id, sourceAssetId=source, resolution='480P', subjects='person, dog')
+            arguments = dict(taskId=task_id, sourceAssetId=source, resolution='480P', subjects='person, dog', output='subject-depth')
             assert (await call('video_structure_reference', **arguments))['status'] in {'queued', 'running'}
             await asyncio.gather(*service.jobs.values())
             done = await call('structure_reference_task', taskId=task_id, action='get')
             assert done['status'] == 'succeeded', done
-            assert done['tool'] == 'video-structure-reference' and done['parameters'] == {'resolution': '480P', 'prompt': 'person, dog'}
+            assert done['tool'] == 'video-structure-reference' and done['parameters'] == {'resolution': '480P', 'prompt': 'person, dog', 'output': 'subject-depth'}
             assert (await call('video_structure_reference', **arguments))['outputs'] == done['outputs'] and len(service.list(project_id)) == 1
             output = done['outputs'][0]
             assert output['type'] == 'video/mp4' and (output['width'], output['height']) == (64, 36)
@@ -1202,6 +1245,89 @@ def test_structure_reference_runs_from_the_agent_tools_and_publishes_a_video_nod
             await call('structure_reference_task', taskId=waiting, action='cancel')
             await asyncio.gather(*service.jobs.values(), return_exceptions=True)
             assert (await call('structure_reference_task', taskId=waiting, action='get'))['status'] == 'cancelled'
+        finally:
+            await service.close()
+    asyncio.run(go())
+
+
+def test_agent_video_tools_share_submission_status_and_publish_validation(project, tmp_path):
+    store, project_id, session = project
+    source = upload(store, project_id, session, 'clip.mp4', sound_mp4(1))
+    configs = configure_structure_reference(store)
+    transport = httpx.MockTransport(structure_reference_server([], [], tmp_path))
+
+    async def go():
+        service = ToolTasks(store.local, configs, CreationToolAssets(store), transport=transport, poll_interval=0, projects=store)
+        agent = AgentTools(store, SimpleNamespace(tool_tasks=service), configs)
+
+        async def call(name, **arguments):
+            return await agent.execute(UUID(project_id), uuid4(), session, str(uuid4()), name, arguments, [], None)
+        try:
+            mask_id, depth_id, composite_id = (str(uuid4()) for _ in range(3))
+            assert (await call('video_matting', taskId=mask_id, sourceAssetId=source, background='mask'))['status'] in {'queued', 'running'}
+            assert (await call('video_depth_capture', taskId=depth_id, sourceAssetId=source))['status'] in {'queued', 'running'}
+            await asyncio.gather(*service.jobs.values())
+            mask_task = await call('matting_task', taskId=mask_id, action='get')
+            depth_task = await call('depth_capture_task', taskId=depth_id, action='get')
+            assert mask_task['status'] == depth_task['status'] == 'succeeded'
+            assert mask_task['videoRole'] == 'mask' and depth_task['videoRole'] == 'depth'
+            composite = await call('video_mask_composite', taskId=composite_id,
+                                   sourceAssetIds=[depth_task['outputs'][0]['id'], mask_task['outputs'][0]['id']])
+            assert composite['status'] in {'queued', 'running'}
+            await asyncio.gather(*service.jobs.values())
+            done = await call('mask_composite_task', taskId=composite_id, action='get')
+            def frame_count(task):
+                path = tmp_path / f"{task['tool']}.mp4"
+                path.write_bytes(CreationToolAssets(store).read_bytes(project_id, task['outputs'][0]['id']))
+                return processing.frame_count(path)
+
+            counts = {'depth': frame_count(depth_task), 'mask': frame_count(mask_task)}
+            assert done['status'] == 'succeeded', (done.get('error'), counts)
+            assert done['parameters'] == {'stretch': False}
+            assert frame_count(done) == counts['depth'] == counts['mask'] == 24, counts
+            for task_name, task_id in (('matting_task', mask_id), ('depth_capture_task', depth_id), ('mask_composite_task', composite_id)):
+                assert (await call(task_name, taskId=task_id, action='publish'))['placement'] == 'placed'
+        finally:
+            await service.close()
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize(('tool', 'source_count'), [
+    ('video-matting', 2), ('video-depth-capture', 2), ('video-structure-reference', 2),
+    ('video-blockout', 2), ('video-mask-composite', 1), ('video-mask-composite', 3),
+])
+def test_scoped_video_tools_reject_extra_or_missing_sources_before_model_calls(project, tool, source_count):
+    store, project_id, session = project
+    configs = configure_structure_reference(store)
+    source_ids = [upload(store, project_id, session, f'source-{index}.mp4', mp4(1)) for index in range(3)]
+    value = {'id': str(uuid4()), 'tool': tool, 'sourceAssetIds': source_ids[:source_count], 'parameters': {}}
+
+    async def go():
+        service = ToolTasks(store.local, configs, CreationToolAssets(store), projects=store)
+        try:
+            with pytest.raises(ProjectError) as error:
+                await service.submit(project_id, value, session)
+            assert error.value.code == 'tool_source_count'
+            assert service.list(project_id) == [] and not service.jobs
+        finally:
+            await service.close()
+    asyncio.run(go())
+
+
+def test_scoped_video_tools_reject_a_non_video_secondary_source(project):
+    store, project_id, session = project
+    configs = configure(store)
+    video = upload(store, project_id, session, 'source.mp4', mp4(1))
+    image = upload(store, project_id, session, 'image.png', png())
+
+    async def go():
+        service = ToolTasks(store.local, configs, CreationToolAssets(store), projects=store)
+        try:
+            with pytest.raises(ProjectError) as error:
+                await service.submit(project_id, {'id': str(uuid4()), 'tool': 'video-mask-composite',
+                    'sourceAssetIds': [video, image], 'parameters': {}}, session)
+            assert error.value.code == 'tool_source_kind'
+            assert service.list(project_id) == [] and not service.jobs
         finally:
             await service.close()
     asyncio.run(go())
@@ -1302,7 +1428,7 @@ def test_mask_composite_keeps_content_inside_the_mask_and_stretches_it(project, 
     mask = upload(store, project_id, session, 'mask.mp4', mask_video)
     configs = configure(store)
     task = run(store, configs, None, project_id, session,
-               {'tool': 'video-mask-composite', 'sourceAssetIds': [depth, mask], 'parameters': {'stretch': False}})
+               {'tool': 'video-mask-composite', 'sourceAssetIds': [depth, mask], 'parameters': {}})
     assert task['status'] == 'succeeded', task['error']
     assert task['modelConfigIds'] == {} and task['outputs'][0]['title'] == '遮罩合成'
     frame = video_frame(store, project_id, task, tmp_path)
@@ -1313,9 +1439,10 @@ def test_mask_composite_keeps_content_inside_the_mask_and_stretches_it(project, 
     # A flat gray person is stretched to the bottom of the 50..255 control range, still distinct from black.
     frame = video_frame(store, project_id, task, tmp_path)
     assert 35 < frame.getpixel((8, 18))[0] < 70 and max(frame.getpixel((56, 18))) < 20
-    task = run(store, configs, None, project_id, session,
-               {'tool': 'video-mask-composite', 'sourceAssetIds': [depth], 'parameters': {}})
-    assert task['status'] == 'failed' and '两个视频' in task['error']
+    with pytest.raises(ProjectError) as error:
+        run(store, configs, None, project_id, session,
+            {'tool': 'video-mask-composite', 'sourceAssetIds': [depth], 'parameters': {}})
+    assert error.value.code == 'tool_source_count'
 
 
 def test_mask_composite_rejects_a_mask_on_another_timeline(project):
@@ -1327,7 +1454,11 @@ def test_mask_composite_rejects_a_mask_on_another_timeline(project):
                                  '-pix_fmt', 'yuv420p', '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov', 'pipe:1'],
                                 capture_output=True, check=True).stdout
     shorter = gray_mp4(0.5, color='white')
-    for name, video, reason in (('rate.mp4', other_rate, '帧率'), ('short.mp4', shorter, '帧数')):
+    one_frame_short = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=white:size=64x36:rate=24',
+                                      '-frames:v', '23', '-pix_fmt', 'yuv420p', '-f', 'mp4',
+                                      '-movflags', 'frag_keyframe+empty_moov', 'pipe:1'], capture_output=True, check=True).stdout
+    for name, video, reason in (('rate.mp4', other_rate, '帧率'), ('short.mp4', shorter, '帧数'),
+                                ('one-frame-short.mp4', one_frame_short, '帧数')):
         mask = upload(store, project_id, session, name, video)
         task = run(store, configs, None, project_id, session,
                    {'tool': 'video-mask-composite', 'sourceAssetIds': [depth, mask], 'parameters': {}})

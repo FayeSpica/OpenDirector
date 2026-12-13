@@ -76,6 +76,7 @@ export function ModelSettings({
       {catalog.connected &&
         (editing ? (
           <ModelServiceForm
+            mode="manage"
             key={editing.model?.id ?? editing.kind}
             kind={editing.kind}
             existing={editing.model}

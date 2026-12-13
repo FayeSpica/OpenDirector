@@ -90,7 +90,7 @@ try {
     await page
       .locator(`.react-flow__node[data-id="${source.id}"]`)
       .click({ position: { x: 40, y: 60 } });
-    await page.getByRole("button", { name: "Capture frame", exact: true }).click();
+    await page.getByRole("button", { name: "Cut & crop", exact: true }).click();
     await page
       .getByRole("menuitem", { name: "Capture custom frame", exact: true })
       .click();
@@ -222,7 +222,7 @@ try {
   await page
     .locator(`.react-flow__node[data-id="${source.id}"]`)
     .click({ position: { x: 40, y: 60 } });
-  await page.getByRole("button", { name: "Separate audio", exact: true }).click();
+  await page.getByRole("button", { name: "Audio", exact: true }).click();
   await page.getByRole("menuitem", { name: "Extract audio", exact: true }).click();
   await page.waitForFunction(
     () => document.querySelectorAll(".react-flow__node").length === 8,

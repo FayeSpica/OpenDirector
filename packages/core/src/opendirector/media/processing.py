@@ -458,5 +458,7 @@ def matte(source: Path, masks: str, fps: float, out_stem: Path, *, background: s
                                          '[bg][fg]overlay=shortest=1,format=yuv420p[out]',
                       '-map', '[out]', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
                       '-c:a', 'aac', '-b:a', '192k']
-    _run([*arguments, '-shortest', str(out)], timeout=3600)
+    if info['hasAudio']:
+        arguments += ['-af', 'apad', '-shortest']
+    _run([*arguments, str(out)], timeout=3600)
     return out.read_bytes(), out.suffix[1:]

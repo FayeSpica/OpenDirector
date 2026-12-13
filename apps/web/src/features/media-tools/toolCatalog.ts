@@ -457,7 +457,15 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
     "video-structure-reference",
     "结构参考",
     "去除外观，只保留原片的动作、时序、机位和场景结构，作为以相同动作、节奏和机位重新生成视频的参考：场景为灰色浮雕，跟踪到的对象各用一种纯色。输出 480P / 720P、与原片逐帧对齐的结构参考视频，素材最长 30 秒；需要接入视频跟踪和深度模型。",
-    [choice("resolution", "清晰度", ["480P", "720P"])],
+    [
+      choice(
+        "output",
+        translate("zh-CN", "tools.videoEditor.structureReference.output"),
+        ["structure", "subject-depth"],
+        "structure",
+      ),
+      choice("resolution", "清晰度", ["480P", "720P"]),
+    ],
     { category: "video", sources: ["video"], parameterCoverage: "entry-only" },
   ),
   tool(
@@ -476,7 +484,7 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
         key: "stretch",
         label: "拉伸明暗范围",
         type: "boolean",
-        default: true,
+        default: false,
       },
     ],
     {

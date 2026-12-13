@@ -9,7 +9,8 @@ import { DesktopSidebar } from "./DesktopSidebar";
 import { Background, BackgroundVariant, MiniMap, SelectionMode, ViewportPortal } from "@xyflow/react";
 
 import "@xyflow/react/dist/style.css";
-import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { resolveComposite, videoOrigins, videoSelection, type CompositeBinding } from "../../media-tools/videoSelection";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { AssistantModelSelection } from "../../../backend/chat.ts";
 import { createNode, type CanvasNode } from "../../providers/model.ts";
 import { NodeVersionHistory } from "../NodeVersionHistory";
@@ -93,6 +94,7 @@ import { layoutGroup, orderNodesForCanvas, unstackSelection, type GroupLayout } 
 
 import { ProjectSelector } from "../ProjectSelector";
 import "../settings.css";
+import type { SettingsModelKind } from "../../providers/ModelServiceForm";
 import { dismissModelSetup, needsFirstCanvasSetup } from "../../providers/ModelSetup";
 import type { WorkspaceMode } from "../workspaceMode";
 
@@ -117,6 +119,7 @@ import { ToolEditor } from "../../media-tools/ToolEditor";
 import { MotionEditor } from "../../motion/MotionEditor";
 import { TooltipButton } from "../TooltipButton";
 
+import { toolModelSetup } from "../../providers/ToolModelSetup";
 import { VideoActionEditor } from "../../media-tools/VideoActionEditor";
 import { captureVideoEndpoint, extractVideoAudio } from "../../media-tools/videoActionRuntime";
 import "../workspace.css";
@@ -364,6 +367,27 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   } = rt;
 
   const canvasEntry = useRef<((ready: boolean) => void) | null>(null);
+  const origins = useMemo(() => videoOrigins(jobs), [jobs]);
+  const videoContext = useMemo(() => videoSelection(
+    single ? [single] : selectedNodes, doc.nodes, origins,
+  ), [single, selectedNodes, doc.nodes, origins]);
+  const applyMask = ({ content, binding }: { content: CanvasNode; binding: CompositeBinding }) => {
+    if (readOnly || lockedIds.has(content.id)) return;
+    if (content.id !== single?.id) setSelected([content.id]);
+    openNodeAction("video-mask-composite", content, undefined, binding);
+  };
+  const actionCapability = activeAction ? toolCatalog.capabilities[activeAction.tool] : undefined;
+  function openModelSettings(kind: SettingsModelKind | null = null) {
+    setSettingsCategory("models");
+    setSettingsModelKind(kind);
+    setSettingsOpen(true);
+  }
+
+  const modelSetupFor = (requirement: string | typeof actionCapability) =>
+    toolModelSetup(toolCatalog.modelSetup, requirement, backendCatalog, openModelSettings,
+      backendCatalog.error || toolCatalog.error);
+  const actionSetup = activeAction ? modelSetupFor(actionCapability) : undefined;
+
   function resolveCanvasEntry(ready: boolean) {
     canvasEntry.current?.(ready);
     canvasEntry.current = null;
@@ -373,9 +397,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   function requestCanvasEntry(): boolean | Promise<boolean> {
     if (readOnly || !needsFirstCanvasSetup() || canvasModelReady()) return true;
     if (canvasEntry.current) return false;
-    setSettingsCategory("models");
-    setSettingsModelKind("image");
-    setSettingsOpen(true);
+    openModelSettings("image");
     return new Promise(resolve => { canvasEntry.current = resolve; });
   }
   const viewChatResult = useChatResultLocation(rt, requestCanvasEntry);
@@ -1585,6 +1607,21 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               {t("canvas.workspace.selection.distributeVertical")}
             </option>
           </select>
+          {videoContext?.apply && (
+            <button disabled={readOnly || lockedIds.has(videoContext.apply.content.id)}
+              onClick={() => applyMask(videoContext.apply!)}>
+              {t("canvas.selection.maskComposite")}
+            </button>
+          )}
+          {videoContext?.choices?.map((choice) => {
+            const mask = selectedNodes.find(node => node.id === choice.binding.masks[0].nodeId)!;
+            return (
+              <button key={mask.id} disabled={readOnly || lockedIds.has(choice.content.id)}
+                onClick={() => applyMask(choice)}>
+                {t("canvas.selection.useAsMask", { title: mask.data.title })}
+              </button>
+            );
+          })}
           <button disabled={readOnly} onClick={group}>
             <CanvasIcon name="group" size={16} />
             {t("canvas.workspace.selection.group")}
@@ -1648,7 +1685,20 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             style={{ maxWidth: selectionPresentation.toolbarMaxWidth }}
             onOutput={!readOnly && single.type === "timeline" ? () => void timelineOutput.run(single, () => persist(doc, false)) : undefined}
             outputBusy={timelineOutput.busy || !!(timelineOutput.blockedItemId && timelineOutput.blockedItemId !== single.id)}
-            onTool={openNodeAction}
+            maskAction={videoContext?.mask
+              ? videoContext.apply && !lockedIds.has(videoContext.apply.content.id) ? "original" : "mask-only"
+              : videoContext?.apply ? "apply" : undefined}
+            onTool={(tool) => {
+              if (tool === "video-mask-composite" && videoContext?.apply) applyMask(videoContext.apply);
+              else openNodeAction(tool);
+            }}
+            videoToolStatus={(id) => {
+              const capability = toolCatalog.capabilities[id];
+              if (!capability || capability.available) return;
+              return modelSetupFor(capability)?.missing.length
+                ? { setup: true }
+                : { reason: capability.reason ?? t("canvas.workspace.toast.toolUnavailable") };
+            }}
             presets={toolCatalog.capabilities["image-presets"]?.fields
               ?.find((field) => field.key === "preset")?.options
               ?.map((option) => ({ ...option, label: translateToolText(locale, option.label) }))}
@@ -1823,6 +1873,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           >
             {isImageActionTool(activeAction.tool) ? (
               <ImageActionEditor
+                modelSetup={actionSetup}
+                modelSetupFor={modelSetupFor}
                 key={activeAction.token}
                 node={actionNode}
                 tool={activeAction.tool}
@@ -1836,17 +1888,13 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   addLinkedOutputs(activeAction, outputs, task)
                 }
                 onGenerate={
-                  toolCatalog.capabilities[activeAction.tool]?.available
+                  actionCapability?.available
                     ? (task) => void runToolTask(activeAction, task)
                     : undefined
                 }
-                unavailableReason={
-                  toolCatalog.capabilities[activeAction.tool]?.reason
-                }
+                unavailableReason={actionCapability?.reason}
                 models={
-                  toolCatalog.tools.find(
-                    (item) => item.id === activeAction.tool,
-                  )?.models["image.edit"]
+                  actionCapability?.models?.["image.edit"] ?? toolCatalog.models["image.edit"]
                 }
                 selectionUnavailableReason={toolCatalog.selectionPreview.reason}
                 onPreviewSelection={
@@ -1891,8 +1939,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 key={activeAction.token}
                 node={actionNode}
                 tool={activeAction.tool}
-                fields={toolCatalog.capabilities[activeAction.tool]?.fields}
-                nodes={doc.nodes}
+                fields={actionCapability?.fields}
+                composite={activeAction.composite
+                  ? resolveComposite(activeAction.composite, actionNode, doc.nodes) : undefined}
+                initialParameters={activeAction.parameters}
                 draft={actionNode.data.taskDraft}
                 mediaContainer={actionMedia}
                 onDraftChange={(task) => saveActionDraft(activeAction, task)}
@@ -1903,17 +1953,17 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   addLinkedOutputs(activeAction, outputs, task)
                 }
                 onGenerate={
-                  toolCatalog.capabilities[activeAction.tool]?.available
+                  actionCapability?.available
                     ? (task) => void runToolTask(activeAction, task)
                     : undefined
                 }
-                unavailableReason={
-                  toolCatalog.capabilities[activeAction.tool]?.reason
-                }
+                unavailableReason={actionCapability?.reason}
+                modelSetup={actionSetup}
                 onClose={closeAction}
               />
             ) : (
               <NodeTaskPanel
+                modelSetup={actionSetup}
                 key={activeAction.token}
                 node={actionNode}
                 nodes={doc.nodes}
@@ -1929,7 +1979,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   setMaskTool(activeAction.tool);
                   openEditor(actionNode, "mask");
                 }}
-                capability={toolCatalog.capabilities[activeAction.tool]}
+                capability={actionCapability}
                 onGenerate={(task) => void runToolTask(activeAction, task)}
               />
             )}
@@ -2171,11 +2221,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 backendModels={backendCatalog.models}
                 onCheckModels={backendCatalog.refreshAvailability}
                 removeWatermark={backendCatalog.settings?.removeWatermark}
-                onConfigureModel={(kind) => {
-                  setSettingsCategory("models");
-                  setSettingsModelKind(kind);
-                  setSettingsOpen(true);
-                }}
+                modelSetupFor={modelSetupFor}
+                onConfigureModel={openModelSettings}
               />
             )}
           </div>
@@ -2294,8 +2341,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               {single?.data.src &&
                 ["image", "video", "audio"].includes(single.type) &&
                 menuButton(t("canvas.workspace.menu.editAsset"), "tool", () =>
-                  openNodeAction(
-                    single.data.taskDraft?.tool ??
+                  single.data.taskDraft?.tool === "video-mask-composite" && videoContext?.apply
+                    ? applyMask(videoContext.apply)
+                    : openNodeAction(
+                    (single.data.taskDraft?.tool === "video-mask-composite" ? undefined : single.data.taskDraft?.tool) ??
                       (single.type === "image"
                         ? "smart-edit"
                         : single.type === "video"
@@ -2775,11 +2824,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           onModelSelections={setAssistantModels}
           onAgentModel={onAgentModel}
           onPrepareReferences={() => persist(historyRef.current.present)}
-          onOpenSettings={(kind) => {
-            setSettingsCategory("models");
-            setSettingsModelKind(kind ?? null);
-            setSettingsOpen(true);
-          }}
+          onOpenSettings={openModelSettings}
         />
       )}
 

@@ -83,6 +83,9 @@ export interface GenerationJob {
     remoteCancellation?: string;
     placement: "pending" | "placed" | "unplaced";
     sourceFingerprint?: string;
+    sourceAssetId?: string;
+    videoRole?: "mask" | "depth" | "other";
+    outputAssetIds?: string[];
     outputIds: string[];
     unavailable?: boolean;
   };

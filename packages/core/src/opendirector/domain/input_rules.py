@@ -232,16 +232,21 @@ def _adapter_rules(config):
     return rules
 
 
-def input_rules(config):
+def model_input_rules(config):
     rules = _adapter_rules(config)
-    if config['kind'] == 'audio':
-        from .voices import voice_library_capabilities
-        library = voice_library_capabilities(config)
-        if library is not None:
-            rules['voiceLibrary'] = library
     if config['kind'] == 'video':
         rules.setdefault('generateAudioOptions', [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True])
     if config['kind'] == 'image' and rules['profile'] != 'vllm-omni-segmentation':
         from .media.image_output import image_outputs
         rules['imageOutputs'] = image_outputs(config, rules['profile'])
     return capability_fields(config, rules) if config['kind'] == 'video' else rules
+
+
+def input_rules(config):
+    rules = model_input_rules(config)
+    if config['kind'] == 'audio':
+        from .voices import voice_library_capabilities
+        library = voice_library_capabilities(config)
+        if library is not None:
+            rules['voiceLibrary'] = library
+    return rules

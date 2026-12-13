@@ -41,7 +41,7 @@ from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
 from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
-    ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
+    ToolModelConnection, ToolModelDiscovery, ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
     ToolTaskCreate, ToolPlacement, ImageSelectionCreate, AvailabilityRefresh, AvailabilityCatalog,
     ModelAvailability as ModelAvailabilityResponse, ModelStorage, ModelStoragePublic)
 
@@ -297,10 +297,20 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                                  str(value.configId) if value.configId else None, connection_type=value.connectionType,
                                  protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode, video_adapter=value.videoAdapter,
                                  video_capabilities=video_capabilities(value), input_modalities=value.inputModalities,
-                                 model_options=model_options(value),
+                                 model_options=model_options(value), append_only=value.appendOnly,
                                  capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck,
                                  next_labs_token=value.nextLabsToken.get_secret_value() if value.nextLabsToken is not None else None,
                                  storage=value.storage.model_dump() if value.storage is not None else None)
+
+    @app.post('/api/model-configs/connect-tool', response_model=ModelConfigPublic)
+    async def connect_tool_model(value: ToolModelConnection):
+        return await catalog.connect_tool(value.capability, value.modelId, value.url, value.apiKey.get_secret_value(),
+                                          str(value.configId) if value.configId else None)
+
+    @app.post('/api/model-configs/discover-tool')
+    async def discover_tool_models(value: ToolModelDiscovery):
+        return await catalog.discover_tool(value.capabilities, value.url, value.apiKey.get_secret_value(),
+                                           str(value.configId) if value.configId else None)
 
     @app.post('/api/model-configs/discover')
     async def discover_models(value: ModelDiscoveryRequest):

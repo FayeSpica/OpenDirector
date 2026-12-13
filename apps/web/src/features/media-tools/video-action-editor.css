@@ -69,6 +69,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.cw-video-action-editor > header .cw-va-submit-status {
+  flex: none;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: #e7c58b;
+  background: #edb5591c;
+}
+.cw-video-action-editor > header .cw-va-submit-status[data-ready="true"] {
+  color: #86e1b6;
+  background: #55d99a1c;
+}
 .cw-video-action-editor .cw-va-icon-button {
   display: inline-grid;
   place-items: center;
@@ -323,6 +336,22 @@
 .cw-va-prompt > span {
   font-size: 11px;
 }
+.cw-video-action-editor .cw-va-mask-link {
+  align-self: flex-start;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cw-va-mask-settings summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.cw-va-mask-settings[open] summary {
+  margin-bottom: 8px;
+}
 .cw-va-setting {
   display: flex;
   align-items: center;
@@ -362,11 +391,29 @@
 .cw-va-hint {
   color: #a2a2af;
 }
+.cw-va-warning {
+  margin: 0;
+  border-left: 2px solid #d6a34d;
+  padding-left: 8px;
+  color: #e5c78f;
+  line-height: 1.6;
+  font-size: 11px;
+}
 .cw-va-unavailable {
   border-radius: 7px;
   padding: 5px 8px;
   background: #ffffff06;
   color: #b4b4bf;
+}
+footer > .cw-va-unavailable {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.cw-va-unavailable > span {
+  flex: 1 1 240px;
 }
 .cw-va-error {
   color: #ffa7a7;
@@ -551,4 +598,8 @@
   z-index: 2;
   background: #23232a;
   border-radius: 0 0 13px 13px;
+}
+
+.cw-video-action-editor > [hidden] {
+  display: none;
 }

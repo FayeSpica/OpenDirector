@@ -346,7 +346,11 @@ try {
     });
   await page.getByRole("button", { name: "关闭编辑", exact: true }).click();
   await select(fixture.video);
-  await toolbar.getByRole("button", { name: "视频编辑", exact: true }).click();
+  async function chooseVideoAction(category, name) {
+    await toolbar.getByRole("button", { name: category, exact: true }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  }
+  await chooseVideoAction("视频改写", "视频编辑");
   await light(".cw-video-action-editor", "video action editor");
   await lightActionDock("video editor");
   await light(".cw-va-prompt textarea", "video prompt field");
@@ -356,12 +360,12 @@ try {
       path: `${process.env.THEME_SCREENSHOT_DIR}/video-editor-light.png`,
     });
   await page.getByRole("button", { name: "关闭视频编辑", exact: true }).click();
-  for (const [label, title] of [
-    ["智能超清", "视频超清"],
-    ["时长修剪", "时长修剪"],
+  for (const [category, label, title] of [
+    ["画质与压缩", "智能超清", "视频超清"],
+    ["剪辑", "时长修剪", "时长修剪"],
   ]) {
     await select(fixture.video);
-    await toolbar.getByRole("button", { name: label, exact: true }).click();
+    await chooseVideoAction(category, label);
     await light(".cw-video-action-editor", label);
     await lightActionDock(label);
     await page
@@ -404,7 +408,7 @@ try {
   );
   await parameters.press("Escape");
   await select(fixture.video);
-  await toolbar.getByRole("button", { name: "智能超清", exact: true }).click();
+  await chooseVideoAction("画质与压缩", "智能超清");
   const darkDock = page.locator(".cw-node-action-dock");
   await darkDock.waitFor({ state: "visible" });
   assert.equal(await color(darkDock), "rgb(30, 32, 40)");
@@ -419,7 +423,7 @@ try {
     });
   await page.getByRole("button", { name: "关闭视频超清", exact: true }).click();
   await select(fixture.video);
-  await toolbar.getByRole("button", { name: "时长修剪", exact: true }).click();
+  await chooseVideoAction("剪辑", "时长修剪");
   const trim = page.locator(".cw-va-range-fill");
   await trim.waitFor({ state: "visible" });
   assert.equal(await color(trim, "borderTopColor"), "rgb(167, 139, 212)");
