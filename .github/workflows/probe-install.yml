@@ -19,6 +19,8 @@ jobs:
         run: npm ci --prefix apps/desktop
       - name: Verify package tree
         run: npm ls --depth=0 --prefix apps/desktop
+      - name: Check builder
+        run: npm exec --prefix apps/desktop --no -- electron-builder --version
   macoscold:
     runs-on: macos-latest
     timeout-minutes: 20
@@ -29,24 +31,31 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-      - name: Restore desktop npm downloads
+      - name: Restore desktop dependencies
         id: desktop-npm
         if: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
-          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+          path: apps/desktop/node_modules
+          key: desktop-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package.json', 'apps/desktop/package-lock.json', '.npmrc', 'apps/desktop/.npmrc') }}
       - name: Install desktop dependencies
-        if: true
-        run: npm ci --prefix apps/desktop --cache "$RUNNER_TEMP/desktop-npm" --prefer-offline
-      - name: Save desktop npm downloads
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.desktop-npm.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" != true ]] || ! npm ls --prefix apps/desktop --all --silent > /dev/null; then
+            npm ci --prefix apps/desktop
+          fi
+      - name: Save desktop dependencies
         if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
+          path: apps/desktop/node_modules
           key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
       - name: Verify package tree
         run: npm ls --depth=0 --prefix apps/desktop
+      - name: Check builder
+        run: npm exec --prefix apps/desktop --no -- electron-builder --version
   macoswarm:
     needs: macoscold
     runs-on: macos-latest
@@ -58,24 +67,31 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-      - name: Restore desktop npm downloads
+      - name: Restore desktop dependencies
         id: desktop-npm
         if: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
-          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+          path: apps/desktop/node_modules
+          key: desktop-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package.json', 'apps/desktop/package-lock.json', '.npmrc', 'apps/desktop/.npmrc') }}
       - name: Install desktop dependencies
-        if: true
-        run: npm ci --prefix apps/desktop --cache "$RUNNER_TEMP/desktop-npm" --prefer-offline
-      - name: Save desktop npm downloads
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.desktop-npm.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" != true ]] || ! npm ls --prefix apps/desktop --all --silent > /dev/null; then
+            npm ci --prefix apps/desktop
+          fi
+      - name: Save desktop dependencies
         if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
+          path: apps/desktop/node_modules
           key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
       - name: Verify package tree
         run: npm ls --depth=0 --prefix apps/desktop
+      - name: Check builder
+        run: npm exec --prefix apps/desktop --no -- electron-builder --version
       - name: Verify cache hit
         if: steps.desktop-npm.outputs.cache-hit != 'true'
         run: exit 1
@@ -93,6 +109,8 @@ jobs:
         run: npm ci --prefix apps/desktop
       - name: Verify package tree
         run: npm ls --depth=0 --prefix apps/desktop
+      - name: Check builder
+        run: npm exec --prefix apps/desktop --no -- electron-builder --version
   windowscold:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -103,24 +121,31 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-      - name: Restore desktop npm downloads
+      - name: Restore desktop dependencies
         id: desktop-npm
         if: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
-          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+          path: apps/desktop/node_modules
+          key: desktop-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package.json', 'apps/desktop/package-lock.json', '.npmrc', 'apps/desktop/.npmrc') }}
       - name: Install desktop dependencies
-        if: true
-        run: npm ci --prefix apps/desktop --cache "$env:RUNNER_TEMP/desktop-npm" --prefer-offline
-      - name: Save desktop npm downloads
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.desktop-npm.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" != true ]] || ! npm ls --prefix apps/desktop --all --silent > /dev/null; then
+            npm ci --prefix apps/desktop
+          fi
+      - name: Save desktop dependencies
         if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
+          path: apps/desktop/node_modules
           key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
       - name: Verify package tree
         run: npm ls --depth=0 --prefix apps/desktop
+      - name: Check builder
+        run: npm exec --prefix apps/desktop --no -- electron-builder --version
   windowswarm:
     needs: windowscold
     runs-on: windows-latest
@@ -132,24 +157,31 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-      - name: Restore desktop npm downloads
+      - name: Restore desktop dependencies
         id: desktop-npm
         if: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
-          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+          path: apps/desktop/node_modules
+          key: desktop-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package.json', 'apps/desktop/package-lock.json', '.npmrc', 'apps/desktop/.npmrc') }}
       - name: Install desktop dependencies
-        if: true
-        run: npm ci --prefix apps/desktop --cache "$env:RUNNER_TEMP/desktop-npm" --prefer-offline
-      - name: Save desktop npm downloads
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.desktop-npm.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" != true ]] || ! npm ls --prefix apps/desktop --all --silent > /dev/null; then
+            npm ci --prefix apps/desktop
+          fi
+      - name: Save desktop dependencies
         if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/desktop-npm/_cacache
+          path: apps/desktop/node_modules
           key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
       - name: Verify package tree
         run: npm ls --depth=0 --prefix apps/desktop
+      - name: Check builder
+        run: npm exec --prefix apps/desktop --no -- electron-builder --version
       - name: Verify cache hit
         if: steps.desktop-npm.outputs.cache-hit != 'true'
         run: exit 1
