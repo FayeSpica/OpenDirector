@@ -153,6 +153,8 @@ export function toolTaskError(
   if (key) return t(key, failure?.params);
   if (!text) return undefined;
   if (!CJK.test(text)) return text;
+  if (text.startsWith("生成服务暂时不可用。"))
+    return t("errors.tools.error.serviceUnavailable");
   if (text.startsWith("生成请求的提交结果不明。"))
     return t("errors.tools.error.submissionUnknown");
   const concept = /^无法识别「(.+)」，请改用英文描述，或在“模型接入”中添加对话模型以自动翻译。$/.exec(text);

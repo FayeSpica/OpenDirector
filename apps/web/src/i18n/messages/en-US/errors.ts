@@ -19,6 +19,8 @@ export const errors = {
   "errors.render.fontBudget": "Timeline fonts must not exceed 64 MiB in total.",
   "errors.render.fontCoverage":
     "The selected font does not cover all text characters.",
+  "errors.tools.error.serviceUnavailable":
+    "The model service is temporarily unavailable. Check the model status and existing tasks. This task will not retry automatically.",
   "errors.tools.error.submissionUnknown":
     "The generation request's acceptance is unknown. Check whether the provider received it before submitting again; it will not be resubmitted automatically.",
   "errors.data.timelineShape":

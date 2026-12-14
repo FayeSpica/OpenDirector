@@ -730,6 +730,19 @@ try {
       await until(async () => (await params()).voice === "sample");
       await selectModel(nano);
       assert.equal((await params()).voiceSelection.voiceId, "sample");
+      const trigger = page.getByRole("button", { name: L.library, exact: true });
+      await trigger.waitFor();
+      const [wave, label, arrow] = await trigger.locator(":scope > *").evaluateAll(
+        (items) => items.map((item) => item.getBoundingClientRect().toJSON()),
+      );
+      assert.ok(label.left - wave.right >= 4 && arrow.left - label.right >= 4);
+      for (const icon of [wave, arrow]) {
+        assert.ok(Math.abs(icon.top + icon.height / 2 - label.top - label.height / 2) <= 1);
+      }
+      await trigger.getByText("Sample voice", { exact: true }).waitFor();
+      await page.locator(".cw-composer-options").first().screenshot({
+        path: `${output}/${locale}-voice-picker.png`,
+      });
       await open();
       assert.equal(
         await dialog()
