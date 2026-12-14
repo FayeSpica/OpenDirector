@@ -1,0 +1,5 @@
+(EngineCore pid=93892) INFO 12-15 00:06:58 [worker.py:143] MLX device set to: Device(gpu, 0)
+(EngineCore pid=93892) INFO 12-15 00:07:00 [model_lifecycle.py:81] STT model loaded in 1.11s: /private/tmp/od-qwen1214/hub/models--Qwen--Qwen3-ASR-0.6B/snapshots/5eb144179a02acc5e5ba31e748d22b0cf3e303b0
+INFO:     127.0.0.1:51326 - "POST /v1/audio/transcriptions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51378 - "POST /v1/audio/transcriptions HTTP/1.1" 200 OK
+INFO:     Application shutdown complete.

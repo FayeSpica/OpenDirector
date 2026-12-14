@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "488ae3dd-4154-41c2-a7e9-8fec10c3f634",
+  "projectId": "d66249c2-665b-476d-9464-f2243eea9c28",
+  "tool": "audio-transcribe",
+  "status": "succeeded",
+  "phase": null,
+  "sourceAssetIds": [
+    "721d015c-44d7-50bd-9fd1-28c28d588ea8"
+  ],
+  "maskAssetId": null,
+  "annotationAssetId": null,
+  "boxes": [],
+  "parameters": {},
+  "modelConfigIds": {
+    "audio.transcribe": "14ffa515-d929-53f1-adb6-13eafbb26466"
+  },
+  "modelSnapshots": {
+    "audio.transcribe": {
+      "id": "14ffa515-d929-53f1-adb6-13eafbb26466",
+      "kind": "audio",
+      "url": "http://127.0.0.1:50372/dae3aab2-0dd9-44c2-b23b-18c2186427d4/v1",
+      "modelId": "Qwen/Qwen3-ASR-0.6B",
+      "connectionType": "self_hosted",
+      "protocol": "vllm_omni_asr",
+      "authMode": "bearer",
+      "proxyMode": "direct",
+      "inputModalities": null,
+      "videoAdapter": "auto",
+      "videoCapabilities": null
+    }
+  },
+  "requestedModelConfigIds": {
+    "audio.transcribe": "14ffa515-d929-53f1-adb6-13eafbb26466"
+  },
+  "requires": [
+    "audio.transcribe"
+  ],
+  "outputs": [
+    {
+      "id": "66932433-b0cd-5cf2-b4a7-c1b2bae0c465",
+      "kind": "text",
+      "name": "train — transcript.txt",
+      "type": "text/plain",
+      "width": null,
+      "height": null,
+      "durationMs": null,
+      "title": "train — transcript",
+      "canvasItemId": "036e1656-8125-502d-94fd-56bd0d2579ed"
+    }
+  ],
+  "error": null,
+  "createdAt": "2026-12-14T16:07:11.903325+00:00",
+  "finishedAt": "2026-12-14T16:07:12.867358+00:00",
+  "revision": 9,
+  "workerId": "3147dfa3-27b6-4dca-b71f-87058011e5b3",
+  "localState": "stopped",
+  "cancelRequested": false,
+  "modelCalls": [
+    {
+      "id": "2aeb8299-f635-53f7-8327-802125bf803a",
+      "capability": "audio.transcribe",
+      "kind": "request",
+      "state": "succeeded",
+      "externalTaskId": null,
+      "cancellation": "not_requested"
+    }
+  ],
+  "canvas": null,
+  "sourceFingerprint": "sha256:8426df1d856e259d825c7f791377500879baf539c6aee7ba296b7d4bbdcc741f",
+  "sourceKind": "video",
+  "placement": "placed",
+  "draftSnapshot": null,
+  "draftBinding": null,
+  "sourceAssets": [
+    {
+      "assetId": "721d015c-44d7-50bd-9fd1-28c28d588ea8",
+      "revision": 1,
+      "fingerprint": "sha256:8426df1d856e259d825c7f791377500879baf539c6aee7ba296b7d4bbdcc741f",
+      "kind": "video"
+    }
+  ],
+  "auxiliaryAssets": {},
+  "targetSnapshot": null,
+  "targetIntent": null
+}

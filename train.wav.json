@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "8f148c86-fe69-456f-baa9-baa3184d4c19",
+  "projectId": "d66249c2-665b-476d-9464-f2243eea9c28",
+  "tool": "audio-transcribe",
+  "status": "succeeded",
+  "phase": null,
+  "sourceAssetIds": [
+    "81988f36-54a5-574e-887b-6ea96c69c8a1"
+  ],
+  "maskAssetId": null,
+  "annotationAssetId": null,
+  "boxes": [],
+  "parameters": {},
+  "modelConfigIds": {
+    "audio.transcribe": "14ffa515-d929-53f1-adb6-13eafbb26466"
+  },
+  "modelSnapshots": {
+    "audio.transcribe": {
+      "id": "14ffa515-d929-53f1-adb6-13eafbb26466",
+      "kind": "audio",
+      "url": "http://127.0.0.1:50372/dae3aab2-0dd9-44c2-b23b-18c2186427d4/v1",
+      "modelId": "Qwen/Qwen3-ASR-0.6B",
+      "connectionType": "self_hosted",
+      "protocol": "vllm_omni_asr",
+      "authMode": "bearer",
+      "proxyMode": "direct",
+      "inputModalities": null,
+      "videoAdapter": "auto",
+      "videoCapabilities": null
+    }
+  },
+  "requestedModelConfigIds": {
+    "audio.transcribe": "14ffa515-d929-53f1-adb6-13eafbb26466"
+  },
+  "requires": [
+    "audio.transcribe"
+  ],
+  "outputs": [
+    {
+      "id": "a1cb4647-bd9c-59b4-bf71-690f50d1a3f1",
+      "kind": "text",
+      "name": "train — transcript.txt",
+      "type": "text/plain",
+      "width": null,
+      "height": null,
+      "durationMs": null,
+      "title": "train — transcript",
+      "canvasItemId": "58f8d932-023c-573f-9249-7ddc36f14094"
+    }
+  ],
+  "error": null,
+  "createdAt": "2026-12-14T16:07:08.454006+00:00",
+  "finishedAt": "2026-12-14T16:07:11.799148+00:00",
+  "revision": 9,
+  "workerId": "3147dfa3-27b6-4dca-b71f-87058011e5b3",
+  "localState": "stopped",
+  "cancelRequested": false,
+  "modelCalls": [
+    {
+      "id": "59abf98f-f116-56c4-b4eb-92e53bca3916",
+      "capability": "audio.transcribe",
+      "kind": "request",
+      "state": "succeeded",
+      "externalTaskId": null,
+      "cancellation": "not_requested"
+    }
+  ],
+  "canvas": null,
+  "sourceFingerprint": "sha256:7d059f6341e5757c66962d4cc799c5f11e1a9be56c2b2383fa963d9405e6bc26",
+  "sourceKind": "audio",
+  "placement": "placed",
+  "draftSnapshot": null,
+  "draftBinding": null,
+  "sourceAssets": [
+    {
+      "assetId": "81988f36-54a5-574e-887b-6ea96c69c8a1",
+      "revision": 1,
+      "fingerprint": "sha256:7d059f6341e5757c66962d4cc799c5f11e1a9be56c2b2383fa963d9405e6bc26",
+      "kind": "audio"
+    }
+  ],
+  "auxiliaryAssets": {},
+  "targetSnapshot": null,
+  "targetIntent": null
+}
