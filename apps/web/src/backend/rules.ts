@@ -79,7 +79,7 @@ export interface InputRules {
 }
 
 export interface ModelConfig {
-  localDeployment?: { id: string; state: import("./localModels.ts").DeploymentState; operation: "image" | "tts" | "asr" } | null;
+  localDeployment?: { id: string; state: import("./localModels.ts").DeploymentState; operation: "image" | "tts" | "asr" | "music" } | null;
   capabilityAutoCheck?: boolean | null;
   availability?: ModelAvailability | null;
   storageReady?: boolean;

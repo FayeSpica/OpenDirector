@@ -282,10 +282,32 @@ class LocalInferenceBackend:
         except OSError:
             return 'missing'
 
+    def runtime_directory(self, recipe):
+        return self.root / 'runtimes' / recipe['id']
+
+    def snapshot_directory(self, artifact):
+        return self.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
+
+    def prepared_available(self, recipe):
+        runtime = self.runtime_directory(recipe)
+        python = runtime / 'bin/python'
+        if not python.is_file() or not os.access(python, os.X_OK) or not (runtime / 'deploy.yaml').is_file():
+            return False
+        return all((self.snapshot_directory(artifact) / name).is_file()
+                   for artifact in (recipe, *recipe.get('dependencies', [])) for name in artifact['requiredFiles'])
+
+    def prepared_snapshot(self, recipe):
+        if not self.prepared_available(recipe):
+            raise local_error('local_model_runtime')
+        return self.snapshot_directory(recipe)
+
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
         snapshot = Path(snapshot)
         expected = self.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / snapshot.name
+        prepared = recipe.get('setup') == 'prepared'
+        if prepared:
+            expected = self.prepared_snapshot(recipe)
         if snapshot.resolve() != expected.resolve() or not snapshot.is_dir():
             raise local_error('local_model_download')
         env = self.environment()
@@ -298,7 +320,7 @@ class LocalInferenceBackend:
             overrides.update(json.loads(args[index + 1]))
             del args[index:index + 2]
         for dependency in recipe.get('dependencies', []):
-            path = self.cache / ('models--' + dependency['modelId'].replace('/', '--')) / 'snapshots' / dependency['revision']
+            path = self.snapshot_directory(dependency)
             if not path.is_dir():
                 raise local_error('local_model_download')
             overrides[dependency['configKey']] = str(path)
@@ -309,7 +331,12 @@ class LocalInferenceBackend:
             port = reservation.getsockname()[1]
         image_adapter = None
         entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
-        if recipe['id'] == 'qwen3-asr-0.6b':
+        python = self.python
+        if prepared:
+            runtime = self.runtime_directory(recipe)
+            python = runtime / 'bin/python'
+            args.extend(['--deploy-config', str(runtime / 'deploy.yaml')])
+        elif recipe['id'] == 'qwen3-asr-0.6b':
             env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
             entrypoint = ['-m', 'vllm.entrypoints.cli.main']
         elif recipe['id'] == 'moss-transcribe-diarize':
@@ -325,12 +352,12 @@ class LocalInferenceBackend:
                 entrypoint = [str(WORKER.parent / 'local_moss_image' / 'serve.py'),
                               str(path.absolute()), adapter['sha256']]
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
-        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
+        arguments = [str(python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)
-        process = await asyncio.create_subprocess_exec(str(self.python), '-I', '-B', str(WORKER), 'serve', *arguments,
+        process = await asyncio.create_subprocess_exec(str(python), '-I', '-B', str(WORKER), 'serve', *arguments,
             env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=log, start_new_session=True)
         try:
             value = json.loads(await asyncio.wait_for(process.stdout.readline(), 10))
