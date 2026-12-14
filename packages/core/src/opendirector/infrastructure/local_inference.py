@@ -57,7 +57,8 @@ def _atomic_json(path, value):
 
 
 class InferenceProcess:
-    def __init__(self, process, child_pid, log, url, token):
+    def __init__(self, process, child_pid, log, url, token, *, distilled=False):
+        self.distilled = distilled
         self.process, self.child_pid, self.log = process, child_pid, log
         self.url, self.token = url, token
 
@@ -137,7 +138,7 @@ class LocalInferenceBackend:
 
     def environment(self):
         env = {key: value for key, value in os.environ.items()
-               if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY'}
+               if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY', 'OPENDIRECTOR_MOSS_SFT_LORA'}
                and not key.startswith('UV_')}
         env.update(HF_HOME=str(self.hf_home), HF_HUB_CACHE=str(self.cache),
                    HF_MODULES_CACHE=str(self.root / 'cache' / 'hf-modules'),
@@ -299,7 +300,19 @@ class LocalInferenceBackend:
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
-        arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', str(snapshot),
+        adapter = os.environ.get('OPENDIRECTOR_MOSS_SFT_LORA')
+        distilled = recipe['id'] == 'moss-image-sft' and bool(adapter)
+        if distilled:
+            path = Path(adapter).expanduser()
+            if not path.is_absolute() or not path.is_file() or path.stat().st_size != 594633632:
+                with (self.root / 'logs' / 'moss-image-sft.log').open('a') as log:
+                    log.write('OPENDIRECTOR_MOSS_SFT_LORA requires an absolute path to the pinned rank-64 adapter.\n')
+                raise local_error('local_model_start')
+            env['OPENDIRECTOR_MOSS_SFT_LORA'] = str(path)
+            entrypoint = [str(WORKER.parent / 'local_sft' / 'serve.py')]
+        else:
+            entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
+        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
@@ -308,7 +321,8 @@ class LocalInferenceBackend:
             env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=log, start_new_session=True)
         try:
             value = json.loads(await asyncio.wait_for(process.stdout.readline(), 10))
-            return InferenceProcess(process, int(value['childPid']), log, f'http://127.0.0.1:{port}', token)
+            return InferenceProcess(process, int(value['childPid']), log, f'http://127.0.0.1:{port}', token,
+                                    distilled=distilled)
         except BaseException:
             if process.stdin:
                 process.stdin.close()

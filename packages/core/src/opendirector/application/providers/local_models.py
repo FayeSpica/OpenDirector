@@ -91,9 +91,14 @@ class LocalModels:
 
     def require_config(self, config_id):
         record = self.for_config(config_id)
-        if record and (record['state'] != 'ready' or not self.processes.get(record['id'])
-                       or not self.processes[record['id']].alive):
+        if not record:
+            return {}
+        process = self.processes.get(record['id'])
+        if record['state'] != 'ready' or not process or not process.alive:
             raise local_error('local_model_stopped')
+        if record['recipeId'] == 'moss-image-sft' and process.distilled:
+            return {'mossSftAdapter': 'lvladikov-4step-r64'}
+        return {}
 
     def unmanaged(self, config_id):
         if self.for_config(config_id):

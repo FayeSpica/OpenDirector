@@ -71,7 +71,7 @@ class ModelConfigs:
             self.directory.chmod(0o700)
         self.path = child(self.directory, "models.json")
         self.lock = FileLock(self.directory / "models.lock", timeout=15)
-        self.running_check = lambda config_id: None
+        self.running_check = lambda config_id: {}
 
     def _read(self) -> list[dict]:
         path = self.path
@@ -164,7 +164,7 @@ class ModelConfigs:
                 raise ProjectError("所选模型不存在或类别不符，请在设置中配置并重新选择。", 409)
             result = dict(item)
         if require_running:
-            self.running_check(config_id)
+            result.update(self.running_check(config_id))
         return result
 
     @staticmethod

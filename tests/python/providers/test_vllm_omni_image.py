@@ -220,3 +220,49 @@ def test_self_hosted_config_without_a_key_sends_no_authorization(project):
     reply = httpx.Response(200, json={'data': [{'b64_json': base64.b64encode(png()).decode()}]})
     task, posts = run_image(project, reply, self_hosted=True)
     assert task['status'] == 'succeeded' and len(posts) == 1, (task['error'], task['errorDetails'])
+
+
+@pytest.mark.parametrize('variant, distilled, steps, guidance', [
+    ('SFT', True, 4, 1.0), ('SFT', False, 50, 3.0), ('Base', False, 50, 3.0),
+])
+def test_moss_sampling_matches_job_and_request(project, variant, distilled, steps, guidance):
+    store, value, session, _ = project
+    configs = ModelConfigs(store.local.repository)
+    config = configs.save('image', ZIMAGE['url'], f'OpenMOSS-Team/MOSS-Image-{variant}', '', connection_type='self_hosted')
+    configs.running_check = lambda config_id: {'mossSftAdapter': 'lvladikov-4step-r64'} if distilled else {}
+    posts = []
+    reply = httpx.Response(200, json={'data': [{'b64_json': base64.b64encode(png()).decode()}]})
+
+    async def run():
+        manager = CreationGeneration(store, configs)
+        manager.provider = GenerationProviders(manager.store, httpx.MockTransport(server(posts, reply, None)))
+        try:
+            task, _, _ = prepared(manager, (store, value['id'], session), config,
+                                  prompt='red teapot', parameters=dict(aspectRatio='1:1'))
+            await manager.recover(value['id'], task['id'])
+            await asyncio.gather(*(job.future for job in manager.jobs.values()))
+            return tasks(manager, value['id'])[-1]
+        finally:
+            await manager.close()
+
+    task = asyncio.run(run())
+    assert task['status'] == 'succeeded', task['error']
+    job = store.snapshot(value['id']).jobs[-1]
+    assert ('mossSftAdapter' in job.adapterParameters) == distilled
+    assert 'mossSftAdapter' not in posts[0]
+    assert (job.execution.numInferenceSteps, job.execution.guidanceScale) == (steps, guidance)
+    for key, expected in dict(num_inference_steps=steps, guidance_scale=guidance, flow_shift=5.0).items():
+        assert posts[0][key] == job.adapterParameters[key] == expected
+
+
+def test_queued_sft_stops_if_adapter_changed(project):
+    store, value, session, _ = project
+    configs = ModelConfigs(store.local.repository)
+    config = configs.save('image', ZIMAGE['url'], 'OpenMOSS-Team/MOSS-Image-SFT', '', connection_type='self_hosted')
+    configs.running_check = lambda config_id: {'mossSftAdapter': 'lvladikov-4step-r64'}
+    manager = CreationGeneration(store, configs)
+    task, _, _ = prepared(manager, (store, value['id'], session), config, parameters=dict(aspectRatio='1:1'))
+    configs.running_check = lambda config_id: {}
+    asyncio.run(manager.recover(value['id'], task['id']))
+    assert not manager.jobs
+    assert store.snapshot(value['id']).jobs[-1].status == 'interrupted'

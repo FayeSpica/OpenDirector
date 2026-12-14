@@ -33,6 +33,7 @@ pytestmark = pytest.mark.cpu
 class FakeProcess:
     def __init__(self):
         self.alive = True
+        self.distilled = False
         self.url = 'http://127.0.0.1:19231'
         self.token = 'private-inference-key'
         self.hold_stop = threading.Event()
@@ -830,3 +831,32 @@ def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.Monkey
         monkeypatch.setattr(backend, 'remove_weights', clean)
         assert client.post(url + '/remove', json=remove).status_code == 204
         clean.assert_awaited_once_with(dependency['modelId'], dependency['revision'])
+
+
+def test_sft_profile_comes_from_running_service_only(tmp_path):
+    with application(tmp_path) as (client, service, _):
+        record = deploy(client, 'moss-image-sft')
+        process = service.processes[record['id']]
+        process.distilled = True
+        config_id = record['configId']
+        assert service.configs.resolve(config_id, 'image', require_running=True)['mossSftAdapter']
+        assert 'mossSftAdapter' not in service.configs.resolve(config_id, 'image')
+        assert 'mossSftAdapter' not in client.get('/api/model-configs').json()[0]
+        process.distilled = False
+        assert 'mossSftAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
+
+
+def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('OPENDIRECTOR_MOSS_SFT_LORA', str(tmp_path / 'missing.safetensors'))
+    backend = LocalInferenceBackend(tmp_path)
+    recipe = load_catalog()['models'][0]
+    snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    backend.open()
+    try:
+        with pytest.raises(ProjectError) as error:
+            asyncio.run(backend.launch(recipe, snapshot))
+        assert error.value.code == 'local_model_start'
+    finally:
+        asyncio.run(backend.close())

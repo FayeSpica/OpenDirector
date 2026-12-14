@@ -228,3 +228,17 @@ npm run check:i18n
 Transport and supervisor checks need loopback binding and permission to inspect
 their own subprocesses. These tests use fake inference and real HTTP/media/assets;
 they do not download models or establish GPU compatibility.
+
+## Optional four-step MOSS-Image-SFT on Apple Silicon
+
+Download only [the rank-64 LoRA](https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora.safetensors).
+Set `OPENDIRECTOR_MOSS_SFT_LORA` to its absolute path before starting OpenDirector.
+Start the managed SFT deployment and check its log for 252 active projections.
+The worker verifies SHA-256 `ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767`.
+A missing or mismatched file blocks startup. You manage this file separately from cached model weights.
+
+This experimental mode uses four steps, CFG 1 and flow shift 5. It loads the prompt
+encoder on CPU for each prompt and releases it before denoising. Startup and prompt
+encoding can still take minutes. Image details can change. Base and remote services
+keep their defaults. To restore 50 steps, unset the variable and restart OpenDirector.
+Queued jobs that require a different adapter stop for review.
