@@ -76,7 +76,7 @@ export const models = {
   "models.localH3.checkDisk": "Disk",
   "models.localH3.checkDriver": "Driver",
   "models.localH3.installPath": "Install location",
-  "models.localH3.installPathHint": "Changing it moves the framework and weights to the new folder; a running service is stopped first.",
+  "models.localH3.installPathHint": "Changing the path stops the service and moves the installation directory. Weights in a separate cache stay in place.",
   "models.localH3.applyPath": "Apply path",
   "models.localH3.browsePath": "Browse…",
   "models.localH3.movingPath": "Moving…",

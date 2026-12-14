@@ -76,7 +76,7 @@ export const models = {
   "models.localH3.checkDisk": "磁盘",
   "models.localH3.checkDriver": "驱动",
   "models.localH3.installPath": "安装位置",
-  "models.localH3.installPathHint": "更改后会把现有框架与模型整体迁移到新目录；运行中的服务会先停止。",
+  "models.localH3.installPathHint": "更改路径会先停止服务，再移动安装目录。独立缓存中的模型权重保留在原位置。",
   "models.localH3.applyPath": "应用路径",
   "models.localH3.browsePath": "浏览…",
   "models.localH3.movingPath": "正在迁移…",

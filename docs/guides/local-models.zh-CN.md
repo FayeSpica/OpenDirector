@@ -14,9 +14,51 @@
 
 **权重管理**展示模型目录中已缓存的版本及其依赖。展开目录可复制路径，点击引用模型名可进入部署管理。删除版本前先移除引用它的部署，并确认其他应用无需使用这份缓存。多个版本共用文件时，实际释放空间可能小于显示大小。
 
-模型库会检查运行推理服务的机器。Linux CUDA 暂不支持本地部署，仍可使用接口服务。
+模型库会检查推理主机。在 Linux x86_64 上，启动 OpenDirector 前将 `OPENDIRECTOR_CUDA_BUNDLE` 指向受信任的只读运行环境目录。该目录提供 `env/`（Python 3.12、CUDA PyTorch、vLLM 0.35.0、vLLM-Omni 0.35.0rc1）和 `sampling-4.yaml`。单卡显存至少 24 GiB，启动图片模型需 16 GiB 空闲显存，音频模型需 8 GiB。选择**部署模型 → 校验并启动**。推理服务仅监听本机。停止后释放显存，移除部署保留预置文件。
+
+服务账户从 `$HF_HOME/hub` 读取权重，显式指定的 `HF_HUB_CACHE` 优先。未配置时使用 `$XDG_CACHE_HOME/huggingface/hub` 或 `~/.cache/huggingface/hub`。将含 `ready.json` 的合并权重目录 `moss-image-sft-4step/` 和 `moss-image-base-4step/` 放在该缓存下。两款模型均默认开启 DLO 分层卸载。
+
+音频模型包含 Breeze-TTS-2（使用 CUDA 运行环境自带的部署配置）、MOSS-TTS-Nano（需 MOSS-Audio-Tokenizer-Nano）、MOSS-Transcribe-Diarize（带说话人和时间戳）、Qwen3-ASR-0.6B（纯文本）和 YuE2-3B（音乐生成，需 YuE2-Vae）。YuE2 使用 CUDA 运行环境自带的部署配置和指定版本的解码器快照。将[模型目录](../../packages/core/src/opendirector/domain/local-model-recipes.json)中指定版本的完整快照连同依赖放入同一缓存目录，沿用 `models--组织--模型/snapshots/版本号/` 结构。请确保服务账户可读，软链接指向的文件也需可读。单卡建议轮流启动模型。
 
 在 Windows x64 上打开 **MiniMax H3 Lite**，选择视频模式，检查设备并确认许可后下载。服务启动后，工作流会在执行时加载权重。详见[本地 H3](../development/local-h3-runtime.zh-CN.md)。
+
+### CUDA 四步权重准备
+
+Base 使用原始快照 `BASE`（85975793d8b3d432f1b6e27f352abaa4c2a4c0d3）和下方对应的 `BASE_LORA`。快照目录名应为版本号。每个模型单独预留空间。
+在源码仓库中执行一次。将 `SFT` 指向原始 MOSS-Image-SFT 快照 `f972bd4b4b9e3852133cc5da954d87bc32cd8fb9`，将 `LORA` 指向下文 Apple Silicon 使用的 rank-64 文件。工具校验 LoRA 的 SHA-256，将 252 个投影合并到独立目录。请勿叠加到八步权重上。预留约 26 GiB 磁盘。
+
+```sh
+bundle="${OPENDIRECTOR_CUDA_BUNDLE:?}"
+hf_home="${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}"
+hub="${HF_HUB_CACHE:-$hf_home/hub}"
+mkdir -p "$hub"
+"$bundle/env/bin/python" tools/prepare_moss_cuda.py --model moss-image-base "$BASE" "$BASE_LORA" "$hub/moss-image-base-4step"
+"$bundle/env/bin/python" tools/prepare_moss_cuda.py "$SFT" "$LORA" "$hub/moss-image-sft-4step"
+cat > "$bundle/sampling-4.yaml" <<'YAML'
+stages:
+  - stage_id: 0
+    default_sampling_params:
+      num_inference_steps: 4
+      guidance_scale: 1.0
+      extra_args:
+        flow_shift: 5.0
+YAML
+```
+
+## Linux 单用户局域网验证
+
+在 Linux 上构建 Web 前端并安装 Python 依赖。使用单独的普通用户和工程目录，准备匹配该私有 IPv4 地址的受信任 TLS 证书。下面的命令只在首次部署时创建随机口令。请保护私钥和口令文件。
+
+```sh
+umask 077
+test -e od.password || openssl rand -hex 20 > od.password
+python -m opendirector_api.lan --address 192.168.1.10 --port 18000 \
+  --cert server.crt --key server.key --password-file od.password
+```
+
+在同一受信网络的浏览器打开 `https://192.168.1.10:18000`，用户名为 `od`，密码见服务器的 `od.password`。仅在确认证书可信后输入。此账户可操作整个工作区，包括素材、模型设置和助手。请勿向公网开放或与其他用户共享。浏览器可能缓存凭据，请使用专属浏览器配置。
+
+在图片服务中以自部署 OpenAI 兼容方式连接服务器本机的 vLLM-Omni，例如 `http://127.0.0.1:8096/v1`。仅对已配置相应权重的服务使用 `moss-image-sft-8step`，它会发送 8 步、引导系数 1.0 和流偏移 5.0。使用模型库托管部署时，无需另行添加接口服务。
 
 ## 助手与命令行
 

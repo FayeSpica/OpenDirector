@@ -14,9 +14,48 @@ Cards and list rows use the publisher avatar bundled with the app. If no avatar 
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
 
-The library checks the machine that runs inference. Linux CUDA deployment is not available yet. You can still use API services.
+The library checks the machine that runs inference. On Linux x86_64, set `OPENDIRECTOR_CUDA_BUNDLE` to a trusted, read-only bundle before starting OpenDirector. This enables the offline MOSS-Image-SFT and MOSS-Image-Base four-step recipes with distributed layerwise offload (DLO) enabled by default. The bundle contains a Python 3.12 environment in `env/` with CUDA PyTorch, vLLM 0.35.0 and vLLM-Omni 0.35.0rc1, and a matching `sampling-4.yaml`. Store the merged `moss-image-sft-4step/` and `moss-image-base-4step/` weights with `ready.json` in the service account’s Hugging Face cache. Use `$HF_HOME/hub` unless `HF_HUB_CACHE` overrides it. The default is `$XDG_CACHE_HOME/huggingface/hub` or `~/.cache/huggingface/hub`. The host needs a GPU with at least 24 GiB. Launch requires 16 GiB free for images or 8 GiB for audio. In Local models, select **Set up model → Verify and start**. The managed service listens on loopback. Stopping it releases GPU memory. Removing the deployment preserves the staged files.
+
+Audio recipes include Breeze-TTS-2 (uses the CUDA runtime’s bundled profile), MOSS-TTS-Nano (requires MOSS-Audio-Tokenizer-Nano), MOSS-Transcribe-Diarize (speakers and timestamps), Qwen3-ASR-0.6B (plain text) and YuE2-3B (music, requires YuE2-Vae). YuE2 uses the CUDA runtime’s bundled deployment configuration and the pinned decoder snapshot. Stage complete snapshots and dependencies pinned in the [catalog](../../packages/core/src/opendirector/domain/local-model-recipes.json) under `models--org--model/snapshots/revision/` in the same cache. The service account needs read access including symlink targets. On one GPU, start one model at a time.
 
 On Windows x64, open **MiniMax H3 Lite** to select video modes, review the hardware check, and accept the license before downloading. The service can run before a workflow loads the weights. See [Local H3](../development/local-h3-runtime.md).
+
+### Preparing four-step CUDA weights
+
+Run once from the checkout. Set `SFT` to the original MOSS-Image-SFT snapshot `f972bd4b4b9e3852133cc5da954d87bc32cd8fb9` and `LORA` to the Apple Silicon rank-64 adapter below. The tool verifies the adapter SHA-256 and merges 252 projections into a separate directory. Do not stack adapters on eight-step weights. Allow about 26 GiB of disk space. For Base, use snapshot `BASE` (85975793d8b3d432f1b6e27f352abaa4c2a4c0d3) and the matching `BASE_LORA` below. Name each snapshot directory after its revision and reserve space for each model.
+
+```sh
+bundle="${OPENDIRECTOR_CUDA_BUNDLE:?}"
+hf_home="${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}"
+hub="${HF_HUB_CACHE:-$hf_home/hub}"
+mkdir -p "$hub"
+"$bundle/env/bin/python" tools/prepare_moss_cuda.py "$SFT" "$LORA" "$hub/moss-image-sft-4step"
+"$bundle/env/bin/python" tools/prepare_moss_cuda.py --model moss-image-base "$BASE" "$BASE_LORA" "$hub/moss-image-base-4step"
+cat > "$bundle/sampling-4.yaml" <<'YAML'
+stages:
+  - stage_id: 0
+    default_sampling_params:
+      num_inference_steps: 4
+      guidance_scale: 1.0
+      extra_args:
+        flow_shift: 5.0
+YAML
+```
+
+## Single-owner LAN preview on Linux
+
+Build the web UI and install the Python dependencies on Linux. Use a dedicated unprivileged account and workspace. Supply a trusted TLS certificate for the private IPv4 address. Generate the password only on first setup. Protect both the key and the password file.
+
+```sh
+umask 077
+test -e od.password || openssl rand -hex 20 > od.password
+python -m opendirector_api.lan --address 192.168.1.10 --port 18000 \
+  --cert server.crt --key server.key --password-file od.password
+```
+
+Open `https://192.168.1.10:18000` from the trusted network. Verify the certificate before entering username `od` and the password in `od.password`. This account controls the whole workspace, including media, model settings and the assistant. Keep it off the public internet and use a dedicated browser profile because browsers may cache credentials.
+
+Connect an existing vLLM-Omni image service as a self-hosted OpenAI-compatible provider, for example `http://127.0.0.1:8096/v1` on the server. Reserve `moss-image-sft-8step` for a matching deployment. It requests eight steps, guidance 1.0 and flow shift 5.0. Skip manual connection setup for a managed deployment.
 
 ## Agent and CLI
 

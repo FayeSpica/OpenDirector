@@ -21,6 +21,7 @@ from starlette.routing import Route
 import uvicorn
 
 from opendirector import local_hardware
+from opendirector.local_model_paths import huggingface_paths
 from opendirector.domain.providers.local_models import ERRORS, local_error
 
 
@@ -87,9 +88,7 @@ class LocalInferenceBackend:
         self.root = Path(os.environ.get('OPENDIRECTOR_LOCAL_MODELS_ROOT',
                                        Path(repository) / '.opendirector' / 'local-inference'))
         self.runtime = self.root / 'runtime'
-        self.hf_home = Path(os.environ.get('HF_HOME') or
-                            Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'huggingface').expanduser().absolute()
-        self.cache = Path(os.environ.get('HF_HUB_CACHE') or self.hf_home / 'hub').expanduser().absolute()
+        self.hf_home, self.cache = huggingface_paths()
         self.state_file = self.root / 'local-models.json'
         self.lock = None
         self.gateway = None
@@ -336,15 +335,18 @@ class LocalInferenceBackend:
             runtime = self.runtime_directory(recipe)
             python = runtime / 'bin/python'
             args.extend(['--deploy-config', str(runtime / 'deploy.yaml')])
+        elif recipe['modelId'] == 'BreezeBlue/Breeze-TTS-2':
+            if recipe.get('backend') != 'cuda':
+                env['TORCHDYNAMO_DISABLE'] = '1'
+                args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
+            entrypoint = [str(WORKER.parent / 'local_breeze' / 'serve.py')]
+        elif recipe.get('backend') == 'cuda':
+            entrypoint = [str(self.runtime / 'bin/vllm')]
         elif recipe['id'] == 'qwen3-asr-0.6b':
             env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
             entrypoint = ['-m', 'vllm.entrypoints.cli.main']
         elif recipe['id'] == 'moss-transcribe-diarize':
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
-        elif recipe['id'] == 'breeze-tts-2':
-            env['TORCHDYNAMO_DISABLE'] = '1'
-            args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
-            entrypoint = [str(WORKER.parent / 'local_breeze' / 'serve.py')]
         elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
             path = self.root / 'adapters' / recipe['id'] / adapter['file']
@@ -358,10 +360,13 @@ class LocalInferenceBackend:
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
         arguments = [str(python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
+        return await self.spawn_worker(recipe, arguments, env, port, token, image_adapter)
+
+    async def spawn_worker(self, recipe, arguments, env, port, token, image_adapter=None):
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)
-        process = await asyncio.create_subprocess_exec(str(python), '-I', '-B', str(WORKER), 'serve', *arguments,
+        process = await asyncio.create_subprocess_exec(arguments[0], '-I', '-B', str(WORKER), 'serve', *arguments,
             env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=log, start_new_session=True)
         try:
             value = json.loads(await asyncio.wait_for(process.stdout.readline(), 10))
