@@ -89,13 +89,10 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install media and runtime tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg bubblewrap ripgrep
-          rg --version
-          ffmpeg -version
-          ffprobe -version
-          ffmpeg -hide_banner -encoders 2>&1 | grep 'libx264 '
+        uses: ./.github/actions/linux-media
+        with:
+          runtime: 'true'
+          save: ${{ matrix.shard == 'core' }}
       - id: install
         name: Install locked dependencies
         run: |
@@ -164,13 +161,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install media and runtime tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg bubblewrap ripgrep
-          rg --version
-          ffmpeg -version
-          ffprobe -version
-          ffmpeg -hide_banner -encoders 2>&1 | grep 'libx264 '
+        uses: ./.github/actions/linux-media
+        with:
+          runtime: 'true'
       - id: install
         name: Install locked dependencies
         run: |
@@ -234,12 +227,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install media tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg
-          ffmpeg -version
-          ffprobe -version
-          ffmpeg -hide_banner -encoders 2>&1 | grep 'libx264 '
+        uses: ./.github/actions/linux-media
+        with:
+          save: 'true'
       - id: install
         name: Install locked dependencies
         run: |
