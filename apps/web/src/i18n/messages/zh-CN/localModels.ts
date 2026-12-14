@@ -1,4 +1,10 @@
 export const localModels = {
+  "localModels.filterLora": "支持加速 LoRA",
+  "localModels.lora": "加速 LoRA",
+  "localModels.fourSteps": "4 步",
+  "localModels.standardSteps": "50 步",
+  "localModels.loraMissing": "未找到加速权重",
+  "localModels.loraHint": "开启后使用 4 步生成，关闭后使用 50 步。切换前请先停止模型。",
   "localModels.copyPath": "复制路径",
   "localModels.copied": "已复制",
   "localModels.supported": "本机支持",

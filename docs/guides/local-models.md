@@ -247,5 +247,8 @@ An invalid file blocks startup. This optional file is separate from the shared m
 This mode uses four steps, CFG 1 and flow shift 5. The CPU prompt encoder loads for
 each prompt and is released before denoising. Startup and encoding can take minutes.
 Image details can change. Base and remote services keep their defaults.
-To restore 50 steps, move the adapter out of the directory and restart SFT.
+In the model library, select **Supports LoRA acceleration** to filter compatible recipes.
+With the file present, **Turbo LoRA** defaults to on. Stop SFT before changing it.
+Turn it off and start SFT for 50 steps. The deployment remembers your selection.
+If the file is missing, the switch is disabled. Refresh after installing it.
 Queued jobs that require a different adapter stop for review.

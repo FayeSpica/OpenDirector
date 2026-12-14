@@ -275,6 +275,13 @@ class LocalInferenceBackend:
             raise local_error('local_model_download')
         return result['snapshot'], result['revision']
 
+    def acceleration(self, recipe_id: str, filename: str, size: int) -> str:
+        path = self.root / 'adapters' / recipe_id / filename
+        try:
+            return 'available' if path.is_file() and path.stat().st_size == size else 'missing'
+        except OSError:
+            return 'missing'
+
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
         snapshot = Path(snapshot)
@@ -303,10 +310,10 @@ class LocalInferenceBackend:
         arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         image_adapter = None
-        if recipe['id'] == 'moss-image-sft':
+        if recipe['id'] == 'moss-image-sft' and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
             path = self.root / 'adapters' / recipe['id'] / adapter['file']
-            if path.exists() or path.is_symlink():
+            if recipe.get('accelerated') or path.exists() or path.is_symlink():
                 if not path.is_file() or path.stat().st_size != adapter['bytes']:
                     with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:
                         log.write(f"Invalid adapter file: {adapter['file']}\n")

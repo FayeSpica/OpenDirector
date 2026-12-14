@@ -17,6 +17,7 @@ class ActionInput(BaseModel):
     acceptLicense: StrictBool = False
     models: StrictBool = False
     framework: StrictBool = False
+    accelerated: StrictBool | None = None
 
 
 class WeightRemoval(BaseModel):
@@ -64,7 +65,7 @@ def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter
     async def execute(recipe_id: str, value: ActionInput) -> dict[str, object]:
         return await engines.execute(recipe_id, LocalAction(
             action=value.action, deployment_id=value.deploymentId, capabilities=tuple(value.capabilities),
-            accept_license=value.acceptLicense, models=value.models, framework=value.framework))
+            accept_license=value.acceptLicense, models=value.models, framework=value.framework, accelerated=value.accelerated))
 
     @router.get('')
     async def status(library: bool = False) -> dict[str, object]:

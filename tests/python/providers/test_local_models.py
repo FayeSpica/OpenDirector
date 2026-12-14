@@ -177,8 +177,9 @@ def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
         asyncio.run(backend.close())
 
 
-@pytest.mark.parametrize('index, enabled', [(0, True), (0, False), (1, True)])
-def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, monkeypatch, index, enabled):
+@pytest.mark.parametrize('index, enabled, choice', [(0, True, None), (0, True, False), (0, True, True),
+                                                    (0, False, None), (1, True, None)])
+def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, monkeypatch, index, enabled, choice):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
     backend = LocalInferenceBackend(tmp_path)
     sft = load_catalog()['models'][0]
@@ -190,7 +191,9 @@ def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, 
     recipe = load_catalog()['models'][index]
     snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
     snapshot.mkdir(parents=True)
-    distilled = index == 0 and enabled
+    if choice is not None:
+        recipe = {**recipe, 'accelerated': choice}
+    distilled = index == 0 and enabled and choice is not False
 
     async def create(*args, env, **kwargs):
         assert str(path) not in env.values()
@@ -977,3 +980,41 @@ def test_engine_restricts_library_actions_before_dispatch(tmp_path: Path) -> Non
         assert client.post(url, json={'action': 'remove', 'deploymentId': 'fixture-install'}).status_code == 422
         assert extra.catalog_revision == 0
         assert not backend.downloads
+
+
+def test_sft_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypatch):
+    backend = FakeBackend(tmp_path)
+    recipe = load_catalog()['models'][0]
+    path = backend.root / 'adapters' / recipe['id'] / recipe['optionalAdapter']['file']
+    path.parent.mkdir(parents=True)
+    with path.open('wb') as f:
+        f.truncate(recipe['optionalAdapter']['bytes'])
+    seen = []
+    launch = backend.launch
+
+    async def capture(recipe, snapshot):
+        seen.append(recipe.get('accelerated'))
+        return await launch(recipe, snapshot)
+
+    monkeypatch.setattr(backend, 'launch', capture)
+    route = '/api/local-models/recipes/moss-image-sft/actions'
+    with application(tmp_path, backend) as (client, service, _):
+        response = client.post(route, json={'action': 'deploy', 'accelerated': False})
+        assert response.status_code == 200, response.text
+        key = response.json()['deployment']['id']
+        assert wait_state(client, key, 'ready')['accelerated'] is False
+        assert client.post(route, json={'action': 'stop', 'deploymentId': key}).is_success
+        wait_state(client, key, 'stopped')
+    with application(tmp_path, backend) as (client, service, _):
+        assert service.record(key)['accelerated'] is False
+        assert client.post(route, json={'action': 'start', 'deploymentId': key, 'accelerated': True}).is_success
+        assert wait_state(client, key, 'ready')['accelerated'] is True
+        assert seen == [False, True]
+        assert client.post(route.replace('sft', 'base'), json={'action': 'deploy', 'accelerated': True}).status_code == 422
+
+
+def test_sft_missing_adapter_rejects_acceleration(tmp_path):
+    with application(tmp_path) as (client, _, backend):
+        route = '/api/local-models/recipes/moss-image-sft/actions'
+        assert client.post(route, json={'action': 'deploy', 'accelerated': True}).status_code == 422
+        assert not backend.launched

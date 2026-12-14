@@ -1,4 +1,10 @@
 export const localModels = {
+  "localModels.filterLora": "Supports LoRA acceleration",
+  "localModels.lora": "Turbo LoRA",
+  "localModels.fourSteps": "4 steps",
+  "localModels.standardSteps": "50 steps",
+  "localModels.loraMissing": "LoRA weights missing",
+  "localModels.loraHint": "Use 4 steps when enabled, or 50 steps when disabled. Stop the model before switching.",
   "localModels.copyPath": "Copy path",
   "localModels.copied": "Copied",
   "localModels.supported": "Supported on this host",

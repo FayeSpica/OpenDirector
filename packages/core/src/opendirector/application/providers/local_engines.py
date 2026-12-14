@@ -35,6 +35,7 @@ class LocalAction:
     accept_license: bool = False
     models: bool = False
     framework: bool = False
+    accelerated: bool | None = None
 
 
 class Engine(Protocol):
@@ -122,6 +123,11 @@ class LocalEngines:
         engine, recipe = self.resolve(recipe_id)
         if not recipe.platform_supported:
             raise local_error('local_model_recipe', 409)
+        if command.accelerated is not None and (
+            command.action not in ('start', 'deploy') or not recipe.acceleration
+            or command.accelerated and recipe.acceleration != 'available'
+        ):
+            raise local_error('local_model_recipe', 422)
         if (command.action not in recipe.actions
                 or not set(command.capabilities).issubset(recipe.capabilities)
                 or command.action != 'remove' and (command.models or command.framework)
@@ -156,6 +162,9 @@ class OmniEngine:
                    requirement='macOS 15+ · Apple Silicon · Python 3.12',
                    platform_supported=self.service.device['supported'], download_bytes=item['downloadBytes'],
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
+                   acceleration=self.service.backend.acceleration(
+                       item['id'], item['optionalAdapter']['file'], item['optionalAdapter']['bytes']
+                   ) if 'optionalAdapter' in item else None,
                    experimental=item['experimental'], reference_audio=item['referenceAudio'])
             for item in self.service.recipes.values()
         ]
@@ -170,13 +179,13 @@ class OmniEngine:
         if command.action == 'deploy':
             if command.deployment_id is not None:
                 raise local_error('local_model_recipe', 422)
-            await self.service.deploy(recipe.id)
+            await self.service.deploy(recipe.id, accelerated=command.accelerated)
             return
         key = command.deployment_id
         if not key or self.service.record(key)['recipeId'] != recipe.id:
             raise local_error('local_model_recipe', 404)
         if command.action == 'start':
-            await self.service.start_deployment(key)
+            await self.service.start_deployment(key, accelerated=command.accelerated)
         elif command.action == 'restart':
             await self.service.restart(key)
         elif command.action == 'stop':

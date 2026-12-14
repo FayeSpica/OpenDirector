@@ -27,6 +27,7 @@ export interface LibraryModel {
   kind: LocalRecipe["kind"];
   recipes: {
     id: string;
+    acceleration?: "available" | "missing";
     capabilities: string[];
     actions: LocalAction[];
     engine: string;
@@ -42,6 +43,7 @@ export interface LibraryModel {
   }[];
 }
 export interface LocalDeployment {
+  accelerated?: boolean | null;
   id: string;
   recipeId: string;
   configId: string | null;
@@ -162,10 +164,15 @@ export function useLocalModels(onCatalogChanged: () => Promise<void>) {
   return {
     snapshot,
     watchLibrary,
-    execute: (recipe: string, action: LocalAction, deploymentId?: string) =>
+    execute: (
+      recipe: string,
+      action: LocalAction,
+      deploymentId?: string,
+      accelerated?: boolean,
+    ) =>
       act(
         "/local-models/recipes/" + encodeURIComponent(recipe) + "/actions",
-        json("POST", { action, deploymentId }),
+        json("POST", { action, deploymentId, accelerated }),
       ),
     error,
     refresh,

@@ -176,6 +176,21 @@ try {
     assert.equal(await page.locator(".cw-local-card").count(), 4);
     assert.deepEqual(await dialog.boundingBox(), bounds);
     const cards = page.locator(".cw-local-card");
+    const filter = page.getByRole("checkbox", {
+      name: zh ? "支持加速 LoRA" : "Supports LoRA acceleration",
+    });
+    const turbo = dialog.getByRole("switch", { name: zh ? "加速 LoRA" : "Turbo LoRA" });
+    assert.ok(await turbo.isChecked());
+    await filter.check();
+    assert.equal(await cards.count(), 1);
+    assert.match(await cards.innerText(), /MOSS-Image-SFT/);
+    await turbo.uncheck();
+    await cards.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
+    assert.ok(!(await turbo.isChecked()));
+    await turbo.check();
+    await dialog.locator(".cw-local-back").click();
+    assert.ok(await turbo.isChecked());
+    await filter.uncheck();
     const first = await cards.first().boundingBox();
     const last = await cards.last().boundingBox();
     assert.equal(first.y, last.y);
