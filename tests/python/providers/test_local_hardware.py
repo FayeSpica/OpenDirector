@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from opendirector import local_hardware
+from opendirector.domain.providers.local_models import load_catalog
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.local_h3 import hardware, supervisor
 from opendirector.local_h3.errors import LocalH3Error
@@ -147,7 +148,7 @@ def test_cuda_launch_is_authenticated_loopback_and_rejects_other_snapshots(tmp_p
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     backend = CudaInferenceBackend(tmp_path, tmp_path)
-    recipe = backend.catalog['models'][0]
+    recipe = next(item for item in backend.catalog['models'] if item['modelId'] == MODEL)
     spawn = AsyncMock()
     monkeypatch.setattr(backend, '_spawn', spawn)
     monkeypatch.setattr(backend, '_inspect_weights', lambda item: (item['downloadBytes'], True))
@@ -170,20 +171,22 @@ def test_cuda_launch_is_authenticated_loopback_and_rejects_other_snapshots(tmp_p
         'id': 'lvladikov-4step-r64', 'sampling': {'num_inference_steps': 4, 'guidance_scale': 1.0, 'flow_shift': 5.0}}
 
 
-@pytest.mark.parametrize('index', [1, 2, 3, 4])
-def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, index):
+@pytest.mark.parametrize('source', load_catalog()['models'], ids=lambda item: item['id'])
+def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, source):
     import asyncio
     from unittest.mock import AsyncMock
-    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, METAL
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
     from opendirector.domain.projects import ProjectError
 
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     backend = CudaInferenceBackend(tmp_path, tmp_path)
-    source = METAL['models'][index]
-    recipe = backend.catalog['models'][index]
-    assert recipe['modelId'] == source['modelId']
-    assert recipe['backend'] == 'cuda' and recipe['id'] != source['id']
+    candidates = [r for r in backend.catalog['models'] if r['backend'] == 'cuda'
+                  and all(r[key] == source[key] for key in ('modelId', 'kind', 'operation'))
+                  and (not source.get('referenceAudio') or r.get('referenceAudio'))]
+    assert candidates, f"Missing Linux CUDA coverage for {source['modelId']} ({source['operation']})"
+    recipe = candidates[0]
+    assert recipe['id'] != source['id']
     with pytest.raises(ProjectError, match='预置'):
         asyncio.run(backend.download(recipe, None, lambda _: None))
     spawn = AsyncMock()

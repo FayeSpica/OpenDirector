@@ -1086,8 +1086,16 @@ def test_cuda_catalog_keeps_metal_visible_without_authorizing_metal(tmp_path, mo
         metal = [r for model in models for r in model['recipes'] if r['backend'] == 'metal']
         assert {r['id'] for r in metal} == {item['id'] for item in load_catalog()['models']}
         assert not any(r['platformSupported'] for r in metal)
-        cuda = [r for model in models for r in model["recipes"] if r["backend"] == "cuda" and r["platformSupported"]]
-        assert len(cuda) == len(metal) == 5
+        for model in models:
+            supported = [r for r in model['recipes'] if r['engine'] == 'vllm-omni'
+                         and r['backend'] == 'cuda' and r['platformSupported']]
+            for source in model['recipes']:
+                if source['backend'] != 'metal':
+                    continue
+                assert any(set(source['capabilities']) <= set(target['capabilities'])
+                           and (not source['referenceAudio'] or target['referenceAudio'])
+                           and {'deploy', 'start', 'stop'} <= set(target['actions'])
+                           for target in supported), model['modelId']
         sft, = [model for model in models if model['modelId'] == MODEL]
         assert {r['backend']: r['platformSupported'] for r in sft['recipes']} == {'cuda': True, 'metal': False}
         assert client.post('/api/local-models/recipes/moss-image-base/actions',
