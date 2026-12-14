@@ -1,6 +1,10 @@
 from uuid import UUID
+
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
+
+from opendirector.application.providers.local_engines import LocalEngines
+from opendirector.application.providers.local_models import LocalModels
 
 
 class DeploymentInput(BaseModel):
@@ -8,12 +12,16 @@ class DeploymentInput(BaseModel):
     recipeId: str = Field(min_length=1, max_length=100)
 
 
-def local_model_routes(service):
+def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter:
     router = APIRouter(prefix='/api/local-models')
 
     @router.get('/catalog')
-    async def catalog():
-        return service.library()
+    async def catalog() -> dict[str, object]:
+        return engines.library()
+
+    @router.get('/recipes/{recipe_id}')
+    async def deployment(recipe_id: str) -> dict[str, object]:
+        return {'deployment': await engines.deployment(recipe_id)}
 
     @router.get('')
     async def status():

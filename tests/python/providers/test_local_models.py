@@ -1,19 +1,24 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
+from dataclasses import replace
 import json
 from pathlib import Path
 import threading
 import time
+from unittest.mock import Mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 import pytest
 
+from opendirector.domain.providers.local_catalog import model_library
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.infrastructure.local_projects import LocalProjects
+from opendirector.local_h3 import catalog
+from opendirector.local_h3.manager import LocalH3Manager
 from opendirector_api.main import create_app
 
 
@@ -522,14 +527,15 @@ def test_runtime_lock_is_released_across_threads_and_exclusive(tmp_path):
 
 
 @pytest.mark.parametrize('system,arch,h3_supported', [
-    ('Windows', 'AMD64', True), ('Windows', 'ARM64', False),
-    ('Darwin', 'arm64', False), ('Linux', 'x86_64', False),
+    ('Windows', 'AMD64', True), ('Windows', 'x86_64', True), ('Windows', 'ARM64', False),
+    ('Darwin', 'arm64', False), ('Linux', 'x86_64', False), ('Darwin', 'x86_64', False),
 ])
-def test_library_reports_platform_support_without_starting_deployments(tmp_path, system, arch, h3_supported):
-    from opendirector.local_h3 import catalog
-
+def test_library_reports_platform_support_without_starting_deployments(
+    tmp_path: Path, system: str, arch: str, h3_supported: bool,
+) -> None:
+    omni_supported = system == 'Darwin' and arch == 'arm64'
     with application(tmp_path) as (client, service, backend):
-        service.device.update(platform=system, arch=arch, supported=system == 'Darwin')
+        service.device.update(platform=system, arch=arch, supported=omni_supported)
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
@@ -541,7 +547,7 @@ def test_library_reports_platform_support_without_starting_deployments(tmp_path,
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
         nano = recipes['moss-tts-nano']
-        assert nano['platformSupported'] is (system == 'Darwin')
+        assert nano['platformSupported'] is omni_supported
         assert nano['dependencies'] == ['OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano']
         assert nano['referenceAudio']
         assert not service.records and not backend.downloads and not backend.launched
@@ -549,13 +555,8 @@ def test_library_reports_platform_support_without_starting_deployments(tmp_path,
         assert 'configKey' not in response.text
 
 
-def test_library_groups_by_model_id_and_rejects_ambiguous_recipes():
-    from dataclasses import replace
-
-    from opendirector.domain.providers.local_catalog import model_library
-    from opendirector.local_h3.catalog import library_recipe
-
-    first = library_recipe(windows=True)
+def test_library_groups_by_model_id_and_rejects_ambiguous_recipes() -> None:
+    first = catalog.library_recipe(system='Windows', arch='AMD64')
     second = replace(first, id='other-recipe', engine='other', capabilities=('t2v',))
     same_name = replace(first, id='third-recipe', model_id='different-model')
     models = model_library([first, second, same_name])
@@ -566,3 +567,40 @@ def test_library_groups_by_model_id_and_rejects_ambiguous_recipes():
         model_library([first, first])
     with pytest.raises(ValueError, match='Conflicting model metadata'):
         model_library([first, replace(second, kind='image')])
+
+
+def test_omni_adapter_reads_the_existing_record_without_launching(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with application(tmp_path) as (client, service, backend):
+        url = '/api/local-models/recipes/moss-image-base'
+        assert client.get(url).json() == {'deployment': None}
+        assert client.get('/api/local-models/recipes/missing').status_code == 404
+        ready = deploy(client)
+
+        disk_space = Mock(wraps=backend.disk_space)
+        monkeypatch.setattr(backend, 'disk_space', disk_space)
+        assert client.get(url).json()['deployment'] == ready
+        disk_space.assert_not_called()
+        assert len(backend.launched) == 1
+        assert 'snapshot' not in ready
+
+
+def test_comfy_adapter_reports_only_installed_modes_and_no_private_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def status(self: LocalH3Manager) -> dict[str, object]:
+        return {'source_version': catalog.COMFYUI_VERSION, 'env_ready': True, 'weights_bytes': 123,
+                'capabilities': {'t2v': False, 'r2v': True}, 'running': True, 'root': 'private'}
+
+    monkeypatch.setattr(LocalH3Manager, 'status', status)
+    with application(tmp_path) as (client, service, backend):
+        url = '/api/local-models/recipes/comfyui-h3-lite'
+        assert client.get(url).json() == {'deployment': None}
+        service.device.update(platform='Windows', arch='AMD64', supported=False)
+        record = client.get(url).json()['deployment']
+        assert record['capabilities'] == ['r2v']
+        assert record['installed'] is True
+        assert record['state'] == 'running'
+        assert 'root' not in record
+        assert not backend.launched

@@ -115,10 +115,12 @@ MODEL_ID = 'minimax-h3-lite'
 LICENSE = 'GPL-3.0 (ComfyUI) + MiniMax H3 Community License'
 
 
-def library_recipe(*, windows: bool) -> Recipe:
+def library_recipe(*, system: str, arch: str) -> Recipe:
+    windows_x64 = system == 'Windows' and arch.lower() in ('amd64', 'x86_64', 'x64')
     return Recipe(id='comfyui-h3-lite', model_id=MODEL_ID, name='MiniMax H3 Lite', kind='video',
                   engine='comfyui', backend='cuda', capabilities=CAPABILITY_IDS,
-                  platform_supported=windows, download_bytes=artifact_bytes(artifacts_for(CAPABILITY_IDS)),
+                  platform_supported=windows_x64,
+                  download_bytes=artifact_bytes(artifacts_for(CAPABILITY_IDS)),
                   license=LICENSE)
 
 
