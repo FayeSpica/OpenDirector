@@ -289,7 +289,7 @@ try {
     const fourth = await cards.nth(3).boundingBox();
     assert.equal(first.y, fourth.y);
     assert.ok(await page.locator(".cw-omni-models").evaluate(
-      (panel) => panel.scrollWidth <= panel.clientWidth,
+      (panel) => panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
     ));
     if (evidence) await page.screenshot({ path: evidence + "/wide-" + locale + ".png" });
     await page.setViewportSize({ width: 998, height: 774 });
