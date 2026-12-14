@@ -1,0 +1,135 @@
+{
+  "head": "9e0c126ccae84c85ccb98a58701feb9dc1dce984",
+  "model": "kling-v4.5-preview",
+  "inputs": {
+    "sha256:de2705e5983c88ccc9648348abcf921247185c66bee74c12f4c443f220a4917d": "130.png",
+    "sha256:83dce16eb35f630475f1d218c26eb7a03e45695dc82a2f523f17f103d17509e6": "690.png"
+  },
+  "jobs": [
+    {
+      "scenario": "01 · Text / 文生视频",
+      "canvas": "canvas.png",
+      "prompt": "固定机位，深蓝背景，一块橙色正方形在灰蓝色平面上从左向右平滑滑动，保持大小和颜色，简洁的二维动画。",
+      "inputs": {},
+      "duration": 3.0,
+      "aspect": "16:9",
+      "resolution": "480P",
+      "status": "succeeded",
+      "adopted": true,
+      "output": "01-480P.mp4",
+      "sha256": "sha256:9552e28dd92c300b18ad48d9c93bd941338dc9d8aaeb034b0e868b67d79c7b2c",
+      "video": {
+        "codec_name": "h264",
+        "width": 848,
+        "height": 480,
+        "duration": "3.041667",
+        "nb_read_frames": "73"
+      }
+    },
+    {
+      "scenario": "02 · First / 首帧",
+      "canvas": "canvas.png",
+      "prompt": "固定机位，深蓝背景，一块橙色正方形在灰蓝色平面上从左向右平滑滑动，保持大小和颜色，简洁的二维动画。",
+      "inputs": {
+        "first_frame": "130.png"
+      },
+      "duration": 3.0,
+      "aspect": "auto",
+      "resolution": "480P",
+      "status": "succeeded",
+      "adopted": true,
+      "output": "02-480P.mp4",
+      "sha256": "sha256:23bf348767730387caabbd6e909c214897ccc10ff008384858cf67c640e71d86",
+      "video": {
+        "codec_name": "h264",
+        "width": 848,
+        "height": 480,
+        "duration": "3.041667",
+        "nb_read_frames": "73"
+      }
+    },
+    {
+      "scenario": "03A · Last, no prompt / 尾帧无提示词",
+      "canvas": "canvas.png",
+      "prompt": "",
+      "inputs": {
+        "last_frame": "690.png"
+      },
+      "duration": 3.0,
+      "aspect": "auto",
+      "resolution": "480P",
+      "status": "failed",
+      "adopted": false,
+      "errorCode": "1007"
+    },
+    {
+      "scenario": "04 · Both / 首尾帧",
+      "canvas": "canvas.png",
+      "prompt": "固定机位，深蓝背景，一块橙色正方形在灰蓝色平面上从左向右平滑滑动，保持大小和颜色，简洁的二维动画。",
+      "inputs": {
+        "first_frame": "130.png",
+        "last_frame": "690.png"
+      },
+      "duration": 3.0,
+      "aspect": "auto",
+      "resolution": "480P",
+      "status": "succeeded",
+      "adopted": true,
+      "output": "04-480P.mp4",
+      "sha256": "sha256:62bf1b7fbdcc49a2d69d3e22ab78af0ab71233f4e31ffb3412cd98f980ce1653",
+      "video": {
+        "codec_name": "h264",
+        "width": 848,
+        "height": 480,
+        "duration": "3.041667",
+        "nb_read_frames": "73"
+      }
+    },
+    {
+      "scenario": "05 · Final from 04 / 样片转正",
+      "canvas": "canvas.png",
+      "prompt": "固定机位，深蓝背景，一块橙色正方形在灰蓝色平面上从左向右平滑滑动，保持大小和颜色，简洁的二维动画。",
+      "inputs": {
+        "first_frame": "130.png",
+        "last_frame": "690.png"
+      },
+      "duration": 3.0,
+      "aspect": "auto",
+      "resolution": "1080P",
+      "status": "succeeded",
+      "adopted": false,
+      "source": "04-480P.mp4",
+      "output": "04-1080P.mp4",
+      "sha256": "sha256:08228fbf4fdbaa747c404dbdf6a62b9b5b1003a0606c0439fef1829dd5d3409b",
+      "video": {
+        "codec_name": "h264",
+        "width": 1888,
+        "height": 1072,
+        "duration": "3.041667",
+        "nb_read_frames": "73"
+      }
+    },
+    {
+      "scenario": "03B · Last with prompt / 尾帧有提示词",
+      "canvas": "tail.png",
+      "prompt": "固定机位，深蓝背景，一块橙色正方形在灰蓝色平面上从左向右平滑滑动，保持大小和颜色，简洁的二维动画。",
+      "inputs": {
+        "last_frame": "690.png"
+      },
+      "duration": 3.0,
+      "aspect": "auto",
+      "resolution": "480P",
+      "status": "succeeded",
+      "adopted": true,
+      "output": "03-480P.mp4",
+      "sha256": "sha256:066dc636b4f437e8ed079aa7589a77af89f557e995736ed7389b8fe159794b24",
+      "video": {
+        "codec_name": "h264",
+        "width": 848,
+        "height": 480,
+        "duration": "3.041667",
+        "nb_read_frames": "73"
+      }
+    }
+  ]
+}
