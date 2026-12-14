@@ -12,10 +12,12 @@ runs:
   steps:
     - id: plan
       shell: bash
+      env:
+        RUNTIME: ${{ inputs.runtime }}
       run: |
         sudo apt-get update
         packages=(ffmpeg)
-        if [[ '${{ inputs.runtime }}' == true ]]; then
+        if [[ "$RUNTIME" == true ]]; then
           packages+=(bubblewrap ripgrep)
         fi
         echo "packages=${packages[*]}" >> "$GITHUB_OUTPUT"
@@ -26,32 +28,36 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/media-debs/*.deb
-        key: media-ubuntu22.04-${{ runner.arch }}-${{ steps.plan.outputs.digest }}
-    - shell: bash
+        key: probe-media-ubuntu22.04-${{ runner.arch }}-${{ steps.plan.outputs.digest }}
+    - id: install
+      shell: bash
       env:
         PACKAGES: ${{ steps.plan.outputs.packages }}
+        RUNTIME: ${{ inputs.runtime }}
+        SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && inputs.save == 'true' && steps.archives.outputs.cache-hit != 'true' }}
       run: |
         read -ra packages <<< "$PACKAGES"
         cache="$RUNNER_TEMP/media-debs"
         archives=$(mktemp -d)
         if [[ -d "$cache" ]] && (cd "$cache" && sha256sum -c --quiet "$RUNNER_TEMP/media.sha256"); then
-          while read -r hash file; do
+          while read -r _ file; do
             cp "$cache/$file" "$archives/"
           done < "$RUNNER_TEMP/media.sha256"
         fi
         sudo apt-get -o Dir::Cache::archives="$archives" install --yes "${packages[@]}"
-        if [[ '${{ inputs.runtime }}' == true ]]; then
+        if [[ "$RUNTIME" == true ]]; then
           rg --version
         fi
         ffmpeg -version
         ffprobe -version
         ffmpeg -hide_banner -encoders 2>&1 | grep 'libx264 '
-        if [[ '${{ inputs.save }}' == true && '${{ steps.archives.outputs.cache-hit }}' != true ]]; then
+        if [[ "$SAVE" == true && -s "$RUNNER_TEMP/media.sha256" ]] && (cd "$archives" && sha256sum --check --quiet "$RUNNER_TEMP/media.sha256"); then
           mkdir -p "$cache"
           cp "$archives"/*.deb "$cache/"
+          echo "save=true" >> "$GITHUB_OUTPUT"
         fi
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && inputs.save == 'true' && steps.archives.outputs.cache-hit != 'true'
+      if: steps.install.outputs.save == 'true'
       with:
         path: ${{ runner.temp }}/media-debs/*.deb
         key: ${{ steps.archives.outputs.cache-primary-key }}
