@@ -29,7 +29,7 @@ export const localModels = {
   "localModels.phase.registeringModel": "正在将模型加入选择列表",
   "localModels.transcribeTitle": "语音转录",
   "localModels.transcribeDescription":
-    "将音频或视频转录为文本，另存时间戳和说话人信息。",
+    "将音频或视频转录为文本。MOSS-Transcribe-Diarize 还会保存时间戳和说话人信息。",
   "localModels.transcribing": "正在识别语音",
   "localModels.dependency": "附属模型",
   "localModels.deployments": "部署管理",
@@ -76,7 +76,7 @@ export const localModels = {
   "localModels.all": "全部",
   "localModels.operation.image": "图片生成",
   "localModels.operation.tts": "语音合成",
-  "localModels.operation.asr": "语音识别与说话人分离",
+  "localModels.operation.asr": "语音识别",
   "localModels.experimental": "实验性",
   "localModels.notInstalled": "尚未部署",
   "localModels.state.preparing": "正在准备推理环境",

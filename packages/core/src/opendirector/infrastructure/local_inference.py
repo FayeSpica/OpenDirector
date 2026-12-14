@@ -307,7 +307,10 @@ class LocalInferenceBackend:
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
-        if recipe['id'] == 'moss-transcribe-diarize':
+        if recipe['id'] == 'qwen3-asr-0.6b':
+            env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
+            entrypoint = ['-m', 'vllm.entrypoints.cli.main']
+        elif recipe['id'] == 'moss-transcribe-diarize':
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
         else:
             entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']

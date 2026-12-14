@@ -173,7 +173,7 @@ try {
       .click();
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
     assert.deepEqual(await dialog.boundingBox(), bounds);
     const cards = page.locator(".cw-local-card");
     const filter = page.getByRole("checkbox", {
@@ -216,8 +216,8 @@ try {
     assert.ok(await turbo.isChecked());
     await filter.uncheck();
     const first = await cards.first().boundingBox();
-    const last = await cards.last().boundingBox();
-    assert.equal(first.y, last.y);
+    const fourth = await cards.nth(3).boundingBox();
+    assert.equal(first.y, fourth.y);
     assert.ok(await page.locator(".cw-omni-models").evaluate(
       (panel) => panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
     ));
@@ -245,16 +245,23 @@ try {
     await reload.click();
     await page.getByText(zh ? "此主机暂无可用的本地配置，仍可使用接口服务。" :
       "No local configuration supports this host. API services remain available.").waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 5);
+    assert.equal(await page.locator(".cw-local-card").count(), 6);
     assert.equal(await page.locator(".cw-local-actions button:enabled").count(), 0);
     if (evidence) await page.screenshot({ path: evidence + "/linux-" + locale + ".png" });
     const mac = await fetch(base + "/api/local-model-test/mac", { method: "POST", headers });
     assert.ok(mac.ok);
     await reload.click();
     await includeOther.waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
     const search = page.getByRole("searchbox");
     const originalWidth = (await cards.first().boundingBox()).width;
+    await search.fill("Qwen3-ASR");
+    const qwen = cards.filter({ hasText: "Qwen3-ASR-0.6B" });
+    await qwen.getByText(zh ? "语音识别" : "Speech recognition", { exact: true }).waitFor();
+    await qwen.getByRole("button", { name: zh ? "部署模型" : "Set up model" }).click();
+    await dialog.getByRole("heading", { name: /Qwen3-ASR-0.6B/ }).waitFor();
+    if (evidence) await page.screenshot({ path: evidence + "/qwen-" + locale + ".png" });
+    await dialog.locator(".cw-local-back").click();
     await search.fill("Nano");
     assert.equal((await cards.first().boundingBox()).width, originalWidth);
     assert.equal(await page.locator(".cw-local-card").count(), 1);

@@ -35,9 +35,17 @@ from opendirector.domain.projects import ProjectError
 
 
 pytestmark = pytest.mark.cpu
+QWEN_MODEL = 'Qwen/Qwen3-ASR-0.6B'
+MOSS_MODEL = 'OpenMOSS-Team/MOSS-Transcribe-Diarize'
 RESULT = {'text': 'Hello there.', 'segments': [
     {'id': 0, 'start': 0.0, 'end': 0.5, 'text': 'Hello', 'speaker': 'speaker_0'},
     {'id': 1, 'start': 0.5, 'end': 1.0, 'text': 'there.', 'speaker': 'speaker_1'}], 'language': 'en'}
+
+
+asr_models = pytest.mark.parametrize(('model_id', 'response'), [
+    pytest.param(MOSS_MODEL, RESULT, id='moss'),
+    pytest.param(QWEN_MODEL, {'text': '你好，世界。'}, id='qwen'),
+])
 
 
 def wav():
@@ -52,7 +60,7 @@ def wav():
 
 def test_asr_adapter_sends_audio_and_diarized_format_and_preserves_result(tmp_path):
     configs = ModelConfigs(tmp_path)
-    public = configs.save('audio', 'http://asr.test/v1', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', '',
+    public = configs.save('audio', 'http://asr.test/v1', MOSS_MODEL, '',
                           connection_type='self_hosted', protocol='vllm_omni_asr')
     config = configs.resolve(public['id'], 'audio')
     calls = []
@@ -73,7 +81,7 @@ def test_asr_adapter_sends_audio_and_diarized_format_and_preserves_result(tmp_pa
 
 def test_transcription_catalog_names_the_adapter_without_claiming_remote_support(tmp_path):
     configs = ModelConfigs(tmp_path)
-    public = configs.save('audio', 'http://asr.test/v1', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', '',
+    public = configs.save('audio', 'http://asr.test/v1', MOSS_MODEL, '',
                           connection_type='self_hosted', protocol='vllm_omni_asr', capability_auto_check=False)
     config = configs.resolve(public['id'], 'audio')
     availability = ModelAvailability(configs)
@@ -101,8 +109,15 @@ def test_invalid_transcription_cannot_be_registered_as_valid_output(changes):
         transcription_result({**RESULT, **changes})
 
 
+@pytest.mark.parametrize('value', [{}, {'text': '  '}, {'text': 42}])
+def test_qwen_rejects_missing_or_empty_transcripts(value):
+    with pytest.raises(ValueError):
+        transcription_result(value, text_only=True)
+
+
+@asr_models
 @pytest.mark.parametrize(('entry', 'target'), [('agent', 'none'), ('ui', 'none'), ('ui', 'moved'), ('ui', 'edited')])
-def test_transcription_tool_saves_text_and_structured_segments_as_project_assets(tmp_path, entry, target):
+def test_transcription_tool_saves_project_assets(tmp_path, entry, target, model_id, response):
     projects, project_id, session = new_project(tmp_path, 'Transcription')
     project_id = str(project_id)
     assets = CreationToolAssets(projects)
@@ -125,12 +140,16 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
         assert projects.execute(show, session=session).status == 'applied'
         canvas.update(targetNodeId=str(target_id), targetKind='text', targetTitle='Transcript')
     configs = ModelConfigs(projects.local.repository)
-    model = configs.save('audio', 'http://asr.test/v1', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', '',
+    model = configs.save('audio', 'http://asr.test/v1', model_id, '',
                          connection_type='self_hosted', protocol='vllm_omni_asr', capability_auto_check=False)
     calls = []
     def handle(request):
         calls.append(request.url.path)
-        return httpx.Response(200, json=RESULT)
+        body = request.read()
+        assert model_id.encode() in body and wav() in body
+        if model_id == QWEN_MODEL:
+            assert b'name="response_format"\r\n\r\njson\r\n' in body
+        return httpx.Response(200, json=response)
     async def run():
         service = ToolTasks(projects.local, configs, assets, projects=projects, transport=httpx.MockTransport(handle))
         try:
@@ -142,9 +161,10 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
                 arguments = dict(taskId=task_id, sourceAssetId=str(source), modelConfigId=model['id'])
                 task = await call('audio_transcribe', arguments)
             else:
-                task = await service.submit(project_id, {'id': task_id, 'tool': 'audio-transcribe', 'canvas': canvas,
+                submission = {'id': task_id, 'tool': 'audio-transcribe', 'canvas': canvas,
                     'sourceAssetIds': [str(source)], 'boxes': [], 'parameters': {},
-                    'modelConfigIds': {'audio.transcribe': model['id']}}, session)
+                    'modelConfigIds': {'audio.transcribe': model['id']}}
+                task = await service.submit(project_id, submission, session)
             await asyncio.gather(*service.jobs.values())
             result = service.get(project_id, task['id'])
             if entry == 'agent':
@@ -155,6 +175,7 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
                 with pytest.raises(ProjectError):
                     await call('compression_task', dict(taskId=task_id, action='get'))
                 return service.get(project_id, task_id)
+            assert (await service.submit(project_id, submission, session))['outputs'] == result['outputs']
             if target != 'none':
                 current = projects.snapshot(project_id).canvasItems[1]
                 if target == 'moved':
@@ -179,10 +200,12 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
     assert result['status'] == 'succeeded', result
     assert calls == ['/v1/audio/transcriptions']
     outputs = {item['name'].rsplit('.', 1)[-1]: item for item in result['outputs']}
-    assert (outputs['json']['canvasItemId'] is None) == (target != 'none')
+    assert len(result['outputs']) == (1 if model_id == QWEN_MODEL else 2)
+    if model_id == MOSS_MODEL:
+        assert (outputs['json']['canvasItemId'] is None) == (target != 'none')
     reopened_project = type(projects)(projects.local).snapshot(project_id)
     original, transcript, *extra = reopened_project.canvasItems
-    assert len(extra) == (1 if target == 'none' else 0)
+    assert len(extra) == (1 if model_id == MOSS_MODEL and target == 'none' else 0)
     assert original.id == source_node
     assert transcript.kind == 'text' and transcript.id == UUID(outputs['txt']['canvasItemId'])
     if target != 'none':
@@ -193,23 +216,24 @@ def test_transcription_tool_saves_text_and_structured_segments_as_project_assets
         assert assets.read_bytes(project_id, str(transcript.binding.objectRef.assetId)) == b'My own text'
         return
     assert str(transcript.binding.objectRef.assetId) == outputs['txt']['id']
-    assert assets.read_bytes(project_id, outputs['txt']['id']).decode() == RESULT['text']
-    assert json.loads(assets.read_bytes(project_id, outputs['json']['id'])) == RESULT
     reopened = CreationToolAssets(type(projects)(projects.local))
-    assert json.loads(reopened.read_bytes(project_id, outputs['json']['id']))['segments'][1]['speaker'] == 'speaker_1'
+    assert reopened.read_bytes(project_id, outputs['txt']['id']).decode() == response['text']
+    if model_id == MOSS_MODEL:
+        assert json.loads(reopened.read_bytes(project_id, outputs['json']['id'])) == RESULT
 
 
-def test_agent_cli_transcribes_and_publishes_when_optional_declaration_is_absent(tmp_path):
+@asr_models
+def test_agent_cli_transcribes_and_publishes_when_optional_declaration_is_absent(tmp_path, model_id, response):
     projects, pid, session = new_project(tmp_path, 'CLI transcription')
     assets = CreationToolAssets(projects)
     source = assets.import_file(str(pid), uuid4(), 'recording.wav', wav(), session)['id']
     configs = ModelConfigs(projects.local.repository)
-    model = configs.save('audio', 'http://asr.test/v1', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', '',
+    model = configs.save('audio', 'http://asr.test/v1', model_id, '',
                          connection_type='self_hosted', protocol='vllm_omni_asr')
     calls = []
     def respond(request):
         calls.append(request.url.path)
-        return httpx.Response(404 if request.method == 'GET' else 200, json=RESULT)
+        return httpx.Response(404 if request.method == 'GET' else 200, json=response)
     transport = httpx.MockTransport(respond)
     probe = CapabilityProbe(transport=transport, clock=lambda: 0.0)
     availability = ModelAvailability(configs, probe)
@@ -246,8 +270,11 @@ def test_agent_cli_transcribes_and_publishes_when_optional_declaration_is_absent
                     published = await invoke('audio', 'transcription-task', task, '--action', 'publish')
                     assert published['placement'] == 'placed'
                     outputs = {item['name'].rsplit('.', 1)[-1]: item for item in done['outputs']}
-                    assert assets.read_bytes(str(pid), outputs['txt']['id']).decode() == RESULT['text']
-                    assert json.loads(assets.read_bytes(str(pid), outputs['json']['id'])) == RESULT
+                    assert assets.read_bytes(str(pid), outputs['txt']['id']).decode() == response['text']
+                    if model_id == MOSS_MODEL:
+                        assert json.loads(assets.read_bytes(str(pid), outputs['json']['id'])) == RESULT
+                    else:
+                        assert set(outputs) == {'txt'}
         finally:
             await service.close()
             probe.close()

@@ -33,7 +33,7 @@ export const localModels = {
     "Adding the model to the selection list",
   "localModels.transcribeTitle": "Transcribe speech",
   "localModels.transcribeDescription":
-    "Transcribe audio or video to text and save timestamps and speaker information separately.",
+    "Transcribe audio or video to text. MOSS-Transcribe-Diarize also saves timestamps and speaker labels.",
   "localModels.transcribing": "Transcribing speech",
   "localModels.dependency": "Required model",
   "localModels.deployments": "Deployments",
@@ -80,7 +80,7 @@ export const localModels = {
   "localModels.all": "All",
   "localModels.operation.image": "Image generation",
   "localModels.operation.tts": "Speech synthesis",
-  "localModels.operation.asr": "Speech recognition and diarization",
+  "localModels.operation.asr": "Speech recognition",
   "localModels.experimental": "Experimental",
   "localModels.notInstalled": "Not deployed",
   "localModels.state.preparing": "Preparing inference environment",
