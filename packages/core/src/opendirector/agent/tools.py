@@ -358,7 +358,7 @@ def tools() -> list[dict]:
           'pageSize': {'type': 'integer', 'minimum': 1, 'maximum': 150, 'description': 'MOSS voices per page. Omit to read the full library.'},
           'after': {'type': 'string', 'minLength': 1, 'maxLength': 2048, 'description': 'Opaque nextCursor from the previous page. Supply pageSize and connectionId.'},
           'connectionId': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Connection identity from the previous page.'}}, ['modelConfigId']),
-        ('voice_create', 'Register an authorized local recording as a reusable provider voice. For vLLM-Omni, supply the consent recording ID. Check voice_list for adapter requirements.',
+        ('voice_create', 'Register an authorized local recording as a reusable provider voice. Check voice_list. For vLLM-Omni, supply the consent recording ID unless autoRecordingId is true, in which case omission generates a local tracking ID.',
          {'modelConfigId': {'type': 'string', 'format': 'uuid'}, 'connectionId': {'type': 'string'},
           'path': {'type': 'string'}, 'name': {'type': 'string'}, 'consent': {'type': 'string', 'minLength': 1, 'description': 'Consent recording ID for vLLM-Omni.'},
           **{field: {'type': 'string', 'maxLength': limit} for field, (limit, _) in VOICE_CREATE_TEXT_LIMITS.items()}},

@@ -341,6 +341,10 @@ class LocalInferenceBackend:
             entrypoint = ['-m', 'vllm.entrypoints.cli.main']
         elif recipe['id'] == 'moss-transcribe-diarize':
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
+        elif recipe['id'] == 'breeze-tts-2':
+            env['TORCHDYNAMO_DISABLE'] = '1'
+            args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
+            entrypoint = [str(WORKER.parent / 'local_breeze' / 'serve.py')]
         elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
             path = self.root / 'adapters' / recipe['id'] / adapter['file']

@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from dataclasses import replace
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -13,14 +14,17 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import httpx
 import pytest
 
+from opendirector.application.library.voice_library import VoiceLibrary
 from opendirector.application.providers.local_engines import LocalAction
 from opendirector.domain.providers.local_catalog import Recipe, model_library
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.infrastructure.local_projects import LocalProjects
+from opendirector.integrations.providers import GenerationProviders
 from opendirector.local_h3 import catalog, supervisor
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer
@@ -162,6 +166,103 @@ def test_moss_profile_comes_from_running_service_only(tmp_path, moss_recipe):
         assert 'imageAdapter' not in client.get('/api/model-configs').json()[0]
         process.image_adapter = None
         assert 'imageAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
+
+
+@pytest.mark.parametrize('voice', [None, 'narrator'])
+def test_breeze_deployment_sends_voice_without_inline_reference(tmp_path, voice):
+    with application(tmp_path) as (client, service, _):
+        deployment = deploy(client, 'breeze-tts-2')
+        config = service.configs.resolve(deployment['configId'], 'audio', require_running=True)
+        rules = client.get('/api/model-configs').json()[0]['inputRules']['voiceLibrary']
+        assert rules['requiresTranscript'] and rules['supportsUploadedVoices']
+        assert not rules['requiresReferenceAudio']
+        library = VoiceLibrary(service.configs, httpx.MockTransport(lambda request: httpx.Response(200, json={'voices': []})))
+        assert library.list(config['id'])['capabilities'] == rules
+        library.validate_selection(config, 'default', None)
+        library.validate_selection(config, None, None)
+        assert config['modelId'] == 'BreezeBlue/Breeze-TTS-2'
+        assert config['protocol'] == 'openai'
+
+        def speech(request):
+            assert request.url.path.endswith('/v1/audio/speech')
+            assert json.loads(request.content) == {
+                'model': config['modelId'], 'input': '你好', 'voice': voice or 'default', 'response_format': 'mp3'}
+            return httpx.Response(200, content=b'audio')
+
+        provider = GenerationProviders(LocalProjects(tmp_path), httpx.MockTransport(speech))
+        task = {'kind': 'audio', 'projectId': 'owner', 'prompt': '你好', 'referenceIds': [], 'parameters': {}}
+        if voice:
+            task['parameters']['voice'] = voice
+        assert asyncio.run(provider.generate(config, task, AsyncMock())) == ('mp3', b'audio')
+
+
+def test_breeze_launch_uses_packaged_mps_profile(tmp_path, monkeypatch):
+    recipe = next(item for item in load_catalog()['models'] if item['id'] == 'breeze-tts-2')
+    snapshot = tmp_path / 'hub' / 'models--BreezeBlue--Breeze-TTS-2' / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    launcher = LocalInferenceBackend(tmp_path / 'launcher')
+    launcher.python = Path(sys.executable)
+
+    async def create(*args, env, **kwargs):
+        assert env['TORCHDYNAMO_DISABLE'] == '1'
+        assert env['PYTORCH_ENABLE_MPS_FALLBACK'] == '0'
+        assert args[args.index('--served-model-name') + 1] == recipe['modelId']
+        entry = Path(args[args.index(str(snapshot)) - 2])
+        assert entry.parts[-2:] == ('local_breeze', 'serve.py')
+        assert entry.is_file()
+        profile = Path(args[args.index('--deploy-config') + 1])
+        assert 'model_runner: v2' in profile.read_text()
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout, returncode=None)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', create)
+    launcher.open()
+    try:
+        process = asyncio.run(launcher.launch(recipe, snapshot))
+        process.log.close()
+    finally:
+        asyncio.run(launcher.close())
+
+
+def test_breeze_service_resolves_the_recording_and_transcript_before_synthesis(monkeypatch):
+    class Adapter:
+        name = 'breeze_tts_2'
+
+        def validate(self, request):
+            if request.ref_audio and not request.ref_text:
+                return 'missing transcript'
+
+    def resolve(request):
+        if request.voice == 'missing':
+            return 'missing audio'
+        if request.voice == 'untranscribed':
+            request.ref_audio = 'data:audio/wav;base64,UklGRg=='
+        if request.voice == 'alice':
+            request.ref_audio = 'data:audio/wav;base64,UklGRg=='
+            request.ref_text = '你好'
+
+    registry = {}
+    for module, values in {
+        'vllm_omni.entrypoints.cli.main': dict(main=lambda: None),
+        'vllm_omni.entrypoints.openai.tts_adapters': dict(TTS_ADAPTER_REGISTRY=registry),
+        'vllm_omni.entrypoints.openai.tts_adapters.breeze_tts_2': dict(BreezeTTS2Adapter=Adapter),
+    }.items():
+        monkeypatch.setitem(sys.modules, module, SimpleNamespace(**values))
+    from opendirector.infrastructure.local_inference import WORKER
+    runpy.run_path(str(WORKER.parent / 'local_breeze' / 'serve.py'), run_name='__main__')
+    adapter = registry['breeze_tts_2']()
+    adapter.ctx = SimpleNamespace(server=SimpleNamespace(_apply_uploaded_speaker=resolve))
+    request = SimpleNamespace(voice='alice', ref_audio=None, ref_text=None)
+    assert adapter.validate(request) is None
+    assert (request.voice, request.ref_audio, request.ref_text) == ('default', 'data:audio/wav;base64,UklGRg==', '你好')
+    assert adapter.validate(request) is None
+    assert adapter.validate(SimpleNamespace(voice='alice', ref_audio=None, ref_text='override'))
+    for voice in ('unknown', 'missing', 'untranscribed'):
+        assert adapter.validate(SimpleNamespace(voice=voice, ref_audio=None, ref_text=None))
+    default = SimpleNamespace(voice='default', ref_audio=None, ref_text=None)
+    assert adapter.validate(default) is None and default.ref_audio is None
 
 
 @pytest.mark.parametrize('missing', [False, True])
@@ -623,6 +724,7 @@ def prepare_music_files(backend, recipe):
 
 
 def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch):
+    monkeypatch.delenv("TORCHDYNAMO_DISABLE", raising=False)
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     backend = LocalInferenceBackend(tmp_path)
     recipes = {r['id']: r for r in load_catalog()['models']}
@@ -656,6 +758,7 @@ def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch
             process = asyncio.run(backend.launch(recipe, path))
             process.log.close()
         (args, env), (other, other_env) = calls
+        assert "TORCHDYNAMO_DISABLE" not in env and "TORCHDYNAMO_DISABLE" not in other_env
         runtime = backend.root / 'runtimes/yue2-3b'
         assert args[0] == str(runtime / 'bin/python')
         assert args[args.index('--deploy-config') + 1] == str(runtime / 'deploy.yaml')
@@ -748,13 +851,17 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 7
+        assert len(models) == 8
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
+        breeze = recipes['breeze-tts-2']
+        assert breeze['platformSupported'] is omni_supported
+        assert breeze['capabilities'] == ['tts']
+        assert not breeze['referenceAudio'] and not breeze['dependencies']
         music = recipes['yue2-3b']
         assert music['capabilities'] == ['music']
         assert music['platformSupported'] is omni_supported

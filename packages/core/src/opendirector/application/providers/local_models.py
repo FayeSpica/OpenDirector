@@ -50,6 +50,7 @@ class LocalModels:
                 for record in self.records.values():
                     if record['registered']:
                         self._register(record)
+            self.configs.local_deployment = self.for_config
             self.configs.running_check = self.require_config
             self.monitor = asyncio.create_task(self._monitor())
         except BaseException:

@@ -71,6 +71,7 @@ class ModelConfigs:
             self.directory.chmod(0o700)
         self.path = child(self.directory, "models.json")
         self.lock = FileLock(self.directory / "models.lock", timeout=15)
+        self.local_deployment = lambda config_id: None
         self.running_check = lambda config_id: None
 
     def _read(self) -> list[dict]:
@@ -130,6 +131,10 @@ class ModelConfigs:
         except (ValueError, TypeError, KeyError, AttributeError, ProjectError):
             raise ProjectError("模型配置文件无法读取，请检查 .opendirector/models.json；原文件未覆盖。", 409) from None
 
+    def _configured(self, item: dict) -> dict:
+        deployment = self.local_deployment(item['id']) if item['kind'] == 'audio' else None
+        return {**item, 'localRecipeId': deployment['recipeId']} if deployment else item
+
     @staticmethod
     def _public(item: dict) -> dict:
         storage = item.get('storage') or {}
@@ -142,7 +147,7 @@ class ModelConfigs:
 
     def list(self) -> list[dict]:
         with self.lock:
-            return [self._public(item) for item in self._read()]
+            return [self._public(self._configured(item)) for item in self._read()]
 
     def catalog_snapshot(self) -> list[tuple[dict, dict]]:
         """Public rows and their private identities from one locked read.
@@ -151,7 +156,7 @@ class ModelConfigs:
         no provider request belongs in the configuration transaction.
         """
         with self.lock:
-            return [(self._public(item), dict(item)) for item in self._read()]
+            return [(self._public(item), item) for item in map(self._configured, self._read())]
 
     def agent(self, config_id: str) -> dict:
         """Resolve a private credential snapshot for a backend call only."""
@@ -162,7 +167,7 @@ class ModelConfigs:
             item = next((item for item in self._read() if item["id"] == config_id and item["kind"] == kind), None)
             if item is None:
                 raise ProjectError("所选模型不存在或类别不符，请在设置中配置并重新选择。", 409)
-            result = dict(item)
+            result = self._configured(item)
         if require_running:
             result.update(self.running_check(config_id) or {})
         return result
