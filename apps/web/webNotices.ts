@@ -3,9 +3,18 @@ import { join } from "node:path";
 import { checkBrandAssets } from "./brandAssets.ts";
 import type { Plugin } from "vite";
 
-function packageNotice(dir: string) {
+function packageNotice(dir: string, root: string) {
   const read = (file: string) => readFileSync(join(dir, file), "utf8").trim();
   const { name, version } = JSON.parse(read("package.json"));
+  if (name === "@lobehub/icons-static-svg" && version === "1.102.0") {
+    const iconLicense = readFileSync(
+      join(root, "apps/web/src/assets/provider-logos/LobeHub-LICENSE.txt"),
+      "utf8",
+    ).trim();
+    if (!iconLicense.includes("Copyright (c) 2023 LobeHub"))
+      throw new Error("Missing LobeHub attribution");
+    return `${name} ${version}\n\n${iconLicense}`;
+  }
   const files = readdirSync(dir).filter((file) =>
     /^(licen[sc]e|notice)(\.(md|txt))?$/i.test(file),
   );
@@ -40,15 +49,10 @@ export function webNotices(root: string): Plugin {
           if (name) packages.add(path.slice(0, prefix + marker.length) + name);
         }
       }
-      const notices = [...packages].map(packageNotice).sort();
+      const notices = [...packages]
+        .map((dir) => packageNotice(dir, root))
+        .sort();
       if (!notices.length) throw new Error("No bundled package notices found");
-      const iconLicense = readFileSync(
-        join(root, "apps/web/src/assets/provider-logos/LobeHub-LICENSE.txt"),
-        "utf8",
-      ).trim();
-      if (!iconLicense.includes("Copyright (c) 2023 LobeHub"))
-        throw new Error("Missing LobeHub attribution");
-      notices.push(`@lobehub/icons-static-svg 1.102.0\n\n${iconLicense}`);
       for (const fileName of ["LICENSE", "NOTICE"]) {
         const source = readFileSync(join(root, fileName), "utf8");
         if (!source.trim()) throw new Error(`Empty ${fileName}`);
