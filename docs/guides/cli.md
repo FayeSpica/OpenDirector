@@ -267,9 +267,9 @@ Use `project show` to get the asset ID and revision. `asset download` copies the
 
 ## Speech transcription / 语音转录
 
-Use `audio transcribe` with one registered audio or video asset. `--model` selects a speech recognition configuration; when omitted, the first matching model is used. Qwen3-ASR-0.6B saves a text transcript. MOSS-Transcribe-Diarize also saves timestamped speaker segments as JSON. The task ID is the stable operation ID: query it, cancel it, or explicitly publish successful outputs to the canvas. Agents use `audio_transcribe` and `transcription_task` with the same project scope and validation.
+Use `audio transcribe` with one registered audio or video asset. `--model` selects a speech recognition configuration; if omitted, OpenDirector prefers a ready model and skips stopped deployments. An explicit selection never falls back to another model. Qwen3-ASR-0.6B saves a text transcript. MOSS-Transcribe-Diarize also saves timestamped speaker segments as JSON. The task ID is the stable operation ID: query it, cancel it, or explicitly publish successful outputs to the canvas. Agents use `audio_transcribe` and `transcription_task` with the same project scope and validation.
 
-用 `audio transcribe` 转录一段已登记的音频或视频。`--model` 指定语音识别模型配置；省略时使用第一个匹配模型。Qwen3-ASR-0.6B 仅保存转录文本。MOSS-Transcribe-Diarize 还会保存包含时间戳和说话人分段的 JSON。固定的操作 ID 同时是任务 ID，可用来查询、取消，或明确发布成功结果到画布。Agent 使用 `audio_transcribe` 和 `transcription_task`，遵守相同的工程范围和校验规则。
+用 `audio transcribe` 转录一段已登记的音频或视频。`--model` 指定语音识别模型配置；省略时优先使用就绪模型，跳过已停止的部署。明确指定的模型不可用时不会自动换模。Qwen3-ASR-0.6B 仅保存转录文本。MOSS-Transcribe-Diarize 还会保存包含时间戳和说话人分段的 JSON。固定的操作 ID 同时是任务 ID，可用来查询、取消，或明确发布成功结果到画布。Agent 使用 `audio_transcribe` 和 `transcription_task`，遵守相同的工程范围和校验规则。
 
 ```sh
 opendirector audio transcribe --asset-id ASSET_ID --operation-id TASK_ID --model ASR_MODEL_CONFIG_ID

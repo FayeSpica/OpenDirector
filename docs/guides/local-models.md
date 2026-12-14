@@ -66,7 +66,12 @@ reference recording in the existing voice library and choose a compatible voice
 before synthesizing speech. A `default` voice without reference audio is insufficient.
 
 For local transcription with vLLM-Metal, start **Qwen3-ASR-0.6B** in **Local models**.
-Select one audio or video asset, open **Transcribe speech**, and choose the model.
+Select an audio or video asset and click **Transcribe speech**. If the only
+candidate is ready, transcription starts immediately. With multiple candidates,
+the panel prefers a ready model. Confirm the selection before submitting.
+A remote service with unknown availability also requires confirmation.
+If no model is available, open **Model settings** to start or connect one.
+
 Qwen3-ASR-0.6B saves a UTF-8 text file in the project. For a second file with
 timestamped speaker segments in JSON, choose **MOSS-Transcribe-Diarize** instead.
 

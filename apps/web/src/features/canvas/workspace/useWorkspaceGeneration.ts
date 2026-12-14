@@ -290,7 +290,11 @@ export function useWorkspaceGeneration(
     return jobIds;
   };
   /** Submit once; the service ledger owns progress/history in both modes. */
-  const runToolTask = async (origin: ResultSource, task: CanvasToolTask) => {
+  const runToolTask = async (
+    origin: ResultSource,
+    task: CanvasToolTask,
+    entry = toolCatalog.tools.find((item) => item.id === task.tool),
+  ) => {
     const present = historyRef.current.present;
     if (
       present.id !== origin.documentId ||
@@ -313,7 +317,6 @@ export function useWorkspaceGeneration(
         return;
       }
     }
-    const entry = toolCatalog.tools.find((item) => item.id === task.tool);
     if (!entry?.available) {
       notify(entry?.reason ?? t("canvas.workspace.toast.toolUnavailable"));
       return;

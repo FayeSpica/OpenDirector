@@ -32,6 +32,9 @@ export const localModels = {
   "localModels.phase.registeringModel":
     "Adding the model to the selection list",
   "localModels.transcribeTitle": "Transcribe speech",
+  "localModels.noTranscription": "No transcription model is available. Start a local model or connect a service.",
+  "localModels.transcriptionSettings": "Model settings",
+  "localModels.chooseTranscription": "Choose an available model",
   "localModels.transcribeDescription":
     "Transcribe audio or video to text. MOSS-Transcribe-Diarize also saves timestamps and speaker labels.",
   "localModels.transcribing": "Transcribing speech",

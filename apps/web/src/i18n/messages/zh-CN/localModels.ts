@@ -28,6 +28,9 @@ export const localModels = {
   "localModels.phase.checkingService": "正在检查服务健康和模型信息",
   "localModels.phase.registeringModel": "正在将模型加入选择列表",
   "localModels.transcribeTitle": "语音转录",
+  "localModels.noTranscription": "暂无可用的转录模型。请启动本地模型或接入服务。",
+  "localModels.transcriptionSettings": "模型设置",
+  "localModels.chooseTranscription": "请选择可用模型",
   "localModels.transcribeDescription":
     "将音频或视频转录为文本。MOSS-Transcribe-Diarize 还会保存时间戳和说话人信息。",
   "localModels.transcribing": "正在识别语音",

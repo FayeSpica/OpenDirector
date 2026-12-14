@@ -613,6 +613,32 @@ def test_asr_is_registered_as_transcription_not_speech_generation(tmp_path):
         assert not capabilities.get('audio.speech')
 
 
+def test_transcription_choices_track_live_deployments_without_hiding_settings(tmp_path):
+    with application(tmp_path) as (client, service, _):
+        remote = service.configs.save('audio', 'http://asr.test/v1', 'remote', '',
+                                      connection_type='self_hosted', protocol='vllm_omni_asr')
+        moss = deploy(client, 'moss-transcribe-diarize')
+        qwen = deploy(client, 'qwen3-asr-0.6b')
+
+        def assert_choices(expected):
+            catalog = client.get('/api/tools').json()
+            tool = next(item for item in catalog['tools'] if item['id'] == 'audio-transcribe')
+            assert tool['available'] is bool(expected)
+            choices = tool['models']['audio.transcribe']
+            assert [item['id'] for item in choices] == expected
+            assert [item['ready'] for item in choices] == [item != remote['id'] for item in expected]
+            assert [item['id'] for item in catalog['capabilities'].get('audio.transcribe', [])] == expected
+
+        assert_choices([moss['configId'], qwen['configId'], remote['id']])
+        assert client.post(f"/api/local-models/{moss['id']}/stop").status_code == 204
+        assert_choices([qwen['configId'], remote['id']])
+        service.configs.delete(remote['id'])
+        assert_choices([qwen['configId']])
+        service.processes[qwen['id']].alive = False
+        assert_choices([])
+        assert len(client.get('/api/model-configs').json()) == 2
+
+
 def test_runtime_lock_is_released_across_threads_and_exclusive(tmp_path):
     first = LocalInferenceBackend(tmp_path)
     second = LocalInferenceBackend(tmp_path)

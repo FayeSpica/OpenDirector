@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from generation_helpers import new_project
+from test_model_availability import document
 from opendirector.agent.tools import AgentTools
 from opendirector.agent.cli_transport import turn_environment
 from opendirector.agent.context import RunContext
@@ -220,6 +221,66 @@ def test_transcription_tool_saves_project_assets(tmp_path, entry, target, model_
     assert reopened.read_bytes(project_id, outputs['txt']['id']).decode() == response['text']
     if model_id == MOSS_MODEL:
         assert json.loads(reopened.read_bytes(project_id, outputs['json']['id'])) == RESULT
+
+
+def test_transcription_default_skips_stopped_models_and_replay_keeps_the_receipt(tmp_path):
+    projects, pid, session = new_project(tmp_path, 'Transcription selection')
+    assets = CreationToolAssets(projects)
+    source = assets.import_file(str(pid), uuid4(), 'speech.wav', wav(), session)['id']
+    configs = ModelConfigs(projects.local.repository)
+    denied = configs.save('audio', 'http://disabled.test/v1', MOSS_MODEL, '',
+                          connection_type='self_hosted', protocol='vllm_omni_asr')
+    moss, qwen = [configs.save('audio', 'http://asr.test/v1', model_id, '', connection_type='self_hosted',
+                               protocol='vllm_omni_asr', capability_auto_check=False) for model_id in (MOSS_MODEL, QWEN_MODEL)]
+    declaration = document('transcription', 'audio_to_text', '/v1/audio/transcriptions', 'text', model=MOSS_MODEL)
+    declaration['routes'][0]['exposure'] = 'disabled'
+    probe = CapabilityProbe(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=declaration)))
+    availability = ModelAvailability(configs, probe)
+    availability.refresh([denied['id']], manual=True)
+    stopped = {moss['id']}
+
+    def running(config_id):
+        if config_id in stopped:
+            raise ProjectError('Stopped', 409, code='local_model_stopped')
+        return None if config_id == denied['id'] else {}
+
+    configs.running_check = running
+    calls = []
+
+    def respond(request):
+        calls.append(request.read())
+        return httpx.Response(200, json={'text': 'Good morning.'})
+
+    async def run():
+        service = ToolTasks(projects.local, configs, assets, projects=projects, transport=httpx.MockTransport(respond),
+                            availability=availability)
+        try:
+            candidate, = service.catalog()['capabilities']['audio.transcribe']
+            assert candidate['id'] == qwen['id']
+            business = AgentTools(projects, SimpleNamespace(tool_tasks=service), configs)
+            async def submit(task_id, **options):
+                return await business.execute(pid, uuid4(), session, str(uuid4()), 'audio_transcribe',
+                    dict(taskId=task_id, sourceAssetId=str(source), **options), [], None)
+
+            with pytest.raises(ProjectError) as error:
+                await submit(str(uuid4()), modelConfigId=moss['id'])
+            assert error.value.code == 'local_model_stopped'
+            with pytest.raises(ProjectError) as error:
+                await submit(str(uuid4()), modelConfigId=denied['id'])
+            assert error.value.code == 'capability_unavailable'
+            task_id = str(uuid4())
+            task = await submit(task_id)
+            assert task['modelConfigIds']['audio.transcribe'] == qwen['id']
+            await asyncio.gather(*service.jobs.values())
+            stopped.add(qwen['id'])
+            replay = await submit(task_id)
+            assert replay['status'] == 'succeeded' and replay['modelConfigIds'] == task['modelConfigIds']
+            assert len(calls) == 1 and QWEN_MODEL.encode() in calls[0]
+        finally:
+            await service.close()
+            probe.close()
+
+    asyncio.run(run())
 
 
 @asr_models

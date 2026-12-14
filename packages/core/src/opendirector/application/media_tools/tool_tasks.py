@@ -77,8 +77,26 @@ class ToolTasks(ToolTaskLifecycle):
                 served.setdefault(capability, []).append(config)
         return served
 
+    def _transcription_candidates(self, configs):
+        candidates = []
+        for config in configs:
+            try:
+                managed = self.configs.running_check(config['id']) is not None
+            except ProjectError as error:
+                if error.code != 'local_model_stopped':
+                    raise
+                continue
+            private = self.configs.resolve(config['id'], config['kind'])
+            decision = self.availability.decision(private, tool_request(private, 'audio.transcribe'))
+            if decision['status'] != 'unavailable':
+                candidates.append(dict(config, availability=decision, ready=managed or decision['status'] == 'available'))
+        return sorted(candidates, key=lambda item: not item['ready'])
+
     def catalog(self):
         served = self.providers()
+        transcription = self._transcription_candidates(served.pop('audio.transcribe', []))
+        if transcription:
+            served['audio.transcribe'] = transcription
         tools = []
         for spec in TOOLS.values():
             needs = spec.requires({})
@@ -93,6 +111,9 @@ class ToolTasks(ToolTaskLifecycle):
             for capability, choices in entry['models'].items():
                 for choice in choices:
                     config = next(item for item in served[capability] if item['id'] == choice['id'])
+                    if capability == 'audio.transcribe':
+                        choice.update(ready=config['ready'], availability=config['availability'])
+                        continue
                     private = self.configs.resolve(config['id'], config['kind'])
                     request = tool_request(private, capability)
                     if request:
@@ -118,6 +139,8 @@ class ToolTasks(ToolTaskLifecycle):
 
     def _model(self, capability, chosen):
         candidates = self.providers().get(capability, [])
+        if capability == 'audio.transcribe' and not chosen:
+            candidates = self._transcription_candidates(candidates)
         public = next((item for item in candidates if item['id'] == chosen), None) if chosen else (candidates[0] if candidates else None)
         if public is None:
             raise MissingToolModelError(capability)

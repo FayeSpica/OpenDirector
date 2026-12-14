@@ -6,6 +6,7 @@ import type {
   CanvasToolId,
   ToolCapabilities,
   ToolField,
+  ToolModelChoice,
   ToolParameters,
 } from "../features/media-tools/toolCatalog.ts";
 import { dataUrlToBlob } from "../features/library/downloadAssets.ts";
@@ -48,7 +49,7 @@ export interface ToolCatalogEntry {
   parametersConfirmed: boolean;
   fields: ToolField[];
   requires: { capability: string; label: string }[];
-  models: Record<string, { id: string; label: string }[]>;
+  models: Record<string, ToolModelChoice[]>;
 }
 
 export interface ToolTaskOutput {
@@ -190,6 +191,7 @@ export function useToolCatalog(connected: boolean, revision: unknown, t: Transla
       if (query !== revisionRef.current) return;
       setCatalog(next);
       setError("");
+      return next.tools;
     } catch (failure) {
       if (query !== revisionRef.current) return;
       setCatalog(undefined);

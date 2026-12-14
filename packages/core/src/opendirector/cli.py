@@ -1078,7 +1078,7 @@ def timeline_import(ctx: typer.Context, file: Path, operation_id: Annotated[UUID
 @group("audio").command("transcribe", help="Transcribe one audio or video asset into text. Speaker segments depend on the model. Query the returned task ID.")
 def audio_transcribe(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
                      operation_id: Annotated[UUID, typer.Option()],
-                     model: Annotated[UUID | None, typer.Option(help='Speech recognition model configuration ID; uses the first matching model when omitted.')] = None):
+                     model: Annotated[UUID | None, typer.Option(help='Speech recognition model configuration ID; prefers a ready model when omitted.')] = None):
     client = ctx.obj
     client.command = ctx.command_path
     if client.live:
