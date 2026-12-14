@@ -307,14 +307,11 @@ class LocalInferenceBackend:
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
+        image_adapter = None
+        entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
         if recipe['id'] == 'moss-transcribe-diarize':
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
-        else:
-            entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
-        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
-                     '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
-        image_adapter = None
-        if recipe['id'] == 'moss-image-sft' and recipe.get('accelerated', True):
+        elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
             path = self.root / 'adapters' / recipe['id'] / adapter['file']
             if recipe.get('accelerated') or path.exists() or path.is_symlink():
@@ -322,9 +319,11 @@ class LocalInferenceBackend:
                     with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:
                         log.write(f"Invalid adapter file: {adapter['file']}\n")
                     raise local_error('local_model_start')
-                arguments[arguments.index('-m'):arguments.index('serve')] = [
-                    str(WORKER.parent / 'local_sft' / 'serve.py'), str(path.absolute())]
+                entrypoint = [str(WORKER.parent / 'local_moss_image' / 'serve.py'),
+                              str(path.absolute()), adapter['sha256']]
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
+        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
+                     '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)

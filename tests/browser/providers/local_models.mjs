@@ -179,41 +179,51 @@ try {
     const filter = page.getByRole("checkbox", {
       name: zh ? "支持加速 LoRA" : "Supports LoRA acceleration",
     });
-    const turbo = dialog.getByRole("switch", { name: zh ? "加速 LoRA" : "Turbo LoRA" });
+    const sft = cards.filter({ hasText: "MOSS-Image-SFT" });
+    const card = cards.filter({ hasText: "MOSS-Image-Base" });
+    const switchName = { name: zh ? "加速 LoRA" : "Turbo LoRA" };
+    const sftTurbo = sft.getByRole("switch", switchName);
+    const baseTurbo = card.getByRole("switch", switchName);
     if (zh) {
       const reload = page.locator(".cw-library-reload");
       await fetch(base + "/api/local-model-test/adapter/false", { method: "POST", headers });
       await reload.click();
-      await dialog.locator('.cw-lora input:disabled').waitFor();
+      await sft.locator('.cw-lora input:disabled').waitFor();
+      assert.ok(await baseTurbo.isChecked());
       await filter.check();
-      await cards.getByRole("button", { name: "部署模型", exact: true }).click();
+      await sft.getByRole("button", { name: "部署模型", exact: true }).click();
       const submitted = page.waitForRequest(r => r.url().endsWith("/moss-image-sft/actions"));
       await dialog.getByRole("button", {name:"下载并启动",exact:true}).click();
       assert.equal((await submitted).postDataJSON().accelerated, undefined);
       await dialog.getByRole("button", {name:"完成",exact:true}).click();
-      await cards.getByRole("button", {name:"停止模型",exact:true}).click();
-      await cards.getByRole("button", {name:"启动模型",exact:true}).waitFor();
+      await sft.getByRole("button", {name:"停止模型",exact:true}).click();
+      await sft.getByRole("button", {name:"启动模型",exact:true}).waitFor();
       await fetch(base + "/api/local-model-test/adapter/true", { method: "POST", headers });
       await reload.click();
-      await dialog.locator('.cw-lora input:enabled').waitFor();
-      assert.ok(await turbo.isChecked());
+      await sft.locator('.cw-lora input:enabled').waitFor();
+      assert.ok(await sftTurbo.isChecked());
       const state = await fetch(base + "/api/local-models", { headers }).then(r => r.json());
       const id = state.deployments.find(d => d.recipeId === "moss-image-sft").id;
       assert.ok((await fetch(base + "/api/local-models/" + id, {method:"DELETE",headers})).ok);
       await reload.click();
-      await cards.getByRole("button", {name:"部署模型",exact:true}).waitFor();
+      await sft.getByRole("button", {name:"部署模型",exact:true}).waitFor();
       await filter.uncheck();
     }
-    assert.ok(await turbo.isChecked());
+    assert.ok(await sftTurbo.isChecked());
     await filter.check();
-    assert.equal(await cards.count(), 1);
-    assert.match(await cards.innerText(), /MOSS-Image-SFT/);
-    await turbo.uncheck();
-    await cards.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
-    assert.ok(!(await turbo.isChecked()));
-    await turbo.check();
+    assert.equal(await cards.count(), 2);
+    assert.ok(await baseTurbo.isChecked());
+    await baseTurbo.uncheck();
+    assert.ok(await sftTurbo.isChecked());
+    await baseTurbo.check();
+    await sftTurbo.uncheck();
+    assert.ok(await baseTurbo.isChecked());
+    await sft.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
+    const setupTurbo = dialog.getByRole("switch", switchName);
+    assert.ok(!(await setupTurbo.isChecked()));
+    await setupTurbo.check();
     await dialog.locator(".cw-local-back").click();
-    assert.ok(await turbo.isChecked());
+    assert.ok(await sftTurbo.isChecked());
     await filter.uncheck();
     const first = await cards.first().boundingBox();
     const last = await cards.last().boundingBox();
@@ -317,9 +327,6 @@ try {
       .click();
     if (evidence)
       await page.screenshot({ path: `${evidence}/models-${locale}.png` });
-    const card = page
-      .locator(".cw-local-card")
-      .filter({ hasText: "MOSS-Image-Base" });
     await fetch(base + "/api/local-model-test/hold", {
       method: "POST",
       headers,
@@ -334,6 +341,7 @@ try {
         name: zh ? "部署 MOSS-Image-Base" : "Set up MOSS-Image-Base",
       })
       .waitFor();
+    assert.ok(await dialog.getByRole("switch", switchName).isChecked());
     const facts = page.locator(".cw-omni-models .cw-local-facts");
     const runtimeSpace = facts.locator("div").filter({ has: page.getByText(zh ? "推理环境可用空间" : "Free space for inference environment", { exact: true }) });
     const weightsSpace = facts.locator("div").filter({ has: page.getByText(zh ? "模型权重可用空间" : "Free space for model weights", { exact: true }) });

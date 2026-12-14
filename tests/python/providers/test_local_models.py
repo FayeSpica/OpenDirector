@@ -146,11 +146,16 @@ def deploy(client, recipe='moss-image-base'):
     return wait_state(client, value['id'], 'ready')
 
 
-def test_sft_profile_comes_from_running_service_only(tmp_path):
+@pytest.fixture(params=['moss-image-base', 'moss-image-sft'])
+def moss_recipe(request: pytest.FixtureRequest) -> dict[str, object]:
+    return next(recipe for recipe in load_catalog()['models'] if recipe['id'] == request.param)
+
+
+def test_moss_profile_comes_from_running_service_only(tmp_path, moss_recipe):
     with application(tmp_path) as (client, service, _):
-        record = deploy(client, 'moss-image-sft')
+        record = deploy(client, moss_recipe['id'])
         process = service.processes[record['id']]
-        process.image_adapter = service.recipes['moss-image-sft']['optionalAdapter']
+        process.image_adapter = moss_recipe['optionalAdapter']
         config_id = record['configId']
         assert service.configs.resolve(config_id, 'image', require_running=True)['imageAdapter']
         assert 'imageAdapter' not in service.configs.resolve(config_id, 'image')
@@ -159,13 +164,17 @@ def test_sft_profile_comes_from_running_service_only(tmp_path):
         assert 'imageAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
 
 
-def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
+@pytest.mark.parametrize('missing', [False, True])
+def test_invalid_moss_adapter_blocks_launch(tmp_path, monkeypatch, moss_recipe, missing):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
     backend = LocalInferenceBackend(tmp_path)
-    recipe = load_catalog()['models'][0]
+    recipe = moss_recipe
     path = backend.root / 'adapters' / recipe['id'] / recipe['optionalAdapter']['file']
     path.parent.mkdir(parents=True)
-    path.write_bytes(b'truncated')
+    if missing:
+        recipe['accelerated'] = True
+    else:
+        path.write_bytes(b'truncated')
     snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
     snapshot.mkdir(parents=True)
     backend.open()
@@ -177,30 +186,36 @@ def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
         asyncio.run(backend.close())
 
 
-@pytest.mark.parametrize('index, enabled, choice', [(0, True, None), (0, True, False), (0, True, True),
-                                                    (0, False, None), (1, True, None)])
-def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, monkeypatch, index, enabled, choice):
+@pytest.mark.parametrize('enabled, choice', [(True, None), (True, False), (True, True), (False, None)])
+def test_moss_launcher_uses_matching_adapter(tmp_path, monkeypatch, moss_recipe, enabled, choice):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
     backend = LocalInferenceBackend(tmp_path)
-    sft = load_catalog()['models'][0]
-    path = backend.root / 'adapters' / sft['id'] / sft['optionalAdapter']['file']
+    recipe = moss_recipe
+    if recipe['id'] == 'moss-image-base':
+        filename = 'moss_base_4step_rank_64_lora.safetensors'
+        digest = 'db014c27ca4fe0d63c7bed56d3dcd69a91bae07d83aeb34f5286483272502fe4'
+        adapter_id = 'lvladikov-base-4step-r64'
+    else:
+        filename = 'moss_sft_4step_rank_64_lora.safetensors'
+        digest = 'ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767'
+        adapter_id = 'lvladikov-4step-r64'
+    path = backend.root / 'adapters' / recipe['id'] / filename
     if enabled:
         path.parent.mkdir(parents=True)
         with path.open('wb') as file:
-            file.truncate(sft['optionalAdapter']['bytes'])
-    recipe = load_catalog()['models'][index]
+            file.truncate(594633632)
     snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
     snapshot.mkdir(parents=True)
     if choice is not None:
         recipe = {**recipe, 'accelerated': choice}
-    distilled = index == 0 and enabled and choice is not False
+    distilled = enabled and choice is not False
 
     async def create(*args, env, **kwargs):
-        assert str(path) not in env.values()
+        assert str(path) not in env.values() and digest not in env.values()
         entry = args[args.index('serve') + 4:args.index(str(snapshot))]
         if distilled:
-            assert Path(entry[0]).parts[-2:] == ('local_sft', 'serve.py')
-            assert entry[1:] == (str(path), 'serve')
+            assert Path(entry[0]).parts[-2:] == ('local_moss_image', 'serve.py')
+            assert entry[1:] == (str(path), digest, 'serve')
         else:
             assert entry == ('-m', 'vllm_omni.entrypoints.cli.main', 'serve')
         stdout = asyncio.StreamReader()
@@ -213,7 +228,7 @@ def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, 
         process = asyncio.run(backend.launch(recipe, snapshot))
         process.log.close()
         if distilled:
-            assert process.image_adapter == {'id': 'lvladikov-4step-r64', 'sampling': {
+            assert process.image_adapter == {'id': adapter_id, 'sampling': {
                 'num_inference_steps': 4, 'guidance_scale': 1.0, 'flow_shift': 5.0}}
         else:
             assert process.image_adapter is None
@@ -914,7 +929,7 @@ class FixtureEngine:
     catalog_revision = 0
 
     def __init__(self, recipe: Recipe, config_id: str | None = None) -> None:
-        self.recipe = replace(recipe, id='fixture-image', engine='fixture', backend='cpu',
+        self.recipe = replace(recipe, id='fixture-image', engine='fixture', backend='cpu', acceleration=None,
                               actions=('start', 'stop'))
         self.config_id = config_id
         self.state = 'ready'
@@ -974,6 +989,7 @@ def test_engine_restricts_library_actions_before_dispatch(tmp_path: Path) -> Non
         registry.engines += (extra,)
         models = client.get('/api/local-models/inventory').json()['models']
         options = next(model['recipes'] for model in models if model['modelId'] == recipe.model_id)
+        assert [item.get('acceleration') for item in options] == ['missing', None]
         assert [item['actions'] for item in options] == [['deploy', 'start', 'stop', 'restart', 'remove'], ['start', 'stop']]
         url = '/api/local-models/recipes/fixture-image/actions'
         assert client.post(url, json={'action': 'deploy'}).status_code == 422
@@ -982,9 +998,9 @@ def test_engine_restricts_library_actions_before_dispatch(tmp_path: Path) -> Non
         assert not backend.downloads
 
 
-def test_sft_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypatch):
+def test_moss_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypatch, moss_recipe):
     backend = FakeBackend(tmp_path)
-    recipe = load_catalog()['models'][0]
+    recipe = moss_recipe
     path = backend.root / 'adapters' / recipe['id'] / recipe['optionalAdapter']['file']
     path.parent.mkdir(parents=True)
     with path.open('wb') as f:
@@ -997,7 +1013,7 @@ def test_sft_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypat
         return await launch(recipe, snapshot)
 
     monkeypatch.setattr(backend, 'launch', capture)
-    route = '/api/local-models/recipes/moss-image-sft/actions'
+    route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
     with application(tmp_path, backend) as (client, service, _):
         response = client.post(route, json={'action': 'deploy', 'accelerated': False})
         assert response.status_code == 200, response.text
@@ -1010,11 +1026,13 @@ def test_sft_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypat
         assert client.post(route, json={'action': 'start', 'deploymentId': key, 'accelerated': True}).is_success
         assert wait_state(client, key, 'ready')['accelerated'] is True
         assert seen == [False, True]
-        assert client.post(route.replace('sft', 'base'), json={'action': 'deploy', 'accelerated': True}).status_code == 422
+        other = 'moss-image-base' if recipe['id'] == 'moss-image-sft' else 'moss-image-sft'
+        response = client.post(f'/api/local-models/recipes/{other}/actions', json={'action': 'deploy', 'accelerated': True})
+        assert response.status_code == 422
 
 
-def test_sft_missing_adapter_rejects_acceleration(tmp_path):
+def test_moss_missing_adapter_rejects_acceleration(tmp_path, moss_recipe):
     with application(tmp_path) as (client, _, backend):
-        route = '/api/local-models/recipes/moss-image-sft/actions'
+        route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
         assert client.post(route, json={'action': 'deploy', 'accelerated': True}).status_code == 422
         assert not backend.launched
