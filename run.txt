@@ -1,0 +1,39 @@
+OpenDirector 511f1802f5c8642d508660d8f25014dd600eb1a0
+transcript required 
+Auto ID, regeneration and override verified
+succeeded e2629dfd-310d-50fe-9143-c2f9b4290890 {
+  assetId: '2cf7f7f5-215c-5d59-91bd-0c5a81289a9d',
+  revision: 1,
+  fingerprint: 'sha256:1375a7e94a6e486574d6ec12273eaadd3f3bda7557bcbc98a83e8701c092defb',
+  kind: 'audio'
+} 清晨，阳光洒在安静的湖面上。 {
+  connectionId: '3c379b2b4baa289960607c12ab9096dc669f8d411894c8ed305692b3d13e95f5',
+  voiceId: 'willow',
+  name: 'Willow',
+  source: 'uploaded',
+  hasReferenceAudio: true,
+  embeddingDim: null,
+  refText: "Welcome to OpenDirector. Let's bring your story to life."
+} willow
+play 28422
+reloaded Willow
+Stored override on isolated service
+Willow_local-breeze-sample-08_1797271829.safetensors
+voice_list ['default', 'maple', 'willow']
+voice_create without consent field aspen 你好，欢迎使用开源视频创作工具。
+voice_list ['aspen', 'default', 'maple', 'willow']
+local ID generated
+local intercepted submit checked
+narrow [ 454, 454 ]
+zh-CN local-b46a6518-d22c-4197-9963-49bbf977c9b3 edit and reopen ok
+local intercepted submit checked
+narrow [ 454, 454 ]
+en-US local-8a696c5a-a97f-4100-9e6f-0962be924585 edit and reopen ok
+stream,h264,0.000000,36.560000
+stream,aac,28.379000,3.802667
+1375a7e94a6e486574d6ec12273eaadd3f3bda7557bcbc98a83e8701c092defb  result.mp3
+ff5579ba357fc0cdd1968f0342aadc4a7fb63700fcdc43a5a40e1485356a8c80  form.mp4
+37b60031b78e3980e5145d50dae1235914617bf2afa32c3cdd50872649d8269a  form.png
+4fc4fb9f60c2777ec2b76db3fb03ae1ce55b1b82c25f246850d8eac8d868507a  english-form.png
+6d6495c4f51c40aeb8df12416ef5c2d21be984f3c0ebec924df4c1f58104b0c9  empty.png
+8507ef890642631c2ae2fd2d272f78d3a15a3f896a296c8c625b714b3890aeb5  willow.png
