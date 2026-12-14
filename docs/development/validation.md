@@ -255,6 +255,10 @@ python -m pytest tests -q -ra -m nightly
 
 Initial classification: deterministic CLI discovery is ready; native-runtime subprocess/gateway integration is merge; opt-in installed DeepSeek/JiuwenSwarm engine and media acceptance is nightly, retaining existing environment skips. The dedicated bundled OpenCode regression against a local mock model remains unchanged regardless of marks. Unmarked cases stay in the transitional ready subset and the flake watchlist is unchanged; these initial modules do not establish completed suite-wide classification.
 
+三维白模测试在 `ready` 层保留每种容器和帧率的代表组合、两种时间戳抖动场景及人物帧超限拒绝。其余组合、另外两种抖动场景和内存峰值测试标记为 `nightly`。当前 PR 仍执行全部 CPU 用例。
+
+Video blockout keeps each container and frame rate represented in `ready`, along with two timestamp jitter cases and rejection above the person-frame limit. The other combinations, two more jitter cases, and the peak memory test carry the `nightly` mark. PRs still run the full CPU suite.
+
 ## 输入数量与助手参数 / Input counts and assistant parameters
 
 火山 Seedance 的生成能力查询应使用配置前缀下的 `/contents/generations/tasks`，包含文生视频和图生视频；未检查网关时状态保持 unknown，不能显示为适配器未匹配，也不能宣称真实生成已通过。运行 `python -m pytest tests/test_ark_availability.py tests/test_creation_parameters.py -k 'ark or seedance' -q`，核对 JSON 参数名、首帧用途、路由前缀及实际任务提交。该生成路径不代表独立视频工具已具备 Ark 适配器。
