@@ -721,7 +721,7 @@ def test_unresponsive_comfy_process_keeps_its_files(
     process.wait.side_effect = subprocess.TimeoutExpired('comfy', 30)
     manager.supervisor._process = process
     monkeypatch.setattr(manager.supervisor, 'healthy', lambda *args, **kwargs: False)
-    monkeypatch.setattr(manager.supervisor, '_root_pids', lambda: [])
+    monkeypatch.setattr(manager.supervisor, 'runtime_pids', lambda: [])
     monkeypatch.setattr(supervisor, '_terminate', Mock())
     monkeypatch.setattr('opendirector.local_h3.manager.save_root', Mock())
     with pytest.raises(LocalH3Error) as blocked:
@@ -743,7 +743,7 @@ def test_comfy_preserves_files_when_the_runtime_stays_running(
     monkeypatch.setattr(manager.supervisor, 'stop', lambda: False)
     monkeypatch.setattr(manager.supervisor, 'stop_all', lambda: 0)
     monkeypatch.setattr(manager.supervisor, 'running', lambda: Mock() if reachable else None)
-    monkeypatch.setattr(manager.supervisor, '_root_pids', lambda: [] if reachable else [4242])
+    monkeypatch.setattr(manager.supervisor, 'runtime_pids', lambda: [] if reachable else [4242])
     monkeypatch.setattr('opendirector.local_h3.manager.save_root', Mock())
     marker = manager.root / 'runtime' / 'marker'
     marker.parent.mkdir(parents=True)

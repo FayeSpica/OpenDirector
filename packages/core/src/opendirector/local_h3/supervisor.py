@@ -360,7 +360,7 @@ class Supervisor:
         if not pending:
             return 0
         stopped = 1 if self.stop() else 0
-        for pid in self._root_pids() or ():
+        for pid in self.runtime_pids() or ():
             if pid == os.getpid():
                 continue
             _terminate(pid)
@@ -372,11 +372,11 @@ class Supervisor:
     def require_stopped(self) -> None:
         if self._process is not None and self._process.poll() is None:
             raise LocalH3Error('local_model_busy')
-        pids = self._root_pids()
+        pids = self.runtime_pids()
         if pids is None or self.running() is not None or any(pid != os.getpid() for pid in pids):
             raise LocalH3Error('local_model_busy')
 
-    def _root_pids(self) -> list[int] | None:
+    def runtime_pids(self) -> list[int] | None:
         """Process ids whose command line points at this root's ComfyUI entry."""
         if os.name != 'nt':
             output = _command_output(['pgrep', '-f', f'{self.layout.root}.*main.py'], timeout=10)
