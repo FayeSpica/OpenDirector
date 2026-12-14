@@ -1070,3 +1070,33 @@ def test_moss_missing_adapter_rejects_acceleration(tmp_path, moss_recipe):
         route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
         assert client.post(route, json={'action': 'deploy', 'accelerated': True}).status_code == 422
         assert not backend.launched
+
+
+def test_cuda_catalog_keeps_metal_visible_without_authorizing_metal(tmp_path, monkeypatch):
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, MODEL
+    from opendirector import local_hardware
+
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    with application(tmp_path, backend) as (client, service, _):
+        service.device.update(platform='Linux', arch='x86_64', supported=True)
+        models = client.get('/api/local-models/catalog').json()['models']
+        assert client.get('/api/local-models/inventory').json()['models'] == models
+        assert client.get('/api/local-models?library=true').json()['library'] == models
+        metal = [r for model in models for r in model['recipes'] if r['backend'] == 'metal']
+        assert {r['id'] for r in metal} == {item['id'] for item in load_catalog()['models']}
+        assert not any(r['platformSupported'] for r in metal)
+        cuda = [r for model in models for r in model["recipes"] if r["backend"] == "cuda" and r["platformSupported"]]
+        assert len(cuda) == len(metal) == 5
+        sft, = [model for model in models if model['modelId'] == MODEL]
+        assert {r['backend']: r['platformSupported'] for r in sft['recipes']} == {'cuda': True, 'metal': False}
+        assert client.post('/api/local-models/recipes/moss-image-base/actions',
+                           json={'action': 'deploy'}).status_code == 409
+        assert client.post('/api/local-models', json={'recipeId': 'moss-image-sft'}).status_code == 409
+        assert not service.records
+
+
+
+@pytest.fixture(autouse=True)
+def isolated_h3_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))

@@ -61,7 +61,7 @@ def _adapter_rules(config):
         return rules
     if (kind == 'image' and config.get('protocol') == 'openai'
             and config.get('connectionType') == 'self_hosted'
-            and model in {'OpenMOSS-Team/MOSS-Image-Base', 'OpenMOSS-Team/MOSS-Image-SFT'}):
+            and model in {'OpenMOSS-Team/MOSS-Image-Base', 'OpenMOSS-Team/MOSS-Image-SFT', 'moss-image-sft-8step'}):
         rules.update(profile='vllm-omni-moss-image', allowedKinds=['text'], maxImages=0)
         return rules
     if is_moss_image(config):
