@@ -191,6 +191,17 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     modelsByKind: { video: ["happywan", "happywan-prime"] },
   },
   {
+    id: "runninghub",
+    logoOrganization: "RunningHub",
+    name: "RunningHub",
+    kinds: ["video"],
+    url: "https://www.runninghub.cn/openapi/v2",
+    protocol: "runninghub",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["kling-v4.5-preview"] },
+  },
+  {
     id: "kling-video",
     logoOrganization: "KlingAI",
     name: "可灵官方视频",

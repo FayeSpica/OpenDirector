@@ -17,6 +17,7 @@ const protocolLabels: Record<string, MessageKey> = {
   vllm_omni: "models.protocolOption.videos",
   minimax_video_v2: "models.protocolOption.minimaxVideo",
   happywan_video: "models.protocolOption.happywanVideo",
+  runninghub: "models.protocolOption.runninghub",
   kling_video: "models.protocolOption.klingVideo",
   higgsfield_open: "models.protocolOption.higgsfieldOpen",
   opendev_magi: "models.protocolOption.opendevMagi",
@@ -138,6 +139,7 @@ export function ConnectionFields(props: InlineFields | EditorFields) {
   const fieldId = useId();
   const [showKey, setShowKey] = useState(false);
   const inline = props.mode === "inline";
+  const runningHub = !inline && props.value.protocol === "runninghub";
   const value = inline ? props.connection : props.value;
   const auth = inline ? undefined : props.value.authMode;
   const savedKey =
@@ -161,6 +163,7 @@ export function ConnectionFields(props: InlineFields | EditorFields) {
   const keyInput = (
     <input
       id={fieldId + "-key"}
+      aria-describedby={runningHub ? fieldId + "-key-note" : undefined}
       type={showKey ? "text" : "password"}
       disabled={auth === "none"}
       required={auth === "bearer" && !savedKey}
@@ -330,7 +333,7 @@ export function ConnectionFields(props: InlineFields | EditorFields) {
       >
         <div className="cw-model-key-heading">
           <label htmlFor={`${fieldId}-key`}>{t("models.connection.key")}</label>
-          {!bailian && (
+          {!bailian && !runningHub && (
             <label className="cw-model-no-auth">
               <input
                 type="checkbox"
@@ -361,6 +364,14 @@ export function ConnectionFields(props: InlineFields | EditorFields) {
             {showKey ? t("models.service.hide") : t("models.service.show")}
           </button>
         </div>
+        {runningHub && (
+          <p className="cw-model-note" id={fieldId + "-key-note"}>
+            {t("models.service.runninghubKeyNote")}{" "}
+            <a href="https://www.runninghub.cn/call-api/bill-task?tab=keys&type=shared" target="_blank" rel="noopener noreferrer">
+              {t("models.service.runninghubGetKey")}
+            </a>
+          </p>
+        )}
       </fieldset>
     </>
   );
