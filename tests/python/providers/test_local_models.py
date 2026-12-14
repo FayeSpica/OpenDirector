@@ -724,6 +724,7 @@ def prepare_music_files(backend, recipe):
 
 
 def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch):
+    monkeypatch.delenv("TORCHDYNAMO_DISABLE", raising=False)
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     backend = LocalInferenceBackend(tmp_path)
     recipes = {r['id']: r for r in load_catalog()['models']}
@@ -757,6 +758,7 @@ def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch
             process = asyncio.run(backend.launch(recipe, path))
             process.log.close()
         (args, env), (other, other_env) = calls
+        assert "TORCHDYNAMO_DISABLE" not in env and "TORCHDYNAMO_DISABLE" not in other_env
         runtime = backend.root / 'runtimes/yue2-3b'
         assert args[0] == str(runtime / 'bin/python')
         assert args[args.index('--deploy-config') + 1] == str(runtime / 'deploy.yaml')
@@ -849,7 +851,7 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 7
+        assert len(models) == 8
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
