@@ -64,7 +64,13 @@ export function CreateVoiceForm({
     setError("");
     const player = preview.current;
     if (!file || inputIssue || !player) return;
-    const objectUrl = URL.createObjectURL(file);
+    const media = file.slice(0, file.size, "application/octet-stream");
+    const objectUrl = URL.createObjectURL(media);
+    if (!objectUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(objectUrl);
+      setError(t("voiceLibrary.invalidAudio"));
+      return;
+    }
     const controller = new AbortController();
     player.src = objectUrl;
     withMediaDuration(
