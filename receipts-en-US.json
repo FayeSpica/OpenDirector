@@ -1,0 +1,64 @@
+{
+  "jobs": [
+    {
+      "id": "0dc29105-e3cf-57bf-b93a-920b34a23275",
+      "externalTaskId": "26f93500-08cd-44b9-8c95-1dee009a38c8",
+      "execution": {
+        "kind": "video",
+        "durationSeconds": 3,
+        "size": null,
+        "resolution": "480P",
+        "fps": null,
+        "numFrames": null,
+        "numInferenceSteps": null,
+        "guidanceScale": null,
+        "seed": null,
+        "watermark": false,
+        "generateAudio": null
+      },
+      "asset": {
+        "assetId": "c9726bdd-a24d-5714-af15-c83404596cbd",
+        "revision": 1,
+        "fingerprint": "sha256:9becaba8dcd4ac1bb5a698154a60ad425d6684f023480d60b50dc46bd63cbbae",
+        "kind": "video"
+      },
+      "prompt": "Moving color chart"
+    },
+    {
+      "id": "d2418fa3-592c-5ba6-b390-048945c155be",
+      "externalTaskId": "4ed89b1f-d4c0-4f32-9fd4-19531c71d24d",
+      "execution": {
+        "kind": "video",
+        "durationSeconds": 3,
+        "size": null,
+        "resolution": "1080P",
+        "fps": null,
+        "numFrames": null,
+        "numInferenceSteps": null,
+        "guidanceScale": null,
+        "seed": null,
+        "watermark": false,
+        "generateAudio": null
+      },
+      "asset": {
+        "assetId": "40d4a1a5-edb6-58eb-87ad-1593194e0ba7",
+        "revision": 1,
+        "fingerprint": "sha256:77cbfe80556b00ca338c533c0259832e10382594b76f897b54efbfc7af6460a0",
+        "kind": "video"
+      },
+      "sourceDraftJobId": "0dc29105-e3cf-57bf-b93a-920b34a23275",
+      "prompt": "Moving color chart"
+    }
+  ],
+  "results": [
+    {
+      "id": "176e513b-8391-5b8d-b869-645415a98e97",
+      "jobId": "0dc29105-e3cf-57bf-b93a-920b34a23275"
+    },
+    {
+      "id": "477818ff-61b4-5eb9-9a54-1bb0bee0d743",
+      "jobId": "d2418fa3-592c-5ba6-b390-048945c155be"
+    }
+  ],
+  "currentResultId": "477818ff-61b4-5eb9-9a54-1bb0bee0d743"
+}
