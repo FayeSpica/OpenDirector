@@ -180,6 +180,30 @@ try {
       name: zh ? "支持加速 LoRA" : "Supports LoRA acceleration",
     });
     const turbo = dialog.getByRole("switch", { name: zh ? "加速 LoRA" : "Turbo LoRA" });
+    if (zh) {
+      const reload = page.locator(".cw-library-reload");
+      await fetch(base + "/api/local-model-test/adapter/false", { method: "POST", headers });
+      await reload.click();
+      await dialog.locator('.cw-lora input:disabled').waitFor();
+      await filter.check();
+      await cards.getByRole("button", { name: "部署模型", exact: true }).click();
+      const submitted = page.waitForRequest(r => r.url().endsWith("/moss-image-sft/actions"));
+      await dialog.getByRole("button", {name:"下载并启动",exact:true}).click();
+      assert.equal((await submitted).postDataJSON().accelerated, undefined);
+      await dialog.getByRole("button", {name:"完成",exact:true}).click();
+      await cards.getByRole("button", {name:"停止模型",exact:true}).click();
+      await cards.getByRole("button", {name:"启动模型",exact:true}).waitFor();
+      await fetch(base + "/api/local-model-test/adapter/true", { method: "POST", headers });
+      await reload.click();
+      await dialog.locator('.cw-lora input:enabled').waitFor();
+      assert.ok(await turbo.isChecked());
+      const state = await fetch(base + "/api/local-models", { headers }).then(r => r.json());
+      const id = state.deployments.find(d => d.recipeId === "moss-image-sft").id;
+      assert.ok((await fetch(base + "/api/local-models/" + id, {method:"DELETE",headers})).ok);
+      await reload.click();
+      await cards.getByRole("button", {name:"部署模型",exact:true}).waitFor();
+      await filter.uncheck();
+    }
     assert.ok(await turbo.isChecked());
     await filter.check();
     assert.equal(await cards.count(), 1);

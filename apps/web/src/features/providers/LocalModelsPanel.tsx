@@ -477,17 +477,14 @@ export function LocalModelsPanel({
   };
 
   function accelerated(recipe: Selection) {
-    if (!recipe.acceleration) return undefined;
+    if (recipe.acceleration !== "available") return undefined;
     const deployment = deployments.get(recipe.id);
     if (
       deployment?.state === "ready" ||
       (deployment && deploymentBusy(deployment.state))
     )
-      return deployment.accelerated ?? recipe.acceleration === "available";
-    return (
-      recipe.acceleration === "available" &&
-      (acceleration[recipe.id] ?? deployment?.accelerated ?? true)
-    );
+      return deployment.accelerated ?? true;
+    return acceleration[recipe.id] ?? deployment?.accelerated ?? true;
   }
 
   function loraSwitch(recipe: Selection) {
@@ -504,7 +501,7 @@ export function LocalModelsPanel({
           type="checkbox"
           role="switch"
           aria-label={t("localModels.lora")}
-          checked={enabled}
+          checked={enabled ?? false}
           disabled={
             !recipe.platformSupported ||
             missing ||

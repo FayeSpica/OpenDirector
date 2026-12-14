@@ -36,6 +36,16 @@ app = create_app(LocalProjects(root), local_inference_backend=backend)
 original_engines = app.state.local_engines.engines
 
 
+@app.post('/api/local-model-test/adapter/{installed}')
+async def adapter_file(installed: bool):
+    if installed:
+        with path.open('wb') as file:
+            file.truncate(adapter['bytes'])
+    else:
+        path.unlink(missing_ok=True)
+    return {'installed': installed}
+
+
 @app.post('/api/local-model-test/extra')
 async def extra() -> dict[str, bool]:
     registry = app.state.local_engines
