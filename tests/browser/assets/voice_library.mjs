@@ -673,7 +673,7 @@ try {
       await dialog().getByText(/recording\.webm .* 2\.0 /).waitFor();
       const previewPlayer = dialog().locator(".cw-voice-create audio");
       const firstSource = await previewPlayer.getAttribute("src");
-      assert.match(firstSource, /^blob:/);
+      assert.ok(firstSource.startsWith(`blob:${new URL(page.url()).origin}/`));
       assert.equal(
         await page.evaluate(async (url) => (await fetch(url)).headers.get("content-type"), firstSource),
         "application/octet-stream",

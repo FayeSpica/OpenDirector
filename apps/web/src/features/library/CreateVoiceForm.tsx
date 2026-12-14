@@ -66,13 +66,14 @@ export function CreateVoiceForm({
     if (!file || inputIssue || !player) return;
     const media = file.slice(0, file.size, "application/octet-stream");
     const objectUrl = URL.createObjectURL(media);
-    if (!objectUrl.startsWith("blob:")) {
+    const origin = `blob:${window.origin}/`;
+    if (!objectUrl.startsWith(origin)) {
       URL.revokeObjectURL(objectUrl);
       setError(t("voiceLibrary.invalidAudio"));
       return;
     }
     const controller = new AbortController();
-    player.src = objectUrl;
+    player.src = origin + encodeURIComponent(objectUrl.slice(origin.length));
     withMediaDuration(
       { id: objectUrl, kind: "audio", title: file.name, src: objectUrl },
       controller.signal,
