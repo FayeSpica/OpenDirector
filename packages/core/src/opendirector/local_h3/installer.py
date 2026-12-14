@@ -13,6 +13,7 @@ from typing import Callable
 
 import httpx
 
+from opendirector.local_hardware import disk_free_bytes
 from opendirector.local_h3 import catalog, modelscope
 from opendirector.local_h3.errors import LocalH3Error
 
@@ -340,8 +341,7 @@ class Installer:
         if not accept_license:
             raise LocalH3Error('local_h3_license')
         needed = catalog.artifact_bytes(self.model_files(capabilities, reference)) + catalog.EXTRA_BYTES
-        probe = self.layout.root.parent if self.layout.root.parent.exists() else Path.home()
-        if shutil.disk_usage(probe).free < needed:
+        if disk_free_bytes(self.layout.root) < needed:
             raise LocalH3Error('local_h3_space', needed=f'{needed / 1024 ** 3:.0f}')
         self.layout.ensure()
         state = _read_json(self.layout.state)

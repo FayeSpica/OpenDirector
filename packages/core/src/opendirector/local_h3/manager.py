@@ -43,8 +43,7 @@ class LocalH3Manager:
         return catalog.catalog()
 
     def hardware(self, capabilities=None) -> dict:
-        return hardware.checks(capabilities, self.layout.root.parent if self.layout.root.parent.exists()
-                               else self.root)
+        return hardware.checks(capabilities, self.layout.root)
 
     @property
     def layout(self):

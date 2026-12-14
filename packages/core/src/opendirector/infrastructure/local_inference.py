@@ -7,10 +7,8 @@ import os
 from pathlib import Path
 import platform
 import secrets
-import shutil
 import signal
 import socket
-import subprocess
 import sys
 
 from filelock import FileLock, Timeout
@@ -21,19 +19,13 @@ from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 import uvicorn
 
+from opendirector import local_hardware
 from opendirector.domain.providers.local_models import ERRORS, local_error
 
 
 WORKER = Path(__file__).with_name('local_model_worker.py')
 RUNTIME_PROJECT = Path(__file__).parents[1] / 'domain' / 'local-omni-runtime'
 GIB = 1024 ** 3
-
-
-def _free_bytes(path):
-    path = path.resolve()
-    while not path.exists():
-        path = path.parent
-    return shutil.disk_usage(path).free
 
 
 class LocalGatewayServer(uvicorn.Server):
@@ -106,21 +98,17 @@ class LocalInferenceBackend:
         self.gateway_lock = asyncio.Lock()
 
     def disk_space(self):
-        return {'runtimeFreeBytes': _free_bytes(self.runtime), 'weightsFreeBytes': _free_bytes(self.cache)}
+        return {'runtimeFreeBytes': local_hardware.disk_free_bytes(self.runtime),
+                'weightsFreeBytes': local_hardware.disk_free_bytes(self.cache)}
 
     def device(self):
+        host = local_hardware.host()
         mac_version = platform.mac_ver()[0]
-        supported = (platform.system() == 'Darwin' and platform.machine() == 'arm64'
+        supported = (host.system == 'Darwin' and host.arch == 'arm64'
                      and sys.version_info[:2] == (3, 12) and bool(mac_version)
                      and int(mac_version.split('.')[0]) >= 15)
-        memory = None
-        if platform.system() == 'Darwin':
-            try:
-                memory = int(subprocess.check_output(['sysctl', '-n', 'hw.memsize'], timeout=2, stderr=subprocess.DEVNULL))
-            except (OSError, ValueError, subprocess.SubprocessError):
-                pass
-        return {'supported': supported, 'platform': platform.system(), 'arch': platform.machine(),
-                'memoryBytes': memory, **self.disk_space()}
+        return {'supported': supported, 'platform': host.system, 'arch': host.arch,
+                'memoryBytes': host.memory_bytes, **self.disk_space()}
 
     def open(self):
         _private_directory(self.root)
