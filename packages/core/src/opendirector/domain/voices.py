@@ -49,6 +49,10 @@ def voice_error(code, status=422):
     return ProjectError(VOICE_MESSAGES[code], status, code=code)
 
 
+def is_local_breeze(config):
+    return config.get('localRecipeId') == 'breeze-tts-2' and config.get('modelId') == 'BreezeBlue/Breeze-TTS-2'
+
+
 def voice_library_capabilities(config):
     if config.get('kind') != 'audio':
         return None
@@ -73,7 +77,8 @@ def voice_library_capabilities(config):
     fish_speech = name.startswith('fish-speech') or name in {'s2-pro', 'drama-3', 'drama-3-int4'}
     # Explicit served-model families; an arbitrary compatible endpoint is not
     # evidence that the server implements the vLLM voice registry.
-    known = cosyvoice or fish_speech or name.startswith(('moss-tts', 'qwen3-tts', 'fishaudio',
+    breeze = is_local_breeze(config)
+    known = breeze or cosyvoice or fish_speech or name.startswith(('moss-tts', 'qwen3-tts', 'fishaudio',
                              'index-tts', 'indextts', 'omnivoice', 'higgs-audio', 'glm-tts', 'ming-', 'drama3'))
     if not moss and not minimax and not (config.get('connectionType') == 'self_hosted' and known):
         return None
@@ -91,7 +96,7 @@ def voice_library_capabilities(config):
     # Fish Speech (including Drama 3) and Higgs v2 accept plain speech, but
     # require a transcript alongside a registered recording. Higgs v3 accepts
     # both plain speech and a recording without its transcript.
-    transcript = not moss and (registered_transcript or cosyvoice or fish_speech or name.startswith('higgs-audio-v2'))
+    transcript = not moss and (breeze or registered_transcript or cosyvoice or fish_speech or name.startswith('higgs-audio-v2'))
     reference = not moss and (registered_transcript or cosyvoice or name.startswith((
         'moss-tts', 'indextts2', 'indextts-2', 'index-tts2', 'index-tts-2', 'omnivoice', 'fishaudio',
     )))
@@ -110,14 +115,17 @@ def voice_library_capabilities(config):
 
 
 def _scoped(config, provider, capabilities):
-    parsed = urlsplit(config['url'])
-    host = parsed.hostname.lower()
-    if ':' in host: host = '[' + host + ']'
-    port = parsed.port
-    if port and (parsed.scheme, port) not in {('https', 443), ('http', 80)}: host += ':' + str(port)
-    endpoint = urlunsplit((parsed.scheme.lower(), host, parsed.path.rstrip('/'), '', ''))
-    account = hashlib.sha256((config.get('apiKey', '') if config.get('authMode') != 'none' else '').encode()).hexdigest()
-    identity = [provider, config.get('providerId') or config.get('id'), endpoint, config.get('authMode', 'none'), account]
+    if is_local_breeze(config):
+        identity = [provider, str(config.get('id') or config['modelConfigId']), config['localRecipeId']]
+    else:
+        parsed = urlsplit(config['url'])
+        host = parsed.hostname.lower()
+        if ':' in host: host = '[' + host + ']'
+        port = parsed.port
+        if port and (parsed.scheme, port) not in {('https', 443), ('http', 80)}: host += ':' + str(port)
+        endpoint = urlunsplit((parsed.scheme.lower(), host, parsed.path.rstrip('/'), '', ''))
+        account = hashlib.sha256((config.get('apiKey', '') if config.get('authMode') != 'none' else '').encode()).hexdigest()
+        identity = [provider, config.get('providerId') or config.get('id'), endpoint, config.get('authMode', 'none'), account]
     connection = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
     return dict(provider=provider, connectionId=connection, **capabilities)
 

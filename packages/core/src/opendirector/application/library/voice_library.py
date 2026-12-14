@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode, urljoin, urlsplit
 import httpx
 
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.voices import VOICE_CREATE_TEXT_LIMITS, voice_error, voice_library_capabilities, valid_voice_name, voice_incompatibility
+from opendirector.domain.voices import VOICE_CREATE_TEXT_LIMITS, is_local_breeze, voice_error, voice_library_capabilities, valid_voice_name, voice_incompatibility
 from opendirector.domain.providers.zhipu_speech import ZHIPU_CLONE_MODEL, ZHIPU_CLONE_PREVIEW_TEXT, ZHIPU_PRESET_VOICES
 from opendirector.integrations.http_settings import auth_headers, public_target_sync, trust_environment
 from opendirector.integrations.volcengine import endpoint
@@ -333,6 +333,8 @@ class VoiceLibrary:
             raise voice_error('voice_model_unsupported')
         if not valid_voice_name(name): raise voice_error('voice_name_invalid')
         name = name.strip()
+        if is_local_breeze(config) and name.lower() == 'default':
+            raise voice_error('voice_name_taken', 409)
         if capabilities['provider'] == 'vllm_omni' and (not isinstance(consent, str) or not consent.strip()):
             raise voice_error('voice_consent_required')
         for field, value in [('refText', ref_text), ('speakerDescription', speaker_description)]:
@@ -468,7 +470,7 @@ class VoiceLibrary:
         if capabilities is None:
             return
         if not selection and not capabilities['requiresReferenceAudio'] and capabilities['supportsUploadedVoices']:
-            if not voice_id or not capabilities['requiresTranscript']:
+            if not voice_id or not capabilities['requiresTranscript'] or (voice_id == 'default' and is_local_breeze(config)):
                 return
         if not voice_id: raise voice_error('voice_reference_required')
         if voice_id == 'default' and capabilities['requiresReferenceAudio']: raise voice_error('voice_reference_required')

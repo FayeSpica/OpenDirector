@@ -61,12 +61,17 @@ model picker. Stopped entries can be started from that picker and become selecta
 once ready. Managed connections are edited and removed on the Local models page.
 Removing a deployment keeps its cached weights for later setup.
 
-For speech without a reference recording, deploy **Breeze-TTS-2** on Apple
-Silicon. Select it in the audio model picker, keep the default voice, and
-enter English or Chinese text. The checkpoint includes its audio tokenizer
-(about 7.7 GB total). This profile does not expose voice cloning or style
-instructions. Review the [model license](https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE)
-before use.
+Select **Breeze-TTS-2** in an audio node on Apple Silicon. The download
+includes the audio tokenizer and totals about 7.7 GB. Review the
+[model license](https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE).
+Keep the default voice for ordinary English or Chinese speech.
+
+To clone a voice, open **Voice library**, then **My voices** and **Create voice**.
+Upload a recording you have permission to use. Enter its exact transcript,
+a voice name other than `default`, and the consent recording ID. After creation,
+enter the new lines in **Text to read** and select **Generate**.
+Reuse the voice in other projects on the same local deployment. If you delete
+the voice, select another voice before generating again.
 
 MOSS-TTS-Nano also needs MOSS-Audio-Tokenizer-Nano; both are downloaded. Add a
 reference recording in the existing voice library and choose a compatible voice

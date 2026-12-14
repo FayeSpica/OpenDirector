@@ -292,10 +292,6 @@ class LocalInferenceBackend:
         voices = _private_directory(_private_directory(self.root / 'voices') / recipe['id'])
         env.update(VLLM_API_KEY=token, HF_HUB_OFFLINE='1', SPEAKER_SAMPLES_DIR=str(voices))
         args = list(recipe['args'])
-        if recipe['id'] == 'breeze-tts-2':
-            # Breeze compiles the long-text and reference encoders even in eager mode.
-            env['TORCHDYNAMO_DISABLE'] = '1'
-            args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
         overrides = {}
         if '--hf-overrides' in args:
             index = args.index('--hf-overrides')
@@ -313,6 +309,10 @@ class LocalInferenceBackend:
             port = reservation.getsockname()[1]
         if recipe['id'] == 'moss-transcribe-diarize':
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
+        elif recipe['id'] == 'breeze-tts-2':
+            env['TORCHDYNAMO_DISABLE'] = '1'
+            args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
+            entrypoint = [str(WORKER.parent / 'local_breeze' / 'serve.py')]
         else:
             entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
         arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
