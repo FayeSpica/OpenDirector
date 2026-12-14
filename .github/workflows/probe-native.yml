@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  cold:
+  compare:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -21,161 +21,45 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
-      - name: Install media and runtime tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg bubblewrap ripgrep
-          rg --version
-          ffmpeg -version
-          ffprobe -version
-          ffmpeg -hide_banner -encoders 2>&1 | grep 'libx264 '
-      - id: install
-        name: Install locked dependencies
-        run: |
-          git rev-parse HEAD
-          node --version
-          npm --version
-          python --version
-          python -m pip install -v -r requirements.txt
-          npm exec --no -- opencode --version
-          python -m pip check
-      - name: Bundled OpenCode model gateway regression
-        if: always() && steps.install.outcome == 'success'
-        timeout-minutes: 5
+      - run: true
+      - id: old
         env:
-          OPENDIRECTOR_REAL_CLI: '1'
-        run: python -m pytest tests/python/agent/test_native_runtime.py tests/python/agent/test_agent_visual_gate.py -k real_opencode -m cpu -q -ra --durations=50 --junitxml=test-results/bundled-opencode.xml --ci-profile=test-results/bundled-opencode.json
-      - name: Restore Node CLIs
-        id: node-cache
-        if: always() && steps.install.outcome == 'success'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/visual-harness-clis
-          key: harness-node-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('scripts/ci/native-harness/package.json', 'scripts/ci/native-harness/package-lock.json', 'scripts/ci/native-harness/install.sh') }}
-      - name: Restore JiuwenSwarm
-        id: python-cache
-        if: always() && steps.install.outcome == 'success'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/visual-jiuwen
-          key: harness-python-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.python.outputs.python-version }}-${{ steps.python.outputs.python-path }}-${{ hashFiles('scripts/ci/native-harness/requirements.in', 'scripts/ci/native-harness/requirements.lock', 'scripts/ci/native-harness/install.sh') }}
-      - id: harness-install
+          NODE_KEY: harness-node-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('scripts/ci/native-harness/package.json', 'scripts/ci/native-harness/package-lock.json', 'scripts/ci/native-harness/install.sh') }}
+          PYTHON_KEY: harness-python-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.python.outputs.python-version }}-${{ steps.python.outputs.python-path }}-${{ hashFiles('scripts/ci/native-harness/requirements.in', 'scripts/ci/native-harness/requirements.lock', 'scripts/ci/native-harness/install.sh') }}
+        run: |
+          echo "node=$NODE_KEY" >> "$GITHUB_OUTPUT"
+          echo "python=$PYTHON_KEY" >> "$GITHUB_OUTPUT"
+      - run: sed -i 's/0.166.0/0.166.1/g' scripts/ci/native-harness/package-lock.json
+      - id: newnode
+        env:
+          NODE_KEY: harness-node-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('scripts/ci/native-harness/package.json', 'scripts/ci/native-harness/package-lock.json', 'scripts/ci/native-harness/install.sh') }}
+          PYTHON_KEY: harness-python-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.python.outputs.python-version }}-${{ steps.python.outputs.python-path }}-${{ hashFiles('scripts/ci/native-harness/requirements.in', 'scripts/ci/native-harness/requirements.lock', 'scripts/ci/native-harness/install.sh') }}
+        run: |
+          echo "node=$NODE_KEY" >> "$GITHUB_OUTPUT"
+          echo "python=$PYTHON_KEY" >> "$GITHUB_OUTPUT"
+      - run: git restore scripts/ci/native-harness/package-lock.json && sed -i 's/workswarm==0.2.8/workswarm==0.2.9/' scripts/ci/native-harness/requirements.lock
+      - id: newpython
+        env:
+          NODE_KEY: harness-node-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('scripts/ci/native-harness/package.json', 'scripts/ci/native-harness/package-lock.json', 'scripts/ci/native-harness/install.sh') }}
+          PYTHON_KEY: harness-python-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.python.outputs.python-version }}-${{ steps.python.outputs.python-path }}-${{ hashFiles('scripts/ci/native-harness/requirements.in', 'scripts/ci/native-harness/requirements.lock', 'scripts/ci/native-harness/install.sh') }}
+        run: |
+          echo "node=$NODE_KEY" >> "$GITHUB_OUTPUT"
+          echo "python=$PYTHON_KEY" >> "$GITHUB_OUTPUT"
+      - name: Check lock isolation
+        run: |
+          test '${{ steps.old.outputs.node }}' != '${{ steps.newnode.outputs.node }}'
+          test '${{ steps.old.outputs.python }}' = '${{ steps.newnode.outputs.python }}'
+          test '${{ steps.old.outputs.node }}' = '${{ steps.newpython.outputs.node }}'
+          test '${{ steps.old.outputs.python }}' != '${{ steps.newpython.outputs.python }}'
+          git restore scripts/ci/native-harness/requirements.lock
+      - id: baseline
         name: Install native Harness test tools
-        if: always() && steps.install.outcome == 'success'
         timeout-minutes: 8
-        env:
-          NODE_HIT: ${{ steps.node-cache.outputs.cache-hit }}
-          PYTHON_HIT: ${{ steps.python-cache.outputs.cache-hit }}
-        run: bash scripts/ci/native-harness/install.sh
-      - name: Save Node CLIs
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/experiment/native-ci-cache-1215' && steps.harness-install.outcome == 'success' && steps.node-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/visual-harness-clis
-          key: ${{ steps.node-cache.outputs.cache-primary-key }}
-      - name: Save JiuwenSwarm
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/experiment/native-ci-cache-1215' && steps.harness-install.outcome == 'success' && steps.python-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/visual-jiuwen
-          key: ${{ steps.python-cache.outputs.cache-primary-key }}
-      - name: Native Harness visual regression
-        if: always() && steps.harness-install.outcome == 'success'
-        timeout-minutes: 10
-        env:
-          OPENDIRECTOR_HARNESS_CI: '1'
-        run: >-
-          python -m pytest tests/python/agent/test_agent_visual_gate.py::test_harness_native_visual_input -m cpu -q -ra
-          --basetemp "$RUNNER_TEMP/harness-visual-pytest"
-          --junitxml=test-results/harness-visual.xml --ci-profile=test-results/harness-visual.json
-      - name: Upload native CLI timing evidence / 上传原生 CLI 耗时证据
-        if: always() && steps.install.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: python-native-evidence-${{ github.run_attempt }}
-          path: test-results/
-          retention-days: 14
-          if-no-files-found: warn
-
-  warm:
-    needs: cold
-    if: always()
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        id: node
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        id: python
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: requirements.txt
-      - name: Install media and runtime tools
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg bubblewrap ripgrep
-          rg --version
-          ffmpeg -version
-          ffprobe -version
-          ffmpeg -hide_banner -encoders 2>&1 | grep 'libx264 '
-      - id: install
-        name: Install locked dependencies
-        run: |
-          git rev-parse HEAD
-          node --version
-          npm --version
-          python --version
-          python -m pip install -v -r requirements.txt
-          npm exec --no -- opencode --version
-          python -m pip check
-      - name: Restore Node CLIs
-        id: node-cache
-        if: always() && steps.install.outcome == 'success'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/visual-harness-clis
-          key: harness-node-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('scripts/ci/native-harness/package.json', 'scripts/ci/native-harness/package-lock.json', 'scripts/ci/native-harness/install.sh') }}
-      - name: Restore JiuwenSwarm
-        id: python-cache
-        if: always() && steps.install.outcome == 'success'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/visual-jiuwen
-          key: harness-python-ubuntu22.04-${{ runner.arch }}-${{ runner.temp }}-${{ steps.python.outputs.python-version }}-${{ steps.python.outputs.python-path }}-${{ hashFiles('scripts/ci/native-harness/requirements.in', 'scripts/ci/native-harness/requirements.lock', 'scripts/ci/native-harness/install.sh') }}
-      - id: harness-install
-        name: Install native Harness test tools
-        if: always() && steps.install.outcome == 'success'
-        timeout-minutes: 8
-        env:
-          NODE_HIT: ${{ steps.node-cache.outputs.cache-hit }}
-          PYTHON_HIT: ${{ steps.python-cache.outputs.cache-hit }}
-        run: bash scripts/ci/native-harness/install.sh
-      - name: Native Harness visual regression
-        if: always() && steps.harness-install.outcome == 'success'
-        timeout-minutes: 10
-        env:
-          OPENDIRECTOR_HARNESS_CI: '1'
-        run: >-
-          python -m pytest tests/python/agent/test_agent_visual_gate.py::test_harness_native_visual_input -m cpu -q -ra
-          --basetemp "$RUNNER_TEMP/harness-visual-pytest"
-          --junitxml=test-results/harness-visual.xml --ci-profile=test-results/harness-visual.json
-
-      - name: Repair corrupted caches
-        if: always() && steps.harness-install.outcome == 'success'
-        env:
-          NODE_HIT: 'true'
-          PYTHON_HIT: 'true'
-        run: |
-          test '${{ steps.node-cache.outputs.cache-hit }}' = true
-          test '${{ steps.python-cache.outputs.cache-hit }}' = true
-          echo broken > "$RUNNER_TEMP/visual-harness-clis/node_modules/@openai/codex/bin/codex.js"
-          echo broken > "$RUNNER_TEMP/visual-jiuwen/bin/jiuwenswarm-process"
-          unlink "$RUNNER_TEMP/visual-bin/jiuwenswarm-process"
-          bash scripts/ci/native-harness/install.sh
-          codex --version
-          grep -q 'python' "$RUNNER_TEMP/visual-jiuwen/bin/jiuwenswarm-process"
+          npm install --prefix "$RUNNER_TEMP/visual-harness-clis" --no-audit --no-fund \
+            @openai/codex@0.166.0 @anthropic-ai/claude-code@2.1.220 \
+            opencode-ai@1.19.5 @deepseek-ai/dsh@0.2.2-rc.1
+          python -m venv "$RUNNER_TEMP/visual-jiuwen"
+          "$RUNNER_TEMP/visual-jiuwen/bin/python" -m pip install 'workswarm==0.2.8'
+          ln -s "$RUNNER_TEMP/visual-jiuwen/bin/jiuwenswarm-process" "$RUNNER_TEMP/visual-harness-clis/node_modules/.bin/jiuwenswarm-process"
+          echo "$RUNNER_TEMP/visual-harness-clis/node_modules/.bin" >> "$GITHUB_PATH"
