@@ -14,7 +14,7 @@ from opendirector.agent.context import AgentEvent, RunContext
 from opendirector.agent.tools import AgentTools, parse_query, tools
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.creation.commands import COMMAND_MODELS, CanvasStatusQuery, JobStatusQuery
-from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_text
 
 REFERENCE_IDS = TypeAdapter(Annotated[list[UUID], Field(min_length=1)])
 
@@ -143,6 +143,7 @@ def wait_outcome(name, arguments, value):
 
 
 _LEASE_MUTATION_TOOLS = frozenset({
+    'local_model_control',
     'execute_command',
     'motion_edit',
     'timeline_package_import',
@@ -226,13 +227,15 @@ class ToolGateway:
                     if validated_query is not None else arguments
                 )
                 if _requires_edit_lease(name, arguments):
-                    await asyncio.to_thread(
+                    renewed = await asyncio.to_thread(
                         self.business.projects.renew_agent_turn_lease,
                         self.run.project_id,
                         self.run.session,
                         self.run.directory,
                         still_active=lambda: not self.closed,
                     )
+                    if name == 'local_model_control' and not renewed:
+                        raise ProjectError(contract_text('session_expired'), 409, code='session_expired')
                 if name == 'motion_inspect' and self.motion_inspect_session is None:
                     from opendirector.application.motion.motion_web_render import MotionInspectSession
                     self.motion_inspect_session = MotionInspectSession()

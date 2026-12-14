@@ -15,7 +15,8 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
-from opendirector.domain.providers.local_catalog import model_library
+from opendirector.application.providers.local_engines import LocalAction
+from opendirector.domain.providers.local_catalog import Recipe, model_library
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
@@ -830,3 +831,76 @@ def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.Monkey
         monkeypatch.setattr(backend, 'remove_weights', clean)
         assert client.post(url + '/remove', json=remove).status_code == 204
         clean.assert_awaited_once_with(dependency['modelId'], dependency['revision'])
+
+
+class FixtureEngine:
+    """Second recipe for an existing model, registered only by tests."""
+    catalog_revision = 0
+
+    def __init__(self, recipe: Recipe, config_id: str | None = None) -> None:
+        self.recipe = replace(recipe, id='fixture-image', engine='fixture', backend='cpu',
+                              actions=('start', 'stop'))
+        self.config_id = config_id
+        self.state = 'ready'
+
+    def recipes(self) -> list[Recipe]:
+        return [self.recipe]
+
+    def recipe_for_config(self, config: dict[str, object]) -> str | None:
+        return self.recipe.id if config['id'] == self.config_id else None
+
+    def directories(self) -> dict[str, str]:
+        return {'runtime': '/private/fixture', 'weights': '/private/weights'}
+
+    async def deployment(self, recipe_id: str) -> dict[str, object]:
+        assert recipe_id == self.recipe.id
+        return {'id': 'fixture-install', 'recipeId': recipe_id, 'installed': True,
+                'state': self.state, 'configId': self.config_id}
+
+    async def execute(self, recipe: Recipe, command: LocalAction) -> None:
+        assert recipe == self.recipe
+        assert command.deployment_id == 'fixture-install'
+        self.state = {'stop': 'stopped', 'start': 'ready'}[command.action]
+        self.catalog_revision += 1
+
+
+def test_public_inventory_and_control_use_installed_records_only(tmp_path: Path) -> None:
+    with application(tmp_path) as (client, service, backend):
+        control = '/api/local-models/control'
+        command = dict(action='start', deploymentId='missing', recipeId='moss-image-base')
+        assert client.post(control, json=command).status_code == 409
+        assert client.post(control, json={**command, 'action': 'deploy'}).status_code == 422
+        assert not backend.downloads
+        record = deploy(client)
+        inventory = client.get('/api/local-models/inventory').json()
+        assert str(tmp_path) not in json.dumps(inventory)
+        assert inventory['deployments'][0]['id'] == record['id']
+        response = client.post(control, json={**command, 'action': 'stop', 'deploymentId': record['id']})
+        assert response.json()['deployment']['state'] == 'stopped'
+
+
+def test_windows_arm_does_not_advertise_x64_runtime(tmp_path: Path) -> None:
+    with application(tmp_path) as (client, service, backend):
+        service.device.update(platform='Windows', arch='ARM64', supported=False)
+        models = client.get('/api/local-models/catalog').json()['models']
+        assert not any(r['platformSupported'] for model in models for r in model['recipes'])
+        response = client.post('/api/local-models/recipes/comfyui-h3-lite/actions',
+                               json={'action': 'deploy', 'acceptLicense': True})
+        assert response.status_code == 409
+        assert not backend.downloads
+
+
+def test_engine_restricts_library_actions_before_dispatch(tmp_path: Path) -> None:
+    with application(tmp_path) as (client, service, backend):
+        registry = client.app.state.local_engines
+        _, recipe = registry.resolve('moss-image-base')
+        extra = FixtureEngine(recipe)
+        registry.engines += (extra,)
+        models = client.get('/api/local-models/inventory').json()['models']
+        options = next(model['recipes'] for model in models if model['modelId'] == recipe.model_id)
+        assert [item['actions'] for item in options] == [['deploy', 'start', 'stop', 'restart', 'remove'], ['start', 'stop']]
+        url = '/api/local-models/recipes/fixture-image/actions'
+        assert client.post(url, json={'action': 'deploy'}).status_code == 422
+        assert client.post(url, json={'action': 'remove', 'deploymentId': 'fixture-install'}).status_code == 422
+        assert extra.catalog_revision == 0
+        assert not backend.downloads

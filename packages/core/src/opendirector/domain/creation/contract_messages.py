@@ -3,6 +3,10 @@ import re
 from pydantic_core import PydanticCustomError
 
 CONTRACT_MESSAGES = {
+    'session_expired': (
+        '工程已关闭或会话已过期，请重新打开工程后再试。',
+        'The project was closed or the session expired. Reopen the project and try again.',
+    ),
     'motion_source_limit': (
         '动效 {section} 超过 {limit} 字符上限（当前 {size} 字符）。请缩短内容。',
         'Motion {section} exceeds the {limit} character limit ({size} characters). Shorten the source.',

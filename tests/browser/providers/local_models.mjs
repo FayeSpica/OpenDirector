@@ -461,6 +461,38 @@ try {
       .getByText(zh ? "运行中" : "Running", { exact: true })
       .waitFor();
     await option.click();
+    const extra = await fetch(base + "/api/local-model-test/extra", {method: "POST", headers});
+    assert.ok(extra.ok);
+    await page.getByRole("button", {name: zh ? "设置" : "Settings", exact: true}).first().click();
+    await page.getByRole("button", {name: zh ? "模型接入" : "Model connections", exact: true}).first().click();
+    await page.getByRole("tab", {name: zh ? "本地模型" : "Local models", exact: true}).click();
+    const engines = card.getByRole("combobox");
+    await engines.waitFor();
+    assert.equal(await card.count(), 1);
+    assert.equal(await engines.locator("option").count(), 2);
+    await engines.selectOption("fixture-image");
+    if (evidence) await page.screenshot({path: evidence + "/third-" + locale + ".png"});
+    const remove = {name: zh ? "移除" : "Remove", exact: true};
+    assert.equal(await card.getByRole("button", remove).count(), 0);
+    await card.getByRole("button", {name: zh ? "停止模型" : "Stop model", exact: true}).click();
+    await card.getByText(zh ? "未启动" : "Stopped", {exact: true}).waitFor();
+    await card.getByRole("button", {name: zh ? "查看详情" : "Details", exact: true}).click();
+    const start = page.waitForRequest(request =>
+      request.url().endsWith("/recipes/fixture-image/actions") && request.method() === "POST");
+    await page.getByRole("button", {name: zh ? "启动模型" : "Start model", exact: true}).click();
+    assert.deepEqual((await start).postDataJSON(), {action: "start", deploymentId: "fixture-install"});
+    await page.getByRole("button", {name: zh ? "完成" : "Done", exact: true}).click();
+    await card.getByText(zh ? "运行中" : "Running", {exact: true}).waitFor();
+    await engines.selectOption("moss-image-base");
+    await card.getByRole("button", remove).waitFor();
+    await tabs.getByRole("button").nth(1).click();
+    const fixture = card.filter({hasText: "fixture"});
+    await fixture.waitFor();
+    assert.equal(await card.count(), 2);
+    assert.equal(await fixture.getByRole("button", remove).count(), 0);
+    assert.equal(await fixture.getByRole("button", {name: zh ? "重启" : "Restart", exact: true}).count(), 0);
+    if (evidence) await page.screenshot({path: evidence + "/both-" + locale + ".png"});
+    await page.getByRole("button", {name: zh ? "关闭设置" : "Close settings", exact: true}).click();
     if (!zh) {
       await fetch(base + "/api/local-model-test/windows", {method: "POST", headers});
       await page.getByRole("button", { name: "Settings", exact: true }).first().click();

@@ -14,6 +14,12 @@
 
 在 Windows x64 上打开 **MiniMax H3 Lite**，选择视频模式，检查设备并确认许可后下载。服务启动后，工作流会在执行时加载权重。详见[本地 H3](../development/local-h3-runtime.zh-CN.md)。
 
+## 助手与命令行
+
+可以让助手列出本地模型，或启动和停止已安装的模型。请在设置中确认许可、安装模型或删除文件。有任务在运行的模型无法停止。
+
+运行 `opendirector model local` 查看配方和部署 ID。用 `opendirector model local --action start --recipe <配方> --deployment <部署 ID>` 启动，再次查看列表确认是否就绪。切换引擎后，历史生成任务仍保留原来的引擎和配方。
+
 ## Apple Silicon
 
 在 macOS 15 及以上的 Apple Silicon Mac 上打开 **设置 → 模型接入 → 本地模型**。应用 Host

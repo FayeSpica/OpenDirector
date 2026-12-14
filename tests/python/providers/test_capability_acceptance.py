@@ -1,5 +1,6 @@
 """Shared acceptance, HTTP, CLI and Agent tests with isolated model doubles."""
 import asyncio
+import base64
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -7,7 +8,7 @@ import socket
 import threading
 import time
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 import httpx
@@ -16,9 +17,13 @@ from typer.testing import CliRunner
 import uvicorn
 
 from opendirector import cli
+from opendirector.agent.context import RunContext
+from opendirector.agent.gateway import ToolGateway
 from opendirector.agent.tools import AgentTools
 from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.application.creation.creation_generation import CreationGeneration
+from opendirector.application.providers.local_engines import LocalEngines, OmniEngine
+from opendirector.application.providers.local_models import LocalModels
 from opendirector.application.providers.model_availability import ModelAvailability, requests_for
 from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.domain.creation.commands import parse_command
@@ -30,7 +35,9 @@ from opendirector.integrations.capability_probe import CapabilityProbe
 from opendirector.integrations.providers import GenerationProviders
 from opendirector_api.main import create_app
 from opendirector_api import agent
-from test_creation_canvas_service import project, ver
+from test_creation_canvas_service import project, send, ver
+from test_creation_parameters import done, png as image_png, setup, submit
+from test_local_models import FakeBackend, FixtureEngine
 from test_creation_generation_service import Provider, runtime, configure
 from test_model_availability import NOW, document
 from test_tool_tasks import png, upload, images_server, video_server, H3, configure as configure_tools
@@ -601,3 +608,100 @@ def test_cli_and_agent_generation_apply_real_admission(project, monkeypatch, ent
             assert after.assets == before.assets and after.results == before.results
     finally:
         probe.close()
+
+
+@pytest.mark.anyio
+async def test_local_engine_choice_survives_agent_control_and_project_reopen(
+    project: tuple[CreationProjects, UUID, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store, pid, session = project
+    calls = []
+
+    async def output(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.host)
+        return httpx.Response(200, json={'data': [{'b64_json': base64.b64encode(image_png((1024, 1024))).decode()}]})
+
+    runner, target, spec_id = setup(project, 'image', dict(size='1024x1024', aspectRatio='1:1'),
+                                    output, model='OpenMOSS-Team/MOSS-Image-Base')
+    backend = FakeBackend(store.local.repository)
+    service = LocalModels(runner.configs, backend)
+    await service.start()
+    omni = OmniEngine(service)
+    engines = runner.local_engines = LocalEngines(omni)
+    _, recipe = engines.resolve('moss-image-base')
+    config_id = next(item['id'] for item in runner.configs.list() if item['modelId'] == recipe.model_id)
+    extra = FixtureEngine(recipe, config_id)
+    engines.engines += (extra,)
+    gateway = ToolGateway(AgentTools(store, runner, runner.configs), RunContext(
+        runtime='default', project_id=pid, turn_id=uuid4(), session=session, directory=runner.directory(pid),
+        config=None, messages=[], selected_skills=[]))
+    try:
+        record = await service.deploy(recipe.id)
+        await asyncio.gather(*service.tasks.values())
+        inventory = await gateway.call('list', 'local_models', {})
+        assert not inventory.error
+        assert '/private/' not in json.dumps(inventory.value)
+        assert service.token not in json.dumps(inventory.value)
+        models = [model for model in inventory.value['models'] if model['modelId'] == recipe.model_id]
+        assert len(models) == 1 and len(models[0]['recipes']) == 2
+        action = dict(action='stop', deploymentId=record['id'], recipeId=recipe.id)
+        for index, patch in enumerate([{'action': 'remove'}, {'recipeId': extra.recipe.id},
+                                       {'acceptLicense': True}, {'deploymentId': None}]):
+            assert (await gateway.call(str(index), 'local_model_control', {**action, **patch})).error
+        with monkeypatch.context() as patch:
+            patch.setattr(store, 'renew_agent_turn_lease', lambda *args, **kwargs: False)
+            assert (await gateway.call('expired', 'local_model_control', action)).value['code'] == 'session_expired'
+        service.busy = lambda key: True
+        blocked = await gateway.call('busy', 'local_model_control', action)
+        assert blocked.value['code'] == 'local_model_busy'
+        assert record['state'] == 'ready' and not store.snapshot(pid).jobs
+        service.busy = lambda key: False
+        stopped = await gateway.call('stop', 'local_model_control', action)
+        assert stopped.value['deployment']['state'] == 'stopped'
+        started = await gateway.call('start', 'local_model_control', {**action, 'action': 'start'})
+        assert not started.error
+        await asyncio.gather(*service.tasks.values())
+        assert record['state'] == 'ready'
+        assert await gateway.call('stop', 'local_model_control', action) == stopped
+        assert record['state'] == 'ready'
+        for key in (config_id, record['configId']):
+            spec = next(item for item in store.snapshot(pid).generationSpecs if item.id == spec_id)
+            if str(spec.modelConfigId) != key:
+                updated = spec.model_copy(update={'modelConfigId': UUID(key)})
+                assert send(store, pid, 'generationSpec.update', session=session,
+                            versions=[ver('generation_spec', spec)], spec=updated).status == 'applied'
+            _, receipt = await submit(project, runner, target, spec_id)
+            assert receipt.status == 'accepted', receipt.issues
+            await done(runner)
+        engines.engines = (omni,)
+        jobs = CreationProjects(LocalProjects(store.local.repository)).snapshot(pid).jobs
+        assert len(jobs) == 2 and all(job.status == 'succeeded' and job.asset for job in jobs)
+        assert calls == ['fixture.invalid', '127.0.0.1']
+        assert {(job.inputSnapshot.model.localEngine, job.inputSnapshot.model.localRecipeId) for job in jobs} == {
+            ('fixture', 'fixture-image'), ('vllm-omni', 'moss-image-base')}
+    finally:
+        await gateway.close()
+        await runner.close()
+        await service.close()
+
+
+@pytest.mark.parametrize('live', [False, True])
+def test_cli_local_model_control(live: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = Mock(live=live, opened=False)
+    client.request.return_value = client.call.return_value = {'deployments': []}
+    monkeypatch.setattr(cli, 'Client', Mock(return_value=client))
+    runner = CliRunner()
+    assert runner.invoke(cli.app, ['model', 'local', '--action', 'stop']).exit_code != 0
+    client.call.assert_not_called()
+    client.request.assert_not_called()
+    assert runner.invoke(cli.app, ['model', 'local']).exit_code == 0
+    args = ['model', 'local', '--action', 'start', '--recipe', 'selected', '--deployment', 'installed']
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 0, result.output
+    payload = {'recipeId': 'selected', 'deploymentId': 'installed', 'action': 'start'}
+    if live:
+        client.call.assert_any_call('local_models', {})
+        client.call.assert_called_with('local_model_control', payload)
+    else:
+        client.request.assert_any_call('GET', '/api/local-models/inventory')
+        client.request.assert_called_with('POST', '/api/local-models/control', json=payload)

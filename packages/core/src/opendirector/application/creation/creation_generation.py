@@ -123,6 +123,7 @@ class CreationGeneration(GenerationRuntime):
     def __init__(self, projects, configs, provider=None, *, availability=None):
         super().__init__()
         self.projects, self.configs = projects, configs
+        self.local_engines = None
         self.assets = CreationAssets(projects)
         self.store = ProviderMedia(self)
         self.settings = gateway().settings(projects.local.repository)
@@ -501,6 +502,7 @@ class CreationGeneration(GenerationRuntime):
             spec=effective_spec.model_copy(update={'purpose': 'generation', 'currentResultId': None}),
             model=ModelSnapshot(
                 modelConfigId=public.id,
+                **(self.local_engines.job_metadata(config) if self.local_engines else {}),
                 inputRules=public.inputRules,
                 **{k: getattr(public, k) for k in ('kind', 'modelId', 'url', 'protocol', 'connectionType', 'proxyMode', 'videoAdapter')},
             ),

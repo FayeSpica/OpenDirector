@@ -11,7 +11,7 @@ from opendirector.domain.providers.local_models import load_catalog
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector_api.main import create_app
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'python' / 'providers'))
-from test_local_models import FakeBackend
+from test_local_models import FakeBackend, FixtureEngine
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -27,10 +27,20 @@ for model in load_catalog()['models']:
         snapshot.mkdir(parents=True)
         (snapshot / 'weights').write_bytes(b'fixture')
 app = create_app(LocalProjects(root), local_inference_backend=backend)
+original_engines = app.state.local_engines.engines
+
+
+@app.post('/api/local-model-test/extra')
+async def extra() -> dict[str, bool]:
+    registry = app.state.local_engines
+    _, recipe = registry.resolve('moss-image-base')
+    registry.engines = (*original_engines, FixtureEngine(recipe))
+    return {'ok': True}
 
 
 @app.post('/api/local-model-test/windows')
-async def windows():
+async def windows() -> dict[str, str]:
+    app.state.local_engines.engines = original_engines
     app.state.local_models.device.update(platform='Windows', arch='AMD64', supported=False)
     local_hardware.host = lambda: local_hardware.Host(system='Windows', arch='AMD64', memory_bytes=64 << 30)
     card = local_hardware.NvidiaGpu(uuid='GPU-A', name='NVIDIA RTX 4090', vram_mb=24576, driver='590.2')
@@ -40,6 +50,7 @@ async def windows():
 
 @app.post('/api/local-model-test/linux')
 async def linux() -> dict[str, str]:
+    app.state.local_engines.engines = original_engines
     app.state.local_models.device.update(platform='Linux', arch='x86_64', supported=False)
     return {'platform': 'Linux'}
 

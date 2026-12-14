@@ -100,6 +100,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     comfy = ComfyEngine(local_h3, local_models)
     engines = LocalEngines(comfy, OmniEngine(local_models))
+    creation_generation.local_engines = engines
     active_agents = {}
 
     @asynccontextmanager

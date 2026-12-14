@@ -11314,6 +11314,36 @@
       "ModelSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "localEngine": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Local inference engine at acceptance.",
+            "title": "Localengine"
+          },
+          "localRecipeId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Local deployment recipe at acceptance.",
+            "title": "Localrecipeid"
+          },
           "modelConfigId": {
             "description": "Model configuration ID from the model catalog or user model selections.",
             "format": "uuid",
@@ -32728,6 +32758,36 @@
       "ModelSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "localEngine": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Local inference engine at acceptance.",
+            "title": "Localengine"
+          },
+          "localRecipeId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Local deployment recipe at acceptance.",
+            "title": "Localrecipeid"
+          },
           "modelConfigId": {
             "description": "Model configuration ID from the model catalog or user model selections.",
             "format": "uuid",

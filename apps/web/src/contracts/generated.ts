@@ -1088,6 +1088,8 @@ export interface ModelConnectionInput extends ContractInput {
 }
 
 export interface ModelSnapshotInput extends ContractInput {
+  readonly localEngine?: string | null;
+  readonly localRecipeId?: string | null;
   readonly modelConfigId: string;
   readonly kind: "agent" | "image" | "video" | "audio" | "vision";
   readonly modelId: string;
@@ -3242,6 +3244,8 @@ export interface ModelConnection extends Contract {
 }
 
 export interface ModelSnapshot extends Contract {
+  readonly localEngine?: string | null;
+  readonly localRecipeId?: string | null;
   readonly modelConfigId: string;
   readonly kind: "agent" | "image" | "video" | "audio" | "vision";
   readonly modelId: string;
