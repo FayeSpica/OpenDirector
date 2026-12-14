@@ -73,6 +73,12 @@ asset, cancellation and reopening mechanisms.
 Agents and the CLI submit with `audio transcribe` and query, cancel or publish
 with `audio transcription-task`. See the [CLI guide](cli.md#speech-transcription--语音转录).
 
+The managed MOSS transcription worker on Apple Silicon synchronizes Metal before
+sampling and before reading tokens on the CPU. It runs one request at a time
+with a 2 GiB KV cache and a 16,384-token context shared by input and output.
+If a long recording exceeds this limit, split it into shorter clips. These
+settings apply only to local transcription.
+
 ## Compatibility and diagnostics
 
 The supplied MOSS image, TTS and recognition entries are experimental candidates.
