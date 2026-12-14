@@ -22,6 +22,24 @@ await page.addInitScript(() => {
   try { localStorage.setItem("opendirector.modelSetup.v1", "dismissed"); } catch {}
 });
 page.setDefaultTimeout(15000);
+async function checkProviderLogos() {
+  const options = page.getByRole("listbox", { name: "Provider", exact: true }).getByRole("option");
+  await options.first().waitFor();
+  const missing = await options.evaluateAll(async (rows) => {
+    const failures = [];
+    for (const row of rows) {
+      const logo = row.querySelector("img.cw-model-logo");
+      const decoded = logo && await logo.decode().then(() => true, () => false);
+      if (!decoded || !logo.naturalWidth || !logo.naturalHeight ||
+          !logo.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
+          !logo.width || !logo.height)
+        failures.push(row.dataset.optionId);
+    }
+    return failures;
+  });
+  assert.deepEqual(missing, []);
+}
+
 const calls = [];
 page.on("request", (request) => calls.push(request.url()));
 try {
@@ -46,6 +64,7 @@ try {
     await page.getByRole("button", { name: "Add service", exact: true }).click();
     for (const name of interfaces) {
       await page.getByRole("combobox", { name: "Provider", exact: true }).click();
+      if (name === interfaces[0]) await checkProviderLogos();
       assert.equal(await page.getByRole("listbox", { name: "Provider", exact: true }).getByRole("option").first().getAttribute("aria-label"), "OpenAI compatible");
       assert.equal(await page.getByRole("option", { name: "Custom service", exact: true }).count(), 0);
       await page.getByRole("option", { name, exact: true }).click();
@@ -79,6 +98,7 @@ try {
   await page.getByRole("combobox", { name: "Provider", exact: true }).click();
   assert.equal(await page.getByRole("option", { name: "Custom service", exact: true }).count(), 0);
   assert.equal(await page.getByRole("group", { name: "vLLM-Omni compatible", exact: true }).getByRole("option").count(), 4);
+  await checkProviderLogos();
   for (const name of ["vLLM-Omni video API", "vLLM-Omni segmentation API", "vLLM-Omni depth API", "vLLM-Omni 3D body API"]) {
     await page.getByRole("option", { name, exact: true }).click();
     assert.equal(await page.getByText("API protocol", { exact: true }).count(), 0);
@@ -235,6 +255,7 @@ try {
       passed: true,
       checks: [
         "provider presets",
+        "provider logos",
         "native video preset load feedback without discovery",
         "official capability card",
         "independent model modalities",

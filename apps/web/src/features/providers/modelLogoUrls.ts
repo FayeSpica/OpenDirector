@@ -1,3 +1,9 @@
+import vllmLogo from "@lobehub/icons-static-svg/icons/vllm.svg?url";
+import mossLogo from "../../assets/provider-logos/moss.svg?url";
+import runninghubLogo from "../../assets/provider-logos/runninghub.png";
+import opendevLogo from "../../assets/provider-logos/opendev.png";
+import higgsfieldLogo from "../../assets/provider-logos/higgsfield.png";
+import atlascloudLogo from "@lobehub/icons-static-svg/icons/atlascloud.svg?url";
 import logo0 from "@lobehub/icons-static-svg/icons/alibaba.svg?url";
 import klingLogo from "@lobehub/icons-static-svg/icons/kling.svg?url";
 import logo1 from "@lobehub/icons-static-svg/icons/antgroup.svg?url";
@@ -35,6 +41,12 @@ import logo32 from "@lobehub/icons-static-svg/icons/xiaomimimo.svg?url";
 import logo33 from "@lobehub/icons-static-svg/icons/zai.svg?url";
 
 export const modelLogoUrls: Record<string, string> = {
+  "atlascloud.svg": atlascloudLogo,
+  "higgsfield.png": higgsfieldLogo,
+  "opendev.png": opendevLogo,
+  "runninghub.png": runninghubLogo,
+  "moss.svg": mossLogo,
+  "vllm.svg": vllmLogo,
   "alibaba.svg": logo0,
   "antgroup.svg": logo1,
   "anthropic.svg": logo2,

@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { PROVIDER_PRESETS } from "../../../apps/web/src/features/providers/providerPresets.ts";
 import sources from "../../../apps/web/src/features/providers/modelBrands.json" with { type: "json" };
 import { modelBrand } from "../../../apps/web/src/features/providers/modelBrands.ts";
+
+test("every provider preset resolves an explicit logo without a model fallback", () => {
+  const missing = PROVIDER_PRESETS.filter(({ logoOrganization }) =>
+    !logoOrganization?.trim() || !modelBrand("", logoOrganization)?.file,
+  );
+  assert.deepEqual(missing.map(({ id }) => id), []);
+});
 
 test("model brands recognize organizations and known bare names without assigning unknown aliases", () => {
   assert.equal(modelBrand("MiniMaxAI/MiniMax-H3")?.org, "MiniMaxAI");
@@ -22,10 +30,15 @@ test("model brands recognize organizations and known bare names without assignin
   assert.equal(modelBrand("", "MiniMaxAI")?.name, "MiniMax");
 });
 
-test("mapped brand SVGs resolve from the installed Lobe dependency", () => {
+test("brand assets resolve from local files or the installed Lobe dependency", () => {
   const require = createRequire(import.meta.url);
   for (const logo of sources.logos) {
-    const file = require.resolve(`@lobehub/icons-static-svg/icons/${logo.file}`);
-    assert.match(readFileSync(file, "utf8"), /<svg[\s>]/);
+    const file = logo.local
+      ? new URL(`../../../apps/web/src/assets/provider-logos/${logo.file}`, import.meta.url)
+      : require.resolve(`@lobehub/icons-static-svg/icons/${logo.file}`);
+    const bytes = readFileSync(file);
+    if (logo.file.endsWith(".png"))
+      assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", logo.org);
+    else assert.match(bytes.toString(), /<svg[\s>]/, logo.org);
   }
 });

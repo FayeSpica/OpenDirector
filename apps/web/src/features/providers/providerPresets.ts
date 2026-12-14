@@ -66,7 +66,7 @@ function groupLabel(value: string | undefined): string | undefined {
 export interface ProviderPreset {
   id: string;
   name: string;
-  logoOrganization?: string;
+  logoOrganization: string;
   group?: string;
   optionLabel?: string;
   kinds: ModelKind[];
@@ -81,6 +81,7 @@ export interface ProviderPreset {
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: "higgsfield-open",
+    logoOrganization: "Higgsfield",
     name: "Higgsfield Open",
     kinds: ["video"],
     url: "https://api.higgsfield.ai",
@@ -258,6 +259,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "atlascloud",
+    logoOrganization: "AtlasCloud",
     name: "Atlas Cloud",
     kinds: ["agent"],
     url: "https://api.atlascloud.ai/v1",
@@ -331,6 +333,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "opendev-magi-2",
+    logoOrganization: "OpenDev",
     name: "OpenDev 视频",
     group: "OpenDev 视频",
     optionLabel: "MAGI-2",
@@ -343,6 +346,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "opendev-seedance",
+    logoOrganization: "OpenDev",
     name: "OpenDev 视频",
     group: "OpenDev 视频",
     optionLabel: "Seedance",
