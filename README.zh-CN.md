@@ -72,13 +72,13 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 ## 架构
 
-### 用户视角 · 创作工作区
+### 用户视角 · 与 AI 助手协作
 
 桌面应用、浏览器和命令行共用本地工程服务（Project Host）。你在画布上操作，或在对话里让助手代办，都可以在同一个工程里继续编辑。
 
-[![桌面与浏览器、AI 助手和命令行共用本地工程服务。服务内有素材库、画布与生成、媒体工具、动效工作室、时间线和模型目录，底部是工程存储、媒体处理和模型适配。模型适配器可连接自部署 vLLM-Omni 或云端商业 API。](docs/guides/assets/modules.zh-CN.svg)](docs/guides/assets/modules.zh-CN.svg)
+[![你和助手共同编辑素材、生成配置、结果版本与时间线。模型服务返回候选结果，时间线可导出 MP4。](docs/guides/assets/modules.zh-CN.svg)](docs/guides/assets/modules.zh-CN.svg)
 
-（a）中的六个创作模块共用（c）中的本地服务。按（b）的箭头看，助手用灯塔照片生成视频，你在画布上选好版本，再把镜头加入时间线。三个入口共用权限、锁和版本校验。工程文件与编辑历史保存在本机，模型适配器负责连接自部署或托管的模型服务。
+你可以剪短助手生成的镜头，再让它基于剪好的版本继续创作。双方共用素材、版本和时间线，遵守相同的权限、锁和版本校验规则。
 
 在「设置 → 模型接入」中选择服务，再为镜头选择模型。
 
@@ -96,11 +96,11 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 </details>
 
-### 开发者视角 · 模块与依赖
+### 开发者视角 · 模块与运行机制
 
-[![客户端经 HTTP 连接 API。核心包内，Agent 工具调用应用服务，应用服务和持久化模块分别依赖接口与领域规则。integrations 模块通过 HTTP 调用自部署 vLLM-Omni 或云端商业 API。](docs/guides/assets/developer.zh-CN.svg)](docs/guides/assets/developer.zh-CN.svg)
+[![Agent 工具与 HTTP 客户端共用应用服务。后台任务调用模型适配器并登记候选，工程变更通知客户端刷新。](docs/guides/assets/developer.zh-CN.svg)](docs/guides/assets/developer.zh-CN.svg)
 
-虚线表示运行时调用，实线指向被导入的 Python 模块。（a）列出 `application/` 下的六个业务子包。（b）展示 `wiring.py` 如何装配命令与存储。两侧都依赖（c）中的 `ports/` 和 `domain/`。
+[Agent 运行时](packages/core/src/opendirector/agent/runtime.py)通过工具执行操作并读取回执。提交 `generation.submit` 时，HTTP 接口和 Agent 工具调用同一生成服务。任务 ID 表示已受理。后台任务完成后，服务登记候选结果，按采用策略和当前版本判断是否采用。客户端收到[变更通知](apps/api/src/opendirector_api/creation.py)后重新读取工程数据。
 
 `application/` 和 `infrastructure/` 不能互相导入。启动时，[wiring.py](packages/core/src/opendirector/wiring.py) 将存储实现和命令分发器注册到 `ports/`。四条[导入约束](pyproject.toml)由 Import Linter 检查。
 

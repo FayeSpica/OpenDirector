@@ -72,13 +72,13 @@ You and your agent work on the same editable project. Switch between **Chat** an
 
 ## Architecture
 
-### For creators · The workspace
+### For creators · Working with the assistant
 
 The desktop app, browser, and CLI share a local Project Host. Whether you edit on the canvas or delegate to the assistant in Chat, you can pick up the work in the same project.
 
-[![Desktop and web, the AI assistant, and the CLI share a local Host. It groups the library, canvas and generation, media tools, Motion Studio, timeline, and model catalog above project storage, media processing, and model adapters. Model adapters connect to self-hosted vLLM-Omni or commercial cloud APIs.](docs/guides/assets/modules.en.svg)](docs/guides/assets/modules.en.svg)
+[![You and the assistant edit the same assets, generation settings, results and timeline. Model services return candidates. Export the edited timeline as MP4.](docs/guides/assets/modules.en.svg)](docs/guides/assets/modules.en.svg)
 
-The six creative modules in (a) share the local services in (c). Follow the lighthouse example in (b) from a photo in Chat to a clip on the timeline. All three entry points share permission, lock, and version checks. Project files and edit history stay on your machine. Model adapters connect to self-hosted or hosted services.
+You can trim a clip the assistant generated, then ask it to continue with your edited version. Both paths use the same assets, versions and timeline. The assistant follows the same permissions, locks and version checks as you.
 
 Choose a service in **Settings → Model connections**, then select a model for the shot.
 
@@ -96,11 +96,11 @@ Attach a lighthouse photo in **Chat** and ask for a slow zoom into the scene. Sw
 
 </details>
 
-### For developers · Modules and dependencies
+### For developers · Modules and runtime
 
-[![Clients reach the API over HTTP. Agent tools call application services. Application and persistence modules both depend on ports and domain rules. The integrations package calls self-hosted vLLM-Omni or commercial cloud APIs over HTTP.](docs/guides/assets/developer.en.svg)](docs/guides/assets/developer.en.svg)
+[![Agent tools and HTTP clients use shared services. Generation jobs call model adapters and register candidates. Project changes notify clients to refresh.](docs/guides/assets/developer.en.svg)](docs/guides/assets/developer.en.svg)
 
-Dashed arrows show runtime calls. Solid arrows point to imported Python modules. In (a), six packages under `application/` implement creative features. In (b), `wiring.py` connects commands and storage. Both sides import `ports/` and `domain/` in (c).
+The [agent runtime](packages/core/src/opendirector/agent/runtime.py) calls tools and reads receipts. For `generation.submit`, the HTTP API and agent tools use the same generation service. A job ID confirms acceptance. The background job registers a candidate and checks the adoption policy and current version. [Change notifications](apps/api/src/opendirector_api/creation.py) tell clients when to refresh project data.
 
 `application/` and `infrastructure/` cannot import each other. At startup, [wiring.py](packages/core/src/opendirector/wiring.py) registers the storage gateway and command dispatcher through `ports/`. Import Linter enforces four [dependency contracts](pyproject.toml).
 
