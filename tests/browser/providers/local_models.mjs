@@ -246,9 +246,12 @@ try {
     const linked = inventory.getByRole("button", { name: "MOSS-TTS-Nano", exact: true });
     await linked.waitFor();
     const clean=inventory.getByRole("button",{name:zh?"删除权重":"Delete weights",exact:true});
-    assert.equal(await clean.count(),1);
-    await clean.click();
-    await inventory.getByRole("button",{name:zh?"取消":"Cancel",exact:true}).click();
+    if (await clean.count()) {
+      await clean.click();
+      await inventory.getByRole("button",{name:zh?"取消":"Cancel",exact:true}).click();
+    } else {
+      await inventory.getByText(zh ? /清理权重需要/ : /Cleanup requires/).waitFor();
+    }
     if (evidence) await page.screenshot({path: evidence + "/storage-" + locale + ".png"});
     const storage = page.locator(".cw-local-storage");
     await storage.getByText(zh ? "模型权重（Hugging Face 缓存）" : "Model weights (Hugging Face cache)", { exact: true }).waitFor();

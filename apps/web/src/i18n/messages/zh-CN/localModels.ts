@@ -40,6 +40,7 @@ export const localModels = {
   "localModels.incomplete": "缓存不完整",
   "localModels.deleteWeights": "删除权重",
   "localModels.weightWarning": "确认删除此版本的缓存权重？使用该版本的其他应用可能需要重新下载。",
+  "localModels.cleanupUnavailable": "清理权重需要本机支持并已安装推理环境。",
   "localModels.usedHint": "请先移除引用该权重的部署。",
   "localModels.deploymentHint": "停止空闲模型可释放内存。移除部署后，已下载的权重仍会保留。",
   "localModels.seeLibrary": "浏览模型库",

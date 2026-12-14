@@ -183,6 +183,7 @@ export interface CachedWeight {
   bytes: number;
   complete: boolean;
   inUse: boolean;
+  cleanupAvailable: boolean;
   recipeIds: string[];
   path: string;
 }

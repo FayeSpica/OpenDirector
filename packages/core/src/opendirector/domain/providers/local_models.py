@@ -14,6 +14,7 @@ class CachedWeight(BaseModel):
     complete: bool
     recipeIds: list[str]
     inUse: bool
+    cleanupAvailable: bool
 
 
 BUSY = frozenset({'preparing', 'downloading', 'starting', 'stopping'})

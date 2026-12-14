@@ -330,6 +330,8 @@ function WeightInventory({
                   .join(", ")}
                 <CanvasIcon name="chevronRight" size={15} />
               </button>
+            ) : !item.cleanupAvailable ? (
+              <small>{t("localModels.cleanupUnavailable")}</small>
             ) : (
               <button
                 className="cw-settings-button"

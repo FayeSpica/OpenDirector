@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 import json
 import subprocess
+import sys
 from pathlib import Path
 import threading
 import time
@@ -789,6 +790,7 @@ def test_reference_only_install_registers_without_a_browser(tmp_path: Path, monk
 def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     backend = FakeBackend(tmp_path)
     backend.cache = tmp_path / 'cache'
+    monkeypatch.delenv('OPENDIRECTOR_OMNI_PYTHON', raising=False)
     with application(tmp_path, backend) as (client, service, _):
         recipe = service.recipes['moss-tts-nano']
         dependency = recipe['dependencies'][0]
@@ -801,6 +803,12 @@ def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.Monkey
         url = '/api/local-models/weights'
         weights = client.get(url).json()
         assert len(weights) == 2 and all(w['bytes'] == 7 and not w['inUse'] for w in weights)
+        assert all(not item['cleanupAvailable'] for item in weights)
+        monkeypatch.setenv('OPENDIRECTOR_OMNI_PYTHON', sys.executable)
+        assert all(item['cleanupAvailable'] for item in client.get(url).json())
+        service.device['supported'] = False
+        assert all(not item['cleanupAvailable'] for item in client.get(url).json())
+        service.device['supported'] = True
         action = '/api/local-models/recipes/moss-tts-nano/actions'
         deployment = client.post(action, json={'action': 'deploy'}).json()['deployment']['id']
         wait_state(client, deployment, 'ready')

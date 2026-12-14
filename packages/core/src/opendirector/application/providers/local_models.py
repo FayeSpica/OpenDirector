@@ -254,10 +254,12 @@ class LocalModels:
             raise local_error('local_weights_changed') from error
         deployed = {record['recipeId'] for record in self.records.values()}
         result = []
+        available = self.device['supported'] and self.backend.cleanup_python is not None
         for (model, revision), (path, size, complete) in weights.items():
             recipes = owners[model, revision]
             result.append(CachedWeight(modelId=model, revision=revision, path=path, bytes=size,
-                                       complete=complete, recipeIds=recipes, inUse=bool(deployed.intersection(recipes))))
+                                       complete=complete, recipeIds=recipes, cleanupAvailable=available,
+                                       inUse=bool(deployed.intersection(recipes))))
         return result
 
     async def remove_weights(self, model_id: str, revision: str) -> None:

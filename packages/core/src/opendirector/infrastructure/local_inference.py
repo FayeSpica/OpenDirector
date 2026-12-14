@@ -243,8 +243,17 @@ class LocalInferenceBackend:
             result[model_id, revision] = str(snapshot), sum(files.values()), complete and bool(files)
         return result
 
+    @property
+    def cleanup_python(self) -> Path | None:
+        python = Path(os.environ.get('OPENDIRECTOR_OMNI_PYTHON') or self.runtime / 'bin' / 'python')
+        if python.is_file() and os.access(python, os.X_OK):
+            return python
+        return None
+
     async def remove_weights(self, model_id: str, revision: str) -> None:
-        python = os.environ.get('OPENDIRECTOR_OMNI_PYTHON') or self.runtime / 'bin' / 'python'
+        python = self.cleanup_python
+        if python is None:
+            raise local_error('local_weights_changed')
         try:
             await self._run([python, '-I', '-B', WORKER, 'remove-revision', model_id, revision],
                             log_id='runtime', timeout=60)

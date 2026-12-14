@@ -44,6 +44,7 @@ export const localModels = {
   "localModels.incomplete": "Incomplete cache",
   "localModels.deleteWeights": "Delete weights",
   "localModels.weightWarning": "Delete this cached revision? Other applications using it may need to download it again.",
+  "localModels.cleanupUnavailable": "Cleanup requires a supported host and an installed inference runtime.",
   "localModels.usedHint": "Remove the deployment first to delete these weights.",
   "localModels.deploymentHint": "Stop an idle model to free memory. Removing a deployment keeps its cached weights.",
   "localModels.seeLibrary": "Browse library",
