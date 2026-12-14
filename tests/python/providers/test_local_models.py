@@ -33,7 +33,7 @@ pytestmark = pytest.mark.cpu
 class FakeProcess:
     def __init__(self):
         self.alive = True
-        self.distilled = False
+        self.image_adapter = None
         self.url = 'http://127.0.0.1:19231'
         self.token = 'private-inference-key'
         self.hold_stop = threading.Event()
@@ -149,20 +149,22 @@ def test_sft_profile_comes_from_running_service_only(tmp_path):
     with application(tmp_path) as (client, service, _):
         record = deploy(client, 'moss-image-sft')
         process = service.processes[record['id']]
-        process.distilled = True
+        process.image_adapter = service.recipes['moss-image-sft']['optionalAdapter']
         config_id = record['configId']
-        assert service.configs.resolve(config_id, 'image', require_running=True)['mossSftAdapter']
-        assert 'mossSftAdapter' not in service.configs.resolve(config_id, 'image')
-        assert 'mossSftAdapter' not in client.get('/api/model-configs').json()[0]
-        process.distilled = False
-        assert 'mossSftAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
+        assert service.configs.resolve(config_id, 'image', require_running=True)['imageAdapter']
+        assert 'imageAdapter' not in service.configs.resolve(config_id, 'image')
+        assert 'imageAdapter' not in client.get('/api/model-configs').json()[0]
+        process.image_adapter = None
+        assert 'imageAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
 
 
 def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
-    monkeypatch.setenv('OPENDIRECTOR_MOSS_SFT_LORA', str(tmp_path / 'missing.safetensors'))
     backend = LocalInferenceBackend(tmp_path)
     recipe = load_catalog()['models'][0]
+    path = backend.root / 'adapters' / recipe['id'] / recipe['optionalAdapter']['file']
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'truncated')
     snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
     snapshot.mkdir(parents=True)
     backend.open()
@@ -177,25 +179,24 @@ def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
 @pytest.mark.parametrize('index, enabled', [(0, True), (0, False), (1, True)])
 def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, monkeypatch, index, enabled):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
-    path = tmp_path / 'adapter.safetensors'
-    with path.open('wb') as file:
-        file.truncate(594633632)
-    if enabled:
-        monkeypatch.setenv('OPENDIRECTOR_MOSS_SFT_LORA', str(path))
-    else:
-        monkeypatch.delenv('OPENDIRECTOR_MOSS_SFT_LORA', raising=False)
     backend = LocalInferenceBackend(tmp_path)
+    sft = load_catalog()['models'][0]
+    path = backend.root / 'adapters' / sft['id'] / sft['optionalAdapter']['file']
+    if enabled:
+        path.parent.mkdir(parents=True)
+        with path.open('wb') as file:
+            file.truncate(sft['optionalAdapter']['bytes'])
     recipe = load_catalog()['models'][index]
     snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
     snapshot.mkdir(parents=True)
     distilled = index == 0 and enabled
 
     async def create(*args, env, **kwargs):
-        assert env.get('OPENDIRECTOR_MOSS_SFT_LORA') == (str(path) if distilled else None)
+        assert str(path) not in env.values()
         entry = args[args.index('serve') + 4:args.index(str(snapshot))]
         if distilled:
             assert Path(entry[0]).parts[-2:] == ('local_sft', 'serve.py')
-            assert entry[1:] == ('serve',)
+            assert entry[1:] == (str(path), 'serve')
         else:
             assert entry == ('-m', 'vllm_omni.entrypoints.cli.main', 'serve')
         stdout = asyncio.StreamReader()
@@ -207,7 +208,11 @@ def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, 
     try:
         process = asyncio.run(backend.launch(recipe, snapshot))
         process.log.close()
-        assert process.distilled == distilled
+        if distilled:
+            assert process.image_adapter == {'id': 'lvladikov-4step-r64', 'sampling': {
+                'num_inference_steps': 4, 'guidance_scale': 1.0, 'flow_shift': 5.0}}
+        else:
+            assert process.image_adapter is None
     finally:
         asyncio.run(backend.close())
 

@@ -226,9 +226,8 @@ class CreationGeneration(GenerationRuntime):
             from opendirector.domain.media.image_output import resolve_image_output
             params['size'] = resolve_image_output(config, input_rules(config), intent)
             if input_rules(config)['profile'] == 'vllm-omni-moss-image':
-                if config.get('mossSftAdapter'):
-                    params.update(num_inference_steps=4, guidance_scale=1.0, flow_shift=5.0,
-                                  mossSftAdapter=config['mossSftAdapter'])
+                if adapter := config.get('imageAdapter'):
+                    params.update(adapter['sampling'], imageAdapterId=adapter['id'])
                 else:
                     params.update(num_inference_steps=50, guidance_scale=3.0, flow_shift=5.0)
             if input_rules(config)['profile'] == 'openai-gpt-image' and spec.parameters.quality != 'auto':
@@ -1076,7 +1075,7 @@ class CreationGeneration(GenerationRuntime):
                 config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 valid = (config['url'], config['modelId'], config['protocol'], config.get('videoAdapter', 'auto')) == (task['baseURL'], task['model'], task['protocol'], job.inputSnapshot.model.videoAdapter)
                 if valid and job.inputSnapshot.spec.kind == 'image':
-                    valid = config.get('mossSftAdapter') == job.adapterParameters.get('mossSftAdapter')
+                    valid = config.get('imageAdapter', {}).get('id') == job.adapterParameters.get('imageAdapterId')
                 if valid and job.inputSnapshot.spec.kind == 'audio' and job.inputSnapshot.spec.parameters.voiceSelection is not None:
                     from opendirector.domain.voices import voice_library_capabilities
                     capabilities = voice_library_capabilities(config)

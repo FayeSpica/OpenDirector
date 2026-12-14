@@ -23,6 +23,12 @@
     {
       "id": "moss-image-sft",
       "name": "MOSS-Image-SFT",
+      "optionalAdapter": {
+        "id": "lvladikov-4step-r64",
+        "file": "moss_sft_4step_rank_64_lora.safetensors",
+        "bytes": 594633632,
+        "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
+      },
       "modelId": "OpenMOSS-Team/MOSS-Image-SFT",
       "kind": "image",
       "operation": "image",

@@ -96,8 +96,8 @@ class LocalModels:
         process = self.processes.get(record['id'])
         if record['state'] != 'ready' or not process or not process.alive:
             raise local_error('local_model_stopped')
-        if record['recipeId'] == 'moss-image-sft' and process.distilled:
-            return {'mossSftAdapter': 'lvladikov-4step-r64'}
+        if process.image_adapter:
+            return {'imageAdapter': process.image_adapter}
         return {}
 
     def unmanaged(self, config_id):

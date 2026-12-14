@@ -1,7 +1,6 @@
 from functools import partial
 import gc
 import hashlib
-import os
 from pathlib import Path
 
 from safetensors.torch import load
@@ -73,6 +72,8 @@ class PromptEncoder(torch.nn.Module):
 
 
 class DistilledPipeline(moss.MOSSImagePipeline):
+    adapter_path: Path
+
     def __init__(self, *, od_config, prefix=''):
         load_component = moss.from_pretrained_with_prefetch
 
@@ -91,7 +92,7 @@ class DistilledPipeline(moss.MOSSImagePipeline):
 
     def load_weights(self, weights):
         loaded = super().load_weights(weights)
-        install_adapter(self.transformer, Path(os.environ['OPENDIRECTOR_MOSS_SFT_LORA']))
+        install_adapter(self.transformer, self.adapter_path)
         return loaded
 
     def encode_prompt(self, *args, **kwargs):

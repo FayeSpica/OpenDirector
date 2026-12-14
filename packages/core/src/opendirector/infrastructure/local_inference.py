@@ -57,8 +57,8 @@ def _atomic_json(path, value):
 
 
 class InferenceProcess:
-    def __init__(self, process, child_pid, log, url, token, *, distilled=False):
-        self.distilled = distilled
+    def __init__(self, process, child_pid, log, url, token, *, image_adapter=None):
+        self.image_adapter = image_adapter
         self.process, self.child_pid, self.log = process, child_pid, log
         self.url, self.token = url, token
 
@@ -138,7 +138,7 @@ class LocalInferenceBackend:
 
     def environment(self):
         env = {key: value for key, value in os.environ.items()
-               if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY', 'OPENDIRECTOR_MOSS_SFT_LORA'}
+               if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY'}
                and not key.startswith('UV_')}
         env.update(HF_HOME=str(self.hf_home), HF_HUB_CACHE=str(self.cache),
                    HF_MODULES_CACHE=str(self.root / 'cache' / 'hf-modules'),
@@ -302,16 +302,18 @@ class LocalInferenceBackend:
             port = reservation.getsockname()[1]
         arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
-        adapter = os.environ.get('OPENDIRECTOR_MOSS_SFT_LORA')
-        distilled = recipe['id'] == 'moss-image-sft' and bool(adapter)
-        if distilled:
-            path = Path(adapter).expanduser()
-            if not path.is_absolute() or not path.is_file() or path.stat().st_size != 594633632:
-                with (self.root / 'logs' / 'moss-image-sft.log').open('a') as log:
-                    log.write('OPENDIRECTOR_MOSS_SFT_LORA requires an absolute path to the pinned rank-64 adapter.\n')
-                raise local_error('local_model_start')
-            env['OPENDIRECTOR_MOSS_SFT_LORA'] = str(path)
-            arguments[arguments.index('-m'):arguments.index('serve')] = [str(WORKER.parent / 'local_sft' / 'serve.py')]
+        image_adapter = None
+        if recipe['id'] == 'moss-image-sft':
+            adapter = recipe['optionalAdapter']
+            path = self.root / 'adapters' / recipe['id'] / adapter['file']
+            if path.exists() or path.is_symlink():
+                if not path.is_file() or path.stat().st_size != adapter['bytes']:
+                    with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:
+                        log.write(f"Invalid adapter file: {adapter['file']}\n")
+                    raise local_error('local_model_start')
+                arguments[arguments.index('-m'):arguments.index('serve')] = [
+                    str(WORKER.parent / 'local_sft' / 'serve.py'), str(path.absolute())]
+                image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)
@@ -320,7 +322,7 @@ class LocalInferenceBackend:
         try:
             value = json.loads(await asyncio.wait_for(process.stdout.readline(), 10))
             return InferenceProcess(process, int(value['childPid']), log, f'http://127.0.0.1:{port}', token,
-                                    distilled=distilled)
+                                    image_adapter=image_adapter)
         except BaseException:
             if process.stdin:
                 process.stdin.close()

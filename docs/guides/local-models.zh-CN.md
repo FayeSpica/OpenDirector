@@ -173,11 +173,12 @@ Host 管理带鉴权的回环网关和模型监督进程。网关在转发前检
 ## 在 Apple Silicon 上启用可选的 MOSS-Image-SFT 四步生成
 
 只下载 [rank-64 LoRA 文件](https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora.safetensors)。
-启动 OpenDirector 前，把环境变量 `OPENDIRECTOR_MOSS_SFT_LORA` 设为文件的绝对路径。
-启动托管的 SFT 部署，在日志中确认已启用 252 个投影。进程会校验 SHA-256
+在设置中查看本地推理环境目录，在该目录下新建 `adapters/moss-image-sft/`，
+将 `moss_sft_4step_rank_64_lora.safetensors` 放入其中。
+启动或重启托管的 SFT 部署，在日志中确认已启用 252 个投影。进程会校验 SHA-256
 `ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767`。
-文件缺失或不匹配会阻止启动。此文件由你单独管理，不随模型权重缓存清理。
+文件损坏会阻止启动。该文件独立于共享模型缓存。
 
-此实验模式使用 4 步、CFG 1、流偏移 5。每次处理提示词时在 CPU 上加载编码器，降噪前释放。
+此模式使用 4 步、CFG 1、流偏移 5。每次处理提示词时在 CPU 上加载编码器，降噪前释放。
 启动和提示词编码仍可能花费数分钟，图片细节也可能变化。Base 和远程服务保留默认参数。
-取消该环境变量并重启 OpenDirector 即可恢复 50 步。排队任务需要的适配器与当前配置不符时，会中断等待复核。
+将文件移出该目录并重启 SFT 即可恢复 50 步。若当前适配器与排队任务不匹配，任务会中断等待复核。
