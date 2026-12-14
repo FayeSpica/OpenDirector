@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  baseline:
+  paired:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
@@ -19,98 +19,23 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: cp original-tsconfig.json tsconfig.json
-      - id: install
-        name: Install locked dependencies
+      - name: Compare local npm and TypeScript paths
         run: |
-          git rev-parse HEAD
-          node --version
-          npm --version
-          python --version
-          python -m pip install -v -r requirements.txt
-          npm exec --no -- opencode --version
-          python -m pip check
-  cold:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: requirements.txt
-      - name: Restore TypeScript build info
-        id: typecheck
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/web.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
-      - id: install
-        name: Install locked dependencies
-        run: |
-          git rev-parse HEAD
-          node --version
-          npm --version
-          python --version
-          python -m pip install -v -r requirements.txt
-          npm exec --no -- opencode --version
-          python -m pip check
-      - name: Save TypeScript build info
-        if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.typecheck.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/web.tsbuildinfo
-          key: ${{ steps.typecheck.outputs.cache-primary-key }}
-  warm:
-    needs: cold
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: requirements.txt
-      - name: Restore TypeScript build info
-        id: typecheck
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/web.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
-      - id: install
-        name: Install locked dependencies
-        run: |
-          git rev-parse HEAD
-          node --version
-          npm --version
-          python --version
-          python -m pip install -v -r requirements.txt
-          npm exec --no -- opencode --version
-          python -m pip check
-      - name: Save TypeScript build info
-        if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.typecheck.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/web.tsbuildinfo
-          key: ${{ steps.typecheck.outputs.cache-primary-key }}
-      - name: Exercise cached build
-        run: |
-          test '${{ steps.typecheck.outputs.cache-hit }}' = true
-          test -s dist/index.html
-          test -s .cache/web.tsbuildinfo
-          npm run build
-      - name: Detect type errors on hit
-        run: |
-          echo 'export const wrong: number = "wrong"' > apps/web/src/probe-type-error.ts
-          if node_modules/.bin/tsc --noEmit > "$RUNNER_TEMP/type.log"; then exit 1; fi
-          grep 'probe-type-error.*TS2322' "$RUNNER_TEMP/type.log"
+          npm ci
+          tar -cf - node_modules | zstd -T0 -3 -o "$RUNNER_TEMP/modules.zst"
+          du -h "$RUNNER_TEMP/modules.zst"
+          node_modules/.bin/tsc --noEmit
+          for i in 1 2 3; do
+            start=$(date +%s%3N)
+            npm ci
+            echo "npm-ci $i $(( $(date +%s%3N) - start ))ms"
+            mv node_modules "$RUNNER_TEMP/modules-$i"
+            start=$(date +%s%3N)
+            zstd -dc "$RUNNER_TEMP/modules.zst" | tar -xf -
+            echo "modules-local $i $(( $(date +%s%3N) - start ))ms"
+            for conf in original-tsconfig.json tsconfig.json; do
+              start=$(date +%s%3N)
+              node_modules/.bin/tsc -p "$conf" --noEmit
+              echo "tsc-timing $i $conf $(( $(date +%s%3N) - start ))ms"
+            done
+          done
