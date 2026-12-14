@@ -288,6 +288,7 @@ jobs:
           - { journey: isolated, shard: '2/3' }
           - { journey: isolated, shard: '3/3' }
     env:
+      PLAYWRIGHT_VERSION: '1.58.2'
       CREATION_WEB_URL: http://127.0.0.1:5179
       CREATION_API_URL: http://127.0.0.1:8019
     steps:
@@ -313,11 +314,52 @@ jobs:
           python -m pip install -v -r requirements.txt
           npm exec --no -- opencode --version
           python -m pip check
+      - name: Restore Playwright font packages
+        if: always() && steps.install.outcome == 'success'
+        id: fonts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/browser-fonts
+          key: browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
       - name: Install isolated browser dependencies
         if: always() && steps.install.outcome == 'success'
+        env:
+          FONT_HIT: ${{ steps.fonts.outputs.cache-hit }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/opendirector-browser" --no-save --no-package-lock playwright-core@1.58.2
+          if [[ "$FONT_HIT" == true && -d "$RUNNER_TEMP/browser-fonts" ]]; then
+            (
+              cd "$RUNNER_TEMP/browser-fonts"
+              if sha256sum fonts-*.deb | cmp -s - SHA256SUMS; then
+                for package in fonts-*.deb; do
+                  if [[ -f "$package" && ! -L "$package" ]]; then
+                    sudo install -m 644 "$package" /var/cache/apt/archives/
+                  fi
+                done
+              fi
+            )
+          fi
+          npm install --prefix "$RUNNER_TEMP/opendirector-browser" --no-save --no-package-lock "playwright-core@$PLAYWRIGHT_VERSION"
           node "$RUNNER_TEMP/opendirector-browser/node_modules/playwright-core/cli.js" install --with-deps --only-shell chromium
+      - name: Collect Playwright font packages
+        id: collect-fonts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.journey == 'fixtures' && steps.fonts.outputs.cache-hit != 'true'
+        run: |
+          shopt -s nullglob
+          packages=(/var/cache/apt/archives/fonts-*.deb)
+          if (( ${#packages[@]} )); then
+            directory="$RUNNER_TEMP/browser-fonts"
+            mkdir -p "$directory"
+            cd "$directory"
+            cp "${packages[@]}" .
+            sha256sum fonts-*.deb > SHA256SUMS
+            echo "directory=$directory" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save Playwright font packages
+        if: steps.collect-fonts.outputs.directory != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.collect-fonts.outputs.directory }}
+          key: ${{ steps.fonts.outputs.cache-primary-key }}
       - name: Isolated browser workflows
         if: always() && steps.install.outcome == 'success' && matrix.journey == 'isolated'
         env:
