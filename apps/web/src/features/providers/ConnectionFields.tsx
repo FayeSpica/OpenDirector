@@ -31,6 +31,7 @@ const protocolLabels: Record<string, MessageKey> = {
 };
 
 export function protocolLabel(kind: ModelKind, protocol: string): MessageKey {
+  if (protocol === "comfyui" && kind === "image") return "models.protocolOption.comfyuiImage";
   if (protocol === "openai") {
     return kind === "image"
       ? "models.protocolOption.openaiImage"

@@ -50,7 +50,8 @@ def voice_error(code, status=422):
 
 
 def is_local_breeze(config):
-    return config.get('localRecipeId') == 'breeze-tts-2' and config.get('modelId') == 'BreezeBlue/Breeze-TTS-2'
+    return (config.get('localRecipeId') in ('breeze-tts-2', 'breeze-tts-2-cuda')
+            and config.get('modelId') == 'BreezeBlue/Breeze-TTS-2')
 
 
 def voice_library_capabilities(config):

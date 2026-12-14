@@ -61,8 +61,15 @@ def _adapter_rules(config):
         return rules
     if (kind == 'image' and config.get('protocol') == 'openai'
             and config.get('connectionType') == 'self_hosted'
-            and model in {'OpenMOSS-Team/MOSS-Image-Base', 'OpenMOSS-Team/MOSS-Image-SFT'}):
+            and model in {'OpenMOSS-Team/MOSS-Image-Base', 'OpenMOSS-Team/MOSS-Image-SFT', 'moss-image-sft-8step'}):
         rules.update(profile='vllm-omni-moss-image', allowedKinds=['text'], maxImages=0)
+        return rules
+    if kind == 'image' and config.get('protocol') == 'comfyui':
+        if model != 'OpenMOSS-Team/MOSS-Image-SFT' or host != '127.0.0.1' or config.get('connectionType') != 'self_hosted':
+            from .providers.local_models import local_error
+            raise local_error('local_model_recipe')
+        rules.update(profile='comfyui-moss-image', allowedKinds=['text'], maxImages=0,
+                     maxPromptCharacters=MOSS_IMAGE_PROMPT_CHARACTERS)
         return rules
     if is_moss_image(config):
         rules.update(profile='moss-image', allowedKinds=['text'], maxImages=0,

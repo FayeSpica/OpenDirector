@@ -33,6 +33,9 @@ ENGLISH_BY_CODE = {
     "h3_timeline_guides_deployment": "Native timeline guide settings require a compatible self-hosted FastH3 endpoint.",
     "h3_timeline_guides_source_limit": "Use exactly one source video for an H3 segment.",
 
+    'local_moss_generation': 'Local MOSS image generation failed.',
+    'local_moss_output': 'ComfyUI did not return the requested PNG image.',
+    'local_moss_mode': 'The MOSS memory profile or acceleration mode changed. Review the task before retrying.',
     'local_h3_not_installed': 'The local H3 runtime is not installed. Open Settings, Local model, and install it first.',
     'local_h3_not_running': 'The local H3 runtime is not running. Start it before generating.',
     'local_h3_installing': 'The local H3 runtime is already being installed.',
