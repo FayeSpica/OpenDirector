@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "id": "eb63a55f-42f8-4c85-a772-2b3a033d8e49",
+  "projectId": "aa7784e7-79e0-49a6-b786-1ca1a6d1eb6f",
+  "tool": "audio-transcribe",
+  "status": "succeeded",
+  "phase": null,
+  "sourceAssetIds": [
+    "53f361a1-523b-5c31-9824-4cba748bdf80"
+  ],
+  "maskAssetId": null,
+  "annotationAssetId": null,
+  "boxes": [],
+  "parameters": {
+    "transcriptionModelConfigId": "3b1cff35-28c6-5feb-aea9-8dce9b8dfbe5"
+  },
+  "modelConfigIds": {
+    "audio.transcribe": "3b1cff35-28c6-5feb-aea9-8dce9b8dfbe5"
+  },
+  "modelSnapshots": {
+    "audio.transcribe": {
+      "id": "3b1cff35-28c6-5feb-aea9-8dce9b8dfbe5",
+      "kind": "audio",
+      "url": "http://127.0.0.1:65343/cbf226fa-0da8-48d2-b1c4-019f75357366/v1",
+      "modelId": "Qwen/Qwen3-ASR-0.6B",
+      "connectionType": "self_hosted",
+      "protocol": "vllm_omni_asr",
+      "authMode": "bearer",
+      "proxyMode": "direct",
+      "inputModalities": null,
+      "videoAdapter": "auto",
+      "videoCapabilities": null
+    }
+  },
+  "requestedModelConfigIds": {
+    "audio.transcribe": "3b1cff35-28c6-5feb-aea9-8dce9b8dfbe5"
+  },
+  "requires": [
+    "audio.transcribe"
+  ],
+  "outputs": [
+    {
+      "id": "c22ea590-e810-546a-9734-cf93ad1b1076",
+      "kind": "text",
+      "name": "train — transcript.txt",
+      "type": "text/plain",
+      "width": null,
+      "height": null,
+      "durationMs": null,
+      "title": "train — transcript",
+      "canvasItemId": "6b196f5b-b68f-483f-9ed6-1da652e25fe0"
+    }
+  ],
+  "error": null,
+  "createdAt": "2026-12-14T16:44:12.736418+00:00",
+  "finishedAt": "2026-12-14T16:44:14.190859+00:00",
+  "revision": 9,
+  "workerId": "c14d4b23-66ee-4756-8e3b-73b5adeffa13",
+  "localState": "stopped",
+  "cancelRequested": false,
+  "modelCalls": [
+    {
+      "id": "7ac5e5fb-d129-591c-8040-e00ad6f83d1d",
+      "capability": "audio.transcribe",
+      "kind": "request",
+      "state": "succeeded",
+      "externalTaskId": null,
+      "cancellation": "not_requested"
+    }
+  ],
+  "canvas": {
+    "nodeId": "ef943065-9c25-4951-aa03-36c6efd902f8",
+    "sourceNodeIds": [
+      "ef943065-9c25-4951-aa03-36c6efd902f8"
+    ],
+    "targetNodeId": "6b196f5b-b68f-483f-9ed6-1da652e25fe0",
+    "targetKind": "text",
+    "targetTitle": "语音转录"
+  },
+  "sourceFingerprint": "sha256:7d059f6341e5757c66962d4cc799c5f11e1a9be56c2b2383fa963d9405e6bc26",
+  "sourceKind": "audio",
+  "placement": "placed",
+  "draftSnapshot": {
+    "id": "18f2875e-e852-4a56-8d4e-876254e7fe92",
+    "projectId": "aa7784e7-79e0-49a6-b786-1ca1a6d1eb6f",
+    "revision": 1,
+    "schemaVersion": 1,
+    "inputConnections": [],
+    "kind": "media_edit",
+    "data": {
+      "tool": "audio-transcribe",
+      "sources": [
+        {
+          "assetId": "53f361a1-523b-5c31-9824-4cba748bdf80",
+          "revision": 1,
+          "fingerprint": "sha256:7d059f6341e5757c66962d4cc799c5f11e1a9be56c2b2383fa963d9405e6bc26",
+          "kind": "audio"
+        }
+      ],
+      "sourceItems": [
+        "ef943065-9c25-4951-aa03-36c6efd902f8"
+      ],
+      "parameters": {
+        "transcriptionModelConfigId": "3b1cff35-28c6-5feb-aea9-8dce9b8dfbe5"
+      },
+      "selection": null
+    }
+  },
+  "draftBinding": {
+    "editorId": "18f2875e-e852-4a56-8d4e-876254e7fe92",
+    "editorRevision": 1,
+    "itemId": "ef943065-9c25-4951-aa03-36c6efd902f8",
+    "itemRevision": 2
+  },
+  "sourceAssets": [
+    {
+      "assetId": "53f361a1-523b-5c31-9824-4cba748bdf80",
+      "revision": 1,
+      "fingerprint": "sha256:7d059f6341e5757c66962d4cc799c5f11e1a9be56c2b2383fa963d9405e6bc26",
+      "kind": "audio"
+    }
+  ],
+  "auxiliaryAssets": {},
+  "targetSnapshot": {
+    "id": "6b196f5b-b68f-483f-9ed6-1da652e25fe0",
+    "projectId": "aa7784e7-79e0-49a6-b786-1ca1a6d1eb6f",
+    "revision": 1,
+    "kind": "text",
+    "title": "语音转录",
+    "position": {
+      "x": 720.671875,
+      "y": 158.0
+    },
+    "width": 300.0,
+    "height": 300.0,
+    "zIndex": 0,
+    "locked": false,
+    "visible": true,
+    "parentId": null,
+    "tags": [],
+    "binding": {
+      "role": "empty",
+      "draftSpec": {
+        "objectType": "generation_spec",
+        "id": "5b03e0ad-edae-474a-bc05-4860deed1a12"
+      },
+      "manualText": null
+    },
+    "editors": []
+  },
+  "targetIntent": {
+    "spec": {
+      "id": "5b03e0ad-edae-474a-bc05-4860deed1a12",
+      "projectId": "aa7784e7-79e0-49a6-b786-1ca1a6d1eb6f",
+      "revision": 1,
+      "purpose": "draft",
+      "modelConfigId": null,
+      "prompt": "",
+      "promptContent": [],
+      "currentResultId": null,
+      "kind": "text",
+      "parameters": {
+        "thinking": "auto",
+        "maxTokens": 8192
+      }
+    },
+    "references": [],
+    "editors": []
+  }
+}
