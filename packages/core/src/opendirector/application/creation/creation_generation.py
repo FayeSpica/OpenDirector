@@ -7,6 +7,7 @@ import asyncio
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import hashlib
+import hmac
 import re
 import secrets
 from uuid import uuid4, uuid5
@@ -51,8 +52,13 @@ SNAPSHOT_KEYS = ('kind', 'modelId', 'url', 'protocol', 'connectionType')
 
 
 def runninghub_connection(config):
-    scope = f"runninghub:{config['id']}:{config['apiKey']}"
-    return hashlib.sha256(scope.encode()).hexdigest()
+    scope = f"runninghub:{config['id']}".encode()
+    return hmac.digest(config['apiKey'].encode(), scope, 'sha256').hex()
+
+
+def runninghub_matches(config, job):
+    saved = job.adapterParameters.get('connectionId')
+    return isinstance(saved, str) and saved.isascii() and hmac.compare_digest(saved, runninghub_connection(config))
 
 
 def version(kind, obj):
@@ -751,7 +757,7 @@ class CreationGeneration(GenerationRuntime):
         except ProjectError:
             config = None
         if (not config or config['protocol'] != model.protocol or config['modelId'] != model.modelId
-                or config['url'] != model.url or runninghub_connection(config) != draft.adapterParameters.get('connectionId')):
+                or config['url'] != model.url or not runninghub_matches(config, draft)):
             raise ContractError('runninghub_account', '请恢复生成样片时的 RunningHub 服务和 API Key。', draft.id)
         self.provider.validate('video', config)
         spec = draft.inputSnapshot.spec
@@ -1128,7 +1134,7 @@ class CreationGeneration(GenerationRuntime):
                 config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 valid = (config['url'], config['modelId'], config['protocol'], config.get('videoAdapter', 'auto')) == (task['baseURL'], task['model'], task['protocol'], job.inputSnapshot.model.videoAdapter)
                 if valid and config['protocol'] == 'runninghub':
-                    valid = runninghub_connection(config) == job.adapterParameters.get('connectionId')
+                    valid = runninghub_matches(config, job)
                 if valid and job.inputSnapshot.spec.kind == 'image':
                     valid = config.get('imageAdapter', {}).get('id') == job.adapterParameters.get('imageAdapterId')
                 if valid and job.inputSnapshot.spec.kind == 'audio' and job.inputSnapshot.spec.parameters.voiceSelection is not None:

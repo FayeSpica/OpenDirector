@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { launchBrowser } from "../engine.mjs";
 
 const web = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
 const api = process.env.CREATION_API_URL ?? "http://127.0.0.1:8019";
-const output =
-  process.env.CREATION_SCREENSHOTS ?? "/tmp/opendirector-runninghub";
+const captureRoot = process.env.CREATION_SCREENSHOTS;
 const modelId = "kling-v4.5-preview";
 const headers = {
   "X-OpenDirector-Request": "1",
@@ -24,7 +24,12 @@ async function call(path, body, method = body ? "POST" : "GET") {
 
 const health = await call("/api/creation-test-health");
 assert.ok(health.isolated && health.provider === "fixture");
-await mkdir(output, { recursive: true });
+let output;
+if (captureRoot) {
+  await mkdir(captureRoot, { recursive: true });
+  output = await mkdtemp(join(captureRoot, "runninghub-"));
+  console.log("RunningHub captures", output);
+}
 const browser = await launchBrowser();
 try {
   for (const locale of ["en-US", "zh-CN"]) {
@@ -45,7 +50,7 @@ try {
     const page = await browser.newPage({
       locale,
       viewport,
-      ...(process.env.CREATION_SCREENSHOTS && {
+      ...(output && {
         recordVideo: { dir: output, size: viewport },
       }),
     });
@@ -68,7 +73,7 @@ try {
         })
         .waitFor();
     const capture = (name) =>
-      page.screenshot({ path: join(output, `${name}-${locale}.png`) });
+      output && page.screenshot({ path: join(output, `${name}-${locale}.png`) });
     await page.goto(`${web}/ai-tool/ai-canvas/${projectId}?creation=unified`);
     await saved();
     await button(en ? "Settings" : "设置").click();
@@ -203,16 +208,16 @@ try {
         adopted.assets.find((asset) => asset.id === id).metadata.height,
         height,
       );
-      if (process.env.CREATION_SCREENSHOTS && en) {
-        const response = await fetch(api + path + `/assets/${id}/content`, {
-          headers,
-        });
-        assert.ok(response.ok);
-        await writeFile(
-          join(output, `${height}p.mp4`),
-          new Uint8Array(await response.arrayBuffer()),
-        );
-      }
+      const response = await fetch(api + path + `/assets/${id}/content`, {
+        headers,
+        redirect: "error",
+      });
+      assert.ok(response.ok);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      assert.equal(Buffer.from(bytes.subarray(4, 8)).toString("ascii"), "ftyp");
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      assert.equal(job.asset.fingerprint, `sha256:${digest}`);
+      if (output) console.log(locale, projectId, height, digest);
     }
     await page.reload();
     await saved();
@@ -229,29 +234,6 @@ try {
       )
       .waitFor();
     await capture("final");
-    if (page.video()) {
-      await writeFile(
-        join(output, `receipts-${locale}.json`),
-        JSON.stringify(
-          {
-            jobs: adopted.jobs.map(
-              ({ id, externalTaskId, execution, inputSnapshot, asset }) => ({
-                id,
-                externalTaskId,
-                execution,
-                asset,
-                sourceDraftJobId: inputSnapshot.sourceDraftJobId,
-                prompt: inputSnapshot.spec.prompt,
-              }),
-            ),
-            results: adopted.results.map(({ id, jobId }) => ({ id, jobId })),
-            currentResultId: adopted.generationSpecs[0].currentResultId,
-          },
-          null,
-          2,
-        ),
-      );
-    }
     assert.deepEqual(errors, []);
     await page.close();
     if (page.video())

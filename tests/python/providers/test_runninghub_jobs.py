@@ -1,5 +1,6 @@
 """Exercise RunningHub paid task boundaries through the shared project commands."""
 import base64
+import hmac
 from datetime import datetime, timedelta
 from io import BytesIO
 import json
@@ -89,6 +90,8 @@ async def test_historical_draft_uses_original_remote_id_after_edit_and_reopen(tm
     draft, spec = saved.jobs[-1], saved.generationSpecs[-1]
     assert draft.status == 'succeeded', draft.errorDetails
     assert draft.runningHubSucceededAt and draft.externalTaskId == 'draft'
+    expected = hmac.digest(b'test-runninghub-key', f"runninghub:{model['id']}".encode(), 'sha256').hex()
+    assert draft.adapterParameters['connectionId'] == expected
     assert calls[0] == ('/openapi/v2/kling-v4.5-preview/text-to-video', {
         'prompt': 'original', 'resolution': '480p', 'duration': '3', 'aspectRatio': '1:1', 'watermark': False})
     assert send(projects, pid, 'generationSpec.update', session=session, versions=[ver('generation_spec', spec)],
