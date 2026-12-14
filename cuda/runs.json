@@ -1,0 +1,58 @@
+[
+  {
+    "recipe": "moss-image-base-cuda-4step",
+    "revision": "a46e7c37af41c46a28bb19cc982de7edca2290d8",
+    "prompt": "A blue sailboat on a quiet lake at dawn, watercolor painting",
+    "status": "succeeded",
+    "adopted": true,
+    "technicalCheck": "passed",
+    "output": "base.png",
+    "fingerprint": "sha256:3f1f50282da54e5b5b4f3db21785a46fdb7cad55657eebc6d3f99160394df6b1",
+    "sampling": {
+      "num_inference_steps": 4,
+      "guidance_scale": 1.0,
+      "flow_shift": 5.0,
+      "imageAdapterId": "lvladikov-base-4step-r64"
+    }
+  },
+  {
+    "recipe": "moss-tts-nano-cuda",
+    "revision": "06763950eac213fec40672af7aed85b025716a59",
+    "prompt": "Good morning. The blue boat is ready to sail across the lake.",
+    "status": "succeeded",
+    "adopted": true,
+    "technicalCheck": "passed",
+    "output": "tts.mp3",
+    "fingerprint": "sha256:72d308b9f3628b3337cf5e8e10fde82204fc4281a881ad9d567edb235adb43c6",
+    "reference": "sample.wav",
+    "referenceFingerprint": "sha256:087c9c239b0fa16fb7a35c4c3c0f2d291102ae87f04e63e2bd5797ff39f7c8e6",
+    "referenceText": "The sun is shining over the mountains. A small boat is crossing the lake."
+  },
+  {
+    "recipe": "moss-transcribe-diarize-cuda",
+    "revision": "10304d926740cf5a5cee05a268086e3265197910",
+    "input": "tts.mp3",
+    "sourceFingerprint": "sha256:72d308b9f3628b3337cf5e8e10fde82204fc4281a881ad9d567edb235adb43c6",
+    "status": "succeeded",
+    "modelCall": "succeeded",
+    "transcript": "Good morning. The blue boat is ready to sail across the lake.",
+    "matchesText": true,
+    "outputs": [
+      "transcript.txt",
+      "segments.json"
+    ]
+  },
+  {
+    "recipe": "qwen3-asr-0.6b-cuda",
+    "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+    "input": "tts.mp3",
+    "sourceFingerprint": "sha256:72d308b9f3628b3337cf5e8e10fde82204fc4281a881ad9d567edb235adb43c6",
+    "status": "succeeded",
+    "modelCall": "succeeded",
+    "transcript": "Good morning. The blue boat is ready to sail across the lake.",
+    "matchesText": true,
+    "outputs": [
+      "transcript.txt"
+    ]
+  }
+]
