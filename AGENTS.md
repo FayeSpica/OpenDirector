@@ -156,6 +156,13 @@ Acceptance focuses on output that actually meets creative requirements, recovera
 
 ## AI-authored PR submission
 
+Embed every evidence image and video directly in the GitHub PR description.
+Use inline images with descriptive alt text and GitHub video attachments on
+standalone lines. Pair each input with its result and label simulated runs.
+After publishing or editing, reload the rendered PR, check that every image
+loads and play each video in place. Downloads, external viewers and local
+files are supplementary. Report any missing preview and keep review pending.
+
 Before opening an AI-authored PR, updating its head, or marking a draft
 ready, the author first runs the
 [OpenDirector review skill in candidate review mode](.agents/skills/opendirector-review/SKILL.md#score-an-unpublished-candidate)
