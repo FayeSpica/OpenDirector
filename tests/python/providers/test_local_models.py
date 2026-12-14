@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import httpx
 import pytest
 
 from opendirector.application.providers.local_engines import LocalAction
@@ -21,6 +22,7 @@ from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.infrastructure.local_projects import LocalProjects
+from opendirector.integrations.providers import GenerationProviders
 from opendirector.local_h3 import catalog, supervisor
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer
@@ -157,6 +159,51 @@ def test_sft_profile_comes_from_running_service_only(tmp_path):
         assert 'imageAdapter' not in client.get('/api/model-configs').json()[0]
         process.image_adapter = None
         assert 'imageAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
+
+
+def test_breeze_deployment_sends_default_voice_without_reference(tmp_path):
+    with application(tmp_path) as (client, service, _):
+        deployment = deploy(client, 'breeze-tts-2')
+        config = service.configs.resolve(deployment['configId'], 'audio', require_running=True)
+        assert config['modelId'] == 'BreezeBlue/Breeze-TTS-2'
+        assert config['protocol'] == 'openai'
+
+        def speech(request):
+            assert request.url.path.endswith('/v1/audio/speech')
+            assert json.loads(request.content) == {
+                'model': config['modelId'], 'input': '你好', 'voice': 'default', 'response_format': 'mp3'}
+            return httpx.Response(200, content=b'audio')
+
+        provider = GenerationProviders(LocalProjects(tmp_path), httpx.MockTransport(speech))
+        task = {'kind': 'audio', 'projectId': 'owner', 'prompt': '你好', 'referenceIds': [], 'parameters': {}}
+        assert asyncio.run(provider.generate(config, task, AsyncMock())) == ('mp3', b'audio')
+
+
+def test_breeze_launch_uses_packaged_mps_profile(tmp_path, monkeypatch):
+    recipe = next(item for item in load_catalog()['models'] if item['id'] == 'breeze-tts-2')
+    snapshot = tmp_path / 'hub' / 'models--BreezeBlue--Breeze-TTS-2' / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    launcher = LocalInferenceBackend(tmp_path / 'launcher')
+    launcher.python = Path(sys.executable)
+
+    async def create(*args, env, **kwargs):
+        assert env['TORCHDYNAMO_DISABLE'] == '1'
+        assert env['PYTORCH_ENABLE_MPS_FALLBACK'] == '0'
+        assert args[args.index('--served-model-name') + 1] == recipe['modelId']
+        profile = Path(args[args.index('--deploy-config') + 1])
+        assert 'model_runner: v2' in profile.read_text()
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout, returncode=None)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', create)
+    launcher.open()
+    try:
+        process = asyncio.run(launcher.launch(recipe, snapshot))
+        process.log.close()
+    finally:
+        asyncio.run(launcher.close())
 
 
 def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
@@ -621,13 +668,17 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 5
+        assert len(models) == 6
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
+        breeze = recipes['breeze-tts-2']
+        assert breeze['platformSupported'] is omni_supported
+        assert breeze['capabilities'] == ['tts']
+        assert not breeze['referenceAudio'] and not breeze['dependencies']
         nano = recipes['moss-tts-nano']
         assert nano['platformSupported'] is omni_supported
         assert nano['dependencies'] == ['OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano']

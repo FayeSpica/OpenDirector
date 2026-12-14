@@ -292,6 +292,10 @@ class LocalInferenceBackend:
         voices = _private_directory(_private_directory(self.root / 'voices') / recipe['id'])
         env.update(VLLM_API_KEY=token, HF_HUB_OFFLINE='1', SPEAKER_SAMPLES_DIR=str(voices))
         args = list(recipe['args'])
+        if recipe['id'] == 'breeze-tts-2':
+            # Breeze compiles the long-text and reference encoders even in eager mode.
+            env['TORCHDYNAMO_DISABLE'] = '1'
+            args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
         overrides = {}
         if '--hf-overrides' in args:
             index = args.index('--hf-overrides')

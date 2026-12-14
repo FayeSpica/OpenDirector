@@ -45,6 +45,11 @@
 现有媒体模型选择器中选择；未启动的条目可以从选择器启动，待就绪后选择。
 托管连接统一从“本地模型”页面管理。移除部署记录和连接时保留缓存权重。
 
+在 Apple Silicon 上部署 **Breeze-TTS-2**，即可不用参考录音合成语音。
+在音频模型列表选择它，保留默认音色，输入中文或英文。模型自带音频分词器，
+合计约 7.7 GB。此配置暂不提供音色克隆和风格指令。使用前请阅读
+[模型许可](https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE)。
+
 MOSS-TTS-Nano 还需要 MOSS-Audio-Tokenizer-Nano，两者一起下载。合成前请从
 现有音色库添加参考录音，并选择兼容音色。没有参考音频的 `default` 音色不满足要求。
 
