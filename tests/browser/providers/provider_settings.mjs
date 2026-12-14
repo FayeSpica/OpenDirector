@@ -1,3 +1,4 @@
+import { checkBadge } from "../brand_badge.mjs";
 /** Provider presets, independent model cards and explicit save without inference. */
 import assert from "node:assert/strict";
 import { launchBrowser } from "../engine.mjs";
@@ -28,11 +29,11 @@ async function checkProviderLogos() {
   const missing = await options.evaluateAll(async (rows) => {
     const failures = [];
     for (const row of rows) {
-      const logo = row.querySelector("img.cw-model-logo");
-      const decoded = logo && await logo.decode().then(() => true, () => false);
-      if (!decoded || !logo.naturalWidth || !logo.naturalHeight ||
+      const logo = row.querySelector(".cw-model-logo[data-badge]");
+      if (!logo || !/^[A-Z]{2}$/.test(logo.dataset.badge) ||
+          getComputedStyle(logo, "::before").content !== JSON.stringify(logo.dataset.badge) ||
           !logo.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
-          !logo.width || !logo.height)
+          !logo.clientWidth || !logo.clientHeight)
         failures.push(row.dataset.optionId);
     }
     return failures;
@@ -151,12 +152,8 @@ try {
   await page
     .getByText("Text-to-video / first-last frame / multimodal references", { exact: true }).first()
     .waitFor();
-  const logo = page.locator(".cw-model-option img.cw-model-logo").first();
-  await logo.waitFor();
-  await logo.evaluate((image) => image.decode());
-  assert.ok(await logo.evaluate((image) => image.naturalWidth > 0));
-  assert.match(await logo.getAttribute("src"), /(?:data:image\/svg\+xml|\/assets\/model-logos\/.*\.svg)/);
-  assert.ok(await logo.evaluate((image) => image.classList.contains("cw-brand-mono")));
+  const logo = page.locator(".cw-model-option .cw-model-logo[data-badge]").first();
+  await checkBadge(logo, "MM");
   await page.screenshot({ path: "/tmp/provider-settings-video.png" });
   await page.getByRole("button", { name: "Save service", exact: true }).click();
   await page.getByRole("button", { name: "Add service", exact: true }).waitFor();
@@ -235,19 +232,16 @@ try {
   await page.getByRole("button", { name: "Model settings: Multimodal", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Model settings", exact: true });
   await picker.getByRole("tab", { name: /Video/ }).click();
-  const modelLogo = picker.getByRole("option", { name: /^MiniMax-H3(?:\s|$)/ }).first().locator("img.cw-model-logo");
-  await modelLogo.waitFor();
-  await modelLogo.evaluate((image) => image.decode());
-  assert.ok(await modelLogo.evaluate((image) => image.naturalWidth > 0));
+  const modelLogo = picker.getByRole("option", { name: /^MiniMax-H3(?:\s|$)/ }).first().locator(".cw-model-logo[data-badge]");
+  await checkBadge(modelLogo, "MM");
   await page.screenshot({ path: "/tmp/assistant-model-logos.png" });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^Agent:/ }).click();
-  for (const name of ["OpenCode", "Codex", "Claude Code", "Pi", "Antigravity"]) {
+  for (const [name, initials] of Object.entries({
+    OpenCode: "OC", Codex: "CX", "Claude Code": "CC", Pi: "PI", Antigravity: "AG",
+  })) {
     const row = page.getByRole("menuitemradio").filter({ has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) });
-    const icon = row.locator("img.cw-brand-mono");
-    await icon.waitFor();
-    await icon.evaluate((image) => image.decode());
-    assert.ok(await icon.evaluate((image) => image.naturalWidth > 0));
+    await checkBadge(row.locator(".cw-model-logo"), initials);
   }
   await page.screenshot({ path: "/tmp/harness-logos-fixed.png" });
   console.log(

@@ -522,6 +522,10 @@
       ]
     },
     {
+      "file": "brand_badge.mjs",
+      "helper": true
+    },
+    {
       "file": "engine.mjs",
       "helper": true
     },

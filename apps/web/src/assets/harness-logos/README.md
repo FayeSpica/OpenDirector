@@ -1,11 +1,10 @@
-# Harness logo
+# Agent runtime badges / Agent 运行时标识
 
-JiuwenSwarm uses its project logo, which is not available in Lobe Icons:
-https://github.com/openJiuwen-ai/jiuwenswarm/blob/main/docs/assets/images/logo.svg
+Codex, Claude Code, OpenCode, Antigravity, JiuwenSwarm and Pi use
+OpenDirector letter badges. DeepSeek shares its model badge. This replaces
+the former Lobe Icons imports, JiuwenSwarm artwork and Pi glyph.
+Follow the [shared review policy](../provider-logos/README.md).
 
-Pi has no Lobe Icons entry either; `pi.svg` is a local single-colour glyph so the
-dark and light themes can both tint it.
-
-Codex, Claude Code, OpenCode and model brand glyphs are imported directly from
-the pinned `@lobehub/icons-static-svg` npm dependency. No copies of those SVGs
-are stored in this repository. Vite bundles the referenced assets for offline use.
+Codex、Claude Code、OpenCode、Antigravity、JiuwenSwarm 和 Pi 使用项目自有字母标识，
+DeepSeek 与模型共用标识。原 Lobe Icons 引用、JiuwenSwarm 图标及 Pi 字形已移除。
+请遵循[统一审核规则](../provider-logos/README.md)。

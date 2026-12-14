@@ -1,3 +1,4 @@
+import { checkBadge } from "../brand_badge.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -88,11 +89,11 @@ try {
       .getByRole("combobox", { name: en ? "Provider" : "提供商", exact: true })
       .click();
     const provider = page.getByRole("option", { name: "RunningHub", exact: true });
-    const logo = 'img[title="RunningHub"]';
-    await provider.locator(logo).evaluate((image) => image.decode());
+    const logo = '.cw-model-logo[title="RunningHub"]';
+    await checkBadge(provider.locator(logo), "RH");
     await capture("provider-list");
     await provider.click();
-    await page.locator(".cw-provider-trigger").locator(logo).evaluate((image) => image.decode());
+    await checkBadge(page.locator(".cw-provider-trigger").locator(logo), "RH");
     const key = page.getByLabel("API Key", { exact: true });
     const help = page.getByRole("link", {
       name: en ? "Get a RunningHub API key" : "获取 RunningHub API Key",

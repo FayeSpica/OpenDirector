@@ -1,5 +1,3 @@
-import { modelLogoUrls } from "./modelLogoUrls";
-import { useState } from "react";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import { modelBrand } from "./modelBrands";
 import "./model-logo.css";
@@ -12,21 +10,18 @@ export function ModelLogo({
   organization?: string;
 }) {
   const brand = modelBrand(modelId, organization);
-  const [failed, setFailed] = useState("");
-  if (!brand || !modelLogoUrls[brand.file] || failed === brand.file)
+  if (!brand)
     return (
       <span className="cw-model-logo" aria-hidden="true">
         <CanvasIcon name="model" size={16} />
       </span>
     );
   return (
-    <img
-      className={brand.local ? "cw-model-logo" : "cw-model-logo cw-brand-mono"}
-      src={modelLogoUrls[brand.file]}
-      alt=""
+    <span
+      className="cw-model-logo"
       aria-hidden="true"
       title={brand.name}
-      onError={() => setFailed(brand.file)}
+      data-badge={brand.badge}
     />
   );
 }
