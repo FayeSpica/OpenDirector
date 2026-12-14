@@ -601,12 +601,42 @@ def test_controls_keep_local_request_protection_and_reject_untrusted_arguments(t
 
 def test_asr_is_registered_as_transcription_not_speech_generation(tmp_path):
     with application(tmp_path) as (client, _, _):
-        value = deploy(client, 'moss-transcribe-diarize')
-        model = next(item for item in client.get('/api/model-configs').json() if item['id'] == value['configId'])
-        assert model['protocol'] == 'vllm_omni_asr' and model['inputRules']['profile'] == 'vllm-omni-asr'
-        tools = client.get('/api/tools').json()
-        assert tools['capabilities']['audio.transcribe'][0]['id'] == model['id']
-        assert model['id'] not in [item['id'] for item in tools['capabilities'].get('audio.speech', [])]
+        moss = deploy(client, 'moss-transcribe-diarize')
+        qwen = deploy(client, 'qwen3-asr-0.6b')
+        configs = {item['id']: item for item in client.get('/api/model-configs').json()}
+        assert configs[moss['configId']]['modelId'] == 'OpenMOSS-Team/MOSS-Transcribe-Diarize'
+        assert configs[qwen['configId']]['modelId'] == 'Qwen/Qwen3-ASR-0.6B'
+        for model in configs.values():
+            assert model['protocol'] == 'vllm_omni_asr' and model['inputRules']['profile'] == 'vllm-omni-asr'
+        capabilities = client.get('/api/tools').json()['capabilities']
+        assert {item['id'] for item in capabilities['audio.transcribe']} == set(configs)
+        assert not capabilities.get('audio.speech')
+
+
+def test_transcription_choices_track_live_deployments_without_hiding_settings(tmp_path):
+    with application(tmp_path) as (client, service, _):
+        remote = service.configs.save('audio', 'http://asr.test/v1', 'remote', '',
+                                      connection_type='self_hosted', protocol='vllm_omni_asr')
+        moss = deploy(client, 'moss-transcribe-diarize')
+        qwen = deploy(client, 'qwen3-asr-0.6b')
+
+        def assert_choices(expected):
+            catalog = client.get('/api/tools').json()
+            tool = next(item for item in catalog['tools'] if item['id'] == 'audio-transcribe')
+            assert tool['available'] is bool(expected)
+            choices = tool['models']['audio.transcribe']
+            assert [item['id'] for item in choices] == expected
+            assert [item['ready'] for item in choices] == [item != remote['id'] for item in expected]
+            assert [item['id'] for item in catalog['capabilities'].get('audio.transcribe', [])] == expected
+
+        assert_choices([moss['configId'], qwen['configId'], remote['id']])
+        assert client.post(f"/api/local-models/{moss['id']}/stop").status_code == 204
+        assert_choices([qwen['configId'], remote['id']])
+        service.configs.delete(remote['id'])
+        assert_choices([qwen['configId']])
+        service.processes[qwen['id']].alive = False
+        assert_choices([])
+        assert len(client.get('/api/model-configs').json()) == 2
 
 
 def test_runtime_lock_is_released_across_threads_and_exclusive(tmp_path):
@@ -636,13 +666,17 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 5
+        assert len(models) == 6
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
+        qwen = recipes['qwen3-asr-0.6b']
+        assert qwen['platformSupported'] is omni_supported
+        assert qwen['capabilities'] == ['asr']
+        assert qwen['downloadBytes'] == 1880619678
         nano = recipes['moss-tts-nano']
         assert nano['platformSupported'] is omni_supported
         assert nano['dependencies'] == ['OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano']

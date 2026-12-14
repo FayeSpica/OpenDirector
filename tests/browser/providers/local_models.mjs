@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { launchBrowser } from "../engine.mjs";
 
@@ -22,6 +23,65 @@ async function waitState(id, state) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`Deployment did not reach ${state}`);
+}
+
+async function checkTranscription(page, projectId, zh) {
+  const models = base + "/api/local-models";
+  const deploy = async (recipeId) => {
+    const response = await fetch(models, { method: "POST", headers, body: JSON.stringify({ recipeId }) });
+    assert.equal(response.status, 202);
+    const deployment = await response.json();
+    await waitState(deployment.id, "ready");
+    return deployment;
+  };
+  const stop = async ({ id }) => {
+    const response = await fetch(models + "/" + id + "/stop", { method: "POST", headers });
+    assert.equal(response.status, 204);
+  };
+  const moss = await deploy("moss-transcribe-diarize");
+  const qwen = await deploy("qwen3-asr-0.6b");
+  const panel = page.locator(".cw-node-task-panel");
+  const transcribe = page.getByRole("button", { name: zh ? "语音转录" : "Transcribe speech", exact: true });
+  const audio = page.locator(".react-flow__node").filter({ hasText: "demo.wav" });
+  const tasksUrl = base + "/api/creation/projects/" + projectId + "/tool-tasks";
+  await page.setViewportSize({ width: 1490, height: 900 });
+  await page.getByLabel(zh ? "选择本地素材文件" : "Choose local asset files", { exact: true }).setInputFiles({
+    name: "demo.wav",
+    mimeType: "audio/wav",
+    buffer: execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=440", "-t", "1", "-f", "wav", "pipe:1"]),
+  });
+  await audio.click({ position: { x: 20, y: 20 } });
+  await transcribe.click();
+  const picker = panel.getByRole("combobox");
+  await picker.waitFor();
+  assert.deepEqual(await picker.locator("option").evaluateAll(items => items.map(item => item.value)), [moss.configId, qwen.configId]);
+  assert.equal(await picker.inputValue(), moss.configId);
+  await picker.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+
+  await stop(moss);
+  const accepted = page.waitForResponse(r => r.url() === tasksUrl && r.request().method() === "POST");
+  await transcribe.click();
+  const response = await accepted;
+  assert.equal(response.status(), 202);
+  assert.equal((await response.json()).modelConfigIds["audio.transcribe"], qwen.configId);
+  assert.equal(await panel.count(), 0);
+  const result = page.locator(".react-flow__node").filter({ hasText: "Welcome to OpenDirector." });
+  await result.waitFor();
+  await page.reload();
+  await result.waitFor();
+
+  await stop(qwen);
+  await audio.click({ position: { x: 20, y: 20 } });
+  await transcribe.click();
+  await panel.getByText(zh ? /暂无可用的转录模型/ : /No transcription model is available/).waitFor();
+  await panel.getByRole("button", { name: zh ? "模型设置" : "Model settings" }).waitFor();
+  const { tasks } = await fetch(tasksUrl, { headers }).then(r => r.json());
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].status, "succeeded");
+  assert.equal(tasks[0].outputs.length, 1);
+  for (const { id } of [moss, qwen])
+    assert.equal((await fetch(models + "/" + id, { method: "DELETE", headers })).status, 204);
 }
 
 async function checkScrolling(page, section) {
@@ -173,7 +233,7 @@ try {
       .click();
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
     assert.deepEqual(await dialog.boundingBox(), bounds);
     const cards = page.locator(".cw-local-card");
     const filter = page.getByRole("checkbox", {
@@ -226,8 +286,8 @@ try {
     assert.ok(await sftTurbo.isChecked());
     await filter.uncheck();
     const first = await cards.first().boundingBox();
-    const last = await cards.last().boundingBox();
-    assert.equal(first.y, last.y);
+    const fourth = await cards.nth(3).boundingBox();
+    assert.equal(first.y, fourth.y);
     assert.ok(await page.locator(".cw-omni-models").evaluate(
       (panel) => panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
     ));
@@ -255,16 +315,23 @@ try {
     await reload.click();
     await page.getByText(zh ? "此主机暂无可用的本地配置，仍可使用接口服务。" :
       "No local configuration supports this host. API services remain available.").waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 5);
+    assert.equal(await page.locator(".cw-local-card").count(), 6);
     assert.equal(await page.locator(".cw-local-actions button:enabled").count(), 0);
     if (evidence) await page.screenshot({ path: evidence + "/linux-" + locale + ".png" });
     const mac = await fetch(base + "/api/local-model-test/mac", { method: "POST", headers });
     assert.ok(mac.ok);
     await reload.click();
     await includeOther.waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
     const search = page.getByRole("searchbox");
     const originalWidth = (await cards.first().boundingBox()).width;
+    await search.fill("Qwen3-ASR");
+    const qwen = cards.filter({ hasText: "Qwen3-ASR-0.6B" });
+    await qwen.getByText(zh ? "语音识别" : "Speech recognition", { exact: true }).waitFor();
+    await qwen.getByRole("button", { name: zh ? "部署模型" : "Set up model" }).click();
+    await dialog.getByRole("heading", { name: /Qwen3-ASR-0.6B/ }).waitFor();
+    if (evidence) await page.screenshot({ path: evidence + "/qwen-" + locale + ".png" });
+    await dialog.locator(".cw-local-back").click();
     await search.fill("Nano");
     assert.equal((await cards.first().boundingBox()).width, originalWidth);
     assert.equal(await page.locator(".cw-local-card").count(), 1);
@@ -540,6 +607,7 @@ try {
     assert.equal(await fixture.getByRole("button", {name: zh ? "重启" : "Restart", exact: true}).count(), 0);
     if (evidence) await page.screenshot({path: evidence + "/both-" + locale + ".png"});
     await page.getByRole("button", {name: zh ? "关闭设置" : "Close settings", exact: true}).click();
+    await checkTranscription(page, projectId, zh);
     if (!zh) {
       await fetch(base + "/api/local-model-test/windows", {method: "POST", headers});
       await page.getByRole("button", { name: "Settings", exact: true }).first().click();

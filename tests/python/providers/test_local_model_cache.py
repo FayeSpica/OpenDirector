@@ -200,16 +200,20 @@ def test_old_private_snapshot_is_rejected_without_moving_or_deleting_it(tmp_path
 
 
 @pytest.mark.anyio
-async def test_asr_launch_uses_bounded_metal_worker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('recipe_id,metal_backend', [('moss-transcribe-diarize', 'mps'), ('qwen3-asr-0.6b', 'mlx')])
+async def test_asr_launch_uses_metal_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                             recipe_id: str, metal_backend: str) -> None:
     backend = local_inference.LocalInferenceBackend(tmp_path)
     backend.open()
     backend.python = Path(sys.executable)
-    recipe = next(item for item in load_catalog()['models'] if item['operation'] == 'asr')
+    recipe = next(item for item in load_catalog()['models'] if item['id'] == recipe_id)
     snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
     snapshot.mkdir(parents=True)
     captured = []
 
-    async def launch(*args: str, **kwargs: object) -> SimpleNamespace:
+    async def launch(*args: str, env: dict[str, str], **kwargs: object) -> SimpleNamespace:
+        assert env['VLLM_METAL_BACKEND'] == metal_backend
+        assert env['HF_HUB_OFFLINE'] == '1'
         captured.extend(args)
         stdout = asyncio.StreamReader()
         stdout.feed_data(b'{"childPid":12345}\n')
@@ -223,6 +227,10 @@ async def test_asr_launch_uses_bounded_metal_worker(tmp_path: Path, monkeypatch:
         await backend.close()
     command = captured[captured.index('serve') + 1:]
     assert command[1:3] == ['-I', '-B']
+    if metal_backend == 'mlx':
+        assert command[3:7] == ['-m', 'vllm.entrypoints.cli.main', 'serve', str(snapshot)]
+        assert command[command.index('--served-model-name') + 1] == 'Qwen/Qwen3-ASR-0.6B'
+        return
     assert Path(command[3]).is_file()
     assert command[4:6] == ['serve', str(snapshot)]
     assert command[command.index('--max-model-len') + 1] == '16384'

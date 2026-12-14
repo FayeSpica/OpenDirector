@@ -5,7 +5,7 @@
 ## Model library
 
 Use **Library** to search by model or engine. Switch between cards and a list. **Show other platforms** reveals unavailable options and their requirements. If a model offers multiple recipes, select the engine on its card.
-**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or copy its log path. Removing a managed MOSS deployment keeps its weights. **Engines** shows platform requirements and models.
+**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or copy its log path. Removing a managed Apple Silicon deployment keeps its weights. **Engines** shows platform requirements and models.
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
 
@@ -65,11 +65,16 @@ MOSS-TTS-Nano also needs MOSS-Audio-Tokenizer-Nano; both are downloaded. Add a
 reference recording in the existing voice library and choose a compatible voice
 before synthesizing speech. A `default` voice without reference audio is insufficient.
 
-For recognition, choose **Transcribe speech** on one audio or video asset. The
-transcription model is a tool model, separate from speech synthesis. The tool saves
-the transcript as UTF-8 text and the original structured response as JSON, including
-segment timestamps and speaker information. Tool tasks use the existing project
-asset, cancellation and reopening mechanisms.
+For local transcription with vLLM-Metal, start **Qwen3-ASR-0.6B** in **Local models**.
+Select an audio or video asset and click **Transcribe speech**. If the only
+candidate is ready, transcription starts immediately. With multiple candidates,
+the panel prefers a ready model. Confirm the selection before submitting.
+A remote service with unknown availability also requires confirmation.
+If no model is available, open **Model settings** to start or connect one.
+
+Qwen3-ASR-0.6B saves a UTF-8 text file in the project. For a second file with
+timestamped speaker segments in JSON, choose **MOSS-Transcribe-Diarize** instead.
+
 Agents and the CLI submit with `audio transcribe` and query, cancel or publish
 with `audio transcription-task`. See the [CLI guide](cli.md#speech-transcription--语音转录).
 
@@ -77,11 +82,11 @@ The managed MOSS transcription worker on Apple Silicon synchronizes Metal before
 sampling and before reading tokens on the CPU. It runs one request at a time
 with a 2 GiB KV cache and a 16,384-token context shared by input and output.
 If a long recording exceeds this limit, split it into shorter clips. These
-settings apply only to local transcription.
+settings apply only to MOSS-Transcribe-Diarize.
 
 ## Compatibility and diagnostics
 
-The supplied MOSS image, TTS and recognition entries are experimental candidates.
+The local MOSS and Qwen3-ASR models are experimental.
 The installer and service checks do not establish perceptual quality, acceptable
 latency, or support on 16 GB devices. Verify each model on the intended device
 before declaring a supported tier. Local MOSS image generation currently exposes

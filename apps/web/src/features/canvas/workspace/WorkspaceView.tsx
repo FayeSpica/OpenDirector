@@ -117,7 +117,7 @@ import { TextNodeComposer } from "../TextNodeComposer";
 import "../themes.css";
 import { TimelineEditor } from "../../timeline/TimelineEditor";
 import { TimelineOutputShortcut, useTimelineOutput } from "../../timeline/TimelineOutput";
-import { CANVAS_TOOLS, createCanvasToolTask, initialToolParameters } from "../../media-tools/toolCatalog";
+import { CANVAS_TOOLS, createCanvasToolTask, initialToolParameters, transcriptionSelection } from "../../media-tools/toolCatalog";
 import { imagePresetsFromFields } from "../../assistant/promptSkill.ts";
 
 import { translateToolText } from "../../media-tools/toolText.ts";
@@ -393,6 +393,35 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     toolModelSetup(toolCatalog.modelSetup, requirement, backendCatalog, openModelSettings,
       backendCatalog.error || toolCatalog.error);
   const actionSetup = activeAction ? modelSetupFor(actionCapability) : undefined;
+
+  const transcriptionQuery = useRef<symbol | null>(null);
+  useEffect(() => () => {
+    transcriptionQuery.current = null;
+  }, [doc.id, single?.id, activeAction?.token, editing, readOnly, settingsOpen]);
+
+  async function transcribe() {
+    if (!single || transcriptionQuery.current || switchPending.current) return;
+    const origin = rt.sourceFor(single);
+    const query = Symbol();
+    transcriptionQuery.current = query;
+    const tools = await toolCatalog.refresh();
+    if (transcriptionQuery.current !== query) return;
+    transcriptionQuery.current = null;
+    if (switchPending.current || historyRef.current.present.id !== origin.documentId ||
+        selectedRef.current.length !== 1 || selectedRef.current[0] !== single.id) return;
+    const entry = tools?.find((item) => item.id === "audio-transcribe");
+    if (!entry) {
+      notify(t("canvas.workspace.toast.toolUnavailable"));
+      return;
+    }
+    const selection = transcriptionSelection(entry);
+    if (selection.mode === "direct") {
+      const task = createCanvasToolTask(entry.id, [single.id], { transcriptionModelConfigId: selection.modelId });
+      void runToolTask(origin, task, entry);
+    } else {
+      openNodeAction(entry.id, single);
+    }
+  }
 
   function resolveCanvasEntry(ready: boolean) {
     canvasEntry.current?.(ready);
@@ -1730,6 +1759,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               : videoContext?.apply ? "apply" : undefined}
             onTool={(tool) => {
               if (tool === "video-mask-composite" && videoContext?.apply) applyMask(videoContext.apply);
+              else if (tool === "audio-transcribe") void transcribe();
               else openNodeAction(tool);
             }}
             videoToolStatus={(id) => {
@@ -2003,6 +2033,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               />
             ) : (
               <NodeTaskPanel
+                onTranscriptionSettings={() => openModelSettings("audio")}
                 modelSetup={actionSetup}
                 key={activeAction.token}
                 node={actionNode}

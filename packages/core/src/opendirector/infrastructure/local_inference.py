@@ -309,7 +309,10 @@ class LocalInferenceBackend:
             port = reservation.getsockname()[1]
         image_adapter = None
         entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
-        if recipe['id'] == 'moss-transcribe-diarize':
+        if recipe['id'] == 'qwen3-asr-0.6b':
+            env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
+            entrypoint = ['-m', 'vllm.entrypoints.cli.main']
+        elif recipe['id'] == 'moss-transcribe-diarize':
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
         elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']

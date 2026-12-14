@@ -124,6 +124,22 @@
         "--no-enable-prefix-caching",
         "--trust-remote-code"
       ]
+    },
+    {
+      "id": "qwen3-asr-0.6b",
+      "name": "Qwen3-ASR-0.6B",
+      "modelId": "Qwen/Qwen3-ASR-0.6B",
+      "kind": "audio",
+      "operation": "asr",
+      "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+      "downloadBytes": 1880619678,
+      "experimental": true,
+      "referenceAudio": false,
+      "args": [
+        "--enforce-eager",
+        "--max-num-seqs",
+        "1"
+      ]
     }
   ]
 }

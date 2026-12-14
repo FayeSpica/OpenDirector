@@ -21,5 +21,8 @@ async def transcribe(ctx):
             filename = 'speech.mp3'
     result = await ctx.transcribe(TranscriptionRequest(audio=audio, filename=filename))
     stem = Path(source.name).stem
-    return [Output('text', result['text'].encode('utf-8'), 'txt', stem + ' — transcript'),
-            Output('text', json.dumps(result, ensure_ascii=False, indent=2).encode('utf-8'), 'json', stem + ' — segments')]
+    outputs = [Output('text', result['text'].encode('utf-8'), 'txt', stem + ' — transcript')]
+    if 'segments' in result:
+        data = json.dumps(result, ensure_ascii=False, indent=2).encode('utf-8')
+        outputs.append(Output('text', data, 'json', stem + ' — segments'))
+    return outputs

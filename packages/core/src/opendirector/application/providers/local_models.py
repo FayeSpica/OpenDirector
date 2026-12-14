@@ -89,10 +89,10 @@ class LocalModels:
     def for_config(self, config_id):
         return next((item for item in self.records.values() if item.get('configId') == config_id), None)
 
-    def require_config(self, config_id):
+    def require_config(self, config_id: str) -> dict | None:
         record = self.for_config(config_id)
         if not record:
-            return {}
+            return None
         process = self.processes.get(record['id'])
         if record['state'] != 'ready' or not process or not process.alive:
             raise local_error('local_model_stopped')
