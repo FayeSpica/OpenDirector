@@ -1610,6 +1610,23 @@ def select_model(models, selector):
     return matches[0]
 
 
+@group('model').command('local', help='List local deployments or start and stop an installed model.')
+def model_local(ctx: typer.Context, action: Literal['list', 'start', 'stop'] = 'list',
+                recipe: str | None = None, deployment: str | None = None) -> None:
+    client = ctx.obj
+    client.command = ctx.command_path
+    if action == 'list':
+        if recipe or deployment:
+            raise typer.BadParameter('Use --recipe and --deployment with start or stop.')
+        emit(client.call('local_models', {}) if client.live else client.request('GET', '/api/local-models/inventory'))
+        return
+    if not recipe or not deployment:
+        raise typer.BadParameter('Select --recipe and --deployment from model local.')
+    arguments = {'action': action, 'recipeId': recipe, 'deploymentId': deployment}
+    emit(client.call('local_model_control', arguments) if client.live else
+         client.request('POST', '/api/local-models/control', json=arguments))
+
+
 @group('model').command('availability', help='Read model operation availability; optionally refresh declarations without running models.')
 def model_availability(ctx: typer.Context,
                        refresh: Annotated[bool, typer.Option(help='Query configured services using automatic-check preferences.')] = False,

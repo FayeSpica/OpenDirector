@@ -3,8 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from opendirector.application.providers.local_engines import ActionName, LocalAction, LocalEngines
+from opendirector.application.providers.local_engines import DeploymentControl, LocalAction, LocalEngines
 from opendirector.application.providers.local_models import LocalModels
+from opendirector.domain.providers.local_catalog import ActionName
 from opendirector.domain.providers.local_models import CachedWeight, local_error
 
 
@@ -42,6 +43,14 @@ def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter
         if not value.confirm:
             raise local_error('local_weights_changed', 422)
         await service.remove_weights(value.modelId, value.revision)
+
+    @router.get('/inventory')
+    async def inventory() -> dict[str, object]:
+        return await engines.inventory()
+
+    @router.post('/control')
+    async def control(value: DeploymentControl) -> dict[str, object]:
+        return await engines.control(value)
 
     @router.get('/catalog')
     async def catalog() -> dict[str, object]:

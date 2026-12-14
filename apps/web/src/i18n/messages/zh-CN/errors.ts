@@ -18,6 +18,8 @@ export const errors = {
   "errors.render.fontMissing": "时间线字体“{fontId}”缺失。",
   "errors.render.fontBudget": "时间线实际使用的字体总量不能超过 64 MiB。",
   "errors.render.fontCoverage": "所选字体未覆盖全部文字字符。",
+  "errors.tools.error.serviceUnavailable":
+    "模型服务暂时不可用。请先检查模型状态和已有任务，系统不会自动重试。",
   "errors.tools.error.submissionUnknown":
     "生成请求的提交结果不明。请先核对供应商是否已接收请求；不会自动重新提交。",
   "errors.data.timelineShape": "时间线尺寸、帧率或轨道无效。",

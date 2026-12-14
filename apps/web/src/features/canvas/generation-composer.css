@@ -677,6 +677,13 @@
   font-size: 12px;
   cursor: pointer;
 }
+.cw-composer-options .cw-voice-trigger {
+  height: 28px;
+  gap: 6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
 .cw-voice-pick-trigger > span {
   min-width: 0;
   overflow: hidden;

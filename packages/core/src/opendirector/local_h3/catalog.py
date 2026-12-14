@@ -122,6 +122,7 @@ def supported_host(system: str, arch: str) -> bool:
 def library_recipe(*, system: str, arch: str) -> Recipe:
     return Recipe(id='comfyui-h3-lite', model_id=MODEL_ID, name='MiniMax H3 Lite', kind='video',
                   engine='comfyui', backend='cuda', capabilities=CAPABILITY_IDS,
+                  actions=('deploy', 'start', 'stop', 'restart', 'remove'),
                   setup='h3', requirement='Windows x64 · NVIDIA CUDA',
                   platform_supported=supported_host(system, arch),
                   download_bytes=artifact_bytes(artifacts_for(CAPABILITY_IDS)),

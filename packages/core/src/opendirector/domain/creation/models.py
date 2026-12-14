@@ -299,6 +299,8 @@ class ModelConfigWrite(ModelConnection):
 
 
 class ModelSnapshot(Contract):
+    localEngine: str | None = Field(description="Local inference engine at acceptance.", default=None, exclude_if=lambda value: value is None, min_length=1, max_length=128)
+    localRecipeId: str | None = Field(description="Local deployment recipe at acceptance.", default=None, exclude_if=lambda value: value is None, min_length=1, max_length=200)
     modelConfigId: UUID = Field(description='Model configuration ID from the model catalog or user model selections.')
     kind: ModelKind = Field(description='Business object or media type.')
     modelId: str = Field(min_length=1, max_length=200, description='Provider-native model identifier.')

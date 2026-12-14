@@ -13,6 +13,12 @@ The library checks the machine that runs inference. Linux CUDA deployment is not
 
 On Windows x64, open **MiniMax H3 Lite** to select video modes, review the hardware check, and accept the license before downloading. The service can run before a workflow loads the weights. See [Local H3](../development/local-h3-runtime.md).
 
+## Agent and CLI
+
+Ask the assistant to list local models or start and stop an installed model. Use Settings to accept licenses, install models or remove files. A busy model stays running.
+
+Run `opendirector model local` to find the recipe and deployment IDs. Pass both to `opendirector model local --action start --recipe <recipe> --deployment <id>`. Check the list again for readiness. Each generation job keeps its original engine and recipe even if you switch later.
+
 ## Apple Silicon
 
 Open **Settings → Model connections → Local models** on an Apple Silicon Mac

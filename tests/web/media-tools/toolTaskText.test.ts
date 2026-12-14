@@ -34,6 +34,15 @@ test("tool progress messages are localized, including counters", () => {
   assert.equal(toolTaskPhase("transcription.running"), "正在识别语音");
 });
 
+test("temporary model outages do not prompt a blind retry", () => {
+  const text = "生成服务暂时不可用。 请先核对已有任务，再处理当前步骤。 不会自动重新提交。";
+  const failure = { code: "operation_rejected" };
+  setActiveLocale("en-US");
+  assert.match(toolTaskError(text, undefined, failure)!, /temporarily unavailable/);
+  setActiveLocale("zh-CN");
+  assert.match(toolTaskError(text, undefined, failure)!, /服务暂时不可用/);
+});
+
 test("tool task errors never leak persisted Chinese", () => {
   setActiveLocale("en-US");
   const unknownSubmission = "生成请求的提交结果不明。 请先核对供应商是否已接收请求，避免重复生成。 不会自动重新提交。";

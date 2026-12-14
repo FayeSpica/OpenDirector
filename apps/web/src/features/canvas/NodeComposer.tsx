@@ -1738,7 +1738,7 @@ export function NodeComposer({
             {reading && (!backend || voiceLibrary) && (
               <button
                 type="button"
-                className="cw-voice-trigger"
+                className="cw-voice-pick-trigger cw-voice-trigger nodrag"
                 aria-label={t("generation.field.voiceLibrary")}
                 disabled={running || optimizing}
                 aria-expanded={panel === "voices"}
