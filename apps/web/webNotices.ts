@@ -42,6 +42,13 @@ export function webNotices(root: string): Plugin {
       }
       const notices = [...packages].map(packageNotice).sort();
       if (!notices.length) throw new Error("No bundled package notices found");
+      const iconLicense = readFileSync(
+        join(root, "apps/web/src/assets/provider-logos/LobeHub-LICENSE.txt"),
+        "utf8",
+      ).trim();
+      if (!iconLicense.includes("Copyright (c) 2023 LobeHub"))
+        throw new Error("Missing LobeHub attribution");
+      notices.push(`@lobehub/icons-static-svg 1.102.0\n\n${iconLicense}`);
       for (const fileName of ["LICENSE", "NOTICE"]) {
         const source = readFileSync(join(root, fileName), "utf8");
         if (!source.trim()) throw new Error(`Empty ${fileName}`);

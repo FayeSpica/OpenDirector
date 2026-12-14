@@ -3,8 +3,11 @@ import test from "node:test";
 import { PROVIDER_PRESETS } from "../../../apps/web/src/features/providers/providerPresets.ts";
 import {
   checkBrandAssets,
+  reviewedArtwork,
   validateBrands,
+  validateAvatars,
 } from "../../../apps/web/brandAssets.ts";
+import approved from "../../../apps/web/src/assets/provider-logos/approved.json" with { type: "json" };
 import sources from "../../../apps/web/src/features/providers/modelBrands.json" with { type: "json" };
 import { modelBrand } from "../../../apps/web/src/features/providers/modelBrands.ts";
 
@@ -61,4 +64,38 @@ test("reviewed Web artwork and runtime badges are complete", () => {
   const copy = structuredClone(sources);
   copy.harnesses.pi = "unregistered";
   assert.throws(() => validateBrands(copy), /Unknown harness badge/);
+});
+
+test("provider logos require unique registered organizations, files and complete provenance", () => {
+  const organizations = validateBrands(sources);
+  const [first, second] = approved;
+  for (const change of [
+    { org: "unknown" },
+    { org: second!.org.toUpperCase() },
+    { file: second!.file, source: second!.source },
+    { file: "../logo.svg" },
+    { sha256: "bad" },
+    { source: "https://example.org/logo.svg" },
+    { license: "unlicensed" },
+    { licenseUrl: "" },
+    { usage: "  " },
+  ]) {
+    assert.throws(
+      () => reviewedArtwork(organizations, [{ ...first!, ...change }, second!]),
+      /Invalid or duplicate provider logo/,
+    );
+  }
+});
+
+test("Hugging Face sources require a pinned CDN upload and digest", () => {
+  const sha256 = "a".repeat(64);
+  const source = "https://cdn-avatars.huggingface.co/v1/production/uploads/abc/avatar.png";
+  validateAvatars({ Qwen: { source, sha256 } });
+  for (const entry of [
+    { source, sha256: "" },
+    { source: source.replace(".co/", ".co.example.org/"), sha256 },
+    { source: source.replace("https:", "http:"), sha256 },
+  ]) {
+    assert.throws(() => validateAvatars({ Qwen: entry }), /Invalid Hugging Face/);
+  }
 });

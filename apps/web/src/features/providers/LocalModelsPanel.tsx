@@ -20,23 +20,19 @@ import type { MessageKey } from "../../i18n/types.ts";
 import { H3DeploymentDialog } from "../canvas/LocalModelSettings";
 import { CanvasIcon } from "../canvas/CanvasIcon.tsx";
 import { HuggingFaceLink, huggingFaceOwner, modelRepository } from "./HuggingFaceLink";
+import { publisherLogo } from "./ModelLogo";
 import "./local-models.css";
 
-const publisherLogos = import.meta.glob<string>("../../assets/huggingface/*.webp", {
-  eager: true,
-  import: "default",
-});
-
-function LocalModelIcon({ modelId, kind }: Pick<LocalRecipe, "modelId" | "kind">) {
+function LocalModelIcon({ modelId, kind, size = 38 }: Pick<LocalRecipe, "modelId" | "kind"> & { size?: number }) {
   const owner = huggingFaceOwner(modelRepository(modelId));
-  const logo = owner && publisherLogos[`../../assets/huggingface/${owner}.webp`];
+  const logo = owner && publisherLogo(owner);
   const [failed, setFailed] = useState(false);
   return (
-    <span className="cw-omni-model-icon" data-kind={kind}>
+    <span className="cw-omni-model-icon" data-kind={kind} style={{ width: size, height: size }}>
       {logo && !failed ? (
-        <img src={logo} alt="" width={38} height={38} onError={() => setFailed(true)} />
+        <img src={logo} alt="" width={size} height={size} onError={() => setFailed(true)} />
       ) : (
-        <CanvasIcon name={kind} size={22} />
+        <CanvasIcon name={kind} size={Math.min(size, 22)} />
       )}
     </span>
   );
@@ -693,7 +689,7 @@ export function LocalModelsPanel({
                   )
                   .map((model) => (
                     <li key={model.modelId}>
-                      <CanvasIcon name={model.kind} size={16} />
+                      <LocalModelIcon modelId={model.modelId} kind={model.kind} size={16} />
                       {model.name}
                     </li>
                   ))}

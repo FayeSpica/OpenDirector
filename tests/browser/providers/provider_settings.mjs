@@ -26,19 +26,11 @@ page.setDefaultTimeout(15000);
 async function checkProviderLogos() {
   const options = page.getByRole("listbox", { name: "Provider", exact: true }).getByRole("option");
   await options.first().waitFor();
-  const missing = await options.evaluateAll(async (rows) => {
-    const failures = [];
-    for (const row of rows) {
-      const logo = row.querySelector(".cw-model-logo[data-badge]");
-      if (!logo || !/^[A-Z]{2}$/.test(logo.dataset.badge) ||
-          getComputedStyle(logo, "::before").content !== JSON.stringify(logo.dataset.badge) ||
-          !logo.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
-          !logo.clientWidth || !logo.clientHeight)
-        failures.push(row.dataset.optionId);
-    }
-    return failures;
-  });
-  assert.deepEqual(missing, []);
+  for (const option of await options.all()) {
+    const logo = option.locator(".cw-model-logo[data-badge]");
+    assert.equal(await logo.count(), 1, await option.getAttribute("data-option-id"));
+    await checkBadge(logo, await logo.getAttribute("data-badge"));
+  }
 }
 
 const calls = [];
@@ -155,6 +147,9 @@ try {
   const logo = page.locator(".cw-model-option .cw-model-logo[data-badge]").first();
   await checkBadge(logo, "MM");
   await page.screenshot({ path: "/tmp/provider-settings-video.png" });
+  await logo.locator("img").dispatchEvent("error");
+  await logo.locator("img").waitFor({ state: "detached" });
+  assert.equal(await logo.evaluate(el => getComputedStyle(el, "::before").content), '"MM"');
   await page.getByRole("button", { name: "Save service", exact: true }).click();
   await page.getByRole("button", { name: "Add service", exact: true }).waitFor();
   await modelCategories.getByRole("button", { name: "Chat", exact: true }).click();

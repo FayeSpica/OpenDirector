@@ -312,7 +312,7 @@ try {
     const h3Card = page.locator(".cw-local-card").filter({ hasText: "MiniMax H3 Lite" });
     const h3Repository = "https://huggingface.co/MiniMaxAI/MiniMax-H3";
     await logo(h3Card).evaluate((image) => image.decode());
-    assert.notEqual(await logo(h3Card).getAttribute("src"), mossLogo);
+    assert.match(await logo(h3Card).getAttribute("src"), /\/minimaxai(?:-[\w-]+)?\.webp(?:\?|$)/);
     assert.equal(await h3Card.getByRole("link").getAttribute("href"), h3Repository);
     const repositorySearch = page.getByRole("searchbox");
     await repositorySearch.fill("MiniMaxAI/MiniMax-H3");
