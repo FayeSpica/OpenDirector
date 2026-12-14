@@ -28,6 +28,8 @@ integrations when an image is unavailable.
 
 Selected SVGs with a final newline added from @lobehub/icons-static-svg 1.102.0 identify
 vLLM, MiniMax, DeepSeek, Qwen, Kimi, ByteDance, Zhipu and Kling.
+The agent runtime menu uses the pinned Lobe Icons package and the local
+JiuwenSwarm and Pi glyphs documented in apps/web/src/assets/harness-logos/.
 Copyright (c) 2023 LobeHub. See apps/web/src/assets/provider-logos/
 for the MIT license and source URLs, or THIRD_PARTY_LICENSES.txt in builds.
 Third-party names and marks belong to their respective owners. References

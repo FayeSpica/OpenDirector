@@ -210,45 +210,6 @@
       "org": "vllm-project",
       "name": "vLLM",
       "badge": "VL"
-    },
-    {
-      "org": "codex",
-      "name": "Codex",
-      "badge": "CX"
-    },
-    {
-      "org": "claude",
-      "name": "Claude Code",
-      "badge": "CC"
-    },
-    {
-      "org": "opencode",
-      "name": "OpenCode",
-      "badge": "OC"
-    },
-    {
-      "org": "jiuwenswarm",
-      "name": "JiuwenSwarm",
-      "badge": "JW"
-    },
-    {
-      "org": "pi",
-      "name": "Pi",
-      "badge": "PI"
-    },
-    {
-      "org": "antigravity",
-      "name": "Antigravity",
-      "badge": "AG"
     }
-  ],
-  "harnesses": {
-    "opencode": "opencode",
-    "deepseek": "deepseek-ai",
-    "jiuwenswarm": "jiuwenswarm",
-    "codex": "codex",
-    "claude": "claude",
-    "pi": "pi",
-    "antigravity": "antigravity"
-  }
+  ]
 }

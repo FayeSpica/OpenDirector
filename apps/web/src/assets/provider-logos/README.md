@@ -1,6 +1,6 @@
 # Provider and model icons / 供应商和模型图标
 
-The picker, model cards and agent selector share one organization registry.
+The provider picker and model cards share one organization registry.
 Each provider declares its own organization in the preset. Register a unique
 two-letter fallback in [modelBrands.json](../../features/providers/modelBrands.json).
 The badge policy covers those letters. A missing or failed image shows the letters.
@@ -23,7 +23,7 @@ Update NOTICE and bundled license texts when adding sources. Run
 file coverage and digests offline. Reviewers assess usage restrictions.
 Check the picker in both themes and block an SVG request to test fallback.
 
-供应商列表、模型卡片和 Agent 选择器共用组织清单。每个预设显式指定组织，
+供应商列表和模型卡片共用组织清单。每个预设显式指定组织，
 在 [modelBrands.json](../../features/providers/modelBrands.json) 登记唯一的双字母缩写。
 自有标识策略适用于这些缩写。图片缺失或加载失败时显示缩写。
 

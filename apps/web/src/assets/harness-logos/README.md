@@ -1,7 +1,11 @@
-# Agent runtime icons / Agent 运行时图标
+# Harness logo
 
-Agent runtimes use the [shared icon registry](../provider-logos/README.md).
-DeepSeek shares its model icon. Runtimes without an image show their initials.
+JiuwenSwarm uses its project logo, which is not available in Lobe Icons:
+https://github.com/openJiuwen-ai/jiuwenswarm/blob/main/docs/assets/images/logo.svg
 
-Agent 运行时使用[统一图标清单](../provider-logos/README.md)。
-DeepSeek 复用模型图标，未登记图片的运行时显示缩写。
+Pi has no Lobe Icons entry either; `pi.svg` is a local single-colour glyph so the
+dark and light themes can both tint it.
+
+Codex, Claude Code, OpenCode and model brand glyphs are imported directly from
+the pinned `@lobehub/icons-static-svg` npm dependency. No copies of those SVGs
+are stored in this repository. Vite bundles the referenced assets for offline use.

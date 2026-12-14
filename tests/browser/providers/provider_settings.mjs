@@ -232,11 +232,12 @@ try {
   await page.screenshot({ path: "/tmp/assistant-model-logos.png" });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^Agent:/ }).click();
-  for (const [name, initials] of Object.entries({
-    OpenCode: "OC", Codex: "CX", "Claude Code": "CC", Pi: "PI", Antigravity: "AG",
-  })) {
+  for (const name of ["OpenCode", "Codex", "Claude Code", "Pi", "Antigravity"]) {
     const row = page.getByRole("menuitemradio").filter({ has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) });
-    await checkBadge(row.locator(".cw-model-logo"), initials);
+    const icon = row.locator("img.cw-brand-mono");
+    await icon.waitFor();
+    await icon.evaluate((image) => image.decode());
+    assert.ok(await icon.evaluate((image) => image.naturalWidth > 0));
   }
   await page.screenshot({ path: "/tmp/harness-logos-fixed.png" });
   console.log(

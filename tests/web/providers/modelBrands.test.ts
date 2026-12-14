@@ -57,13 +57,8 @@ test("only project badges are accepted without reviewed artwork", () => {
   assert.throws(() => validateBrands(copy));
 });
 
-test("reviewed Web artwork and runtime badges are complete", () => {
-  const brands = checkBrandAssets(process.cwd());
-  for (const organization of Object.values(sources.harnesses))
-    assert.ok(brands.has(organization.toLowerCase()));
-  const copy = structuredClone(sources);
-  copy.harnesses.pi = "unregistered";
-  assert.throws(() => validateBrands(copy), /Unknown harness badge/);
+test("reviewed Web artwork is complete", () => {
+  checkBrandAssets(process.cwd());
 });
 
 test("provider logos require unique registered organizations, files and complete provenance", () => {

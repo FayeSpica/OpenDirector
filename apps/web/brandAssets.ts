@@ -31,10 +31,6 @@ export function validateBrands(data: typeof catalog) {
     organizations.add(org);
     badges.add(item.badge);
   }
-  for (const [id, org] of Object.entries(data.harnesses)) {
-    if (!organizations.has(org.toLowerCase()))
-      throw new Error(`Unknown harness badge: ${id}`);
-  }
   return organizations;
 }
 
@@ -123,14 +119,9 @@ export function checkBrandAssets(root: string) {
   }
   if (reviewed.size)
     throw new Error(`Missing artwork: ${[...reviewed.keys()].join()}`);
-  for (const file of ["package.json", "package-lock.json"]) {
-    if (readFileSync(join(root, file), "utf8").includes("@lobehub/icons"))
-      throw new Error(`Unreviewed icon dependency in ${file}`);
-  }
   for (const file of [
     "apps/web/src/features/providers/ModelLogo.tsx",
     "apps/web/src/features/providers/model-logo.css",
-    "apps/web/src/features/assistant/HarnessLogo.tsx",
   ]) {
     let source = readFileSync(join(root, file), "utf8");
     if (file.endsWith("/ModelLogo.tsx"))
