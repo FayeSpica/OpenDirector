@@ -1,0 +1,54 @@
+Canvas on 80ab68ff0f6a264a35fe0d4b37c1ea8ed9769b0b
+transcript required 
+succeeded c1340be4-d139-5807-8db2-c9bea9e06627 {
+  assetId: '66bcb25e-04ca-5066-9c48-680be29bc005',
+  revision: 1,
+  fingerprint: 'sha256:30b3de81330945c06f8110e499c78f065ba3956ded212082467482654c90a7fe',
+  kind: 'audio'
+} A new story begins in the mountains. {
+  connectionId: 'ed21471a14af2a5e856599bc29854660b21c780d90b11f685078a94b362374d4',
+  voiceId: 'maple',
+  name: 'Maple',
+  source: 'uploaded',
+  hasReferenceAudio: true,
+  embeddingDim: null,
+  refText: "Welcome to OpenDirector. Let's bring your story to life."
+} maple
+play 37444
+reloaded Maple
+AgentTools on 3b7b12883508e1dcff5efa40ac7904e9e8c7d4cf
+voice_list ['cedar', 'default', 'pine', 'river', 'willow']
+voice_create aspen 你好，欢迎使用开源视频创作工具。
+voice_list ['aspen', 'cedar', 'default', 'pine', 'river', 'willow']
+Server before and after restart with unchanged Breeze adapter
+(APIServer pid=13127) INFO 12-15 00:27:54 [serving_speech.py:1193] Resolved uploaded voice 'river' for breeze_tts_2
+(APIServer pid=13127) INFO 12-15 00:28:19 [serving_speech.py:1193] Resolved uploaded voice 'pine' for breeze_tts_2
+(APIServer pid=13127) INFO 12-15 00:28:29 [serving_speech.py:1193] Resolved uploaded voice 'river' for breeze_tts_2
+(APIServer pid=21242) INFO 12-15 00:31:06 [serving_speech.py:785] Loaded 3 supported speakers: ['cedar', 'pine', 'river']
+(APIServer pid=21242) INFO 12-15 00:32:05 [serving_speech.py:1193] Resolved uploaded voice 'pine' for breeze_tts_2
+(APIServer pid=21242) INFO 12-15 00:32:13 [serving_speech.py:1193] Resolved uploaded voice 'river' for breeze_tts_2
+(APIServer pid=21242) INFO 12-15 00:37:27 [serving_speech.py:1193] Resolved uploaded voice 'willow' for breeze_tts_2
+(APIServer pid=21242) INFO 12-15 00:39:47 [serving_speech.py:1193] Resolved uploaded voice 'maple' for breeze_tts_2
+Before restart
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'unknown-clone', 'response_format': 'mp3'} 400 93 5e57014b1c01c689081309dcdb8f90cc2116bbb4640ae91a4c29391d17616320
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'pine', 'response_format': 'mp3'} 200 22272 a58444b30b9094ed17b3f887de0034b806833e717c8daa08d50a59da71a7fa22
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'river', 'response_format': 'mp3'} 200 26424 1375a7e94a6e486574d6ec12273eaadd3f3bda7557bcbc98a83e8701c092defb
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'default', 'response_format': 'mp3'} 200 20928 ab10e808b84196de567b7995e182fb0a25a72557ba0a41242b55ed1b25442013
+After restart
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'unknown-clone', 'response_format': 'mp3'} 400 93 5e57014b1c01c689081309dcdb8f90cc2116bbb4640ae91a4c29391d17616320
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'pine', 'response_format': 'mp3'} 200 22272 a58444b30b9094ed17b3f887de0034b806833e717c8daa08d50a59da71a7fa22
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'river', 'response_format': 'mp3'} 200 26424 1375a7e94a6e486574d6ec12273eaadd3f3bda7557bcbc98a83e8701c092defb
+{'model': 'BreezeBlue/Breeze-TTS-2', 'input': '清晨，阳光洒在安静的湖面上。', 'voice': 'default', 'response_format': 'mp3'} 200 20928 ab10e808b84196de567b7995e182fb0a25a72557ba0a41242b55ed1b25442013
+Inline MP3 decoded as float32 and re-encoded to PCM16 WAV with soundfile, using the upload conversion and the same transcripts. Equality with named output
+pine 200 a58444b30b9094ed17b3f887de0034b806833e717c8daa08d50a59da71a7fa22 True
+river 200 1375a7e94a6e486574d6ec12273eaadd3f3bda7557bcbc98a83e8701c092defb True
+Direct MP3 without WAV conversion
+pine 200 f4082206322ba2f80e762032f841a1c1e0be54cb4acb59dce6d6433324616f42 False
+river 200 7b606c7cd299a6cc0457e9f42991977f326d9136df12d9d5a3523cf11e97dc5d False
+77a6d0b25a86a247af33959fe47becd13ad6defc992fd4ed8a1b8eff78ad5ec4  chinese.mp3
+30b3de81330945c06f8110e499c78f065ba3956ded212082467482654c90a7fe  clone.mp3
+ab10e808b84196de567b7995e182fb0a25a72557ba0a41242b55ed1b25442013  default.mp3
+e5776e21fc59bae67374b660ad43c1735b8139159e8498ad7301b0b9c0873b99  english.mp3
+a58444b30b9094ed17b3f887de0034b806833e717c8daa08d50a59da71a7fa22  pine.mp3
+1375a7e94a6e486574d6ec12273eaadd3f3bda7557bcbc98a83e8701c092defb  river.mp3
+2242cf09c75ecea68ce6440ccecca0c8649a2de82631c3fe3f55518599281931  clone.mp4
