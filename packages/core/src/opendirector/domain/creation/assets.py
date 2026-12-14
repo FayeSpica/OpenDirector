@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import Field, model_serializer, model_validator
 
+from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import PROMPT_MAX_LENGTH
 from .base import Contract, Fingerprint, MediaKind, NonNegative, Positive, PositiveInt, ProjectEntity, Revision
 from .models import ModelSnapshot
@@ -17,6 +18,10 @@ ASSET_DOWNLOAD_ENGLISH = {
     'asset_download_version_unconfirmed': 'The server did not confirm the requested asset revision. Update the OpenDirector server and try again.',
     'asset_download_workdir_required': 'Asset download requires the current turn’s execution directory.',
 }
+
+
+class AssetInputError(ProjectError):
+    pass
 
 
 class AssetRef(Contract):
