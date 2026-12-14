@@ -67,8 +67,9 @@ includes the audio tokenizer and totals about 7.7 GB. Review the
 Keep the default voice for ordinary English or Chinese speech.
 
 To clone a voice, open **Voice library**, then **My voices** and **Create voice**.
-Upload a recording you have permission to use. Enter its exact transcript,
-a voice name other than `default`, and the consent recording ID. After creation,
+Upload a recording you have permission to use. Enter its exact transcript
+and a voice name other than `default`. You can edit the prefilled recording ID
+before submitting or select **Regenerate** to replace just the ID. This local ID does not establish permission. After creation,
 enter the new lines in **Text to read** and select **Generate**.
 Reuse the voice in other projects on the same local deployment. If you delete
 the voice, select another voice before generating again.

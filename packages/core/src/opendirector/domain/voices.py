@@ -127,7 +127,7 @@ def _scoped(config, provider, capabilities):
         account = hashlib.sha256((config.get('apiKey', '') if config.get('authMode') != 'none' else '').encode()).hexdigest()
         identity = [provider, config.get('providerId') or config.get('id'), endpoint, config.get('authMode', 'none'), account]
     connection = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
-    return dict(provider=provider, connectionId=connection, **capabilities)
+    return dict(provider=provider, connectionId=connection, autoRecordingId=is_local_breeze(config), **capabilities)
 
 
 def valid_voice_name(value):

@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 import tempfile
 from time import monotonic
+from uuid import uuid4
 from urllib.parse import quote, urlencode, urljoin, urlsplit
 
 import httpx
@@ -335,6 +336,8 @@ class VoiceLibrary:
         name = name.strip()
         if is_local_breeze(config) and name.lower() == 'default':
             raise voice_error('voice_name_taken', 409)
+        if consent is None and capabilities.get('autoRecordingId'):
+            consent = f'local-{uuid4()}'
         if capabilities['provider'] == 'vllm_omni' and (not isinstance(consent, str) or not consent.strip()):
             raise voice_error('voice_consent_required')
         for field, value in [('refText', ref_text), ('speakerDescription', speaker_description)]:
