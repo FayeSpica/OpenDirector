@@ -1,0 +1,7 @@
+(DiffusionWorker pid=42595) INFO 12-14 21:51:03 [opendirector_sft.py:57] MOSS SFT rank-64 LoRA active on 252 projections
+(DiffusionWorker pid=42595) INFO 12-14 21:51:36 [opendirector_sft.py:102] MOSS SFT CPU prompt encoder released
+(DiffusionWorker pid=42595) INFO 12-14 21:52:07 [opendirector_sft.py:102] MOSS SFT CPU prompt encoder released
+(DiffusionWorker pid=42595) INFO 12-14 21:53:05 [opendirector_sft.py:102] MOSS SFT CPU prompt encoder released
+MOSSImage denoising: 100%|██████████| 4/4 [00:20<00:00,  4.90s/step]
+MOSSImage denoising: 100%|██████████| 4/4 [00:20<00:00,  5.02s/step]
+INFO:     127.0.0.1:59790 - "POST /v1/images/generations HTTP/1.1" 200 OK
