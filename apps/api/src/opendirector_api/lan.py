@@ -1,10 +1,9 @@
 """Opt-in, single-owner HTTPS entry point for an isolated private workspace."""
 import argparse
 from base64 import b64encode
-from hmac import compare_digest, digest
+from hmac import compare_digest
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
-from secrets import token_bytes
 
 import uvicorn
 from fastapi import Request, Response
@@ -20,11 +19,7 @@ class LanAccess:
         self.authority = f'{ip}:{port}'
         if len(password) < 32 or not password.isascii() or not password.isalnum():
             raise ValueError('OpenDirector')
-        self._key = token_bytes(32)
-        self._tag = self._authenticate(b'Basic ' + b64encode(b'od:' + password))
-
-    def _authenticate(self, header: bytes) -> bytes:
-        return digest(self._key, header, 'sha256')
+        self._authorization = b'Basic ' + b64encode(b'od:' + password)
 
     def reject(self, request: Request) -> Response | None:
         headers = request.headers
@@ -36,7 +31,7 @@ class LanAccess:
             return Response(status_code=403)
         credentials = headers.getlist('authorization')
         if len(credentials) != 1 or not compare_digest(
-            self._authenticate(credentials[0].encode('latin1')), self._tag
+            credentials[0].encode('latin1'), self._authorization
         ):
             return Response(status_code=401, headers={'WWW-Authenticate': 'Basic realm="OpenDirector"'})
         return None

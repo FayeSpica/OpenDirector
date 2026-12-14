@@ -249,7 +249,6 @@ def test_lan_workspace_requires_tls_credentials_and_exact_origin(tmp_path):
     access = LanAccess('192.168.1.5', 18000, password.encode())
     with pytest.raises(ValueError):
         LanAccess('192.168.1.5', 18000, b'short')
-    assert access._tag != LanAccess('192.168.1.5', 18000, password.encode())._tag
     origin = 'https://' + access.authority
     app = create_app(LocalProjects(tmp_path), lan_access=access)
     with TestClient(app, base_url=origin) as client:
@@ -262,5 +261,6 @@ def test_lan_workspace_requires_tls_credentials_and_exact_origin(tmp_path):
                       {'Sec-Fetch-Site': 'cross-site'}, {'Origin': 'https://example.org'}):
             assert client.get('/api/health', headers=extra).status_code == 403
         assert client.get('http://' + access.authority + '/api/health').status_code == 403
-        assert client.get('/api/health', auth=('od', 'wrong')).status_code == 401
+        for invalid in (('od', 'wrong'), ('od', password[:-1] + 'b'), ('no', password)):
+            assert client.get('/api/health', auth=invalid).status_code == 401
         assert client.get('/api/health', headers={'Origin': origin}).json() == {'status': 'ok'}
