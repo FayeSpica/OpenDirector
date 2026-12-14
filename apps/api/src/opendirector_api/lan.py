@@ -19,7 +19,7 @@ class LanAccess:
         self.authority = f'{ip}:{port}'
         if len(password) < 32 or not password.isascii() or not password.isalnum():
             raise ValueError('OpenDirector')
-        self._authorization = b'Basic ' + b64encode(b'od:' + password)
+        self.expected_authorization = b'Basic ' + b64encode(b'od:' + password)
 
     def reject(self, request: Request) -> Response | None:
         headers = request.headers
@@ -31,7 +31,7 @@ class LanAccess:
             return Response(status_code=403)
         credentials = headers.getlist('authorization')
         if len(credentials) != 1 or not compare_digest(
-            credentials[0].encode('latin1'), self._authorization
+            credentials[0].encode('latin1'), self.expected_authorization
         ):
             return Response(status_code=401, headers={'WWW-Authenticate': 'Basic realm="OpenDirector"'})
         return None

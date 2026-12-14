@@ -23,7 +23,7 @@ IMAGES = {
 }
 
 
-def _cuda_recipe(source):
+def build_cuda_recipe(source):
     recipe = dict(source, backend='cuda', setup='staged',
                   requirement='Linux x86_64 · NVIDIA CUDA · 24 GiB')
     if source['id'] in IMAGES:
@@ -43,7 +43,7 @@ def _cuda_recipe(source):
 
 CATALOG = {
     'runtime': {'id': 'vLLM-Omni 0.35.0rc1 · vLLM 0.35.0'},
-    'models': [_cuda_recipe(item) for item in METAL['models'] if item['id'] in IMAGES or
+    'models': [build_cuda_recipe(item) for item in METAL['models'] if item['id'] in IMAGES or
                item['id'] in {'moss-tts-nano', 'moss-transcribe-diarize', 'qwen3-asr-0.6b', 'yue2-3b'}],
 }
 OFFLOAD = {'mode': 'layer', 'components': ['dit', 'text_encoder'],
@@ -76,11 +76,11 @@ class CudaInferenceBackend(LocalInferenceBackend):
                 recipe = recipes.get(record['recipeId'])
                 if not recipe or not record.get('installed'):
                     continue
-                path = str(self._path(recipe))
+                path = str(self.snapshot_directory(recipe))
                 if record.get('snapshot') == path:
                     continue
                 items = (recipe, *recipe.get('dependencies', []))
-                if record.get('revision') == recipe['revision'] and all(self._inspect_weights(i)[1] for i in items):
+                if record.get('revision') == recipe['revision'] and all(self.inspect_weights(i)[1] for i in items):
                     record['snapshot'] = path
                 else:
                     record.update(snapshot=None, installed=False, totalBytes=None)
@@ -123,13 +123,13 @@ class CudaInferenceBackend(LocalInferenceBackend):
                          "sys.exit(0 if version('vllm-omni') == '0.35.0rc1' and version('vllm') == '0.35.0' "
                          "and torch.cuda.is_available() else 1)"], log_id='runtime', timeout=90)
 
-    def _path(self, item):
-        if 'mergedAdapter' in item:
-            return self.cache / item['id'].replace('-cuda-4step', '-4step')
-        return self.cache / ('models--' + item['modelId'].replace('/', '--')) / 'snapshots' / item['revision']
+    def snapshot_directory(self, artifact):
+        if 'mergedAdapter' in artifact:
+            return self.cache / artifact['id'].replace('-cuda-4step', '-4step')
+        return super().snapshot_directory(artifact)
 
-    def _inspect_weights(self, item):
-        path = self._path(item)
+    def inspect_weights(self, item):
+        path = self.snapshot_directory(item)
         try:
             size = sum(p.stat().st_size for p in path.rglob('*') if p.is_file())
             if 'requiredFiles' in item:
@@ -148,9 +148,9 @@ class CudaInferenceBackend(LocalInferenceBackend):
         except (OSError, ValueError, AttributeError):
             return 0, False
 
-    def _verify(self, recipe):
+    def verify_weights(self, recipe):
         for item in (recipe, *recipe.get('dependencies', [])):
-            if not self._inspect_weights(item)[1]:
+            if not self.inspect_weights(item)[1]:
                 raise local_error('local_cuda_weights')
 
     @property
@@ -164,7 +164,7 @@ class CudaInferenceBackend(LocalInferenceBackend):
             for item in (recipe, *recipe.get('dependencies', [])):
                 key = item['modelId'], item['revision']
                 if key in requested:
-                    result[key] = (str(self._path(item)), *self._inspect_weights(item))
+                    result[key] = (str(self.snapshot_directory(item)), *self.inspect_weights(item))
         return result
 
     async def remove_weights(self, model_id, revision):
@@ -173,11 +173,11 @@ class CudaInferenceBackend(LocalInferenceBackend):
     async def download(self, recipe, revision, on_progress):
         if revision not in (None, recipe['revision']):
             raise local_error('local_cuda_weights')
-        await asyncio.to_thread(self._verify, recipe)
+        await asyncio.to_thread(self.verify_weights, recipe)
         on_progress(dict(phase='finalizing_download', revision=recipe['revision'], totalBytes=recipe['downloadBytes']))
-        return str(self._path(recipe)), recipe['revision']
+        return str(self.snapshot_directory(recipe)), recipe['revision']
 
-    def _check_memory(self, minimum=16):
+    def check_gpu_memory(self, minimum=16):
         if not self.gpu:
             raise local_error('local_cuda_probe')
         try:
@@ -189,14 +189,14 @@ class CudaInferenceBackend(LocalInferenceBackend):
             raise local_error('local_cuda_memory')
 
     async def launch(self, recipe, snapshot):
-        if snapshot != str(self._path(recipe)):
+        if snapshot != str(self.snapshot_directory(recipe)):
             raise local_error('local_cuda_weights')
-        await asyncio.to_thread(self._verify, recipe)
+        await asyncio.to_thread(self.verify_weights, recipe)
         if recipe['kind'] == 'audio':
-            await asyncio.to_thread(self._check_memory, 8)
+            await asyncio.to_thread(self.check_gpu_memory, 8)
             return await super().launch(recipe, snapshot)
         adapter = recipe['mergedAdapter']
-        await asyncio.to_thread(self._check_memory)
+        await asyncio.to_thread(self.check_gpu_memory)
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
@@ -208,5 +208,5 @@ class CudaInferenceBackend(LocalInferenceBackend):
                 '--deploy-config', str(self.bundle / 'sampling-4.yaml'), '--dtype', 'bfloat16',
                 '--max-num-seqs', '1', '--enforce-eager', '--diffusion-attention-backend', 'TORCH_SDPA',
                 '--diffusion-offload-config', json.dumps(OFFLOAD)]
-        return await self._spawn(recipe, args, env, port, token,
-                                 image_adapter={'id': adapter['id'], 'sampling': adapter['sampling']})
+        return await self.spawn_worker(recipe, args, env, port, token,
+                                       image_adapter={'id': adapter['id'], 'sampling': adapter['sampling']})

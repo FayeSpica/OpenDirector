@@ -355,9 +355,9 @@ class LocalInferenceBackend:
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
         arguments = [str(python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
-        return await self._spawn(recipe, arguments, env, port, token, image_adapter)
+        return await self.spawn_worker(recipe, arguments, env, port, token, image_adapter)
 
-    async def _spawn(self, recipe, arguments, env, port, token, image_adapter=None):
+    async def spawn_worker(self, recipe, arguments, env, port, token, image_adapter=None):
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)

@@ -132,11 +132,11 @@ def test_linux_cuda_uses_selected_gpu_and_protects_staged_files(tmp_path, monkey
     probe = Mock(return_value=b'10000')
     monkeypatch.setattr(subprocess, 'check_output', probe)
     with pytest.raises(ProjectError) as caught:
-        backend._check_memory()
+        backend.check_gpu_memory()
     assert caught.value.code == 'local_cuda_memory'
     assert probe.call_args.args[0][2] == 'B'
     probe.return_value = b'24000'
-    backend._check_memory()
+    backend.check_gpu_memory()
 
 
 def test_cuda_launch_is_authenticated_loopback_and_rejects_other_snapshots(tmp_path, monkeypatch):
@@ -150,14 +150,14 @@ def test_cuda_launch_is_authenticated_loopback_and_rejects_other_snapshots(tmp_p
     backend = CudaInferenceBackend(tmp_path, tmp_path)
     recipe = next(item for item in backend.catalog['models'] if item['modelId'] == MODEL)
     spawn = AsyncMock()
-    monkeypatch.setattr(backend, '_spawn', spawn)
-    monkeypatch.setattr(backend, '_inspect_weights', lambda item: (item['downloadBytes'], True))
-    monkeypatch.setattr(backend, '_check_memory', lambda: None)
+    monkeypatch.setattr(backend, 'spawn_worker', spawn)
+    monkeypatch.setattr(backend, 'inspect_weights', lambda item: (item['downloadBytes'], True))
+    monkeypatch.setattr(backend, 'check_gpu_memory', lambda: None)
     with pytest.raises(ProjectError) as caught:
         asyncio.run(backend.launch(recipe, str(tmp_path / 'wrong')))
     assert caught.value.code == 'local_cuda_weights'
     spawn.assert_not_called()
-    asyncio.run(backend.launch(recipe, str(backend._path(recipe))))
+    asyncio.run(backend.launch(recipe, str(backend.snapshot_directory(recipe))))
     _, args, env, port, token = spawn.await_args.args
     assert args[args.index('--host') + 1] == '127.0.0.1'
     assert args[args.index('--served-model-name') + 1] == MODEL
@@ -190,12 +190,12 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
     with pytest.raises(ProjectError, match='预置'):
         asyncio.run(backend.download(recipe, None, lambda _: None))
     spawn = AsyncMock()
-    monkeypatch.setattr(backend, '_spawn', spawn)
-    monkeypatch.setattr(backend, '_inspect_weights', lambda item: (item.get('downloadBytes', 0), True))
-    monkeypatch.setattr(backend, '_check_memory', lambda *args: None)
+    monkeypatch.setattr(backend, 'spawn_worker', spawn)
+    monkeypatch.setattr(backend, 'inspect_weights', lambda item: (item.get('downloadBytes', 0), True))
+    monkeypatch.setattr(backend, 'check_gpu_memory', lambda *args: None)
     for dep in recipe.get('dependencies', []):
-        backend._path(dep).mkdir(parents=True)
-    snapshot = backend._path(recipe)
+        backend.snapshot_directory(dep).mkdir(parents=True)
+    snapshot = backend.snapshot_directory(recipe)
     snapshot.mkdir(parents=True)
     asyncio.run(backend.launch(recipe, str(snapshot)))
     _, args, env, _, token, *_ = spawn.await_args.args
@@ -211,7 +211,7 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
             import json
             dep, = recipe['dependencies']
             overrides = json.loads(args[args.index('--hf-overrides') + 1])
-            assert overrides[dep['configKey']] == str(backend._path(dep))
+            assert overrides[dep['configKey']] == str(backend.snapshot_directory(dep))
         if recipe['operation'] == 'music':
             assert recipe['setup'] == 'staged'
             assert '--deploy-config' not in args and '--gpu-memory-utilization' not in args
@@ -228,14 +228,14 @@ def test_cuda_music_requires_both_pinned_snapshots(tmp_path, monkeypatch):
     music, = [r for r in backend.catalog['models'] if r['modelId'] == 'm-a-p/YuE2-3B']
     vae, = music['dependencies']
     for artifact in (music, vae):
-        path = backend._path(artifact)
+        path = backend.snapshot_directory(artifact)
         path.mkdir(parents=True)
         for name in artifact['requiredFiles']:
             (path / name).write_bytes(b'fixture')
     snapshot, revision = asyncio.run(backend.download(music, None, lambda _: None))
     assert (snapshot, revision) == (str(backend.snapshot_directory(music)), music['revision'])
     for artifact, name in [(vae, 'model.safetensors'), (music, 'qwen.tiktoken')]:
-        file = backend._path(artifact) / name
+        file = backend.snapshot_directory(artifact) / name
         file.write_bytes(b'')
         with pytest.raises(ProjectError) as error:
             asyncio.run(backend.download(music, None, lambda _: None))

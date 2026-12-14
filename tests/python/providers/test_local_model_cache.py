@@ -329,7 +329,7 @@ def test_cuda_bundle_does_not_override_hf_cache(tmp_path, monkeypatch, override)
     assert backend.environment()['HF_MODULES_CACHE'] == str(backend.root / 'cache/hf-modules')
     for recipe in backend.catalog['models']:
         for item in (recipe, *recipe.get('dependencies', [])):
-            assert backend._path(item).is_relative_to(cache)
+            assert backend.snapshot_directory(item).is_relative_to(cache)
     assert not backend.open()
     recipe = backend.catalog['models'][0]
     backend.save([dict(recipeId=recipe['id'], installed=True, revision=recipe['revision'],
@@ -337,7 +337,7 @@ def test_cuda_bundle_does_not_override_hf_cache(tmp_path, monkeypatch, override)
     asyncio.run(backend.close())
     assert backend.open()[0]['installed'] is False
     asyncio.run(backend.close())
-    monkeypatch.setattr(backend, '_inspect_weights', lambda item: (item['downloadBytes'], True))
+    monkeypatch.setattr(backend, 'inspect_weights', lambda item: (item['downloadBytes'], True))
     assert backend.open()[0]['snapshot'] == str(cache / 'moss-image-sft-4step')
     asyncio.run(backend.close())
 
