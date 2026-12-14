@@ -27,7 +27,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/opendirector-browser"
           node -e '(async()=>{const b=await require("playwright-core").chromium.launch(); const page=await b.newPage(); await page.setContent("<p>测试</p>"); console.log(await page.innerText("p")); await b.close()})()'
-          du -sh /var/cache/apt/archives
+          du -ch /var/cache/apt/archives/fonts-*.deb
   cold:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/browser-fonts
-          key: browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+          key: probe-browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
       - name: Install isolated browser dependencies
         if: always() && steps.install.outcome == 'success'
         env:
@@ -89,7 +89,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/opendirector-browser"
           node -e '(async()=>{const b=await require("playwright-core").chromium.launch(); const page=await b.newPage(); await page.setContent("<p>测试</p>"); console.log(await page.innerText("p")); await b.close()})()'
-          du -sh /var/cache/apt/archives
+          du -ch /var/cache/apt/archives/fonts-*.deb
   warm:
     needs: cold
     runs-on: ubuntu-22.04
@@ -108,7 +108,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/browser-fonts
-          key: browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+          key: probe-browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
       - name: Install isolated browser dependencies
         if: always() && steps.install.outcome == 'success'
         env:
@@ -152,5 +152,5 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/opendirector-browser"
           node -e '(async()=>{const b=await require("playwright-core").chromium.launch(); const page=await b.newPage(); await page.setContent("<p>测试</p>"); console.log(await page.innerText("p")); await b.close()})()'
-          du -sh /var/cache/apt/archives
+          du -ch /var/cache/apt/archives/fonts-*.deb
       - run: test '${{ steps.fonts.outputs.cache-hit }}' = true
