@@ -18,6 +18,7 @@ from opendirector.integrations.reference_inputs import generation_references, re
 from opendirector.integrations.volcengine import VolcengineGeneration, bounded, endpoint
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.minimax_video import MinimaxVideoGeneration
+from opendirector.integrations.runninghub import RunningHubGeneration
 from opendirector.integrations.kling_video import KlingVideoGeneration
 from opendirector.integrations.happywan_video import HappyWanVideoGeneration
 from opendirector.integrations.higgsfield_open import HiggsfieldOpenGeneration
@@ -59,6 +60,7 @@ class GenerationProviders(VolcengineGeneration):
         self.minimax_video = MinimaxVideoGeneration(store, transport, poll_interval, retry_delays)
         self.bigmodel_video = BigModelVideoGeneration(store, transport, poll_interval, retry_delays)
         self.happywan_video = HappyWanVideoGeneration(store, transport, retry_delays=retry_delays)
+        self.runninghub = RunningHubGeneration(store, transport, poll_interval, retry_delays)
         self.kling_video = KlingVideoGeneration(store, transport, poll_interval, retry_delays)
         self.higgsfield_open = HiggsfieldOpenGeneration(store, transport, poll_interval, retry_delays)
         self.opendev_magi = OpenDevMagiGeneration(store, transport, 5, (5, 5))
@@ -83,6 +85,8 @@ class GenerationProviders(VolcengineGeneration):
             return self.higgsfield_open
         if config and config.get('protocol') == 'bigmodel_video':
             return self.bigmodel_video
+        if config and config.get('protocol') == 'runninghub':
+            return self.runninghub
         if config and config.get('protocol') == 'kling_video':
             return self.kling_video
         if config and config.get('protocol') == 'minimax_video_v2':
