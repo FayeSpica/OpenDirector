@@ -1,0 +1,31 @@
+{
+  "id": "ee797242-84b3-5c7c-a7d7-786d1f6e305c",
+  "status": "succeeded",
+  "externalTaskId": "demo-4step",
+  "adopted": true,
+  "adapterParameters": {
+    "size": "1024x1024",
+    "seed": 404464094,
+    "memoryProfile": "int8-lowvram",
+    "sampler": "euler",
+    "num_inference_steps": 4,
+    "guidance_scale": 1.0,
+    "sigmas": [
+      1.0,
+      0.91,
+      0.717,
+      0.024,
+      0.0
+    ],
+    "lora_strength": 1.0,
+    "imageAdapterId": "lvladikov-4step-r64-comfyui"
+  },
+  "asset": {
+    "assetId": "b47e49e5-e863-55f3-87f6-8b65a6ba5e60",
+    "revision": 1,
+    "fingerprint": "sha256:2fc1d45fe7559451d44a8a9062350e3af4a711a89320d1920bd0b8d9954b5d65",
+    "kind": "image"
+  },
+  "recipe": "moss-image-sft-comfyui",
+  "simulated": true
+}
