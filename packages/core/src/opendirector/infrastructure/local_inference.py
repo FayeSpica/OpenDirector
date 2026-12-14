@@ -87,8 +87,6 @@ class LocalInferenceBackend:
         self.root = Path(os.environ.get('OPENDIRECTOR_LOCAL_MODELS_ROOT',
                                        Path(repository) / '.opendirector' / 'local-inference'))
         self.runtime = self.root / 'runtime'
-        home = os.environ.get('OPENDIRECTOR_YUE2_HOME')
-        self.prepared_home = Path(home) if home and Path(home).is_absolute() else None
         self.hf_home = Path(os.environ.get('HF_HOME') or
                             Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'huggingface').expanduser().absolute()
         self.cache = Path(os.environ.get('HF_HUB_CACHE') or self.hf_home / 'hub').expanduser().absolute()
@@ -284,16 +282,24 @@ class LocalInferenceBackend:
         except OSError:
             return 'missing'
 
+    def runtime_directory(self, recipe):
+        return self.root / 'runtimes' / recipe['id']
+
+    def snapshot_directory(self, artifact):
+        return self.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
+
+    def prepared_available(self, recipe):
+        runtime = self.runtime_directory(recipe)
+        python = runtime / 'bin/python'
+        if not python.is_file() or not os.access(python, os.X_OK) or not (runtime / 'deploy.yaml').is_file():
+            return False
+        return all((self.snapshot_directory(artifact) / name).is_file()
+                   for artifact in (recipe, *recipe.get('dependencies', [])) for name in artifact['requiredFiles'])
+
     def prepared_snapshot(self, recipe):
-        home = self.prepared_home
-        if recipe['id'] != 'yue2-3b' or not home:
+        if not self.prepared_available(recipe):
             raise local_error('local_model_runtime')
-        required = ('bin/python', 'metal/vllm_metal/pytorch_backend/deploy/yue2_mps.yaml',
-                    'YuE2-3B/config.json', 'YuE2-3B/qwen.tiktoken', 'YuE2-3B/model.safetensors',
-                    'YuE2-Vae/config.json', 'YuE2-Vae/model.safetensors')
-        if not all((home / name).is_file() for name in required):
-            raise local_error('local_model_runtime')
-        return home / 'YuE2-3B'
+        return self.snapshot_directory(recipe)
 
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
@@ -313,8 +319,8 @@ class LocalInferenceBackend:
             index = args.index('--hf-overrides')
             overrides.update(json.loads(args[index + 1]))
             del args[index:index + 2]
-        for dependency in (() if prepared else recipe.get('dependencies', [])):
-            path = self.cache / ('models--' + dependency['modelId'].replace('/', '--')) / 'snapshots' / dependency['revision']
+        for dependency in recipe.get('dependencies', []):
+            path = self.snapshot_directory(dependency)
             if not path.is_dir():
                 raise local_error('local_model_download')
             overrides[dependency['configKey']] = str(path)
@@ -326,14 +332,10 @@ class LocalInferenceBackend:
         image_adapter = None
         entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
         python = self.python
-        flags = ['-I', '-B']
         if prepared:
-            home = expected.parent
-            python = home / 'bin/python'
-            flags = ['-P', '-B', '-s']
-            env.update(YUE2_VAE=str(home / 'YuE2-Vae'), PYTHONPATH=str(home / 'metal'),
-                       PATH=str(home / 'bin') + os.pathsep + env.get('PATH', ''), VLLM_NO_USAGE_STATS='1')
-            args.extend(['--deploy-config', str(home / 'metal/vllm_metal/pytorch_backend/deploy/yue2_mps.yaml')])
+            runtime = self.runtime_directory(recipe)
+            python = runtime / 'bin/python'
+            args.extend(['--deploy-config', str(runtime / 'deploy.yaml')])
         elif recipe['id'] == 'qwen3-asr-0.6b':
             env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
             entrypoint = ['-m', 'vllm.entrypoints.cli.main']
@@ -350,7 +352,7 @@ class LocalInferenceBackend:
                 entrypoint = [str(WORKER.parent / 'local_moss_image' / 'serve.py'),
                               str(path.absolute()), adapter['sha256']]
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
-        arguments = [str(python), *flags, *entrypoint, 'serve', str(snapshot),
+        arguments = [str(python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')

@@ -81,7 +81,7 @@ export const localModels = {
   "localModels.operation.tts": "语音合成",
   "localModels.operation.music": "音乐生成",
   "localModels.preparedHint": "使用本机已准备的 Metal 环境和权重。若已有同一模型的接口服务，请避免重复启动占用内存。",
-  "localModels.preparedMissing": "需配置 OPENDIRECTOR_YUE2_HOME 并重启服务。",
+  "localModels.preparedMissing": "缺少此模型的专用运行环境或缓存权重。请按部署说明准备后刷新。",
   "localModels.weightSize": "权重大小",
   "localModels.checkWeights": "检查本地权重",
   "localModels.operation.asr": "语音识别",

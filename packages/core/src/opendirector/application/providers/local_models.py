@@ -162,7 +162,8 @@ class LocalModels:
         try:
             if recipe.get('setup') == 'prepared':
                 snapshot = self.backend.prepared_snapshot(recipe)
-                record.update(snapshot=str(snapshot), installed=True, totalBytes=recipe['downloadBytes'])
+                record.update(snapshot=str(snapshot), revision=recipe['revision'], installed=True,
+                              totalBytes=recipe['downloadBytes'])
                 self._save()
             else:
                 self._progress(record, {'phase': 'waiting_runtime'})

@@ -62,6 +62,9 @@ The product serves Chinese and English users by default. UI text, backend errors
 - The backend performs final validation of model, mode, type, count, actual bytes, aggregate budget, locks, object versions, and file availability. UI prechecks provide immediate feedback.
 - Derive available UI operations and rejection reasons from shared capability contracts rather than maintaining separate business rules in each node, panel, and agent.
 
+- Keep model-specific configuration in the model recipe and its adapter. Declare weight revisions, auxiliary models, and launch options there. Resolve paths from the existing runtime and model cache roots. Scope prepared environments by recipe ID.
+- Do not introduce per-model application environment variables or mutate the host environment to configure a model. Prefer typed provider parameters. If a dependency requires an environment variable, set it only on the relevant child process. Test that other models retain their configuration and can start independently.
+
 ### 5. Asynchronous operations are traceable and recoverable
 
 - Mutations use stable operation identities and object versions where needed. Replaying the same ID with the same input returns the original receipt; the same ID with different input is rejected.

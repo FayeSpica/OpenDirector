@@ -85,7 +85,7 @@ export const localModels = {
   "localModels.operation.tts": "Speech synthesis",
   "localModels.operation.music": "Music generation",
   "localModels.preparedHint": "Use the prepared Metal environment and local weights. Running a second copy of an existing service uses additional memory.",
-  "localModels.preparedMissing": "Set OPENDIRECTOR_YUE2_HOME and restart the server.",
+  "localModels.preparedMissing": "This model needs its own runtime and cached weights. Follow the setup guide, then refresh.",
   "localModels.weightSize": "Weight size",
   "localModels.checkWeights": "Check local weights",
   "localModels.operation.asr": "Speech recognition",

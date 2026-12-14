@@ -600,7 +600,7 @@ def test_controls_keep_local_request_protection_and_reject_untrusted_arguments(t
 
 
 def test_music_missing_weights_does_not_register_or_break_shared_runtime(tmp_path, monkeypatch):
-    monkeypatch.setenv('OPENDIRECTOR_YUE2_HOME', str(tmp_path))
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     with application(tmp_path) as (client, service, backend):
         response = client.post('/api/local-models', json={'recipeId': 'yue2-3b'})
         failed = wait_state(client, response.json()['id'], 'failed')
@@ -610,10 +610,69 @@ def test_music_missing_weights_does_not_register_or_break_shared_runtime(tmp_pat
         assert client.get('/api/model-configs').json() == []
 
 
+def prepare_music_files(backend, recipe):
+    runtime = backend.root / 'runtimes' / recipe['id']
+    (runtime / 'bin').mkdir(parents=True)
+    (runtime / 'bin/python').touch(mode=0o700)
+    (runtime / 'deploy.yaml').touch()
+    for artifact in (recipe, *recipe['dependencies']):
+        folder = backend.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
+        folder.mkdir(parents=True)
+        for name in artifact['requiredFiles']:
+            (folder / name).touch()
+
+
+def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    backend = LocalInferenceBackend(tmp_path)
+    recipes = {r['id']: r for r in load_catalog()['models']}
+    music = recipes['yue2-3b']
+    asr = recipes['qwen3-asr-0.6b']
+    backend.python = tmp_path / 'shared/bin/python'
+    prepare_music_files(backend, music)
+    dependency = backend.snapshot_directory(music['dependencies'][0])
+    tokenizer = backend.prepared_snapshot(music) / 'qwen.tiktoken'
+    tokenizer.unlink()
+    assert not backend.prepared_available(music)
+    tokenizer.touch()
+    weights = dependency / 'model.safetensors'
+    weights.unlink()
+    assert not backend.prepared_available(music)
+    weights.touch()
+    calls = []
+
+    async def capture(*args, env, **kwargs):
+        calls.append((args, env))
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout, returncode=None)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', capture)
+    backend.open()
+    try:
+        asr_path = backend.snapshot_directory(asr)
+        asr_path.mkdir(parents=True)
+        for recipe, path in [(music, backend.prepared_snapshot(music)), (asr, asr_path)]:
+            process = asyncio.run(backend.launch(recipe, path))
+            process.log.close()
+        (args, env), (other, other_env) = calls
+        runtime = backend.root / 'runtimes/yue2-3b'
+        assert args[0] == str(runtime / 'bin/python')
+        assert args[args.index('--deploy-config') + 1] == str(runtime / 'deploy.yaml')
+        assert json.loads(args[args.index('--hf-overrides') + 1]) == {'yue2_vae_path': str(dependency)}
+        assert str(dependency) not in env.values() and 'PYTHONPATH' not in env
+        assert other[0] == str(backend.python) and '--deploy-config' not in other and '--hf-overrides' not in other
+        assert str(dependency) not in other_env.values()
+    finally:
+        asyncio.run(backend.close())
+
+
 def test_prepared_music_registers_without_shared_runtime_or_download(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     with application(tmp_path) as (client, service, backend):
-        monkeypatch.setattr(backend, 'prepared_home', tmp_path)
-        monkeypatch.setattr(backend, 'prepared_snapshot', lambda recipe: tmp_path / 'YuE2-3B')
+        recipe = service.recipes['yue2-3b']
+        prepare_music_files(backend, recipe)
+        assert backend.prepared_available(recipe)
         record = deploy(client, 'yue2-3b')
         config = next(c for c in client.get('/api/model-configs').json() if c['id'] == record['configId'])
         assert config['protocol'] == 'vllm_omni_music'

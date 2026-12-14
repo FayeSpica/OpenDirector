@@ -713,7 +713,7 @@ export function LocalModelsPanel({
               {t("localModels.dependency")} · {wizard.dependencies.join(", ")}
             </p>
           )}
-          {wizard.experimental && (
+          {wizard.experimental && wizard.setup !== "prepared" && (
             <p className="cw-local-note">{t("localModels.experimentalHint")}</p>
           )}
           {wizard.referenceAudio && (
@@ -721,7 +721,7 @@ export function LocalModelsPanel({
           )}
           <ol className="cw-omni-steps">
             {[
-              "localModels.step.environment",
+              wizard.setup === "prepared" ? "localModels.phase.checkingEnvironment" : "localModels.step.environment",
               wizard.setup === "prepared" ? "localModels.checkWeights" : "localModels.step.download",
               "localModels.step.start",
               "localModels.step.register",
