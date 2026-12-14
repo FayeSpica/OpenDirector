@@ -197,14 +197,15 @@ def tools() -> list[dict]:
                                'required': ['type', 'payload'], 'additionalProperties': False}))
     result.append(tool_schema('audio_transcribe',
         'Transcribe one registered audio or video recording with a speech recognition model. '
-        'Returns a durable task with text and timestamped speaker segments; inspect with transcription_task '
+        'Qwen3-ASR-0.6B saves text only. MOSS-Transcribe-Diarize also saves timestamped speaker segments. '
+        'Inspect the returned task with transcription_task '
         'and publish explicitly after success. This is separate from speech generation.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'sourceAssetId': {'type': 'string', 'format': 'uuid'},
          'modelConfigId': {'type': 'string', 'format': 'uuid'}},
          'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
     result.append(tool_schema('transcription_task',
-        'Inspect, request cancellation, or publish a successful transcript and its segments as new canvas nodes. '
+        'Inspect, request cancellation, or publish a successful transcript and any available segments to the canvas. '
         'Reuse the original task ID.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},

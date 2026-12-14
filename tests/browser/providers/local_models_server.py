@@ -6,6 +6,7 @@ import tempfile
 import sys
 
 import uvicorn
+from fastapi import File, Form
 from opendirector import local_hardware
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -21,6 +22,7 @@ root = Path(tempfile.mkdtemp(prefix='opendirector-local-models-'))
 os.environ['OPENDIRECTOR_LOCAL_H3_ROOT'] = str(root / 'h3')
 backend = FakeBackend(root)
 backend.cache = root / 'hub'
+backend.gateway_url = f'http://127.0.0.1:{args.port}/fixture'
 adapters = {}
 for model in load_catalog()['models']:
     if model['id'] in ('moss-tts-nano', 'moss-image-sft'):
@@ -36,6 +38,14 @@ for model in load_catalog()['models']:
             file.truncate(adapter['bytes'])
 app = create_app(LocalProjects(root), local_inference_backend=backend)
 original_engines = app.state.local_engines.engines
+
+
+@app.post('/fixture/{deployment_id}/v1/audio/transcriptions')
+def transcribe(deployment_id: str, model: str = Form(), response_format: str = Form(), file: bytes = File()):
+    deployment = app.state.local_models.record(deployment_id)
+    assert deployment['state'] == 'ready' and deployment['recipeId'] == 'qwen3-asr-0.6b'
+    assert model == 'Qwen/Qwen3-ASR-0.6B' and response_format == 'json' and file.startswith(b'RIFF')
+    return {'text': 'Welcome to OpenDirector.'}
 
 
 @app.post('/api/local-model-test/adapter/{installed}')

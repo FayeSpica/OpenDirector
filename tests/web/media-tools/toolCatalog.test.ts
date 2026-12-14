@@ -6,6 +6,7 @@ import {
   initialToolParameters,
   toolFields,
   toolModelConfigIds,
+  transcriptionSelection,
   validateToolTask,
   type ToolSource,
   type ToolParameters,
@@ -530,4 +531,21 @@ test("transcription accepts one audio or video source and selects only ASR model
     const clip = { ...source, nodeId: "clip", kind, mimeType: kind + "/mp4", src: "clip.mp4" };
     assert.equal(validateToolTask(task, [clip], capability).length === 0, kind !== "image");
   }
+});
+
+test("transcription dispatches only the sole eligible model and keeps valid draft choices", () => {
+  const qwen = { id: "qwen", label: "Qwen", ready: true };
+  const moss = { id: "moss", label: "MOSS", ready: true };
+  const remote = { id: "remote", label: "Remote", ready: false };
+  const capability = (...choices: typeof qwen[]) => ({
+    available: true,
+    models: { "audio.transcribe": choices },
+  });
+  assert.deepEqual(transcriptionSelection(capability(remote)), { mode: "choose", modelId: "remote" });
+  assert.deepEqual(transcriptionSelection(capability(remote, qwen), "remote"), { mode: "choose", modelId: "qwen" });
+  assert.deepEqual(transcriptionSelection(capability()), { mode: "unavailable" });
+  assert.deepEqual(transcriptionSelection({ ...capability(qwen), available: false }), { mode: "unavailable" });
+  assert.deepEqual(transcriptionSelection(capability(qwen), "moss"), { mode: "direct", modelId: "qwen" });
+  assert.deepEqual(transcriptionSelection(capability(qwen, moss), "gone"), { mode: "choose", modelId: "qwen" });
+  assert.deepEqual(transcriptionSelection(capability(qwen, moss), "moss"), { mode: "choose", modelId: "moss" });
 });
