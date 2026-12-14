@@ -83,6 +83,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore TypeScript build info
+        id: typecheck
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/web.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
@@ -158,6 +164,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore TypeScript build info
+        id: typecheck
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/web.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
@@ -228,6 +240,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore TypeScript build info
+        id: typecheck
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/web.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
@@ -250,6 +268,12 @@ jobs:
           python -m pip install -v -r requirements.txt
           npm exec --no -- opencode --version
           python -m pip check
+      - name: Save TypeScript build info
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.typecheck.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/web.tsbuildinfo
+          key: ${{ steps.typecheck.outputs.cache-primary-key }}
       - name: Frontend tests
         if: always() && steps.install.outcome == 'success'
         run: npm test
@@ -296,6 +320,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Restore TypeScript build info
+        id: typecheck
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/web.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
