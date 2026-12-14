@@ -495,6 +495,7 @@ test("RunningHub has an independent video preset in both locales", () => {
   assert.deepEqual(preset.kinds, ["video"]);
   assert.deepEqual(preset.modelsByKind?.video, ["kling-v4.5-preview"]);
   assert.equal(preset.protocol, "runninghub");
+  assert.equal(preset.logoOrganization, "RunningHub");
   assert.equal(preset.url, "https://www.runninghub.cn/openapi/v2");
   assert.equal(preset.authMode, "bearer");
   const previous = getActiveLocale();

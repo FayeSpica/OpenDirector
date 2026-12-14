@@ -2,7 +2,7 @@
 
 [中文](runninghub.zh-CN.md)
 
-In **Settings → Model connections → Video → Add service**, choose **RunningHub**. Enter a RunningHub enterprise shared API key, select `kling-v4.5-preview`, and save. The service uses `https://www.runninghub.cn/openapi/v2`. Keep your official Kling connection separate.
+In **Settings → Model connections → Video → Add service**, choose **RunningHub**. [Create an Enterprise Shared API key](https://www.runninghub.cn/call-api/bill-task?tab=keys&type=shared) and paste it into the API Key field, select `kling-v4.5-preview`, and save. The service uses `https://www.runninghub.cn/openapi/v2`. Keep your official Kling connection separate.
 
 ## Choose the input and output
 

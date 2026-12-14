@@ -192,6 +192,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: "runninghub",
+    logoOrganization: "RunningHub",
     name: "RunningHub",
     kinds: ["video"],
     url: "https://www.runninghub.cn/openapi/v2",

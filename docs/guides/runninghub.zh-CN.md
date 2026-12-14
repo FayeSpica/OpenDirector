@@ -2,7 +2,7 @@
 
 [English](runninghub.md)
 
-打开**设置 → 模型接入 → 视频 → 添加服务**，选择 **RunningHub**。填写 RunningHub 企业级共享 API Key，勾选 `kling-v4.5-preview` 并保存。服务地址为 `https://www.runninghub.cn/openapi/v2`。可灵官方连接和密钥单独保留。
+打开**设置 → 模型接入 → 视频 → 添加服务**，选择 **RunningHub**。[创建「企业级-共享」API Key](https://www.runninghub.cn/call-api/bill-task?tab=keys&type=shared) 并粘贴到密钥输入框，勾选 `kling-v4.5-preview` 并保存。服务地址为 `https://www.runninghub.cn/openapi/v2`。可灵官方连接和密钥单独保留。
 
 ## 选择输入和输出
 

@@ -87,10 +87,24 @@ try {
     await page
       .getByRole("combobox", { name: en ? "Provider" : "提供商", exact: true })
       .click();
-    await page.getByRole("option", { name: "RunningHub", exact: true }).click();
-    await page
-      .getByLabel("API Key", { exact: true })
-      .fill("runninghub-browser-fixture");
+    const provider = page.getByRole("option", { name: "RunningHub", exact: true });
+    const logo = 'img[title="RunningHub"]';
+    await provider.locator(logo).evaluate((image) => image.decode());
+    await capture("provider-list");
+    await provider.click();
+    await page.locator(".cw-provider-trigger").locator(logo).evaluate((image) => image.decode());
+    const key = page.getByLabel("API Key", { exact: true });
+    const help = page.getByRole("link", {
+      name: en ? "Get a RunningHub API key" : "获取 RunningHub API Key",
+    });
+    assert.equal(await help.getAttribute("href"), "https://www.runninghub.cn/call-api/bill-task?tab=keys&type=shared");
+    assert.equal(await help.getAttribute("target"), "_blank");
+    const description = await key.evaluate((input) =>
+      document.getElementById(input.getAttribute("aria-describedby"))?.textContent,
+    );
+    assert.match(description, en ? /Enterprise Shared/ : /企业级-共享/);
+    await capture("key-help");
+    await key.fill("runninghub-browser-fixture");
     const option = page.getByRole("checkbox", { name: modelId, exact: true });
     await option.check();
     const row = page.locator(".cw-model-option").filter({ has: option });
