@@ -1,0 +1,9 @@
+{
+  "deployment": {
+    "id": "fixture-install",
+    "recipeId": "fixture-image",
+    "state": "ready",
+    "installed": true,
+    "configId": null
+  }
+}

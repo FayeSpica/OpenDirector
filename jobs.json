@@ -1,0 +1,20 @@
+[
+  {
+    "jobId": "18db3b93-fe64-5bf4-b2f1-22b91087ea2e",
+    "state": "succeeded",
+    "model": "OpenMOSS-Team/MOSS-Image-Base",
+    "engine": "fixture",
+    "recipeId": "fixture-image",
+    "sha256": "sha256:2fc1d45fe7559451d44a8a9062350e3af4a711a89320d1920bd0b8d9954b5d65",
+    "output": "fixture.png"
+  },
+  {
+    "jobId": "7e846772-6209-530c-86d9-fbe0761fe6d2",
+    "state": "succeeded",
+    "model": "OpenMOSS-Team/MOSS-Image-Base",
+    "engine": "vllm-omni",
+    "recipeId": "moss-image-base",
+    "sha256": "sha256:2fc1d45fe7559451d44a8a9062350e3af4a711a89320d1920bd0b8d9954b5d65",
+    "output": "vllm-omni.png"
+  }
+]
