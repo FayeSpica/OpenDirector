@@ -206,6 +206,11 @@ export const models = {
     "Enable the input types supported by this model and its API.",
   "models.service.officialSummary":
     "Text-to-video / first-last frame / multimodal references",
+  "models.protocolOption.runninghub": "RunningHub standard model API",
+  "models.service.runninghubKeyNote": "Use an Enterprise Shared API key. Consumer and Enterprise Dedicated keys are unsupported.",
+  "models.service.runninghubGetKey": "Get a RunningHub API key",
+  "models.service.runninghubSummary": "Text / first or last frame / both frames / draft to final",
+  "models.service.runninghubReferences": "JPEG or PNG, up to 30 MB each. Use the same account in generation history to make a 1080p final within 14 days of a successful 480p draft.",
   "models.service.klingSummary": "Text-to-video / first-last frame / image references",
   "models.service.klingFlashSummary": "Text-to-video / first frame / image references",
   "models.service.klingReferences": "References: PNG or JPEG images. Native audio is included. Frame inputs determine the output aspect ratio.",
