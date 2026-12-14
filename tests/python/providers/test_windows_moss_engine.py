@@ -6,12 +6,13 @@ import httpx
 import pytest
 
 from opendirector import local_hardware
-from opendirector.application.providers.local_engines import LocalAction, LocalEngines, MossEngine
+from opendirector.application.providers.local_engines import ComfyEngine, LocalAction, LocalEngines, MossEngine
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.local_catalog import model_library
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.local_h3 import catalog, moss
 from opendirector.local_h3.errors import LocalH3Error
+from opendirector.local_h3.manager import LocalH3Manager
 from opendirector.local_h3.moss_runtime import MossInstaller, MossManager
 from opendirector.local_h3.supervisor import Running
 
@@ -33,6 +34,21 @@ def engine_for(tmp_path):
     host = SimpleNamespace(device={'platform': 'Windows', 'arch': 'AMD64'},
                            configs=ModelConfigs(tmp_path), busy=lambda _: False)
     return MossEngine(MossManager(tmp_path / 'moss'), host)
+
+
+@pytest.mark.parametrize('active', ['image', 'video'])
+def test_only_active_comfy_runtime_is_busy(tmp_path, active):
+    configs = SimpleNamespace(list=lambda: [
+        {'id': kind, 'kind': kind, 'protocol': 'comfyui'} for kind in ('video', 'image')
+    ])
+    host = SimpleNamespace(device={}, configs=configs, busy=lambda key: key == active)
+    video = ComfyEngine(LocalH3Manager(), host)
+    image = MossEngine(MossManager(tmp_path / 'moss'), host)
+    busy, idle = (image, video) if active == 'image' else (video, image)
+    idle.check_idle()
+    with pytest.raises(ProjectError) as blocked:
+        busy.check_idle()
+    assert blocked.value.code == 'local_model_busy'
 
 
 def test_windows_nvidia_gate_precedes_install(tmp_path, monkeypatch):

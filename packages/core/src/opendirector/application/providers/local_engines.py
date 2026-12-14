@@ -196,6 +196,8 @@ class OmniEngine:
 
 
 class ComfyEngine:
+    kind = 'video'
+
     def __init__(self, manager: LocalH3Manager, host: LocalModels) -> None:
         self.manager = manager
         self.catalog_revision = 0
@@ -255,7 +257,8 @@ class ComfyEngine:
 
     def check_idle(self) -> None:
         if self.installing or any(
-            self.busy(item['id']) for item in self.configs.list() if item['protocol'] == 'comfyui'
+            self.busy(item['id']) for item in self.configs.list()
+            if item['protocol'] == 'comfyui' and item['kind'] == self.kind
         ):
             raise local_error('local_model_busy')
 
@@ -345,6 +348,7 @@ class ComfyEngine:
 
 
 class MossEngine(ComfyEngine):
+    kind = 'image'
     manager: MossManager
     directory_key = moss.RECIPE_ID
     install_accelerated = True
