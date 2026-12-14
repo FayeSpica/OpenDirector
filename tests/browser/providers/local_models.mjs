@@ -241,6 +241,11 @@ try {
     });
     const sft = cards.filter({ hasText: "MOSS-Image-SFT" });
     const card = cards.filter({ hasText: "MOSS-Image-Base" });
+    const logo = (row) => row.locator(".cw-omni-model-icon img");
+    assert.equal(await logo(sft).count(), 1);
+    await logo(sft).evaluate((image) => image.decode());
+    assert.equal(await logo(sft).getAttribute("src"), await logo(card).getAttribute("src"));
+    const mossLogo = await logo(sft).getAttribute("src");
     const modelLink = sft.getByRole("link", { name: /Hugging Face/ });
     assert.equal(await modelLink.count(), 1);
     assert.equal(await modelLink.innerText(), "MOSS-Image-SFT");
@@ -305,6 +310,18 @@ try {
     await page.setViewportSize({ width: 1647, height: 1041 });
     await includeOther.check();
     const h3Card = page.locator(".cw-local-card").filter({ hasText: "MiniMax H3 Lite" });
+    const h3Repository = "https://huggingface.co/MiniMaxAI/MiniMax-H3";
+    await logo(h3Card).evaluate((image) => image.decode());
+    assert.notEqual(await logo(h3Card).getAttribute("src"), mossLogo);
+    assert.equal(await h3Card.getByRole("link").getAttribute("href"), h3Repository);
+    const repositorySearch = page.getByRole("searchbox");
+    await repositorySearch.fill("MiniMaxAI/MiniMax-H3");
+    await h3Card.waitFor();
+    assert.equal(await cards.count(), 1);
+    await repositorySearch.clear();
+    await sft.waitFor();
+    await logo(h3Card).dispatchEvent("error");
+    await h3Card.locator(".cw-omni-model-icon svg").waitFor();
     assert.ok(await h3Card.getByRole("button", {name: zh ? "部署模型" : "Set up model"}).isDisabled());
     const sizes = await cards.evaluateAll(items => items.map(item => [
       item.offsetWidth, item.offsetHeight,
@@ -332,6 +349,8 @@ try {
     const originalWidth = (await cards.first().boundingBox()).width;
     await search.fill("Qwen3-ASR");
     const qwen = cards.filter({ hasText: "Qwen3-ASR-0.6B" });
+    await logo(qwen).evaluate((image) => image.decode());
+    assert.notEqual(await logo(qwen).getAttribute("src"), mossLogo);
     await qwen.getByText(zh ? "语音识别" : "Speech recognition", { exact: true }).waitFor();
     await qwen.getByRole("button", { name: zh ? "部署模型" : "Set up model" }).click();
     await dialog.getByRole("heading", { name: /Qwen3-ASR-0.6B/ }).waitFor();
@@ -626,6 +645,8 @@ try {
       assert.equal(await page.locator(".cw-local-card").count(), 1);
       await video.getByRole("button", {name: "Set up model"}).click();
       await page.locator(".cw-local-hardware table tbody tr").first().waitFor();
+      const weights = page.locator(".cw-local-dialog").getByText("MiniMaxAI/MiniMax-H3", { exact: true });
+      assert.equal(await weights.getAttribute("href"), h3Repository);
       assert.doesNotMatch(await page.locator(".cw-local-hardware").innerText(), /[\u4e00-\u9fff]/);
       if (evidence) await page.screenshot({path: evidence + "/windows.png"});
     }

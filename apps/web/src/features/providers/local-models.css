@@ -72,11 +72,17 @@
 .cw-omni-model-icon {
   display: grid;
   place-items: center;
+  flex: none;
   width: 38px;
   height: 38px;
   border-radius: 10px;
   color: var(--cw-control-accent);
   background: color-mix(in srgb,currentColor 12%,transparent);
+}
+.cw-omni-model-icon > img {
+  border-radius: inherit;
+  object-fit: contain;
+  background: white;
 }
 .cw-omni-model-icon[data-kind="video"] {
   color: light-dark(#286698, #8ebfef);

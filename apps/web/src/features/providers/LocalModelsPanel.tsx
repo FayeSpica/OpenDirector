@@ -19,23 +19,26 @@ import { useT } from "../../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../../i18n/types.ts";
 import { H3DeploymentDialog } from "../canvas/LocalModelSettings";
 import { CanvasIcon } from "../canvas/CanvasIcon.tsx";
+import { HuggingFaceLink, huggingFaceOwner, modelRepository } from "./HuggingFaceLink";
 import "./local-models.css";
 
-function HuggingFaceLink({ modelId, name = modelId }: { modelId: string; name?: string }) {
-  const t = useT();
-  if (!/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(modelId)) return name;
-  const label = t("localModels.huggingFace", { model: modelId });
+const publisherLogos = import.meta.glob<string>("../../assets/huggingface/*.webp", {
+  eager: true,
+  import: "default",
+});
+
+function LocalModelIcon({ modelId, kind }: Pick<LocalRecipe, "modelId" | "kind">) {
+  const owner = huggingFaceOwner(modelRepository(modelId));
+  const logo = owner && publisherLogos[`../../assets/huggingface/${owner}.webp`];
+  const [failed, setFailed] = useState(false);
   return (
-    <a
-      className="cw-local-hugging-face"
-      href={`https://huggingface.co/${modelId}`}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={label}
-      title={label}
-    >
-      {name}<CanvasIcon name="arrowUpRight" size={16} />
-    </a>
+    <span className="cw-omni-model-icon" data-kind={kind}>
+      {logo && !failed ? (
+        <img src={logo} alt="" width={38} height={38} onError={() => setFailed(true)} />
+      ) : (
+        <CanvasIcon name={kind} size={22} />
+      )}
+    </span>
   );
 }
 
@@ -478,7 +481,7 @@ export function LocalModelsPanel({
         (!onlyLora || r.acceleration) &&
         (showAll || !supported || r.platformSupported) &&
         (kind !== "installed" || deployments.get(r.id)?.installed) &&
-        [model.name, model.modelId, engineName(r)].some((text) =>
+        [model.name, model.modelId, modelRepository(model.modelId), engineName(r)].some((text) =>
           text.toLowerCase().includes(query.trim().toLowerCase()),
         ),
     );
@@ -932,12 +935,7 @@ export function LocalModelsPanel({
                   key={managing ? recipe.id : recipe.modelId}
                 >
                   <div className="cw-local-card-heading">
-                    <span
-                      className="cw-omni-model-icon"
-                      data-kind={recipe.kind}
-                    >
-                      <CanvasIcon name={recipe.kind} size={22} />
-                    </span>
+                    <LocalModelIcon modelId={recipe.modelId} kind={recipe.kind} />
                     <div>
                       <h4>
                         <HuggingFaceLink modelId={recipe.modelId} name={recipe.name} />
