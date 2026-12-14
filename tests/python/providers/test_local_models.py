@@ -599,6 +599,88 @@ def test_controls_keep_local_request_protection_and_reject_untrusted_arguments(t
         assert client.post('/api/local-models', json={'recipeId': 'moss-image-base', 'command': 'arbitrary'}).status_code == 422
 
 
+def test_music_missing_weights_does_not_register_or_break_shared_runtime(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    with application(tmp_path) as (client, service, backend):
+        response = client.post('/api/local-models', json={'recipeId': 'yue2-3b'})
+        failed = wait_state(client, response.json()['id'], 'failed')
+        assert failed['errorCode'] == 'local_model_runtime'
+        assert not failed['installed'] and not backend.launched and not backend.downloads
+        assert service.runtime_state == 'not_installed'
+        assert client.get('/api/model-configs').json() == []
+
+
+def prepare_music_files(backend, recipe):
+    runtime = backend.root / 'runtimes' / recipe['id']
+    (runtime / 'bin').mkdir(parents=True)
+    (runtime / 'bin/python').touch(mode=0o700)
+    (runtime / 'deploy.yaml').touch()
+    for artifact in (recipe, *recipe['dependencies']):
+        folder = backend.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
+        folder.mkdir(parents=True)
+        for name in artifact['requiredFiles']:
+            (folder / name).touch()
+
+
+def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    backend = LocalInferenceBackend(tmp_path)
+    recipes = {r['id']: r for r in load_catalog()['models']}
+    music = recipes['yue2-3b']
+    asr = recipes['qwen3-asr-0.6b']
+    backend.python = tmp_path / 'shared/bin/python'
+    prepare_music_files(backend, music)
+    dependency = backend.snapshot_directory(music['dependencies'][0])
+    tokenizer = backend.prepared_snapshot(music) / 'qwen.tiktoken'
+    tokenizer.unlink()
+    assert not backend.prepared_available(music)
+    tokenizer.touch()
+    weights = dependency / 'model.safetensors'
+    weights.unlink()
+    assert not backend.prepared_available(music)
+    weights.touch()
+    calls = []
+
+    async def capture(*args, env, **kwargs):
+        calls.append((args, env))
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout, returncode=None)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', capture)
+    backend.open()
+    try:
+        asr_path = backend.snapshot_directory(asr)
+        asr_path.mkdir(parents=True)
+        for recipe, path in [(music, backend.prepared_snapshot(music)), (asr, asr_path)]:
+            process = asyncio.run(backend.launch(recipe, path))
+            process.log.close()
+        (args, env), (other, other_env) = calls
+        runtime = backend.root / 'runtimes/yue2-3b'
+        assert args[0] == str(runtime / 'bin/python')
+        assert args[args.index('--deploy-config') + 1] == str(runtime / 'deploy.yaml')
+        assert json.loads(args[args.index('--hf-overrides') + 1]) == {'yue2_vae_path': str(dependency)}
+        assert str(dependency) not in env.values() and 'PYTHONPATH' not in env
+        assert other[0] == str(backend.python) and '--deploy-config' not in other and '--hf-overrides' not in other
+        assert str(dependency) not in other_env.values()
+    finally:
+        asyncio.run(backend.close())
+
+
+def test_prepared_music_registers_without_shared_runtime_or_download(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    with application(tmp_path) as (client, service, backend):
+        recipe = service.recipes['yue2-3b']
+        prepare_music_files(backend, recipe)
+        assert backend.prepared_available(recipe)
+        record = deploy(client, 'yue2-3b')
+        config = next(c for c in client.get('/api/model-configs').json() if c['id'] == record['configId'])
+        assert config['protocol'] == 'vllm_omni_music'
+        assert config['inputRules']['profile'] == 'vllm-omni-music'
+        assert config['localDeployment']['operation'] == 'music'
+        assert not backend.prepare_calls and not backend.downloads
+
+
 def test_asr_is_registered_as_transcription_not_speech_generation(tmp_path):
     with application(tmp_path) as (client, _, _):
         moss = deploy(client, 'moss-transcribe-diarize')
@@ -666,13 +748,17 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 6
+        assert len(models) == 7
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
+        music = recipes['yue2-3b']
+        assert music['capabilities'] == ['music']
+        assert music['platformSupported'] is omni_supported
+        assert music['dependencies'] == ['m-a-p/YuE2-Vae']
         qwen = recipes['qwen3-asr-0.6b']
         assert qwen['platformSupported'] is omni_supported
         assert qwen['capabilities'] == ['asr']
