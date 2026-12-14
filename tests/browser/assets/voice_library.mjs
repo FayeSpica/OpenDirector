@@ -667,10 +667,18 @@ try {
       const recording = dialog().getByLabel(L.recording, { exact: true });
       await recording.setInputFiles({
         name: "recording.webm",
-        mimeType: "audio/webm",
+        mimeType: "text/html",
         buffer: validWebm,
       });
       await dialog().getByText(/recording\.webm .* 2\.0 /).waitFor();
+      const previewPlayer = dialog().locator(".cw-voice-create audio");
+      const firstSource = await previewPlayer.getAttribute("src");
+      assert.ok(firstSource.startsWith(`blob:${new URL(page.url()).origin}/`));
+      assert.equal(
+        await page.evaluate(async (url) => (await fetch(url)).headers.get("content-type"), firstSource),
+        "application/octet-stream",
+      );
+      await until(() => previewPlayer.evaluate((audio) => audio.readyState >= 1));
       assert.ok(
         await dialog().getByRole("button", { name: L.create, exact: true }).isDisabled(),
       );
@@ -681,6 +689,11 @@ try {
         buffer: longWebm,
       });
       await dialog().getByText(/too-long\.webm .* 31\.0 /).waitFor();
+      assert.notEqual(await previewPlayer.getAttribute("src"), firstSource);
+      assert.equal(
+        await page.evaluate((url) => fetch(url).then(() => true, () => false), firstSource),
+        false,
+      );
       await dialog().getByRole("alert").waitFor();
       assert.ok(await dialog().getByRole("button", { name: L.create, exact: true }).isDisabled());
       await recording.setInputFiles({

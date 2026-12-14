@@ -108,6 +108,11 @@ export interface CanvasToolTask {
   parameters: ToolParameters;
   selection?: ToolSelection;
 }
+export interface ToolModelChoice {
+  id: string;
+  label: string;
+  ready?: boolean;
+}
 export interface ToolCapability {
   available: boolean;
   reason?: string;
@@ -115,7 +120,7 @@ export interface ToolCapability {
   /** Adapter-supplied fields own dynamic model/option constraints. */
   fields?: readonly ToolField[];
   parametersConfirmed?: boolean;
-  models?: Readonly<Record<string, readonly { id: string; label: string }[]>>;
+  models?: Readonly<Record<string, readonly ToolModelChoice[]>>;
 }
 export type ToolCapabilities = Partial<Record<CanvasToolId, ToolCapability>>;
 const prompt: ToolField = {
@@ -128,6 +133,18 @@ const modelCapabilities = new Map([
   ["imageModelConfigId", "image.edit"],
   ["transcriptionModelConfigId", "audio.transcribe"],
 ]);
+
+export function transcriptionSelection(capability: ToolCapability, preferredId?: ToolValue) {
+  const models = capability.models?.["audio.transcribe"];
+  if (!capability.available || !models?.length)
+    return { mode: "unavailable" } as const;
+  if (models.length === 1 && models[0]!.ready)
+    return { mode: "direct", modelId: models[0]!.id } as const;
+  const ready = models.filter((model) => model.ready);
+  const choices = ready.length ? ready : models;
+  const model = choices.find((item) => item.id === preferredId) ?? choices[0]!;
+  return { mode: "choose", modelId: model.id } as const;
+}
 
 export function toolModelConfigIds(task: CanvasToolTask) {
   const key = task.tool === "audio-transcribe"

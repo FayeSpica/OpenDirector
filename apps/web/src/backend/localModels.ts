@@ -16,7 +16,7 @@ export interface LocalRecipe {
   name: string;
   modelId: string;
   kind: "image" | "audio" | "video";
-  operation: "image" | "tts" | "asr" | "video";
+  operation: "image" | "tts" | "asr" | "music" | "video";
   downloadBytes: number | null;
   experimental: boolean;
   referenceAudio: boolean;
