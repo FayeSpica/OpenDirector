@@ -21,6 +21,7 @@ root = Path(tempfile.mkdtemp(prefix='opendirector-local-models-'))
 os.environ['OPENDIRECTOR_LOCAL_H3_ROOT'] = str(root / 'h3')
 backend = FakeBackend(root)
 backend.cache = root / 'hub'
+adapters = {}
 for model in load_catalog()['models']:
     if model['id'] in ('moss-tts-nano', 'moss-image-sft'):
         snapshot = backend.cache / ('models--' + model['modelId'].replace('/', '--')) / 'snapshots' / model['revision']
@@ -29,6 +30,7 @@ for model in load_catalog()['models']:
     if model.get('optionalAdapter'):
         adapter = model['optionalAdapter']
         path = backend.root / 'adapters' / model['id'] / adapter['file']
+        adapters[model['id']] = (path, adapter['bytes'])
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open('wb') as file:
             file.truncate(adapter['bytes'])
@@ -38,9 +40,10 @@ original_engines = app.state.local_engines.engines
 
 @app.post('/api/local-model-test/adapter/{installed}')
 async def adapter_file(installed: bool):
+    path, size = adapters['moss-image-sft']
     if installed:
         with path.open('wb') as file:
-            file.truncate(adapter['bytes'])
+            file.truncate(size)
     else:
         path.unlink(missing_ok=True)
     return {'installed': installed}

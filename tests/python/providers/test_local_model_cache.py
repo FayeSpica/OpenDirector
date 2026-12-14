@@ -1,11 +1,13 @@
 import asyncio
 import copy
+import hashlib
 import json
 import runpy
 from pathlib import Path
 import stat
 import sys
 from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -261,3 +263,41 @@ def test_asr_waits_for_mps_before_sampling_and_readback(monkeypatch: pytest.Monk
     result.copy_event.synchronize()
     assert events == ['sync', 'sample', 'sync']
     assert worker.sample_tokens(None) is None
+
+
+def test_moss_worker_checks_adapter_bytes_before_deserializing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / 'adapter.safetensors'
+    expected = b'base'
+    path.write_bytes(b'sft!')
+    digest = hashlib.sha256(expected).hexdigest()
+    load = Mock(side_effect=EOFError)
+
+    class Pipeline:
+        transformer = object()
+        load_weights = Mock()
+
+    moss = SimpleNamespace(MOSSImagePipeline=Pipeline, get_mossimage_post_process_func=None,
+                           get_mossimage_pre_process_func=None)
+    worker = local_inference.WORKER.parent / 'local_moss_image' / 'serve.py'
+    monkeypatch.setattr(sys, 'argv', [str(worker), str(path), digest, 'serve', 'snapshot'])
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    with patch.dict(sys.modules, {
+        'torch': SimpleNamespace(nn=SimpleNamespace(Module=object)),
+        'torch.nn.functional': SimpleNamespace(linear=None),
+        'safetensors.torch': SimpleNamespace(load=load),
+        'vllm.logger': SimpleNamespace(init_logger=Mock()),
+        'vllm_omni.diffusion.models.mossimage': SimpleNamespace(pipeline_mossimage=moss),
+        'vllm_omni.diffusion.models.mossimage.pipeline_mossimage': moss,
+        'vllm_omni.diffusion.registry': SimpleNamespace(register_diffusion_model=Mock()),
+        'vllm_omni.entrypoints.cli.main': SimpleNamespace(main=Mock()),
+    }):
+        pipeline = runpy.run_path(str(worker), run_name='__main__')['DistilledPipeline']
+        assert sys.argv[1:] == ['serve', 'snapshot']
+        instance = pipeline.__new__(pipeline)
+        with pytest.raises(ValueError, match='SHA-256'):
+            instance.load_weights([])
+        load.assert_not_called()
+        path.write_bytes(expected)
+        with pytest.raises(EOFError):
+            instance.load_weights([])
+        load.assert_called_once_with(expected)
