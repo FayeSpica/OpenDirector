@@ -14,7 +14,7 @@
 
 服务账户从 `$HF_HOME/hub` 读取权重，显式指定的 `HF_HUB_CACHE` 优先。未配置时使用 `$XDG_CACHE_HOME/huggingface/hub` 或 `~/.cache/huggingface/hub`。将含 `ready.json` 的合并权重目录 `moss-image-sft-4step/` 和 `moss-image-base-4step/` 放在该缓存下。两款模型均默认开启 DLO 分层卸载。
 
-音频模型包含 MOSS-TTS-Nano（需 MOSS-Audio-Tokenizer-Nano）、MOSS-Transcribe-Diarize（带说话人和时间戳）和 Qwen3-ASR-0.6B（纯文本）。将[模型目录](../../packages/core/src/opendirector/domain/local-model-recipes.json)中指定版本的完整快照连同依赖放入同一缓存目录，沿用 `models--组织--模型/snapshots/版本号/` 结构。请确保服务账户可读，软链接指向的文件也需可读。单卡建议轮流启动模型。
+音频模型包含 MOSS-TTS-Nano（需 MOSS-Audio-Tokenizer-Nano）、MOSS-Transcribe-Diarize（带说话人和时间戳）、Qwen3-ASR-0.6B（纯文本）和 YuE2-3B（音乐生成，需 YuE2-Vae）。YuE2 使用 CUDA 运行环境自带的部署配置和指定版本的解码器快照。将[模型目录](../../packages/core/src/opendirector/domain/local-model-recipes.json)中指定版本的完整快照连同依赖放入同一缓存目录，沿用 `models--组织--模型/snapshots/版本号/` 结构。请确保服务账户可读，软链接指向的文件也需可读。单卡建议轮流启动模型。
 
 在 Windows x64 上打开 **MiniMax H3 Lite**，选择视频模式，检查设备并确认许可后下载。服务启动后，工作流会在执行时加载权重。详见[本地 H3](../development/local-h3-runtime.zh-CN.md)。
 

@@ -1,24 +1,30 @@
 """Opt-in, single-owner HTTPS entry point for an isolated private workspace."""
 import argparse
 from base64 import b64encode
-from hashlib import sha256
-from hmac import compare_digest
+from hmac import compare_digest, digest
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
+from secrets import token_bytes
 
 import uvicorn
 from fastapi import Request, Response
 
 
 class LanAccess:
-    def __init__(self, address: str, port: int, password_hash: bytes):
+    def __init__(self, address: str, port: int, password: bytes):
         ip = IPv4Address(address)
         if not any(ip in IPv4Network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
             raise ValueError(address)
-        if not 1024 <= port <= 65535 or len(password_hash) != 32:
+        if not 1024 <= port <= 65535:
             raise ValueError(port)
         self.authority = f'{ip}:{port}'
-        self.password_hash = password_hash
+        if len(password) < 32 or not password.isascii() or not password.isalnum():
+            raise ValueError('OpenDirector')
+        self._key = token_bytes(32)
+        self._tag = self._authenticate(b'Basic ' + b64encode(b'od:' + password))
+
+    def _authenticate(self, header: bytes) -> bytes:
+        return digest(self._key, header, 'sha256')
 
     def reject(self, request: Request) -> Response | None:
         headers = request.headers
@@ -30,16 +36,10 @@ class LanAccess:
             return Response(status_code=403)
         credentials = headers.getlist('authorization')
         if len(credentials) != 1 or not compare_digest(
-            sha256(credentials[0].encode('latin1')).digest(), self.password_hash
+            self._authenticate(credentials[0].encode('latin1')), self._tag
         ):
             return Response(status_code=401, headers={'WWW-Authenticate': 'Basic realm="OpenDirector"'})
         return None
-
-
-def credential_digest(password: bytes) -> bytes:
-    if len(password) < 32 or not password.isascii() or not password.isalnum():
-        raise ValueError('OpenDirector')
-    return sha256(b'Basic ' + b64encode(b'od:' + password)).digest()
 
 
 def main():
@@ -53,7 +53,7 @@ def main():
     parser.add_argument('--password-file', type=Path, required=True)
     args = parser.parse_args()
     password = args.password_file.read_bytes().strip()
-    access = LanAccess(args.address, args.port, credential_digest(password))
+    access = LanAccess(args.address, args.port, password)
     del password
     uvicorn.run(create_app(lan_access=access), host=args.address, port=args.port,
                 ssl_certfile=args.cert, ssl_keyfile=args.key, proxy_headers=False,

@@ -191,7 +191,7 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
         asyncio.run(backend.download(recipe, None, lambda _: None))
     spawn = AsyncMock()
     monkeypatch.setattr(backend, '_spawn', spawn)
-    monkeypatch.setattr(backend, '_inspect_weights', lambda item: (item['downloadBytes'], True))
+    monkeypatch.setattr(backend, '_inspect_weights', lambda item: (item.get('downloadBytes', 0), True))
     monkeypatch.setattr(backend, '_check_memory', lambda *args: None)
     for dep in recipe.get('dependencies', []):
         backend._path(dep).mkdir(parents=True)
@@ -206,6 +206,38 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
         assert spawn.await_args.kwargs['image_adapter']['id'] == source['optionalAdapter']['id']
     else:
         assert '--diffusion-offload-config' not in args
-        assert ('--omni' in args) == (recipe['operation'] == 'tts')
-        if recipe['operation'] == 'tts':
-            assert str(backend._path(recipe['dependencies'][0])) in args[args.index('--hf-overrides') + 1]
+        assert ('--omni' in args) == (recipe['operation'] in ('tts', 'music'))
+        if recipe['operation'] in ('tts', 'music'):
+            import json
+            dep, = recipe['dependencies']
+            overrides = json.loads(args[args.index('--hf-overrides') + 1])
+            assert overrides[dep['configKey']] == str(backend._path(dep))
+        if recipe['operation'] == 'music':
+            assert recipe['setup'] == 'staged'
+            assert '--deploy-config' not in args and '--gpu-memory-utilization' not in args
+
+
+def test_cuda_music_requires_both_pinned_snapshots(tmp_path, monkeypatch):
+    import asyncio
+    from opendirector.domain.projects import ProjectError
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
+
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    music, = [r for r in backend.catalog['models'] if r['modelId'] == 'm-a-p/YuE2-3B']
+    vae, = music['dependencies']
+    for artifact in (music, vae):
+        path = backend._path(artifact)
+        path.mkdir(parents=True)
+        for name in artifact['requiredFiles']:
+            (path / name).write_bytes(b'fixture')
+    snapshot, revision = asyncio.run(backend.download(music, None, lambda _: None))
+    assert (snapshot, revision) == (str(backend.snapshot_directory(music)), music['revision'])
+    for artifact, name in [(vae, 'model.safetensors'), (music, 'qwen.tiktoken')]:
+        file = backend._path(artifact) / name
+        file.write_bytes(b'')
+        with pytest.raises(ProjectError) as error:
+            asyncio.run(backend.download(music, None, lambda _: None))
+        assert error.value.code == 'local_cuda_weights'
+        file.write_bytes(b'fixture')

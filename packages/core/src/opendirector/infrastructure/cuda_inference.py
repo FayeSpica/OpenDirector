@@ -32,7 +32,9 @@ def _cuda_recipe(source):
                       sourceRevision=source['revision'], mergedAdapter=recipe.pop('optionalAdapter'))
     else:
         recipe['id'] += '-cuda'
-        args = [*source['args'], '--gpu-memory-utilization', '0.30']
+        args = list(source['args'])
+        if source['operation'] != 'music':
+            args.extend(['--gpu-memory-utilization', '0.30'])
         if source['id'] == 'qwen3-asr-0.6b':
             args.extend(['--max-model-len', '16384', '--kv-cache-memory-bytes', '2147483648'])
         recipe['args'] = args
@@ -42,7 +44,7 @@ def _cuda_recipe(source):
 CATALOG = {
     'runtime': {'id': 'vLLM-Omni 0.35.0rc1 · vLLM 0.35.0'},
     'models': [_cuda_recipe(item) for item in METAL['models'] if item['id'] in IMAGES or
-               item['id'] in {'moss-tts-nano', 'moss-transcribe-diarize', 'qwen3-asr-0.6b'}],
+               item['id'] in {'moss-tts-nano', 'moss-transcribe-diarize', 'qwen3-asr-0.6b', 'yue2-3b'}],
 }
 OFFLOAD = {'mode': 'layer', 'components': ['dit', 'text_encoder'],
            'layer_options': {'dit': {'weight_transfer': 'rank-local', 'resident_layers': 12}}}
@@ -130,6 +132,9 @@ class CudaInferenceBackend(LocalInferenceBackend):
         path = self._path(item)
         try:
             size = sum(p.stat().st_size for p in path.rglob('*') if p.is_file())
+            if 'requiredFiles' in item:
+                return size, all((path / name).stat().st_size > 0 and (path / name).is_file()
+                                 for name in item['requiredFiles'])
             expected = item['downloadBytes'] - sum(d['downloadBytes'] for d in item.get('dependencies', []))
             if 'mergedAdapter' not in item:
                 return size, size == expected and (path / 'config.json').is_file()

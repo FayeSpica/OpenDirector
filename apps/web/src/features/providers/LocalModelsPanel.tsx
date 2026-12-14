@@ -66,10 +66,13 @@ function LocalDeploymentProgress({
       className="cw-local-operation"
       aria-label={t("localModels.deploymentProgress")}
     >
-      <div className="cw-local-operation-phase" role="status">
-        <span>
+      <div className="cw-local-operation-phase">
+        <span role="status">
           {t((phase && phaseKeys[phase]) || localStateKey(deployment.state))}
         </span>
+        {metrics.elapsed !== null && (
+          <small>{t("localModels.phaseElapsed", { time: metrics.elapsed })}</small>
+        )}
         {download && metrics.percent !== null && (
           <strong>{metrics.percent}%</strong>
         )}
@@ -81,7 +84,11 @@ function LocalDeploymentProgress({
           value={metrics.completed}
         />
       ) : (
-        <progress aria-label={t("localModels.deploymentProgress")} />
+        <div
+          className="cw-local-wave"
+          role="progressbar"
+          aria-label={t("localModels.deploymentProgress")}
+        />
       )}
       {download && (
         <div className="cw-local-transfer">
@@ -103,11 +110,6 @@ function LocalDeploymentProgress({
       {phase === "downloading_dependency" && deployment.progress?.artifact && (
         <small className="cw-local-operation-artifact">
           {deployment.progress.artifact}
-        </small>
-      )}
-      {metrics.elapsed !== null && (
-        <small>
-          {t("localModels.phaseElapsed", { time: metrics.elapsed })}
         </small>
       )}
     </div>
@@ -132,7 +134,7 @@ function engineName(recipe: LibraryRecipe) {
 function selection(model: LibraryModel, recipe: LibraryRecipe): Selection {
   const task = recipe.capabilities[0];
   const operation =
-    task === "asr" || task === "tts"
+    task === "asr" || task === "tts" || task === "music"
       ? task
       : model.kind === "video"
         ? "video"
@@ -709,7 +711,7 @@ export function LocalModelsPanel({
           <header className="cw-local-heading">
             <div>
               <h3>{t("localModels.deployTitle", { name: wizard.name })}</h3>
-              <p>{t(wizard.setup === "staged" ? "localModels.cuda.hint" : "localModels.wizardHint")}</p>
+              <p>{t(wizard.setup === "staged" ? "localModels.cuda.hint" : wizard.setup === "prepared" ? "localModels.preparedHint" : "localModels.wizardHint")}</p>
             </div>
             {loraSwitch(wizard)}
           </header>
@@ -720,7 +722,7 @@ export function LocalModelsPanel({
               <dd>{wizard.modelId}</dd>
             </div>
             <div>
-              <dt>{t(wizard.setup === "staged" ? "localModels.cuda.size" : "localModels.downloadSize")}</dt>
+              <dt>{t(wizard.setup !== "standard" ? "localModels.weightSize" : "localModels.downloadSize")}</dt>
               <dd>
                 {target?.totalBytes || wizard.downloadBytes
                   ? `${gib(target?.totalBytes || wizard.downloadBytes!)} GiB`
@@ -733,7 +735,7 @@ export function LocalModelsPanel({
               {t("localModels.dependency")} · {wizard.dependencies.join(", ")}
             </p>
           )}
-          {wizard.experimental && wizard.setup !== "staged" && (
+          {wizard.experimental && wizard.setup === "standard" && (
             <p className="cw-local-note">{t("localModels.experimentalHint")}</p>
           )}
           {wizard.referenceAudio && (
@@ -741,8 +743,9 @@ export function LocalModelsPanel({
           )}
           <ol className="cw-omni-steps">
             {[
-              "localModels.step.environment",
-              wizard.setup === "staged" ? "localModels.cuda.verify" : "localModels.step.download",
+              wizard.setup === "prepared" ? "localModels.phase.checkingEnvironment" : "localModels.step.environment",
+              wizard.setup === "prepared" ? "localModels.checkWeights" :
+                wizard.setup === "staged" ? "localModels.cuda.verify" : "localModels.step.download",
               "localModels.step.start",
               "localModels.step.register",
             ].map((key) => (
@@ -815,7 +818,7 @@ export function LocalModelsPanel({
                 }
               >
                 {t(
-                  target?.installed
+                  target?.installed || wizard.setup === "prepared"
                     ? "localModels.start"
                     : wizard.setup === "staged" ? "localModels.cuda.deploy" : "localModels.deploy",
                 )}
@@ -983,6 +986,9 @@ export function LocalModelsPanel({
                     )}
                   </div>
                   {!managing && !list && loraSwitch(recipe)}
+                  {recipe.setup === "prepared" && !recipe.actions.includes("deploy") && (
+                    <p className="cw-local-note">{t("localModels.preparedMissing")}</p>
+                  )}
                   <div className="cw-local-card-status" role="status">
                     <span data-ready={deployment?.state === "ready"}>
                       {deployment

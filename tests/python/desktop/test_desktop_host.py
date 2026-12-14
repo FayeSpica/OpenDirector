@@ -17,7 +17,7 @@ from opendirector_api.desktop import (
     write_server_discovery,
 )
 from opendirector_api.main import create_app
-from opendirector_api.lan import LanAccess, credential_digest
+from opendirector_api.lan import LanAccess
 from opendirector.infrastructure.local_projects import LocalProjects
 
 
@@ -244,10 +244,12 @@ def test_desktop_host_serves_local_web_and_api_with_port_stepping_end_to_end(tmp
 
 def test_lan_workspace_requires_tls_credentials_and_exact_origin(tmp_path):
     password = 'a' * 40
-    digest = credential_digest(password.encode())
     with pytest.raises(ValueError):
-        LanAccess('0.0.0.0', 18000, digest)
-    access = LanAccess('192.168.1.5', 18000, digest)
+        LanAccess('0.0.0.0', 18000, password.encode())
+    access = LanAccess('192.168.1.5', 18000, password.encode())
+    with pytest.raises(ValueError):
+        LanAccess('192.168.1.5', 18000, b'short')
+    assert access._tag != LanAccess('192.168.1.5', 18000, password.encode())._tag
     origin = 'https://' + access.authority
     app = create_app(LocalProjects(tmp_path), lan_access=access)
     with TestClient(app, base_url=origin) as client:
