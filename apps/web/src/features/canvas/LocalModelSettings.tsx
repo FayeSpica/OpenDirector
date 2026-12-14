@@ -1,21 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage } from "../../backend/api.ts";
 import {
-  connectLocalH3,
   installLocalH3,
   localH3Catalog,
   localH3Hardware,
   localH3Status,
   pickLocalH3Folder,
-  startLocalH3,
-  stopLocalH3,
   uninstallLocalH3,
   setLocalH3Root,
   type LocalH3Catalog,
   type LocalH3Hardware,
   type LocalH3Status,
 } from "../../backend/localH3.ts";
-import type { BackendModels } from "../../backend/models.ts";
 import { useT } from "../../i18n/I18nProvider";
 import type { MessageKey } from "../../i18n/types.ts";
 
@@ -25,21 +21,6 @@ const ABILITIES = [
   { id: "flf2v", label: "models.localH3.abilityFlf2v", hint: "models.localH3.abilityDescFlf2v" },
   { id: "r2v", label: "models.localH3.abilityR2v", hint: "models.localH3.abilityDescR2v" },
 ] as const;
-
-const FILTERS = [
-  { id: "all", label: "models.localH3.filterAll" },
-  { id: "text", label: "models.localH3.filterText" },
-  { id: "image", label: "models.localH3.filterImage" },
-  { id: "video", label: "models.localH3.filterVideo" },
-  { id: "audio", label: "models.localH3.filterAudio" },
-] as const;
-
-const KIND_LABELS: Record<string, MessageKey> = {
-  text: "models.localH3.kindText",
-  image: "models.localH3.kindImage",
-  video: "models.localH3.kindVideo",
-  audio: "models.localH3.kindAudio",
-};
 
 const CHECK_KEYS: Record<string, MessageKey> = {  os: "models.localH3.checkOs",
   gpu: "models.localH3.checkGpu",
@@ -53,53 +34,29 @@ function gigabytes(bytes: number) {
   return `${(bytes / 1000 ** 3).toFixed(1)} GB`;
 }
 
-export function LocalModelSettings({ catalog }: { catalog: BackendModels }) {
+export function H3DeploymentDialog({ remove, close, reload }: {
+  remove: boolean;
+  close: () => void;
+  reload: () => Promise<void>;
+}) {
   const t = useT();
   const [modelCatalog, setModelCatalog] = useState<LocalH3Catalog | null>(null);
   const [status, setStatus] = useState<LocalH3Status | null>(null);
-  const [hardware, setHardware] = useState<LocalH3Hardware | null>(null);
-  const [dialog, setDialog] = useState(false);
-  const [removeOpen, setRemoveOpen] = useState(false);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const synced = useRef("");
-
   const refresh = useCallback(async () => {
     try {
       setStatus(await localH3Status());
+      await reload();
     } catch (failure) {
       setError(errorMessage(failure));
     }
-  }, []);
+  }, [reload]);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        const [catalogValue, statusValue, hardwareValue] = await Promise.all([
-          localH3Catalog(),
-          localH3Status(),
-          localH3Hardware(["t2v", "i2v", "flf2v", "r2v"]),
-        ]);
-        setModelCatalog(catalogValue);
-        setStatus(statusValue);
-        setHardware(hardwareValue);
-      } catch (failure) {
-        setError(errorMessage(failure));
-      }
-    })();
-  }, []);
-
-  const installedKey = Object.entries(status?.capabilities ?? {}).filter(([, ok]) => ok)
-    .map(([id]) => id).sort().join(",");
-  useEffect(() => {
-    const syncKey = `${installedKey}:${status?.configuredPort ?? ""}`;
-    if (!status?.installed || !installedKey || synced.current === syncKey) return;
-    synced.current = syncKey;
-    void connectLocalH3(installedKey.split(","), true)
-      .then(() => catalog.refresh())
-      .catch(() => { synced.current = ""; });
-  }, [status?.installed, installedKey, status?.configuredPort, catalog]);
+    void localH3Catalog().then(setModelCatalog).catch(failure => setError(errorMessage(failure)));
+    void refresh();
+  }, [refresh]);
 
   useEffect(() => {
     if (!status?.install.running) return;
@@ -107,172 +64,23 @@ export function LocalModelSettings({ catalog }: { catalog: BackendModels }) {
     return () => window.clearInterval(timer);
   }, [status?.install.running, refresh]);
 
-  const models = modelCatalog?.models ?? [];
-  const visibleModels = filter === "all" ? models : models.filter((item) => item.kind === filter);
-  const model = visibleModels[0];
-  const installed = Boolean(status?.installed);
-  const running = Boolean(status?.running);
-  const size = status?.modelsBytes ?? model?.totalBytes ?? 0;
-  const installError = status?.install.error;
-  const banner = error || installError || "";
-  const removable = Boolean(status && (status.env_ready || status.weights_bytes > 0));
-
-  const stop = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await stopLocalH3();
-      await refresh();
-      await catalog.refresh();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const start = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await startLocalH3();
-      await refresh();
-      await catalog.refresh();
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="cw-local-models" aria-label={t("models.localH3.heading")}>
-      <header className="cw-local-models-header">
-        <div>
-          <h3>{t("models.localH3.heading")}</h3>
-          <p>{t("models.localH3.hint")}</p>
-        </div>
-      </header>
-      {banner && (
-        <p className="cw-settings-notice" role="alert">{banner}</p>
-      )}
-      <div className="cw-local-models-filters" role="tablist">
-        {FILTERS.map((item) => (
-          <button key={item.id} type="button" role="tab" aria-pressed={filter === item.id}
-                  onClick={() => setFilter(item.id)}>
-            {t(item.label as MessageKey)}
-          </button>
-        ))}
-      </div>
-      {!modelCatalog ? (
-        <p role="status">{t("models.localH3.loading")}</p>
-      ) : !model ? (
-        <p className="cw-local-empty" role="status">{t("models.localH3.emptyFilter")}</p>
-      ) : (
-        <div className="cw-local-model-grid">
-          <article className="cw-local-model-card">
-            <div className="cw-local-model-card-top">
-              <span className="cw-local-model-icon">H3</span>
-              <div>
-                <h4>
-                  {t("models.localH3.liteName")}
-                  <span className="cw-local-model-badge">{t("models.localH3.tierLite")}</span>
-                </h4>
-                <p>{t(KIND_LABELS[model.kind] ?? "models.localH3.kindVideo")}</p>
-              </div>
-            </div>
-            <p className="cw-local-model-source">Comfy-Org/minimax-H3</p>
-            <div className="cw-local-model-meta">
-              <span className={`cw-local-model-dot${running ? " is-running" : installed ? " is-installed" : ""}`} />
-              <span>
-                {running
-                  ? t("models.localH3.statusRunning", { port: status?.port ?? "" })
-                  : installed
-                    ? t("models.localH3.statusInstalled")
-                    : t("models.localH3.statusUndeployed")}
-              </span>
-              <span>{gigabytes(size)}</span>
-            </div>
-            <div className="cw-local-model-actions">
-              {!installed ? (
-                <button
-                  className="cw-settings-button cw-settings-button-primary"
-                  disabled={busy || status?.install.running}
-                  onClick={() => setDialog(true)}
-                >
-                  {t("models.localH3.deploy")}
-                </button>
-              ) : running ? (
-                <button
-                  className="cw-settings-button cw-settings-button-primary"
-                  disabled={busy}
-                  onClick={() => void stop()}
-                >
-                  {t("models.localH3.stopModel")}
-                </button>
-              ) : (
-                <button
-                  className="cw-settings-button cw-settings-button-primary"
-                  disabled={busy}
-                  onClick={() => void start()}
-                >
-                  {t("models.localH3.startEnvironment")}
-                </button>
-              )}
-              <button className="cw-settings-button" onClick={() => setDialog(true)}>
-                {t("models.localH3.details")}
-              </button>
-              <button className="cw-settings-button cw-local-remove-action"
-                      disabled={!removable || busy}
-                      onClick={() => setRemoveOpen(true)}>
-                {t("models.localH3.remove")}
-              </button>
-            </div>
-          </article>
-        </div>
-      )}
-      <p className="cw-local-models-footer">{t("models.localH3.footer")}</p>
-      <details className="cw-local-models-storage">
-        <summary>{t("models.localH3.storageLogs")}</summary>
-        <code>{status?.root ?? ""}</code>
-      </details>
-      {dialog && model && (
-        <LocalModelDialog
-          t={t}
-          model={model}
-          status={status}
-          hardware={hardware}
-          busy={busy}
-          setBusy={setBusy}
-          setError={setError}
-          onClose={() => setDialog(false)}
-          refresh={refresh}
-          onRefreshCatalog={() => void catalog.refresh()}
-        />
-      )}
-      {removeOpen && status && (
-        <RemoveLocalModelDialog
-          t={t}
-          status={status}
-          busy={busy}
-          setBusy={setBusy}
-          setError={setError}
-          onClose={() => setRemoveOpen(false)}
-          refresh={refresh}
-          onRefreshCatalog={() => void catalog.refresh()}
-        />
-      )}
-    </section>
-  );
+  const model = modelCatalog?.models[0];
+  if (!model || !status) return <div role="status">
+    {error || t("models.localH3.loading")}
+    <button className="cw-settings-button" onClick={close}>{t("models.localH3.close")}</button>
+  </div>;
+  const props = { t, status, busy, setBusy, setError, onClose: close, refresh,
+    onRefreshCatalog: () => void reload(), error: error || status.install.error };
+  return remove ? <RemoveLocalModelDialog {...props} /> : <LocalModelDialog {...props} model={model} />;
 }
 
 function LocalModelDialog({
-  t, model, status, hardware, busy, setBusy, setError, onClose, refresh, onRefreshCatalog,
+  t, model, status, error, busy, setBusy, setError, onClose, refresh, onRefreshCatalog,
 }: {
   t: ReturnType<typeof useT>;
   model: LocalH3Catalog["models"][number];
   status: LocalH3Status | null;
-  hardware: LocalH3Hardware | null;
+  error: string | null;
   busy: boolean;
   setBusy: (value: boolean) => void;
   setError: (value: string) => void;
@@ -289,9 +97,10 @@ function LocalModelDialog({
   );
   const [selected, setSelected] = useState<Set<string>>(initial);
   const [accepted, setAccepted] = useState(false);
-  const [localHardware, setLocalHardware] = useState(hardware);
+  const [localHardware, setLocalHardware] = useState<LocalH3Hardware | null>(null);
   const [rootPath, setRootPath] = useState(status?.root ?? "");
   const [picking, setPicking] = useState(false);
+  const [probe, retry] = useState(0);
   const installing = Boolean(status?.install.running);
   const progress = status?.install.progress;
   const percent = progress?.percent ?? 0;
@@ -299,9 +108,15 @@ function LocalModelDialog({
 
   useEffect(() => {
     const ids = [...selected];
-    if (!ids.length) return;
-    void localH3Hardware(ids).then(setLocalHardware).catch(() => undefined);
-  }, [selected]);
+    let active = true;
+    setLocalHardware(null);
+    void localH3Hardware(ids).then(value => {
+      if (active) setLocalHardware(value);
+    }).catch(failure => {
+      if (active) setError(errorMessage(failure));
+    });
+    return () => { active = false; };
+  }, [selected, setError, probe]);
 
   useEffect(() => {
     if (status?.root) setRootPath(status.root);
@@ -390,6 +205,25 @@ function LocalModelDialog({
   };
 
   const checks = localHardware?.checks ?? [];
+  const requirements: Record<string, string> = localHardware ? {
+    driver: "≥ " + localHardware.required.driverMajor,
+    gpu: t("localModels.gpuRequirement", { driver: String(localHardware.required.driverMajor) }),
+    vram: t("localModels.memoryRequirement", {
+      min: String(localHardware.required.vramMb / 1024),
+      recommended: String(localHardware.required.recommendedVramMb / 1024),
+    }),
+    ram: t("localModels.memoryRequirement", {
+      min: String(localHardware.required.ramBytes / 2 ** 30),
+      recommended: String(localHardware.required.recommendedRamBytes / 2 ** 30),
+    }),
+  } : {};
+  const detected: Record<string, string | null> = localHardware ? {
+    gpu: localHardware.detected.gpu ?? (localHardware.gpuProbe === "empty" ? t("localModels.noGpu") : null),
+    driver: localHardware.detected.driver,
+    vram: localHardware.detected.vramMb ? (localHardware.detected.vramMb / 1024).toFixed(0) + " GB" : null,
+    ram: localHardware.detected.ramBytes ? (localHardware.detected.ramBytes / 2 ** 30).toFixed(1) + " GB" : null,
+    disk: localHardware.detected.diskFreeBytes ? (localHardware.detected.diskFreeBytes / 2 ** 30).toFixed(0) + " GB" : null,
+  } : {};
   const nextUninstalled = model.capabilities.filter((item) => !installed.has(item.id));
 
   return (
@@ -405,6 +239,7 @@ function LocalModelDialog({
             {t("models.localH3.close")}
           </button>
         </header>
+        {error && <p className="cw-model-feedback" role="alert">{error}</p>}
         <ol className="cw-local-steps">
           <li className="is-active">{t("models.localH3.stepAbility")}</li>
           <li>{t("models.localH3.stepConfirm")}</li>
@@ -465,6 +300,8 @@ function LocalModelDialog({
               </div>
             )}
             <h4>{t("models.localH3.recommendTable")}</h4>
+            {localHardware?.gpuProbe === "unknown" &&
+              <button className="cw-settings-button" onClick={() => retry(probe + 1)}>{t("models.reload")}</button>}
             <table>
               <thead>
                 <tr><th>{t("models.localH3.checkItem")}</th><th>{t("models.localH3.detected")}</th><th>{t("models.localH3.need")}</th></tr>
@@ -473,8 +310,8 @@ function LocalModelDialog({
                 {checks.map((check) => (
                   <tr key={check.id}>
                     <td>{t(CHECK_KEYS[check.id] ?? "models.localH3.checkItem")}</td>
-                    <td>{check.detected}</td>
-                    <td>{check.required}</td>
+                    <td>{check.id in detected ? detected[check.id] ?? t("localModels.unknown") : check.detected}</td>
+                    <td>{requirements[check.id] ?? check.required}</td>
                     <td className={check.ok ? "cw-check-ok" : "cw-check-fail"} aria-label={check.ok ? "ok" : "fail"}>
                       {check.ok ? "\u2713" : "\u2715"}
                     </td>
@@ -515,10 +352,11 @@ function LocalModelDialog({
 }
 
 function RemoveLocalModelDialog({
-  t, status, busy, setBusy, setError, onClose, refresh, onRefreshCatalog,
+  t, status, error, busy, setBusy, setError, onClose, refresh, onRefreshCatalog,
 }: {
   t: ReturnType<typeof useT>;
   status: LocalH3Status;
+  error: string | null;
   busy: boolean;
   setBusy: (value: boolean) => void;
   setError: (value: string) => void;
@@ -561,6 +399,7 @@ function RemoveLocalModelDialog({
             {t("models.localH3.close")}
           </button>
         </header>
+        {error && <p className="cw-model-feedback" role="alert">{error}</p>}
         <div className="cw-local-remove-body">
           <label className={`cw-local-remove-option${framework ? " is-selected" : ""}`}>
             <input type="checkbox" checked={framework} disabled={!canFramework || busy}

@@ -13,6 +13,8 @@ class Recipe:
     capabilities: tuple[str, ...]
     platform_supported: bool
     download_bytes: int | None
+    setup: str = 'standard'
+    requirement: str = ''
     dependencies: tuple[str, ...] = ()
     license: str | None = None
     experimental: bool = False
@@ -33,6 +35,7 @@ def model_library(recipes: Iterable[Recipe]) -> list[dict[str, object]]:
             raise ValueError(f'Conflicting model metadata: {recipe.model_id}')
         model['recipes'].append({
             'id': recipe.id, 'engine': recipe.engine, 'backend': recipe.backend,
+            'setup': recipe.setup, 'requirement': recipe.requirement,
             'capabilities': list(recipe.capabilities), 'platformSupported': recipe.platform_supported,
             'downloadBytes': recipe.download_bytes, 'dependencies': list(recipe.dependencies),
             'license': recipe.license, 'experimental': recipe.experimental,

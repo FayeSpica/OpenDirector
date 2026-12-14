@@ -395,6 +395,8 @@ const icons: Record<string, ReactNode> = {
       <path d="m16 16 5 5M7 10h6" />
     </>
   ),
+  list: <path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" />,
+  refresh: <path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6" />,
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />

@@ -184,9 +184,42 @@ def serve(args, *, forward_stdout=False):
     return child.returncode if not stopped.is_set() else 0
 
 
+def remove_revision(model_id: str, revision: str) -> None:
+    from huggingface_hub import scan_cache_dir
+
+    root = Path(os.environ['HF_HUB_CACHE']).resolve()
+    directory = root / ('models--' + model_id.replace('/', '--'))
+    cache = scan_cache_dir(root)
+    repo = next((item for item in cache.repos if item.repo_path == directory), None)
+    if not repo or directory.is_symlink() or repo.repo_id != model_id:
+        raise ValueError(model_id)
+    snapshot = directory / 'snapshots' / revision
+    if snapshot.resolve() != snapshot or not snapshot.is_dir():
+        raise ValueError(revision)
+    selected = next((item for item in repo.revisions if item.snapshot_path == snapshot), None)
+    if not selected:
+        raise ValueError(revision)
+    plan = cache.delete_files(*selected.files)
+    for path in plan.files:
+        if not path.parent.resolve().is_relative_to(snapshot):
+            raise ValueError(revision)
+    for path in plan.blobs:
+        if path.parent.resolve() != directory / 'blobs' or path.is_dir():
+            raise ValueError(revision)
+    plan.execute()
+    for folder in sorted(snapshot.rglob('*'), reverse=True):
+        if folder.is_dir() and not folder.is_symlink():
+            folder.rmdir()
+    snapshot.rmdir()
+    if any(path.exists() or path.is_symlink() for path in plan.blobs):
+        raise OSError(revision)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'download':
         download(sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else ())
+    elif sys.argv[1] == 'remove-revision':
+        remove_revision(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == 'verify':
         verify_runtime(json.loads(sys.argv[2]))
     elif sys.argv[1] == 'serve':

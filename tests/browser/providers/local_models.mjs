@@ -48,7 +48,11 @@ async function checkScrolling(page, section) {
     await page.waitForFunction(
       () => {
         const panel = document.querySelector(".cw-omni-models");
-        return panel.scrollHeight - panel.clientHeight - panel.scrollTop < 2;
+        const footer = Array.from(panel.querySelectorAll(".cw-local-note, .cw-local-storage summary")).at(-1);
+        const bounds = panel.getBoundingClientRect();
+        const bottom = footer.getBoundingClientRect();
+        return panel.scrollHeight - panel.clientHeight - panel.scrollTop < 2 &&
+          bottom.top >= bounds.top && bottom.bottom <= bounds.bottom + 1;
       },
       null,
       { timeout: 3000 },
@@ -56,15 +60,6 @@ async function checkScrolling(page, section) {
     assert.ok(
       viewport.width !== 560 || size.content > size.height,
       `${section}: narrow fixture exercises overflow`,
-    );
-    const footer = await page
-      .locator(".cw-local-storage summary")
-      .boundingBox();
-    const scrolled = await region.boundingBox();
-    assert.ok(
-      footer.y >= scrolled.y &&
-        footer.y + footer.height <= scrolled.y + scrolled.height + 1,
-      `${section}: bottom content is fully reachable`,
     );
     if (evidence && viewport.width === 998)
       await page.screenshot({
@@ -161,6 +156,14 @@ try {
       })
       .first()
       .click();
+    await page.setViewportSize({ width: 2560, height: 1323 });
+    const dialog = page.locator("#settings-dialog");
+    const bounds = await dialog.boundingBox();
+    const navigation = dialog.locator(".cw-settings-navigation");
+    for (const name of zh ? ["通用", "关于", "模型接入"] : ["General", "About", "Model connections"]) {
+      await navigation.getByRole("button", { name, exact: true }).click();
+      assert.deepEqual(await dialog.boundingBox(), bounds);
+    }
     await page
       .getByRole("tab", {
         name: zh ? "本地模型" : "Local models",
@@ -171,13 +174,98 @@ try {
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
     assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.deepEqual(await dialog.boundingBox(), bounds);
+    const cards = page.locator(".cw-local-card");
+    const first = await cards.first().boundingBox();
+    const last = await cards.last().boundingBox();
+    assert.equal(first.y, last.y);
+    assert.ok(await page.locator(".cw-omni-models").evaluate(
+      (panel) => panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
+    ));
+    if (evidence) await page.screenshot({ path: evidence + "/wide-" + locale + ".png" });
+    await page.setViewportSize({ width: 998, height: 774 });
+    if (evidence) await page.screenshot({path: evidence + "/library-" + locale + ".png"});
+    const includeOther = page.getByRole("checkbox", {
+      name: zh ? "显示其他平台" : "Show other platforms",
+    });
+    await page.setViewportSize({ width: 1647, height: 1041 });
+    await includeOther.check();
+    const h3Card = page.locator(".cw-local-card").filter({ hasText: "MiniMax H3 Lite" });
+    assert.ok(await h3Card.getByRole("button", {name: zh ? "部署模型" : "Set up model"}).isDisabled());
+    const sizes = await cards.evaluateAll(items => items.map(item => [
+      item.offsetWidth, item.offsetHeight,
+      item.querySelector(".cw-local-actions").getBoundingClientRect().bottom - item.getBoundingClientRect().bottom,
+    ]));
+    assert.equal(new Set(sizes.map(size => size.join())).size, 1);
+    if (evidence) await page.screenshot({path: evidence + "/all-" + locale + ".png"});
+    await includeOther.uncheck();
+    await h3Card.waitFor({ state: "detached" });
+    const reload = page.locator(".cw-library-reload");
+    const linux = await fetch(base + "/api/local-model-test/linux", { method: "POST", headers });
+    assert.ok(linux.ok);
+    await reload.click();
+    await page.getByText(zh ? "此主机暂无可用的本地配置，仍可使用接口服务。" :
+      "No local configuration supports this host. API services remain available.").waitFor();
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
+    assert.equal(await page.locator(".cw-local-actions button:enabled").count(), 0);
+    if (evidence) await page.screenshot({ path: evidence + "/linux-" + locale + ".png" });
+    const mac = await fetch(base + "/api/local-model-test/mac", { method: "POST", headers });
+    assert.ok(mac.ok);
+    await reload.click();
+    await includeOther.waitFor();
+    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    const search = page.getByRole("searchbox");
+    const originalWidth = (await cards.first().boundingBox()).width;
+    await search.fill("Nano");
+    assert.equal((await cards.first().boundingBox()).width, originalWidth);
+    assert.equal(await page.locator(".cw-local-card").count(), 1);
+    await search.fill("");
+    await page.getByRole("button", {name: zh ? "列表" : "List", exact:true}).click();
+    await page.locator('.cw-local-grid[data-list="true"]').waitFor();
+    if (evidence) await page.screenshot({path: evidence + "/list-" + locale + ".png"});
+    await page.getByRole("button", {name: zh ? "卡片" : "Cards", exact:true}).click();
+    const tabs = page.locator(".cw-library-tabs");
+    assert.equal(await tabs.getByRole("button").count(), 4);
+    await tabs.getByRole("button").nth(1).click();
+    const managed = page.locator(".cw-local-card").filter({hasText:"MOSS-TTS-Nano"});
+    await managed.getByRole("button", {name:zh?"启动模型":"Start model",exact:true}).click();
+    const restart = managed.getByRole("button", {name:zh?"重启":"Restart",exact:true});
+    await restart.click();
+    await waitState(nano.id, "ready");
+    await managed.getByRole("button",{name:zh?"日志":"Logs", exact:true}).click();
+    await managed.getByText(/moss-tts-nano\.log/).waitFor();
+    if (evidence) await page.screenshot({path:evidence+"/deployments-"+locale+".png"});
+    await managed.getByRole("button",{name:zh?"停止模型":"Stop model",exact:true}).click();
+    await waitState(nano.id,"stopped");
+    await tabs.getByRole("button").nth(2).click();
+    await page.getByText("ComfyUI · CUDA", {exact:true}).waitFor();
+    if (evidence) await page.screenshot({path: evidence + "/engines-" + locale + ".png"});
+    await tabs.getByRole("button").nth(3).click();
+    await page.locator(".cw-local-storage[open]").waitFor();
+    const inventory=page.locator(".cw-weight-inventory");
+    const linked = inventory.getByRole("button", { name: "MOSS-TTS-Nano", exact: true });
+    await linked.waitFor();
+    const clean=inventory.getByRole("button",{name:zh?"删除权重":"Delete weights",exact:true});
+    assert.equal(await clean.count(),1);
+    await clean.click();
+    await inventory.getByRole("button",{name:zh?"取消":"Cancel",exact:true}).click();
+    if (evidence) await page.screenshot({path: evidence + "/storage-" + locale + ".png"});
     const storage = page.locator(".cw-local-storage");
-    await storage.locator("summary").click();
     await storage.getByText(zh ? "模型权重（Hugging Face 缓存）" : "Model weights (Hugging Face cache)", { exact: true }).waitFor();
     assert.deepEqual(await storage.locator("code").allTextContents(), [initial.modelCacheDirectory, initial.directory]);
-    await storage.locator("summary").click();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async value => { window.copiedPath = value; } },
+      });
+    });
+    await storage.getByRole("button").first().click();
+    await storage.getByRole("button", {name: zh ? /已复制/ : /Copied/}).waitFor();
+    assert.equal(await page.evaluate(() => window.copiedPath), initial.modelCacheDirectory);
+    await linked.click();
+    await managed.waitFor();
+    await tabs.getByRole("button").first().click();
     await checkScrolling(page, `${locale} model list`);
-    const categories = page.locator(".cw-omni-models .cw-model-categories");
+    const categories = page.locator(".cw-library-filters");
     await categories
       .getByRole("button", { name: zh ? "音频" : "Audio", exact: true })
       .click();
@@ -371,17 +459,17 @@ try {
       .waitFor();
     await option.click();
     if (!zh) {
-      await page.route("**/api/local-models", async (route) => {
-        const response = await route.fetch();
-        const json = await response.json();
-        json.device = { ...json.device, platform: "Windows", arch: "AMD64", supported: false };
-        await route.fulfill({ response, json });
-      });
+      await fetch(base + "/api/local-model-test/windows", {method: "POST", headers});
       await page.getByRole("button", { name: "Settings", exact: true }).first().click();
       await page.getByRole("button", { name: "Model connections", exact: true }).first().click();
       await page.getByRole("tab", { name: "Local models", exact: true }).click();
-      await page.locator(".cw-local-model-card").getByText("Comfy-Org/minimax-H3", { exact: true }).waitFor();
-      assert.equal(await page.locator(".cw-omni-models").count(), 0);
+      const video = page.locator(".cw-local-card").filter({hasText: "MiniMax H3 Lite"});
+      await video.waitFor();
+      assert.equal(await page.locator(".cw-local-card").count(), 1);
+      await video.getByRole("button", {name: "Set up model"}).click();
+      await page.locator(".cw-local-hardware table tbody tr").first().waitFor();
+      assert.doesNotMatch(await page.locator(".cw-local-hardware").innerText(), /[\u4e00-\u9fff]/);
+      if (evidence) await page.screenshot({path: evidence + "/windows.png"});
     }
     await page.close();
   }

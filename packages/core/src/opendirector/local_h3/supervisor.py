@@ -180,7 +180,7 @@ def low_memory_args() -> list[str]:
 
 def low_vram_args() -> list[str]:
     """Dynamic VRAM streaming crashed on an 8 GB RTX 5060; use estimate loading there."""
-    device = hardware.gpu()
+    device = hardware.largest_gpu(local_hardware.nvidia_gpus() or ())
     return ['--disable-dynamic-vram'] if device and device.vram_mb < 10 * 1024 else []
 
 
@@ -267,6 +267,8 @@ class Supervisor:
             return False
 
     def start(self, *, timeout: float = 240.0) -> Running:
+        if not self.installer.platform_ok:
+            raise LocalH3Error('local_h3_platform')
         if not self.installer.status().installed:
             raise LocalH3Error('local_h3_not_installed')
         current = self.running()

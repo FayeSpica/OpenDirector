@@ -39,6 +39,7 @@ export interface LocalH3Check {
 }
 
 export interface LocalH3Hardware {
+  gpuProbe: "available" | "unknown" | "empty";
   ok: boolean;
   detected: {
     gpu: string | null;
@@ -108,24 +109,6 @@ export function installLocalH3(acceptLicense: boolean, capabilities: string[]) {
   return request<{ started: boolean }>(
     "/local-h3/install",
     json("POST", { acceptLicense, capabilities }),
-  );
-}
-
-export function startLocalH3() {
-  return request<{ pid: number; port: number }>(
-    "/local-h3/start",
-    json("POST", {}),
-  );
-}
-
-export function stopLocalH3() {
-  return request<{ stopped: boolean }>("/local-h3/stop", json("POST", {}));
-}
-
-export function connectLocalH3(capabilities: string[], allowStopped = false) {
-  return request<{ id: string }>(
-    "/local-h3/connection",
-    json("POST", { capabilities, allowStopped }),
   );
 }
 

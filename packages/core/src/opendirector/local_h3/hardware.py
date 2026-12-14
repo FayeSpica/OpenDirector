@@ -1,7 +1,6 @@
 """Hardware probe and requirement checks for the local H3 runtime."""
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 from opendirector import local_hardware
@@ -14,8 +13,8 @@ RECOMMENDED_RAM_BYTES = 64 * 1024 ** 3
 MIN_DRIVER_MAJOR = 580
 
 
-def gpu() -> local_hardware.NvidiaGpu | None:
-    return max(local_hardware.nvidia_gpus() or (), key=lambda device: device.vram_mb, default=None)
+def largest_gpu(devices: tuple[local_hardware.NvidiaGpu, ...]) -> local_hardware.NvidiaGpu | None:
+    return max(devices, key=lambda device: device.vram_mb, default=None)
 
 
 def _gb(value: int) -> str:
@@ -29,10 +28,12 @@ def _driver_major(version: str) -> int:
         return 0
 
 
-def checks(capabilities, root: Path) -> dict:
+def checks(capabilities: list[str] | tuple[str, ...] | None, root: Path) -> dict[str, object]:
     """Detected values plus pass/fail rows for the selected capabilities."""
-    detected_gpu = gpu()
+    devices = local_hardware.nvidia_gpus()
+    detected_gpu = largest_gpu(devices or ())
     host = local_hardware.host()
+    is_windows_x64 = catalog.supported_host(host.system, host.arch)
     ram = host.memory_bytes or 0
     needed = catalog.install_bytes(capabilities)
     try:
@@ -40,8 +41,8 @@ def checks(capabilities, root: Path) -> dict:
     except OSError:
         free = 0
     rows = [
-        {'id': 'os', 'ok': host.system == 'Windows',
-         'detected': 'Windows x64' if host.system == 'Windows' else sys.platform,
+        {'id': 'os', 'ok': is_windows_x64,
+         'detected': 'Windows x64' if is_windows_x64 else f'{host.system} {host.arch}',
          'required': 'Windows x64'},
         {'id': 'gpu', 'ok': detected_gpu is not None,
          'detected': detected_gpu.name if detected_gpu else '未检测到',
@@ -61,6 +62,7 @@ def checks(capabilities, root: Path) -> dict:
     ]
     return {
         'ok': all(row['ok'] for row in rows),
+        'gpuProbe': 'unknown' if devices is None else 'available' if devices else 'empty',
         'detected': {'gpu': detected_gpu.name if detected_gpu else None,
                      'vramMb': detected_gpu.vram_mb if detected_gpu else None,
                      'driver': detected_gpu.driver if detected_gpu else None,

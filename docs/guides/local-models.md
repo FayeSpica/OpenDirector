@@ -2,6 +2,19 @@
 
 [简体中文](local-models.zh-CN.md)
 
+## Model library
+
+Use **Library** to search by model or engine. Switch between cards and a list. **Show other platforms** reveals unavailable options and their requirements. If a model offers multiple recipes, select the engine on its card.
+**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or copy its log path. Removing a managed MOSS deployment keeps its weights. **Engines** shows platform requirements and models.
+
+**Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
+
+The library checks the machine that runs inference. Linux CUDA deployment is not available yet. You can still use API services.
+
+On Windows x64, open **MiniMax H3 Lite** to select video modes, review the hardware check, and accept the license before downloading. The service can run before a workflow loads the weights. See [Local H3](../development/local-h3-runtime.md).
+
+## Apple Silicon
+
 Open **Settings → Model connections → Local models** on an Apple Silicon Mac
 running macOS 15 or later. The application Host must use Python 3.12. Choose a model, inspect the device,
 download size and free disk space, then select **Download and start**.

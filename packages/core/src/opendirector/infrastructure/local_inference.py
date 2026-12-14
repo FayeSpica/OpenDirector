@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import KeysView
 from contextlib import contextmanager, suppress
 import hashlib
 from importlib.metadata import PackageNotFoundError, version
@@ -97,17 +98,19 @@ class LocalInferenceBackend:
         self.python = None
         self.gateway_lock = asyncio.Lock()
 
-    def disk_space(self):
+    def disk_space(self) -> dict[str, int]:
         return {'runtimeFreeBytes': local_hardware.disk_free_bytes(self.runtime),
                 'weightsFreeBytes': local_hardware.disk_free_bytes(self.cache)}
 
-    def device(self):
+    def device(self) -> dict[str, str | int | bool | None]:
         host = local_hardware.host()
         mac_version = platform.mac_ver()[0]
-        supported = (host.system == 'Darwin' and host.arch == 'arm64'
-                     and sys.version_info[:2] == (3, 12) and bool(mac_version)
-                     and int(mac_version.split('.')[0]) >= 15)
-        return {'supported': supported, 'platform': host.system, 'arch': host.arch,
+        is_supported = (
+            host.system == 'Darwin' and host.arch == 'arm64'
+            and sys.version_info[:2] == (3, 12) and bool(mac_version)
+            and int(mac_version.split('.')[0]) >= 15
+        )
+        return {'supported': is_supported, 'platform': host.system, 'arch': host.arch,
                 'memoryBytes': host.memory_bytes, **self.disk_space()}
 
     def open(self):
@@ -217,6 +220,36 @@ class LocalInferenceBackend:
             raise
         if not external:
             _atomic_json(marker, spec)
+
+    def cached_weights(self, artifacts: KeysView[tuple[str, str]]) -> dict[tuple[str, str], tuple[str, int, bool]]:
+        cache = self.cache.resolve()
+        result = {}
+        for model_id, revision in artifacts:
+            folder = cache / ('models--' + model_id.replace('/', '--'))
+            snapshot = folder / 'snapshots' / revision
+            if not snapshot.is_dir() or snapshot.resolve() != snapshot:
+                continue
+            files = {}
+            complete = True
+            for entry in snapshot.rglob('*'):
+                if entry.is_dir() and not entry.is_symlink():
+                    continue
+                target = entry.resolve()
+                if not (target.is_relative_to(folder) or target.is_relative_to(cache / 'blobs')) or not target.is_file():
+                    complete = False
+                    continue
+                stat = target.stat()
+                files[stat.st_dev, stat.st_ino] = stat.st_size
+            result[model_id, revision] = str(snapshot), sum(files.values()), complete and bool(files)
+        return result
+
+    async def remove_weights(self, model_id: str, revision: str) -> None:
+        python = os.environ.get('OPENDIRECTOR_OMNI_PYTHON') or self.runtime / 'bin' / 'python'
+        try:
+            await self._run([python, '-I', '-B', WORKER, 'remove-revision', model_id, revision],
+                            log_id='runtime', timeout=60)
+        except (OSError, RuntimeError, TimeoutError) as error:
+            raise local_error('local_weights_changed') from error
 
     async def download(self, recipe, revision, on_progress):
         self.cache.mkdir(parents=True, exist_ok=True)

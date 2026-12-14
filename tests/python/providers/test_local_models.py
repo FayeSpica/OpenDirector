@@ -8,7 +8,7 @@ from pathlib import Path
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -776,9 +776,49 @@ def test_reference_only_install_registers_without_a_browser(tmp_path: Path, monk
     with application(tmp_path) as (client, service, backend):
         service.device.update(platform='Windows', arch='AMD64', supported=False)
         engine, recipe = client.app.state.local_engines.resolve('comfyui-h3-lite')
+        revision = client.get('/api/local-models').json()['catalogRevision']
         value = client.post('/api/local-h3/install', json={'acceptLicense': True, 'capabilities': ['r2v']})
         assert value.status_code == 202
         engine.worker.join(5)
         assert engine.failure is None
         assert engine.manager.installer.status().installed
         assert [item['localCapabilities'] for item in engine.connections()] == [['r2v']]
+        assert client.get('/api/local-models').json()['catalogRevision'] > revision
+
+
+def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = FakeBackend(tmp_path)
+    backend.cache = tmp_path / 'cache'
+    with application(tmp_path, backend) as (client, service, _):
+        recipe = service.recipes['moss-tts-nano']
+        dependency = recipe['dependencies'][0]
+        for item in (recipe, dependency):
+            folder = backend.cache / ('models--' + item['modelId'].replace('/', '--'))
+            path = folder / 'snapshots' / item['revision']
+            path.mkdir(parents=True)
+            (path / 'weights').write_bytes(b'fixture')
+            (path / 'alias').symlink_to('weights')
+        url = '/api/local-models/weights'
+        weights = client.get(url).json()
+        assert len(weights) == 2 and all(w['bytes'] == 7 and not w['inUse'] for w in weights)
+        action = '/api/local-models/recipes/moss-tts-nano/actions'
+        deployment = client.post(action, json={'action': 'deploy'}).json()['deployment']['id']
+        wait_state(client, deployment, 'ready')
+        restart = {'action': 'restart', 'deploymentId': deployment}
+        service.busy = lambda key: True
+        assert client.post(action, json=restart).status_code == 409
+        service.busy = lambda key: False
+        assert client.post(action, json=restart).status_code == 200
+        wait_state(client, deployment, 'ready')
+        assert len(backend.downloads) == 1
+        assert all(w['inUse'] for w in client.get(url).json())
+        remove = {'modelId': dependency['modelId'], 'revision': dependency['revision'], 'confirm': True}
+        assert client.post(url + '/remove', json=remove).status_code == 409
+        assert client.post(action, json={**restart, 'action': 'remove'}).status_code == 200
+        assert client.post(url + '/remove', json={**remove, 'confirm': False}).status_code == 422
+        assert client.post(url + '/remove', json={**remove, 'modelId': '../other'}).status_code == 404
+        assert client.post(url + '/remove', json={**remove, 'revision': '0' * 40}).status_code == 404
+        clean = AsyncMock()
+        monkeypatch.setattr(backend, 'remove_weights', clean)
+        assert client.post(url + '/remove', json=remove).status_code == 204
+        clean.assert_awaited_once_with(dependency['modelId'], dependency['revision'])

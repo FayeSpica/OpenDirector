@@ -1,11 +1,25 @@
 from importlib.resources import files
 import json
 
+from pydantic import BaseModel
+
 from opendirector.domain.projects import ProjectError
+
+
+class CachedWeight(BaseModel):
+    modelId: str
+    revision: str
+    path: str
+    bytes: int
+    complete: bool
+    recipeIds: list[str]
+    inUse: bool
 
 
 BUSY = frozenset({'preparing', 'downloading', 'starting', 'stopping'})
 ERRORS = {
+    'local_weights_busy': ('请先移除引用此权重的部署。', 'Remove deployments using these weights first.'),
+    'local_weights_changed': ('缓存已变更或无法安全清理，请刷新后检查。', 'The cache changed or cannot be safely cleaned. Refresh and check it.'),
     'local_model_platform': ('本地部署目前需要 macOS 15 及以上的 Apple Silicon Mac 和 Python 3.12。', 'Local deployment currently requires macOS 15 or later on an Apple Silicon Mac and Python 3.12.'),
     'local_model_recipe': ('请选择目录中的本地模型。', 'Choose a local model from the catalog.'),
     'local_model_busy': ('此本地模型正在执行任务，请等待任务完成后再停止。', 'This local model is working. Wait for its requests to finish before stopping it.'),

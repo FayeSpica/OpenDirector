@@ -9,7 +9,6 @@ import { MODEL_KINDS, type BackendModels } from "../../backend/models.ts";
 import type { ModelConfig } from "../../backend/rules.ts";
 import { useT } from "../../i18n/I18nProvider";
 import { ModelServiceForm, type SettingsModelKind } from "./ModelServiceForm";
-import { LocalModelSettings } from "../canvas/LocalModelSettings";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import "./model-settings.css";
 
@@ -99,11 +98,7 @@ export function ModelSettings({
               </button>
             </div>
             {tab === "local" ? (
-              catalog.localModels.snapshot?.device.platform === "Windows" ? (
-                <LocalModelSettings catalog={catalog} />
-              ) : (
-                <LocalModelsPanel client={catalog.localModels} initialKind={category} />
-              )
+              <LocalModelsPanel client={catalog.localModels} initialKind={category} />
             ) : category === null ? (
               <ModelSetup catalog={catalog} onClose={onClose} onConfigure={setCategory} />
             ) : (

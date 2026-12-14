@@ -1,8 +1,8 @@
 /* OpenDirector's general/model settings layout, with OpenDirector model forms. */
 .cw-settings-dialog {
   box-sizing: border-box;
-  width: min(900px, calc(100vw - 32px));
-  height: min(620px, calc(100dvh - 32px));
+  width: min(1600px, calc(100vw - 32px));
+  height: min(1000px, calc(100dvh - 32px));
   max-width: none;
   max-height: none;
   margin: auto;
@@ -353,7 +353,7 @@
 @media (max-width: 600px) {
   .cw-settings-dialog {
     width: calc(100vw - 24px);
-    height: min(620px, calc(100dvh - 24px));
+    height: min(1000px, calc(100dvh - 24px));
     border-radius: 12px;
   }
   .cw-settings-layout {

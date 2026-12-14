@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from opendirector.application.providers.local_engines import ActionName, LocalAction, LocalEngines
 from opendirector.application.providers.local_models import LocalModels
+from opendirector.domain.providers.local_models import CachedWeight, local_error
 
 
 class ActionInput(BaseModel):
@@ -17,6 +18,13 @@ class ActionInput(BaseModel):
     framework: StrictBool = False
 
 
+class WeightRemoval(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    modelId: str = Field(min_length=1, max_length=200)
+    revision: str = Field(pattern='^[a-f0-9]{40}$')
+    confirm: StrictBool
+
+
 class DeploymentInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
     recipeId: str = Field(min_length=1, max_length=100)
@@ -24,6 +32,16 @@ class DeploymentInput(BaseModel):
 
 def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter:
     router = APIRouter(prefix='/api/local-models')
+
+    @router.get('/weights')
+    async def weights() -> list[CachedWeight]:
+        return await service.weights()
+
+    @router.post('/weights/remove', status_code=204)
+    async def remove_weights(value: WeightRemoval) -> None:
+        if not value.confirm:
+            raise local_error('local_weights_changed', 422)
+        await service.remove_weights(value.modelId, value.revision)
 
     @router.get('/catalog')
     async def catalog() -> dict[str, object]:
@@ -40,8 +58,11 @@ def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter
             accept_license=value.acceptLicense, models=value.models, framework=value.framework))
 
     @router.get('')
-    async def status() -> dict[str, object]:
-        return service.status()
+    async def status(library: bool = False) -> dict[str, object]:
+        status = {**service.status(), 'catalogRevision': engines.catalog_revision}
+        if library:
+            status.update(await engines.snapshot())
+        return status
 
     @router.post('', status_code=202)
     async def deploy(value: DeploymentInput):

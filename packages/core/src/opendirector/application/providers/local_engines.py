@@ -18,7 +18,7 @@ from opendirector.local_h3.manager import LocalH3Manager
 logger = logging.getLogger(__name__)
 
 
-ActionName = Literal['deploy', 'start', 'stop', 'remove']
+ActionName = Literal['deploy', 'start', 'stop', 'restart', 'remove']
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -32,19 +32,42 @@ class LocalAction:
 
 
 class Engine(Protocol):
+    catalog_revision: int
+
     async def execute(self, recipe: Recipe, command: LocalAction) -> None: ...
 
     def recipes(self) -> list[Recipe]: ...
 
     async def deployment(self, recipe_id: str) -> dict[str, object] | None: ...
 
+    def directories(self) -> dict[str, str]: ...
+
 
 class LocalEngines:
     def __init__(self, *engines: Engine) -> None:
         self.engines = engines
 
+    @property
+    def catalog_revision(self) -> int:
+        return sum(engine.catalog_revision for engine in self.engines)
+
     def library(self) -> dict[str, object]:
         return {'models': model_library(recipe for engine in self.engines for recipe in engine.recipes())}
+
+    async def snapshot(self) -> dict[str, object]:
+        recipes = []
+        deployments = []
+        directories = {}
+        for engine in self.engines:
+            for recipe in engine.recipes():
+                recipes.append(recipe)
+                if not recipe.platform_supported:
+                    continue
+                directories[recipe.engine] = engine.directories()
+                record = await engine.deployment(recipe.id)
+                if record:
+                    deployments.append(record)
+        return {'library': model_library(recipes), 'deployments': deployments, 'directories': directories}
 
     def resolve(self, recipe_id: str) -> tuple[Engine, Recipe]:
         matches = [(engine, recipe) for engine in self.engines for recipe in engine.recipes()
@@ -66,7 +89,7 @@ class LocalEngines:
         if (not set(command.capabilities).issubset(recipe.capabilities)
                 or command.action != 'remove' and (command.models or command.framework)
                 or command.action != 'deploy' and command.accept_license
-                or command.action in ('start', 'stop') and command.capabilities):
+                or command.action in ('start', 'stop', 'restart') and command.capabilities):
             raise local_error('local_model_recipe', 422)
         await engine.execute(recipe, command)
         return {'deployment': await engine.deployment(recipe_id)}
@@ -76,10 +99,19 @@ class OmniEngine:
     def __init__(self, service: LocalModels) -> None:
         self.service = service
 
+    @property
+    def catalog_revision(self) -> int:
+        return self.service.catalog_revision
+
+    def directories(self) -> dict[str, str]:
+        return {'runtime': str(self.service.backend.root), 'weights': str(self.service.backend.cache),
+                'logs': str(self.service.backend.root / 'logs')}
+
     def recipes(self) -> list[Recipe]:
         return [
             Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
                    engine='vllm-omni', backend='metal', capabilities=(item['operation'],),
+                   requirement='macOS 15+ · Apple Silicon · Python 3.12',
                    platform_supported=self.service.device['supported'], download_bytes=item['downloadBytes'],
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
                    experimental=item['experimental'], reference_audio=item['referenceAudio'])
@@ -103,6 +135,8 @@ class OmniEngine:
             raise local_error('local_model_recipe', 404)
         if command.action == 'start':
             await self.service.start_deployment(key)
+        elif command.action == 'restart':
+            await self.service.restart(key)
         elif command.action == 'stop':
             await self.service.stop(key)
         elif command.action == 'remove':
@@ -112,12 +146,17 @@ class OmniEngine:
 class ComfyEngine:
     def __init__(self, manager: LocalH3Manager, host: LocalModels) -> None:
         self.manager = manager
+        self.catalog_revision = 0
         self.device = host.device
         self.configs = host.configs
         self.busy = host.busy
         self.worker: threading.Thread | None = None
         self.failure: str | None = None
         self.lock = asyncio.Lock()
+
+    def directories(self) -> dict[str, str]:
+        return {'runtime': str(self.manager.root / 'runtime'), 'weights': str(self.manager.layout.models),
+                'logs': str(self.manager.layout.logs)}
 
     def recipes(self) -> list[Recipe]:
         return [catalog.library_recipe(system=self.device['platform'], arch=self.device['arch'])]
@@ -198,9 +237,11 @@ class ComfyEngine:
             error = LocalH3Error('local_h3_not_installed')
             raise ProjectError(str(error), 409, code=error.code)
         existing = next(iter(self.connections()), None)
-        return self.configs.save('video', value['url'], value['modelId'], '',
+        saved = self.configs.save('video', value['url'], value['modelId'], '',
                                  existing['id'] if existing else None, connection_type='self_hosted',
                                  protocol='comfyui', auth_mode='none', local_capabilities=value['localCapabilities'])
+        self.catalog_revision += 1
+        return saved
 
     async def perform(self, command: LocalAction) -> dict[str, object]:
         async with self.lock:
@@ -209,12 +250,17 @@ class ComfyEngine:
             try:
                 if command.action == 'deploy':
                     return self.begin_install(command.accept_license, capabilities)
-                if command.action == 'start':
+                if command.action in ('start', 'restart'):
+                    if command.action == 'restart':
+                        await asyncio.to_thread(self.manager.stop)
+                        self.catalog_revision += 1
                     running = await asyncio.to_thread(self.manager.start)
                     await self.connect(None, False)
                     return {'pid': running.pid, 'port': running.port}
                 if command.action == 'stop':
-                    return {'stopped': await asyncio.to_thread(self.manager.stop)}
+                    stopped = await asyncio.to_thread(self.manager.stop)
+                    self.catalog_revision += 1
+                    return {'stopped': stopped}
                 if command.action != 'remove' or not (capabilities or command.models or command.framework):
                     raise local_error('local_model_recipe', 422)
                 if not set(capabilities).issubset(catalog.CAPABILITY_IDS):
@@ -225,6 +271,7 @@ class ComfyEngine:
                 if not any(value.capabilities.values()) or command.framework:
                     for item in self.connections():
                         self.configs.delete(item['id'])
+                        self.catalog_revision += 1
                 elif self.connections():
                     await self.connect(None, True)
                 result = value.as_dict()

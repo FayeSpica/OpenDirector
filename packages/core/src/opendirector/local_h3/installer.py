@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -128,6 +129,10 @@ class Installer:
         self.layout = Layout(Path(root) if root else default_root())
         self.python = python or sys.executable
         self._client = client
+
+    @property
+    def platform_ok(self) -> bool:
+        return catalog.supported_host(platform.system(), platform.machine())
 
     def _run(self, args, cwd: Path | None = None) -> subprocess.CompletedProcess:
         process = subprocess.run([str(item) for item in args], cwd=str(cwd) if cwd else None,
@@ -271,7 +276,7 @@ class Installer:
         available = not missing if capabilities or reference else any(ready.values())
         installed = source_version == catalog.COMFYUI_VERSION and self.env_ready() and available
         return InstallStatus(installed=installed, root=str(self.layout.root),
-                             platform_ok=sys.platform == 'win32', source_version=source_version,
+                             platform_ok=self.platform_ok, source_version=source_version,
                              env_ready=self.env_ready(), weights_ready=not missing,
                              weights_bytes=weights_bytes, missing=missing,
                              capabilities=ready,
@@ -337,7 +342,7 @@ class Installer:
 
     def install(self, *, accept_license: bool, capabilities=None, reference: bool = False,
                 progress: Callable[[dict], None] | None = None) -> InstallStatus:
-        if sys.platform != 'win32':
+        if not self.platform_ok:
             raise LocalH3Error('local_h3_platform')
         if not accept_license:
             raise LocalH3Error('local_h3_license')

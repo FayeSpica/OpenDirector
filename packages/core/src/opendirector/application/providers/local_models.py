@@ -1,10 +1,11 @@
 import asyncio
+from contextlib import AsyncExitStack
 import logging
 import secrets
 import time
 from uuid import UUID, uuid4, uuid5
 
-from opendirector.domain.providers.local_models import BUSY, load_catalog, local_error
+from opendirector.domain.providers.local_models import BUSY, CachedWeight, load_catalog, local_error
 from opendirector.domain.projects import ProjectError, identifier
 
 
@@ -228,6 +229,47 @@ class LocalModels:
                 self.requests[deployment_id] -= 1
                 released = True
         return process.url, process.token, release
+
+    async def restart(self, deployment_id: str) -> None:
+        async with self._lifecycle_lock(deployment_id):
+            record = self.record(deployment_id)
+            if not record['installed'] or record['state'] != 'ready':
+                raise local_error('local_model_recipe')
+            await self._stop(record)
+            self._schedule(record['recipeId'], record)
+
+    def weight_owners(self) -> dict[tuple[str, str], list[str]]:
+        owners = {}
+        for recipe in self.recipes.values():
+            for item in (recipe, *recipe.get('dependencies', [])):
+                if item.get('revision'):
+                    owners.setdefault((item['modelId'], item['revision']), []).append(recipe['id'])
+        return owners
+
+    async def weights(self) -> list[CachedWeight]:
+        owners = self.weight_owners()
+        try:
+            weights = await asyncio.to_thread(self.backend.cached_weights, owners.keys())
+        except (OSError, RuntimeError) as error:
+            raise local_error('local_weights_changed') from error
+        deployed = {record['recipeId'] for record in self.records.values()}
+        result = []
+        for (model, revision), (path, size, complete) in weights.items():
+            recipes = owners[model, revision]
+            result.append(CachedWeight(modelId=model, revision=revision, path=path, bytes=size,
+                                       complete=complete, recipeIds=recipes, inUse=bool(deployed.intersection(recipes))))
+        return result
+
+    async def remove_weights(self, model_id: str, revision: str) -> None:
+        owners = self.weight_owners().get((model_id, revision))
+        if not owners or not self.device['supported']:
+            raise local_error('local_model_recipe', 404)
+        async with AsyncExitStack() as stack:
+            for key in sorted(owners):
+                await stack.enter_async_context(self.lifecycle_locks[key])
+            if any(record['recipeId'] in owners for record in self.records.values()):
+                raise local_error('local_weights_busy')
+            await self.backend.remove_weights(model_id, revision)
 
     async def stop(self, deployment_id):
         async with self._lifecycle_lock(deployment_id):
