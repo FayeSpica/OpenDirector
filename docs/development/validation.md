@@ -283,8 +283,25 @@ The image browser workflow covers pinned, followed and mixed references. With an
 
 Release checks use the real Bundled, OpenCode, Codex, Claude Code, JiuwenSwarm and DeepSeek Harness CLIs with local model fixtures. They verify that decodable pixels from the still and FFmpeg frame reach the model in order. The Bundled check also verifies that a text-only model receives no pixels. CI installs pinned external CLI versions and fails if a required CLI is unavailable. Pi and Antigravity stay out of this gate: they need provider credentials or an account sign-in that release CI does not provision.
 
+在 `python-native` 中，只有推送到 `main` 时才写入两份 Harness 缓存。PR 分别恢复 Node CLI 和 JiuwenSwarm 虚拟环境。任一缓存未命中、入口不可执行或文件校验失败时，CI 只重装对应工具。连续校验失败时，请删除对应的 Actions 缓存，让下次主分支推送重建。可在两个 Restore 步骤中查看下载耗时，在 Install 步骤中查看校验或安装耗时。
+
+Only pushes to `main` populate the two Harness caches in `python-native`. PRs restore the Node CLIs and the JiuwenSwarm virtual environment independently. A miss, a missing executable or a failed checksum rebuilds the affected tools. For repeated checksum failures, delete the affected Actions cache so the next main push can repopulate it. The Restore steps show download times. The Install step logs verification or installation times.
+
+升级 CLI 时，在 `scripts/ci/native-harness` 更新相应清单，再运行对应命令生成锁文件。
+
+To upgrade a CLI, edit its manifest in `scripts/ci/native-harness` and run the matching lock command there.
+
 ```bash
-OPENDIRECTOR_HARNESS_CI=1 python -m pytest tests/test_agent_visual_gate.py::test_harness_native_visual_input
+npm install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+uv pip compile requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_35 --no-annotate --no-header -o requirements.lock
+```
+
+在仓库根目录运行本地模型夹具回归，确保各 CLI 已在 `PATH` 中。
+
+Run the local model fixture regression from the repository root with the CLIs on `PATH`.
+
+```bash
+OPENDIRECTOR_HARNESS_CI=1 python -m pytest tests/python/agent/test_agent_visual_gate.py::test_harness_native_visual_input
 ```
 
 真实模型验收单独执行，使用隔离工程和合成素材。所选运行时的安装、认证或视觉能力不可用时，验收失败。
@@ -292,7 +309,7 @@ OPENDIRECTOR_HARNESS_CI=1 python -m pytest tests/test_agent_visual_gate.py::test
 Run the live model acceptance separately. It uses temporary projects and synthetic media and fails if a requested runtime's installation, authentication or visual input is unavailable.
 
 ```bash
-OPENDIRECTOR_VISUAL_GATE=all python -m pytest tests/test_agent_visual_gate.py -k live_runtime_visual_input
+OPENDIRECTOR_VISUAL_GATE=all python -m pytest tests/python/agent/test_agent_visual_gate.py -k live_runtime_visual_input
 ```
 
 可将 `all` 换成逗号分隔的运行时 ID。Bundled 从环境读取 `OPENDIRECTOR_VISUAL_GATE_URL`、`OPENDIRECTOR_VISUAL_GATE_MODEL` 和可选的 `OPENDIRECTOR_VISUAL_GATE_KEY`。其他运行时使用已配置的原生账户和模型，可用 `OPENDIRECTOR_VISUAL_GATE_<RUNTIME>_MODEL` 指定模型。JiuwenSwarm 的视觉模型可在原生 `model_client_config` 中声明 `supports_vision: true`。
