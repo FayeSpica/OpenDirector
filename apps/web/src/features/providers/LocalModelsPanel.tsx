@@ -569,14 +569,18 @@ export function LocalModelsPanel({
               : `${gib(snapshot!.device.memoryBytes)} GiB`}
           </dd>
         </div>
-        <div>
-          <dt>{t("localModels.runtimeFreeDisk")}</dt>
-          <dd>{gib(snapshot!.device.runtimeFreeBytes)} GiB</dd>
-        </div>
-        <div>
-          <dt>{t("localModels.weightsFreeDisk")}</dt>
-          <dd>{gib(snapshot!.device.weightsFreeBytes)} GiB</dd>
-        </div>
+        {wizard?.engine !== "comfyui" && (
+          <>
+            <div>
+              <dt>{t("localModels.runtimeFreeDisk")}</dt>
+              <dd>{gib(snapshot!.device.runtimeFreeBytes)} GiB</dd>
+            </div>
+            <div>
+              <dt>{t("localModels.weightsFreeDisk")}</dt>
+              <dd>{gib(snapshot!.device.weightsFreeBytes)} GiB</dd>
+            </div>
+          </>
+        )}
         {wizard && (
           <div>
             <dt>{t("localModels.engine")}</dt>
@@ -766,7 +770,7 @@ export function LocalModelsPanel({
             </div>
           )}
           <div className="cw-local-actions cw-local-wizard-actions">
-            {targetBusy ? (
+            {targetBusy && wizard.engine === "comfyui" ? null : targetBusy ? (
               <button
                 className="cw-settings-button"
                 disabled={
@@ -1040,7 +1044,7 @@ export function LocalModelsPanel({
                         )}
                       </button>
                     ) : !recipe.actions.includes("stop") ||
-                      (recipe.setup === "h3" && busy) ? null : (
+                      (recipe.engine === "comfyui" && busy) ? null : (
                       <button
                         className="cw-settings-button"
                         disabled={

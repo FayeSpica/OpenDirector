@@ -271,7 +271,28 @@ try {
     await dialog.getByText("16.5 GiB", { exact: true }).waitFor();
     await dialog.getByText(zh ? "50 步" : "50 steps", { exact: true }).waitFor();
     if (evidence) await page.screenshot({ path: evidence + "/moss-windows-" + locale + ".png" });
+    assert.equal(await dialog.getByText(zh ? "推理环境可用空间" : "Free space for inference environment").count(), 0);
+    assert.equal(await dialog.getByText(zh ? "模型权重可用空间" : "Free space for model weights").count(), 0);
+    const snapshotUrl = "**/api/local-models?library=true";
+    const recipeId = "moss-image-sft-comfyui";
+    const actionUrl = "**/api/local-models/recipes/" + recipeId + "/actions";
+    await page.route(snapshotUrl, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.deployments.push({ id: recipeId, recipeId, state: "downloading", installed: false,
+        accelerated: false, progress: { percent: 25, completedBytes: 1, totalBytes: 4 } });
+      await route.fulfill({ response, json });
+    });
+    await page.route(actionUrl, (route) => route.fulfill({ json: {} }));
+    await dialog.getByRole("button", { name: zh ? "下载并启动" : "Download and start", exact: true }).click();
+    await dialog.getByText("25%", { exact: true }).waitFor();
+    const cancelSetup = { name: zh ? "取消部署" : "Cancel setup", exact: true };
+    assert.equal(await dialog.getByRole("button", cancelSetup).count(), 0);
     await dialog.locator(".cw-local-back").click();
+    await windowsMoss.locator("progress").waitFor();
+    assert.equal(await windowsMoss.getByRole("button", cancelSetup).count(), 0);
+    await page.unroute(snapshotUrl);
+    await page.unroute(actionUrl);
     const mac = await fetch(base + "/api/local-model-test/mac", { method: "POST", headers });
     assert.ok(mac.ok);
     await reload.click();
