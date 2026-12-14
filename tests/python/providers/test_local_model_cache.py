@@ -232,7 +232,7 @@ async def test_asr_launch_uses_bounded_metal_worker(tmp_path: Path, monkeypatch:
     monkeypatch.setitem(sys.modules, 'vllm_omni.entrypoints.cli.main', entry)
     runpy.run_path(command[3], run_name='__main__')
     assert sys.argv[-2:] == ['--worker-cls', 'opendirector_asr_worker.TranscriptionWorker']
-    assert str(Path(command[3]).parent) in sys.path
+    assert str(Path(command[3]).resolve().parent) in sys.path
 
 
 def test_asr_waits_for_mps_before_sampling_and_readback(monkeypatch: pytest.MonkeyPatch) -> None:
