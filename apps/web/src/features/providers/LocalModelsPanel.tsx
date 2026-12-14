@@ -21,6 +21,24 @@ import { H3DeploymentDialog } from "../canvas/LocalModelSettings";
 import { CanvasIcon } from "../canvas/CanvasIcon.tsx";
 import "./local-models.css";
 
+function HuggingFaceLink({ modelId, name = modelId }: { modelId: string; name?: string }) {
+  const t = useT();
+  if (!/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(modelId)) return name;
+  const label = t("localModels.huggingFace", { model: modelId });
+  return (
+    <a
+      className="cw-local-hugging-face"
+      href={`https://huggingface.co/${modelId}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={label}
+      title={label}
+    >
+      {name}<CanvasIcon name="arrowUpRight" size={16} />
+    </a>
+  );
+}
+
 export const localStateKey = (state: DeploymentState): MessageKey =>
   `localModels.state.${state}`;
 const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
@@ -695,7 +713,7 @@ export function LocalModelsPanel({
           <dl className="cw-local-facts">
             <div>
               <dt>{t("localModels.weights")}</dt>
-              <dd>{wizard.modelId}</dd>
+              <dd><HuggingFaceLink modelId={wizard.modelId} /></dd>
             </div>
             <div>
               <dt>{t("localModels.downloadSize")}</dt>
@@ -921,7 +939,9 @@ export function LocalModelsPanel({
                       <CanvasIcon name={recipe.kind} size={22} />
                     </span>
                     <div>
-                      <h4>{recipe.name}</h4>
+                      <h4>
+                        <HuggingFaceLink modelId={recipe.modelId} name={recipe.name} />
+                      </h4>
                       <p>{t(`localModels.operation.${recipe.operation}`)}</p>
                     </div>
                   </div>

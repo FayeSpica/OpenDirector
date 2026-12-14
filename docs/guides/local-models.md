@@ -5,6 +5,9 @@
 ## Model library
 
 Use **Library** to search by model or engine. Switch between cards and a list. **Show other platforms** reveals unavailable options and their requirements. If a model offers multiple recipes, select the engine on its card.
+
+Select a model name marked ↗ in the library or its full repository ID under **Model weights** during setup to open the Hugging Face page without starting a download.
+
 **Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or copy its log path. Removing a managed Apple Silicon deployment keeps its weights. **Engines** shows platform requirements and models.
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.

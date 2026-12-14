@@ -241,6 +241,11 @@ try {
     });
     const sft = cards.filter({ hasText: "MOSS-Image-SFT" });
     const card = cards.filter({ hasText: "MOSS-Image-Base" });
+    const modelLink = sft.getByRole("link", { name: /Hugging Face/ });
+    assert.equal(await modelLink.count(), 1);
+    assert.equal(await modelLink.innerText(), "MOSS-Image-SFT");
+    assert.equal(await modelLink.getAttribute("href"), "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT");
+    assert.equal(await modelLink.getAttribute("target"), "_blank");
     const switchName = { name: zh ? "加速 LoRA" : "Turbo LoRA" };
     const sftTurbo = sft.getByRole("switch", switchName);
     const baseTurbo = card.getByRole("switch", switchName);
@@ -330,6 +335,9 @@ try {
     await qwen.getByText(zh ? "语音识别" : "Speech recognition", { exact: true }).waitFor();
     await qwen.getByRole("button", { name: zh ? "部署模型" : "Set up model" }).click();
     await dialog.getByRole("heading", { name: /Qwen3-ASR-0.6B/ }).waitFor();
+    const weightsLink = dialog.locator(".cw-local-facts").getByRole("link");
+    assert.equal(await weightsLink.innerText(), "Qwen/Qwen3-ASR-0.6B");
+    assert.equal(await weightsLink.getAttribute("href"), "https://huggingface.co/Qwen/Qwen3-ASR-0.6B");
     if (evidence) await page.screenshot({ path: evidence + "/qwen-" + locale + ".png" });
     await dialog.locator(".cw-local-back").click();
     await search.fill("Nano");

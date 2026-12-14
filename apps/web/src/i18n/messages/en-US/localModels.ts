@@ -68,6 +68,7 @@ export const localModels = {
   "localModels.state.running": "Service running",
   "localModels.installed": "Installed",
   "localModels.search": "Model or engine",
+  "localModels.huggingFace": "View {model} on Hugging Face",
   "localModels.list": "List",
   "localModels.cards": "Cards",
   "localModels.includeOther": "Show other platforms",

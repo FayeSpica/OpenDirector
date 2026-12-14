@@ -64,6 +64,7 @@ export const localModels = {
   "localModels.state.running": "服务运行中",
   "localModels.installed": "已安装",
   "localModels.search": "搜索模型或引擎",
+  "localModels.huggingFace": "在 Hugging Face 查看 {model}",
   "localModels.list": "列表",
   "localModels.cards": "卡片",
   "localModels.includeOther": "显示其他平台",
