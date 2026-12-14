@@ -1,156 +1,155 @@
-name: Probe 8 release installation
+name: Probe 9 release installation
 on:
   push:
     branches: [experiment/release-install-1215]
 permissions:
   contents: read
-env:
-  PLAYWRIGHT_VERSION: '1.58.2'
 jobs:
-  baseline:
-    runs-on: ubuntu-22.04
+  macosbaseline:
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - id: install
-        run: node --version
-      - name: Install isolated browser dependencies
-        if: always() && steps.install.outcome == 'success'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/opendirector-browser" --no-save --no-package-lock playwright-core@1.58.2
-          node "$RUNNER_TEMP/opendirector-browser/node_modules/playwright-core/cli.js" install --with-deps --only-shell chromium
-      - name: Confirm headless shell
-        run: |
-          cd "$RUNNER_TEMP/opendirector-browser"
-          node -e '(async()=>{const b=await require("playwright-core").chromium.launch(); const page=await b.newPage(); await page.setContent("<p>测试</p>"); console.log(await page.innerText("p")); await b.close()})()'
-          du -ch /var/cache/apt/archives/fonts-*.deb
-  cold:
-    runs-on: ubuntu-22.04
+      - name: Original npm ci
+        run: npm ci --prefix apps/desktop
+      - name: Verify package tree
+        run: npm ls --depth=0 --prefix apps/desktop
+  macoscold:
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - id: install
-        run: node --version
-      - name: Restore Playwright font packages
-        if: always() && steps.install.outcome == 'success'
-        id: fonts
+      - name: Restore desktop npm downloads
+        id: desktop-npm
+        if: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/browser-fonts
-          key: probe-browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
-      - name: Install isolated browser dependencies
-        if: always() && steps.install.outcome == 'success'
-        env:
-          FONT_HIT: ${{ steps.fonts.outputs.cache-hit }}
-        run: |
-          if [[ "$FONT_HIT" == true && -d "$RUNNER_TEMP/browser-fonts" ]]; then
-            (
-              cd "$RUNNER_TEMP/browser-fonts"
-              if sha256sum fonts-*.deb | cmp -s - SHA256SUMS; then
-                for package in fonts-*.deb; do
-                  if [[ -f "$package" && ! -L "$package" ]]; then
-                    sudo install -m 644 "$package" /var/cache/apt/archives/
-                  fi
-                done
-              fi
-            )
-          fi
-          npm install --prefix "$RUNNER_TEMP/opendirector-browser" --no-save --no-package-lock "playwright-core@$PLAYWRIGHT_VERSION"
-          node "$RUNNER_TEMP/opendirector-browser/node_modules/playwright-core/cli.js" install --with-deps --only-shell chromium
-      - name: Collect Playwright font packages
-        id: collect-fonts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && true && steps.fonts.outputs.cache-hit != 'true'
-        run: |
-          shopt -s nullglob
-          packages=(/var/cache/apt/archives/fonts-*.deb)
-          if (( ${#packages[@]} )); then
-            directory="$RUNNER_TEMP/browser-fonts"
-            mkdir -p "$directory"
-            cd "$directory"
-            cp "${packages[@]}" .
-            sha256sum fonts-*.deb > SHA256SUMS
-            echo "directory=$directory" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save Playwright font packages
-        if: steps.collect-fonts.outputs.directory != ''
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+      - name: Install desktop dependencies
+        if: true
+        run: npm ci --prefix apps/desktop --cache "$RUNNER_TEMP/desktop-npm" --prefer-offline
+      - name: Save desktop npm downloads
+        if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ steps.collect-fonts.outputs.directory }}
-          key: ${{ steps.fonts.outputs.cache-primary-key }}
-      - name: Confirm headless shell
-        run: |
-          cd "$RUNNER_TEMP/opendirector-browser"
-          node -e '(async()=>{const b=await require("playwright-core").chromium.launch(); const page=await b.newPage(); await page.setContent("<p>测试</p>"); console.log(await page.innerText("p")); await b.close()})()'
-          du -ch /var/cache/apt/archives/fonts-*.deb
-  warm:
-    needs: cold
-    runs-on: ubuntu-22.04
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
+      - name: Verify package tree
+        run: npm ls --depth=0 --prefix apps/desktop
+  macoswarm:
+    needs: macoscold
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - id: install
-        run: node --version
-      - name: Restore Playwright font packages
-        if: always() && steps.install.outcome == 'success'
-        id: fonts
+      - name: Restore desktop npm downloads
+        id: desktop-npm
+        if: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ runner.temp }}/browser-fonts
-          key: probe-browser-fonts-ubuntu22.04-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
-      - name: Install isolated browser dependencies
-        if: always() && steps.install.outcome == 'success'
-        env:
-          FONT_HIT: ${{ steps.fonts.outputs.cache-hit }}
-        run: |
-          if [[ "$FONT_HIT" == true && -d "$RUNNER_TEMP/browser-fonts" ]]; then
-            (
-              cd "$RUNNER_TEMP/browser-fonts"
-              if sha256sum fonts-*.deb | cmp -s - SHA256SUMS; then
-                for package in fonts-*.deb; do
-                  if [[ -f "$package" && ! -L "$package" ]]; then
-                    sudo install -m 644 "$package" /var/cache/apt/archives/
-                  fi
-                done
-              fi
-            )
-          fi
-          npm install --prefix "$RUNNER_TEMP/opendirector-browser" --no-save --no-package-lock "playwright-core@$PLAYWRIGHT_VERSION"
-          node "$RUNNER_TEMP/opendirector-browser/node_modules/playwright-core/cli.js" install --with-deps --only-shell chromium
-      - name: Collect Playwright font packages
-        id: collect-fonts
-        if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && true && steps.fonts.outputs.cache-hit != 'true'
-        run: |
-          shopt -s nullglob
-          packages=(/var/cache/apt/archives/fonts-*.deb)
-          if (( ${#packages[@]} )); then
-            directory="$RUNNER_TEMP/browser-fonts"
-            mkdir -p "$directory"
-            cd "$directory"
-            cp "${packages[@]}" .
-            sha256sum fonts-*.deb > SHA256SUMS
-            echo "directory=$directory" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save Playwright font packages
-        if: steps.collect-fonts.outputs.directory != ''
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+      - name: Install desktop dependencies
+        if: true
+        run: npm ci --prefix apps/desktop --cache "$RUNNER_TEMP/desktop-npm" --prefer-offline
+      - name: Save desktop npm downloads
+        if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ steps.collect-fonts.outputs.directory }}
-          key: ${{ steps.fonts.outputs.cache-primary-key }}
-      - name: Confirm headless shell
-        run: |
-          cd "$RUNNER_TEMP/opendirector-browser"
-          node -e '(async()=>{const b=await require("playwright-core").chromium.launch(); const page=await b.newPage(); await page.setContent("<p>测试</p>"); console.log(await page.innerText("p")); await b.close()})()'
-          du -ch /var/cache/apt/archives/fonts-*.deb
-      - run: test '${{ steps.fonts.outputs.cache-hit }}' = true
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
+      - name: Verify package tree
+        run: npm ls --depth=0 --prefix apps/desktop
+      - name: Verify cache hit
+        if: steps.desktop-npm.outputs.cache-hit != 'true'
+        run: exit 1
+  windowsbaseline:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+      - name: Original npm ci
+        run: npm ci --prefix apps/desktop
+      - name: Verify package tree
+        run: npm ls --depth=0 --prefix apps/desktop
+  windowscold:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+      - name: Restore desktop npm downloads
+        id: desktop-npm
+        if: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+      - name: Install desktop dependencies
+        if: true
+        run: npm ci --prefix apps/desktop --cache "$env:RUNNER_TEMP/desktop-npm" --prefer-offline
+      - name: Save desktop npm downloads
+        if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
+      - name: Verify package tree
+        run: npm ls --depth=0 --prefix apps/desktop
+  windowswarm:
+    needs: windowscold
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+      - name: Restore desktop npm downloads
+        id: desktop-npm
+        if: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: desktop-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'apps/desktop/package-lock.json') }}
+      - name: Install desktop dependencies
+        if: true
+        run: npm ci --prefix apps/desktop --cache "$env:RUNNER_TEMP/desktop-npm" --prefer-offline
+      - name: Save desktop npm downloads
+        if: true && github.event_name == 'push' && github.ref == 'refs/heads/experiment/release-install-1215' && steps.desktop-npm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/desktop-npm/_cacache
+          key: ${{ steps.desktop-npm.outputs.cache-primary-key }}
+      - name: Verify package tree
+        run: npm ls --depth=0 --prefix apps/desktop
+      - name: Verify cache hit
+        if: steps.desktop-npm.outputs.cache-hit != 'true'
+        run: exit 1
