@@ -1,0 +1,10 @@
+(DiffusionWorker pid=76827) INFO 12-14 23:46:40 [opendirector_moss_image.py:55] MOSS-Image rank-64 LoRA active on 252 projections
+(DiffusionWorker pid=76827) INFO 12-14 23:47:29 [opendirector_moss_image.py:103] MOSS-Image CPU prompt encoder released
+(DiffusionWorker pid=76827) INFO 12-14 23:48:16 [opendirector_moss_image.py:103] MOSS-Image CPU prompt encoder released
+(DiffusionWorker pid=76827) INFO 12-14 23:49:38 [opendirector_moss_image.py:103] MOSS-Image CPU prompt encoder released
+MOSSImage denoising: 100%|██████████| 4/4 [00:21<00:00,  5.22s/step]
+MOSSImage denoising: 100%|██████████| 4/4 [00:21<00:00,  5.37s/step]
+INFO:     127.0.0.1:53536 - "POST /v1/images/generations HTTP/1.1" 200 OK
+response 200 62.394557166000595
+sha256 0d6fa6599fe3b66b0cc36242b7e0cec16fe8f379dcfe0af47657fd35bb9d6854
+max tree RSS KiB 8365776
