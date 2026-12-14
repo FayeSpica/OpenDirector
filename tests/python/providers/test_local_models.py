@@ -638,6 +638,12 @@ def test_library_reports_platform_support_without_starting_deployments(
         models = response.json()['models']
         assert len(models) == 5
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
+        assert ('moss-image-sft-comfyui' in recipes) is h3_supported
+        if h3_supported:
+            windows = recipes['moss-image-sft-comfyui']
+            assert windows['capabilities'] == ['t2i']
+            assert windows['acceleration'] == 'available'
+            assert (windows['engine'], windows['backend']) == ('comfyui', 'cuda')
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']

@@ -110,7 +110,7 @@ export interface ModelConfig {
   authMode: "none" | "bearer" | null;
   proxyMode?: "system" | "direct";
   inputRules: InputRules;
-  localCapabilities?: ("t2v" | "i2v" | "flf2v" | "r2v")[] | null;
+  localCapabilities?: ("t2i" | "accelerated" | "t2v" | "i2v" | "flf2v" | "r2v")[] | null;
   localRuntimeRunning?: boolean | null;
   inputModalities?: ("text" | "image" | "video" | "audio")[] | null;
   videoAdapter?: VideoAdapter;

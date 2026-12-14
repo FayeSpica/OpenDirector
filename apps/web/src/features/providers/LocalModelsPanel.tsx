@@ -25,6 +25,7 @@ export const localStateKey = (state: DeploymentState): MessageKey =>
   `localModels.state.${state}`;
 const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
 const errorKeys: Record<string, MessageKey> = {
+  local_moss_cuda: "localModels.error.cuda",
   local_model_platform: "localModels.error.platform",
   local_model_busy: "localModels.error.busy",
   local_model_disk: "localModels.error.disk",
@@ -433,6 +434,12 @@ export function LocalModelsPanel({
   const recipes = snapshot.library.flatMap((model) => model.recipes);
   const supported = recipes.some((recipe) => recipe.platformSupported);
   const engines = [...new Map(recipes.map((r) => [r.engine, r])).values()];
+  const storageLabels = new Map(engines.map((r) => [r.engine, engineName(r)]));
+  for (const model of snapshot.library) {
+    for (const recipe of model.recipes) {
+      storageLabels.set(recipe.id, model.name + " · " + engineName(recipe));
+    }
+  }
   const filters = [
     ["all", "localModels.all"],
     ["installed", "localModels.installed"],
@@ -485,6 +492,12 @@ export function LocalModelsPanel({
     )
       return deployment.accelerated ?? true;
     return acceleration[recipe.id] ?? deployment?.accelerated ?? true;
+  }
+
+  function downloadSize(recipe: Selection) {
+    if (!recipe.downloadBytes) return t("localModels.sizeUnknown");
+    const skipped = accelerated(recipe) === false ? (recipe.adapterBytes ?? 0) : 0;
+    return `${gib(recipe.downloadBytes - skipped)} GiB`;
   }
 
   function loraSwitch(recipe: Selection) {
@@ -692,6 +705,9 @@ export function LocalModelsPanel({
             {loraSwitch(wizard)}
           </header>
           {deviceSummary()}
+          {wizard.engine === "comfyui" && wizard.kind === "image" && (
+            <p className="cw-local-note">{t("localModels.mossWindows")}</p>
+          )}
           <dl className="cw-local-facts">
             <div>
               <dt>{t("localModels.weights")}</dt>
@@ -700,9 +716,9 @@ export function LocalModelsPanel({
             <div>
               <dt>{t("localModels.downloadSize")}</dt>
               <dd>
-                {target?.totalBytes || wizard.downloadBytes
-                  ? `${gib(target?.totalBytes || wizard.downloadBytes!)} GiB`
-                  : t("localModels.sizeUnknown")}
+                {target?.totalBytes && !wizard.adapterBytes
+                  ? `${gib(target.totalBytes)} GiB`
+                  : downloadSize(wizard)}
               </dd>
             </div>
           </dl>
@@ -907,7 +923,9 @@ export function LocalModelsPanel({
             {matches.map(({ recipe, options }) => {
               const deployment = deployments.get(recipe.id);
               const busy = deployment && deploymentBusy(deployment.state);
-              const logDirectory = snapshot.directories?.[recipe.engine]?.logs;
+              const logDirectory =
+                snapshot.directories?.[recipe.id]?.logs ??
+                snapshot.directories?.[recipe.engine]?.logs;
               return (
                 <article
                   className="cw-local-card"
@@ -968,9 +986,7 @@ export function LocalModelsPanel({
                         : t("localModels.notInstalled")}
                     </span>
                     <small>
-                      {recipe.downloadBytes
-                        ? `${gib(recipe.downloadBytes)} GiB`
-                        : t("localModels.sizeUnknown")}
+                      {downloadSize(recipe)}
                     </small>
                   </div>
                   {deployment?.progress?.percent != null && busy ? (
@@ -1104,7 +1120,7 @@ export function LocalModelsPanel({
                       label={t("localModels.logFile")}
                       path={
                         logDirectory +
-                        (recipe.setup === "h3"
+                        (recipe.engine === "comfyui"
                           ? "\\comfyui.log"
                           : "/" + recipe.id + ".log")
                       }
@@ -1149,31 +1165,33 @@ export function LocalModelsPanel({
         </>
       )}
       {(view === "weightManager" || wizard) &&
-        Object.entries(snapshot.directories ?? {}).map(([engine, paths]) => (
-          <details
-            key={engine + view}
-            className="cw-local-storage"
-            open={view === "weightManager"}
-          >
-            <summary>
-              {t("localModels.storage")} ·{" "}
-              {engineName(engines.find((item) => item.engine === engine)!)}
-            </summary>
-            <StoragePath
-              label={t(
-                engine === "vllm-omni"
-                  ? "localModels.weightsDirectory"
-                  : "localModels.weights",
-              )}
-              path={paths.weights}
-            />
-            <StoragePath
-              label={t("localModels.runtimeDirectory")}
-              path={paths.runtime}
-            />
-            {engine === "vllm-omni" && <p>{t("localModels.logHint")}</p>}
-          </details>
-        ))}
+        Object.entries(snapshot.directories ?? {})
+          .filter(([key]) => !wizard || key === (snapshot.directories?.[wizard.id] ? wizard.id : wizard.engine))
+          .map(([engine, paths]) => (
+            <details
+              key={engine + view}
+              className="cw-local-storage"
+              open={view === "weightManager"}
+            >
+              <summary>
+                {t("localModels.storage")} ·{" "}
+                {storageLabels.get(engine) ?? engine}
+              </summary>
+              <StoragePath
+                label={t(
+                  engine === "vllm-omni"
+                    ? "localModels.weightsDirectory"
+                    : "localModels.weights",
+                )}
+                path={paths.weights}
+              />
+              <StoragePath
+                label={t("localModels.runtimeDirectory")}
+                path={paths.runtime}
+              />
+              {engine === "vllm-omni" && <p>{t("localModels.logHint")}</p>}
+            </details>
+          ))}
     </section>
   );
 }

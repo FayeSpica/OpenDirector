@@ -241,6 +241,21 @@ Transport and supervisor checks need loopback binding and permission to inspect
 their own subprocesses. These tests use fake inference and real HTTP/media/assets;
 they do not download models or establish GPU compatibility.
 
+## Generate images with MOSS-Image-SFT on Windows
+
+On Windows x64, choose **MOSS-Image-SFT** with **ComfyUI · CUDA** in the local model library.
+OpenDirector checks the NVIDIA GPU and driver before setup and checks PyTorch CUDA access at startup.
+Select **Download and start** to prepare managed ComfyUI and download the BF16 model, text encoder
+and VAE from Hugging Face. OpenDirector verifies the files and stores them under
+`%LOCALAPPDATA%\OpenDirector\local-moss-sft`, separately from H3. ComfyUI loads the model
+on the first request, so startup alone cannot confirm that enough GPU memory is available.
+
+**Turbo LoRA** defaults to on. First use downloads lvladikov’s rank-64 adapter for ComfyUI.
+The four-step workflow uses Euler, CFG 1, strength 1 and manual sigmas `1, 0.910, 0.717, 0.024, 0`.
+Turn the switch off for 50 steps. Stop a running deployment before switching.
+Select the local model on an image node and enter a prompt, or ask the assistant to generate
+an image with it. This recipe accepts text only. Removing the deployment keeps the downloaded weights.
+
 ## Enable four-step MOSS-Image generation on Apple Silicon
 
 Download the file for your model. Under the local inference directory shown in Settings,

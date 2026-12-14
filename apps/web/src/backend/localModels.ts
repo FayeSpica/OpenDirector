@@ -28,6 +28,7 @@ export interface LibraryModel {
   recipes: {
     id: string;
     acceleration?: "available" | "missing";
+    adapterBytes?: number;
     capabilities: string[];
     actions: LocalAction[];
     engine: string;

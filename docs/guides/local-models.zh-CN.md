@@ -180,6 +180,20 @@ Host 管理带鉴权的回环网关和模型监督进程。网关在转发前检
 针对性测试命令和验证范围见英文版。测试使用推理替身以及真实 HTTP、媒体和
 工程资产；不下载模型，也不能替代 GPU 兼容性验证。
 
+## 在 Windows 上使用 MOSS-Image-SFT 文生图
+
+在 Windows x64 上打开本地模型库，选择 **MOSS-Image-SFT** 的 **ComfyUI · CUDA** 配置。
+部署前会检查 NVIDIA 显卡和驱动，启动前还会检查 PyTorch 能否使用 CUDA。
+点击「下载并启动」后，OpenDirector 会准备托管的 ComfyUI，从 Hugging Face 下载并校验
+BF16 模型、文本编码器和 VAE。文件保存在 `%LOCALAPPDATA%\OpenDirector\local-moss-sft`，
+与 H3 分开管理。首次生成时才加载模型，服务启动成功不代表显存足够。
+
+「加速 LoRA」默认开启。首次开启时下载 lvladikov 的 ComfyUI 专用 Rank-64 权重。
+四步模式使用 Euler、CFG 1、LoRA 强度 1 和噪声序列 `1, 0.910, 0.717, 0.024, 0`。
+关闭开关可使用 50 步模式。已启动的模型需要先停止才能切换。
+在画布图片节点选择本地 MOSS-Image-SFT 并输入文本，或让助手使用该模型文生图。
+此配置不接受参考图。移除部署会保留已下载的权重。
+
 ## 在 Apple Silicon 上启用 MOSS-Image 四步生成
 
 下载与模型匹配的文件。在设置中找到本地推理环境目录，在其中创建下表对应的子目录。

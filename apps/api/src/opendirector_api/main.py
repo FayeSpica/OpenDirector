@@ -21,7 +21,7 @@ from opendirector.application.creation.creation_generation import CreationGenera
 from opendirector.application.creation.creation_pipeline import PipelineExecutor
 from opendirector.application.providers.model_catalog import ModelCatalog
 from opendirector.application.providers.model_availability import ModelAvailability
-from opendirector.application.providers.local_engines import ComfyEngine, LocalEngines, OmniEngine
+from opendirector.application.providers.local_engines import ComfyEngine, LocalEngines, MossEngine, OmniEngine
 from opendirector.application.providers.local_models import LocalModels
 from opendirector.application.preferences import Preferences
 from opendirector.application.prompt_optimization import PromptOptimization
@@ -41,6 +41,8 @@ from opendirector_api.library import library_routes
 from opendirector_api.voices import voice_routes
 from opendirector_api.local_h3 import local_h3_routes
 from opendirector.local_h3.manager import LocalH3Manager
+from opendirector.local_h3.moss_runtime import MossManager
+from opendirector.domain.providers.local_models import local_error
 from opendirector_api.local_models import local_model_routes
 from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
@@ -82,15 +84,22 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     catalog = ModelCatalog(model_configs, chat_provider or ChatCompletions(), availability)
     motion_generation = MotionGeneration(model_configs, chat_provider or ChatCompletions())
     local_h3 = LocalH3Manager()
+    local_moss = creation_generation.provider.comfy_moss.manager if generation_provider is None else MossManager()
 
     def local_runtime_state(item: dict) -> dict:
         if item.get('protocol') == 'comfyui':
             try:
-                port = urlparse(item['url']).port or local_h3.supervisor.port
-                item['localRuntimeRunning'] = local_h3.supervisor.healthy(port)
+                runtime = local_moss if item['kind'] == 'image' else local_h3
+                port = urlparse(item['url']).port or runtime.supervisor.port
+                item['localRuntimeRunning'] = runtime.supervisor.healthy(port)
             except (ValueError, TypeError):
                 item['localRuntimeRunning'] = False
         return item
+
+    def require_unmanaged(config_id):
+        local_models.unmanaged(config_id)
+        if moss.recipes() and any(item['id'] == config_id for item in moss.connections()):
+            raise local_error('local_model_managed')
 
     def local_model_busy(config_id):
         return (bool(creation_generation.accepting) or bool(creation_tools.accepting)
@@ -99,7 +108,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     local_models = LocalModels(model_configs, local_inference_backend or LocalInferenceBackend(store.repository), busy=local_model_busy)
 
     comfy = ComfyEngine(local_h3, local_models)
-    engines = LocalEngines(comfy, OmniEngine(local_models))
+    moss = MossEngine(local_moss, local_models)
+    engines = LocalEngines(comfy, OmniEngine(local_models), moss)
     creation_generation.local_engines = engines
     active_agents = {}
 
@@ -129,6 +139,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                         await local_models.close()
                     finally:
                         await asyncio.to_thread(local_h3.shutdown)
+                        if moss.recipes():
+                            await asyncio.to_thread(local_moss.shutdown)
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.8", lifespan=lifespan)
     app.include_router(update_routes(store.state_dir, desktop_updates))
@@ -140,11 +152,11 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     app.include_router(library_routes(creation_projects))
     app.include_router(voice_routes(creation_generation.voices))
     app.include_router(local_h3_routes(comfy))
-    app.include_router(local_model_routes(local_models, engines))
+    app.include_router(local_model_routes(local_models, engines, moss))
     app.include_router(example_routes)
     app.state.desktop_activity = lambda: dict(
         agents=len(active_agents), generations=sum(not job.future.done() for job in creation_generation.jobs.values()),
-        tools=sum(not job.done() for job in creation_tools.jobs.values()) + motion_web_render_manager.active_job_count() + len(local_models.tasks) + int(comfy.installing))
+        tools=sum(not job.done() for job in creation_tools.jobs.values()) + motion_web_render_manager.active_job_count() + len(local_models.tasks) + int(comfy.installing) + int(moss.installing))
     app.state.local_engines = engines
     app.state.local_models = local_models
 
@@ -337,13 +349,13 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.delete('/api/model-services/{config_id}', status_code=204)
     def delete_model_service(config_id: UUID):
-        local_models.unmanaged(str(config_id))
+        require_unmanaged(str(config_id))
         catalog.delete_service(str(config_id))
 
     @app.post('/api/model-configs/batch', response_model=list[ModelConfigPublic])
     def save_model_batch(value: ModelBatchInput):
         if value.configId:
-            local_models.unmanaged(str(value.configId))
+            require_unmanaged(str(value.configId))
         return catalog.save_many(value.kind, value.url, value.modelIds, value.apiKey.get_secret_value(),
                                  str(value.configId) if value.configId else None, connection_type=value.connectionType,
                                  protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode, video_adapter=value.videoAdapter,
@@ -396,7 +408,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.patch("/api/model-configs/{config_id}", response_model=ModelConfigPublic)
     def update_model_config(config_id: UUID, value: ModelConfigInput):
-        local_models.unmanaged(str(config_id))
+        require_unmanaged(str(config_id))
         return catalog.save(value.kind, value.url, value.modelId, value.apiKey.get_secret_value(), str(config_id), connection_type=value.connectionType, protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode,
                             video_adapter=value.videoAdapter, video_capabilities=video_capabilities(value),
                             capabilities_supplied='videoCapabilities' in value.model_fields_set, input_modalities=value.inputModalities,
@@ -405,7 +417,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.delete("/api/model-configs/{config_id}", status_code=204)
     def delete_model_config(config_id: UUID):
-        local_models.unmanaged(str(config_id))
+        require_unmanaged(str(config_id))
         catalog.delete(str(config_id))
 
     @app.get('/api/tools')

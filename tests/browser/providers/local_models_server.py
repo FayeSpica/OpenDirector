@@ -18,6 +18,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--port', type=int, default=8042)
 args = parser.parse_args()
 root = Path(tempfile.mkdtemp(prefix='opendirector-local-models-'))
+os.environ['LOCALAPPDATA'] = str(root)
 os.environ['OPENDIRECTOR_LOCAL_H3_ROOT'] = str(root / 'h3')
 backend = FakeBackend(root)
 backend.cache = root / 'hub'

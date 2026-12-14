@@ -1,4 +1,6 @@
 export const localModels = {
+  "localModels.error.cuda": "Check the NVIDIA driver and CUDA availability on Windows x64.",
+  "localModels.mossWindows": "Text to image on Windows x64 with NVIDIA CUDA. Setup downloads the weights from Hugging Face. Enabling Turbo LoRA downloads the adapter on first use.",
   "localModels.filterLora": "Supports LoRA acceleration",
   "localModels.lora": "Turbo LoRA",
   "localModels.fourSteps": "4 steps",
