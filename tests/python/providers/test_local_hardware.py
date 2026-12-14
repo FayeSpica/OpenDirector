@@ -207,7 +207,11 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
     else:
         assert '--diffusion-offload-config' not in args
         assert ('--omni' in args) == (recipe['operation'] in ('tts', 'music'))
-        if recipe['operation'] in ('tts', 'music'):
+        if source['id'] == 'breeze-tts-2':
+            assert Path(args[3]).parts[-2:] == ('local_breeze', 'serve.py')
+            assert 'TORCHDYNAMO_DISABLE' not in env
+            assert '--deploy-config' not in args and '--gpu-memory-utilization' not in args
+        elif recipe['operation'] in ('tts', 'music'):
             import json
             dep, = recipe['dependencies']
             overrides = json.loads(args[args.index('--hf-overrides') + 1])

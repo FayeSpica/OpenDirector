@@ -233,7 +233,7 @@ try {
       .click();
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 6);
+    assert.equal(await page.locator(".cw-local-card").count(), 7);
     assert.deepEqual(await dialog.boundingBox(), bounds);
     const cards = page.locator(".cw-local-card");
     const filter = page.getByRole("checkbox", {
@@ -315,16 +315,19 @@ try {
     await reload.click();
     await page.getByText(zh ? "此主机暂无可用的本地配置，仍可使用接口服务。" :
       "No local configuration supports this host. API services remain available.").waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 7);
+    assert.equal(await page.locator(".cw-local-card").count(), 8);
     assert.equal(await page.locator(".cw-local-actions button:enabled").count(), 0);
     if (evidence) await page.screenshot({ path: evidence + "/linux-" + locale + ".png" });
     const mac = await fetch(base + "/api/local-model-test/mac", { method: "POST", headers });
     assert.ok(mac.ok);
     await reload.click();
     await includeOther.waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 6);
+    assert.equal(await page.locator(".cw-local-card").count(), 7);
     const search = page.getByRole("searchbox");
     const originalWidth = (await cards.first().boundingBox()).width;
+    await search.fill("Breeze");
+    assert.equal(await cards.count(), 1);
+    assert.match(await cards.innerText(), /Breeze-TTS-2/);
     await search.fill("Qwen3-ASR");
     const qwen = cards.filter({ hasText: "Qwen3-ASR-0.6B" });
     await qwen.getByText(zh ? "语音识别" : "Speech recognition", { exact: true }).waitFor();

@@ -33,7 +33,7 @@ def build_cuda_recipe(source):
     else:
         recipe['id'] += '-cuda'
         args = list(source['args'])
-        if source['operation'] != 'music':
+        if source['operation'] != 'music' and source['id'] != 'breeze-tts-2':
             args.extend(['--gpu-memory-utilization', '0.30'])
         if source['id'] == 'qwen3-asr-0.6b':
             args.extend(['--max-model-len', '16384', '--kv-cache-memory-bytes', '2147483648'])
@@ -44,7 +44,7 @@ def build_cuda_recipe(source):
 CATALOG = {
     'runtime': {'id': 'vLLM-Omni 0.35.0rc1 · vLLM 0.35.0'},
     'models': [build_cuda_recipe(item) for item in METAL['models'] if item['id'] in IMAGES or
-               item['id'] in {'moss-tts-nano', 'moss-transcribe-diarize', 'qwen3-asr-0.6b', 'yue2-3b'}],
+               item['id'] in {'moss-tts-nano', 'moss-transcribe-diarize', 'qwen3-asr-0.6b', 'yue2-3b', 'breeze-tts-2'}],
 }
 OFFLOAD = {'mode': 'layer', 'components': ['dit', 'text_encoder'],
            'layer_options': {'dit': {'weight_transfer': 'rank-local', 'resident_layers': 12}}}

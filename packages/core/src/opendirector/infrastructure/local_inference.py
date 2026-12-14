@@ -335,6 +335,11 @@ class LocalInferenceBackend:
             runtime = self.runtime_directory(recipe)
             python = runtime / 'bin/python'
             args.extend(['--deploy-config', str(runtime / 'deploy.yaml')])
+        elif recipe['modelId'] == 'BreezeBlue/Breeze-TTS-2':
+            if recipe.get('backend') != 'cuda':
+                env['TORCHDYNAMO_DISABLE'] = '1'
+                args.extend(['--deploy-config', str(RUNTIME_PROJECT / 'breeze_tts_2_mps.yaml')])
+            entrypoint = [str(WORKER.parent / 'local_breeze' / 'serve.py')]
         elif recipe.get('backend') == 'cuda':
             entrypoint = [str(self.runtime / 'bin/vllm')]
         elif recipe['id'] == 'qwen3-asr-0.6b':

@@ -20361,6 +20361,12 @@
             "title": "Connectionid",
             "type": "string"
           },
+          "autoRecordingId": {
+            "default": false,
+            "description": "Allows an editable local recording ID when consent is omitted.",
+            "title": "Autorecordingid",
+            "type": "boolean"
+          },
           "requiresTranscript": {
             "description": "Registered voice must have a reference transcript.",
             "title": "Requirestranscript",
@@ -42207,6 +42213,12 @@
             "minLength": 1,
             "title": "Connectionid",
             "type": "string"
+          },
+          "autoRecordingId": {
+            "default": false,
+            "description": "Allows an editable local recording ID when consent is omitted.",
+            "title": "Autorecordingid",
+            "type": "boolean"
           },
           "requiresTranscript": {
             "description": "Registered voice must have a reference transcript.",

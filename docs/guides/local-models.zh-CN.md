@@ -14,7 +14,7 @@
 
 服务账户从 `$HF_HOME/hub` 读取权重，显式指定的 `HF_HUB_CACHE` 优先。未配置时使用 `$XDG_CACHE_HOME/huggingface/hub` 或 `~/.cache/huggingface/hub`。将含 `ready.json` 的合并权重目录 `moss-image-sft-4step/` 和 `moss-image-base-4step/` 放在该缓存下。两款模型均默认开启 DLO 分层卸载。
 
-音频模型包含 MOSS-TTS-Nano（需 MOSS-Audio-Tokenizer-Nano）、MOSS-Transcribe-Diarize（带说话人和时间戳）、Qwen3-ASR-0.6B（纯文本）和 YuE2-3B（音乐生成，需 YuE2-Vae）。YuE2 使用 CUDA 运行环境自带的部署配置和指定版本的解码器快照。将[模型目录](../../packages/core/src/opendirector/domain/local-model-recipes.json)中指定版本的完整快照连同依赖放入同一缓存目录，沿用 `models--组织--模型/snapshots/版本号/` 结构。请确保服务账户可读，软链接指向的文件也需可读。单卡建议轮流启动模型。
+音频模型包含 Breeze-TTS-2（使用 CUDA 运行环境自带的部署配置）、MOSS-TTS-Nano（需 MOSS-Audio-Tokenizer-Nano）、MOSS-Transcribe-Diarize（带说话人和时间戳）、Qwen3-ASR-0.6B（纯文本）和 YuE2-3B（音乐生成，需 YuE2-Vae）。YuE2 使用 CUDA 运行环境自带的部署配置和指定版本的解码器快照。将[模型目录](../../packages/core/src/opendirector/domain/local-model-recipes.json)中指定版本的完整快照连同依赖放入同一缓存目录，沿用 `models--组织--模型/snapshots/版本号/` 结构。请确保服务账户可读，软链接指向的文件也需可读。单卡建议轮流启动模型。
 
 在 Windows x64 上打开 **MiniMax H3 Lite**，选择视频模式，检查设备并确认许可后下载。服务启动后，工作流会在执行时加载权重。详见[本地 H3](../development/local-h3-runtime.zh-CN.md)。
 
@@ -86,6 +86,16 @@ python -m opendirector_api.lan --address 192.168.1.10 --port 18000 \
 服务健康检查和目标模型身份检查通过后，应用自动登记连接。图片和 TTS 可以在
 现有媒体模型选择器中选择；未启动的条目可以从选择器启动，待就绪后选择。
 托管连接统一从“本地模型”页面管理。移除部署记录和连接时保留缓存权重。
+
+在 Apple Silicon 上的音频节点中选择 **Breeze-TTS-2**。模型自带音频分词器，
+下载量约 7.7 GB。使用前请阅读[模型许可](https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE)。
+保留默认音色即可朗读中文或英文。
+
+要克隆音色，打开**音色库**，在**我的音色**中选择**创建音色**。
+上传已获授权的录音，填写录音逐字稿和音色名称。名称不能使用 `default`。
+本地录音 ID 会自动填写，提交前可手动修改，也可点击**重新生成**仅更换编号。编号仅用于记录，不能代替授权。
+创建后，在**朗读文本**中输入新台词，点击**提交生成**。
+同一本地部署下的其他项目也能使用这个音色。删除音色后，请重新选择音色再生成。
 
 MOSS-TTS-Nano 还需要 MOSS-Audio-Tokenizer-Nano，两者一起下载。合成前请从
 现有音色库添加参考录音，并选择兼容音色。没有参考音频的 `default` 音色不满足要求。

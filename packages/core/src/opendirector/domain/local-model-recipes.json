@@ -126,6 +126,18 @@
       ]
     },
     {
+      "id": "breeze-tts-2",
+      "name": "Breeze-TTS-2",
+      "modelId": "BreezeBlue/Breeze-TTS-2",
+      "kind": "audio",
+      "operation": "tts",
+      "revision": "3e28c5151381a722f1d8661b4118c298caa77aa4",
+      "downloadBytes": 7683635994,
+      "experimental": true,
+      "referenceAudio": false,
+      "args": ["--omni"]
+    },
+    {
       "id": "qwen3-asr-0.6b",
       "name": "Qwen3-ASR-0.6B",
       "modelId": "Qwen/Qwen3-ASR-0.6B",
