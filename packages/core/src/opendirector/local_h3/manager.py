@@ -42,7 +42,7 @@ class LocalH3Manager:
     def catalog(self) -> dict:
         return catalog.catalog()
 
-    def hardware(self, capabilities=None) -> dict:
+    def hardware(self, capabilities: list[str] | tuple[str, ...] | None = None) -> dict[str, object]:
         return hardware.checks(capabilities, self.layout.root)
 
     @property
@@ -62,10 +62,8 @@ class LocalH3Manager:
     def uninstall(self, capabilities=None, *, models: bool = False,
                   framework: bool = False) -> InstallStatus:
         """Stop the runtime before deleting files it may have open."""
-        try:
-            self.supervisor.stop()
-        except Exception:
-            pass
+        self.supervisor.stop()
+        self.supervisor.require_stopped()
         return self.installer.uninstall(capabilities=capabilities, models=models,
                                         framework=framework)
 
@@ -80,10 +78,8 @@ class LocalH3Manager:
             return self.status()
         if current == target or current in target.parents:
             raise ValueError('安装路径不能位于当前安装目录内部。')
-        try:
-            self.supervisor.stop_all()
-        except Exception:
-            pass
+        self.supervisor.stop_all()
+        self.supervisor.require_stopped()
         if move and current.exists() and any(current.iterdir()):
             if target.exists() and any(target.iterdir()):
                 raise LocalH3Error('local_h3_path', detail='目标目录不为空，请选择空目录。')

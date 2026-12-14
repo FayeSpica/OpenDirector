@@ -1,7 +1,10 @@
 """Errors and English copy for the managed local H3 runtime."""
 from __future__ import annotations
 
+from opendirector.domain.providers.local_models import ERRORS
+
 LOCAL_H3_MESSAGES_ZH = {
+    'local_model_busy': ERRORS['local_model_busy'][0],
     'local_h3_platform': '本地 H3 运行时目前只支持 Windows x64。',
     'local_h3_space': '磁盘剩余空间不足，需要约 {needed} GB。',
     'local_h3_license': '安装会下载并运行 ComfyUI（GPL-3.0）与 MiniMax H3 权重，请先确认许可。',
@@ -18,6 +21,7 @@ LOCAL_H3_MESSAGES_ZH = {
 }
 
 LOCAL_H3_MESSAGES_EN = {
+    'local_model_busy': ERRORS['local_model_busy'][1],
     'local_h3_platform': 'The local H3 runtime only supports Windows x64.',
     'local_h3_space': 'Not enough free disk space; about {needed} GB is required.',
     'local_h3_license': 'Installing downloads and runs ComfyUI (GPL-3.0) and the MiniMax H3 weights. Confirm the license first.',

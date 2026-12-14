@@ -98,7 +98,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                 or any(config_id in ids for ids in creation_tools.model_jobs.values()))
     local_models = LocalModels(model_configs, local_inference_backend or LocalInferenceBackend(store.repository), busy=local_model_busy)
 
-    engines = LocalEngines(ComfyEngine(local_h3, local_models), OmniEngine(local_models))
+    comfy = ComfyEngine(local_h3, local_models)
+    engines = LocalEngines(comfy, OmniEngine(local_models))
     active_agents = {}
 
     @asynccontextmanager
@@ -137,12 +138,12 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     app.include_router(motion_routes(motion_generation, projects=creation_projects))
     app.include_router(library_routes(creation_projects))
     app.include_router(voice_routes(creation_generation.voices))
-    app.include_router(local_h3_routes(local_h3, model_configs))
+    app.include_router(local_h3_routes(comfy))
     app.include_router(local_model_routes(local_models, engines))
     app.include_router(example_routes)
     app.state.desktop_activity = lambda: dict(
         agents=len(active_agents), generations=sum(not job.future.done() for job in creation_generation.jobs.values()),
-        tools=sum(not job.done() for job in creation_tools.jobs.values()) + motion_web_render_manager.active_job_count() + len(local_models.tasks))
+        tools=sum(not job.done() for job in creation_tools.jobs.values()) + motion_web_render_manager.active_job_count() + len(local_models.tasks) + int(comfy.installing))
     app.state.local_engines = engines
     app.state.local_models = local_models
 

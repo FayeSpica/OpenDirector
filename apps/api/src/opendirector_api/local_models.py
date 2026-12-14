@@ -1,10 +1,20 @@
 from uuid import UUID
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from opendirector.application.providers.local_engines import LocalEngines
+from opendirector.application.providers.local_engines import ActionName, LocalAction, LocalEngines
 from opendirector.application.providers.local_models import LocalModels
+
+
+class ActionInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    action: ActionName
+    deploymentId: str | None = None
+    capabilities: list[str] = Field(default_factory=list)
+    acceptLicense: StrictBool = False
+    models: StrictBool = False
+    framework: StrictBool = False
 
 
 class DeploymentInput(BaseModel):
@@ -23,8 +33,14 @@ def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter
     async def deployment(recipe_id: str) -> dict[str, object]:
         return {'deployment': await engines.deployment(recipe_id)}
 
+    @router.post('/recipes/{recipe_id}/actions')
+    async def execute(recipe_id: str, value: ActionInput) -> dict[str, object]:
+        return await engines.execute(recipe_id, LocalAction(
+            action=value.action, deployment_id=value.deploymentId, capabilities=tuple(value.capabilities),
+            accept_license=value.acceptLicense, models=value.models, framework=value.framework))
+
     @router.get('')
-    async def status():
+    async def status() -> dict[str, object]:
         return service.status()
 
     @router.post('', status_code=202)

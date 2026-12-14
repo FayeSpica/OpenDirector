@@ -329,18 +329,26 @@ class Supervisor:
         raise LocalH3Error('local_h3_timeout', seconds=int(timeout))
 
     def stop(self, *, timeout: float = 30.0) -> bool:
-        current = self.running()
-        if current is None:
-            return False
-        pid = current.pid or _pid_on_port(current.port)
-        if not pid:
-            return False
-        _terminate(pid)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if not self.healthy(current.port, timeout=0.5):
-                break
-            time.sleep(0.5)
+        process = self._process
+        if process is not None and process.poll() is None:
+            _terminate(process.pid)
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                raise LocalH3Error('local_model_busy') from None
+        else:
+            current = self.running()
+            if current is None:
+                return False
+            pid = current.pid or _pid_on_port(current.port)
+            if not pid:
+                raise LocalH3Error('local_model_busy')
+            _terminate(pid)
+            deadline = time.monotonic() + timeout
+            while self.healthy(current.port, timeout=0.5):
+                if time.monotonic() >= deadline:
+                    raise LocalH3Error('local_model_busy')
+                time.sleep(0.5)
         self.layout.runtime_state.unlink(missing_ok=True)
         self._process = None
         return True
@@ -352,7 +360,7 @@ class Supervisor:
         if not pending:
             return 0
         stopped = 1 if self.stop() else 0
-        for pid in self._root_pids():
+        for pid in self._root_pids() or ():
             if pid == os.getpid():
                 continue
             _terminate(pid)
@@ -361,24 +369,33 @@ class Supervisor:
         self._process = None
         return stopped
 
-    def _root_pids(self) -> list[int]:
+    def require_stopped(self) -> None:
+        if self._process is not None and self._process.poll() is None:
+            raise LocalH3Error('local_model_busy')
+        pids = self._root_pids()
+        if pids is None or self.running() is not None or any(pid != os.getpid() for pid in pids):
+            raise LocalH3Error('local_model_busy')
+
+    def _root_pids(self) -> list[int] | None:
         """Process ids whose command line points at this root's ComfyUI entry."""
         if os.name != 'nt':
             output = _command_output(['pgrep', '-f', f'{self.layout.root}.*main.py'], timeout=10)
             return [int(value) for value in output.split() if value.isdigit()]
-        script = ("$root = $env:OPENDIRECTOR_H3_ROOT; "
+        script = ("$ErrorActionPreference = 'Stop'; $root = $env:OPENDIRECTOR_H3_ROOT; $ids = @("
                   "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
                   "Where-Object { $_.CommandLine -and "
                   "$_.CommandLine.IndexOf($root, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and "
                   "$_.CommandLine -like '*main.py*' } | "
-                  "Select-Object -ExpandProperty ProcessId | ConvertTo-Json -Compress")
+                  "Select-Object -ExpandProperty ProcessId); ConvertTo-Json -InputObject $ids -Compress")
         output = _command_output(['powershell', '-NoProfile', '-Command', script], timeout=20,
                                  env={**os.environ, 'OPENDIRECTOR_H3_ROOT': str(self.layout.root)})
         try:
-            value = json.loads(output.strip() or '[]')
-            return [int(value)] if isinstance(value, int) else [int(item) for item in value]
-        except (ValueError, TypeError):
-            return []
+            pids = json.loads(output)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(pids, list) or not all(type(pid) is int and pid > 0 for pid in pids):
+            return None
+        return pids
 
     def _watch_exit(self, process: subprocess.Popen) -> None:
         def watch() -> None:

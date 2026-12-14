@@ -13,9 +13,9 @@ from typing import Callable
 
 import httpx
 
-from opendirector.local_hardware import disk_free_bytes
 from opendirector.local_h3 import catalog, modelscope
 from opendirector.local_h3.errors import LocalH3Error
+from opendirector.local_hardware import disk_free_bytes
 
 TORCH_VERSION = '2.13.0+cu130'
 TORCHVISION_VERSION = '0.28.0+cu130'
@@ -266,15 +266,15 @@ class Installer:
             if weight_path.is_file():
                 weights_bytes += weight_path.stat().st_size
         enabled = self._enabled_capabilities()
-        installed = source_version == catalog.COMFYUI_VERSION and self.env_ready() and self.weights_ready(
-            capabilities, reference)
+        ready = {item.id: item.id in enabled and self.capability_ready(item.id, files)
+                 for item in catalog.CAPABILITIES}
+        available = not missing if capabilities or reference else any(ready.values())
+        installed = source_version == catalog.COMFYUI_VERSION and self.env_ready() and available
         return InstallStatus(installed=installed, root=str(self.layout.root),
                              platform_ok=sys.platform == 'win32', source_version=source_version,
                              env_ready=self.env_ready(), weights_ready=not missing,
                              weights_bytes=weights_bytes, missing=missing,
-                             capabilities={capability.id: self.capability_ready(capability.id, files)
-                                           and capability.id in enabled
-                                           for capability in catalog.CAPABILITIES},
+                             capabilities=ready,
                              running=running, port=port, pid=pid)
 
     def artifact_state(self) -> list[dict]:
@@ -304,7 +304,8 @@ class Installer:
         layout.ensure()
         enabled = self._enabled_capabilities()
         if framework:
-            shutil.rmtree(layout.root / 'runtime', ignore_errors=True)
+            if (layout.root / 'runtime').exists():
+                shutil.rmtree(layout.root / 'runtime')
             layout.runtime_state.unlink(missing_ok=True)
         if models:
             for artifact in catalog.artifacts_for(catalog.CAPABILITY_IDS):
