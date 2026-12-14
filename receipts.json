@@ -1,0 +1,62 @@
+[
+  {
+    "attempt": 1,
+    "http": 200,
+    "text": "Welcome to OpenDirector. This is a short transcription test.",
+    "segments": [
+      {
+        "type": "transcript.text.segment",
+        "id": "seg_0",
+        "start": 0.0,
+        "end": 3.76,
+        "text": "Welcome to OpenDirector. This is a short transcription test.",
+        "speaker": "S01"
+      }
+    ]
+  },
+  {
+    "attempt": 2,
+    "http": 200,
+    "text": "Welcome to OpenDirector. This is a short transcription test.",
+    "segments": [
+      {
+        "type": "transcript.text.segment",
+        "id": "seg_0",
+        "start": 0.0,
+        "end": 3.76,
+        "text": "Welcome to OpenDirector. This is a short transcription test.",
+        "speaker": "S01"
+      }
+    ]
+  },
+  {
+    "attempt": 3,
+    "http": 200,
+    "text": "Welcome to OpenDirector. This is a short transcription test.",
+    "segments": [
+      {
+        "type": "transcript.text.segment",
+        "id": "seg_0",
+        "start": 0.0,
+        "end": 3.76,
+        "text": "Welcome to OpenDirector. This is a short transcription test.",
+        "speaker": "S01"
+      }
+    ]
+  },
+  {
+    "attempt": 4,
+    "http": 200,
+    "text": "Welcome to OpenDirector. This is a short transcription test.",
+    "segments": [
+      {
+        "type": "transcript.text.segment",
+        "id": "seg_0",
+        "start": 0.0,
+        "end": 3.76,
+        "text": "Welcome to OpenDirector. This is a short transcription test.",
+        "speaker": "S01"
+      }
+    ]
+  }
+]
