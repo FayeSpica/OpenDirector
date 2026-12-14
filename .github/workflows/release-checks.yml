@@ -34,12 +34,19 @@ jobs:
         with:
           fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.event.before && github.event.before != '0000000000000000000000000000000000000000')) && '0' || '1' }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        id: python
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: requirements-static.txt
       - name: Install static tooling
         run: python -m pip install -r requirements-static.txt
+      - name: Restore pre-commit environments
+        id: hooks
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-ubuntu22.04-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('.pre-commit-config.yaml', 'requirements-static.txt') }}
       - name: Check static configuration
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -55,6 +62,12 @@ jobs:
           else
             python -m pre_commit run --all-files
           fi
+      - name: Save pre-commit environments
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.hooks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/pre-commit
+          key: ${{ steps.hooks.outputs.cache-primary-key }}
       - id: scope
         name: Select check scope / 判断检查范围
         env:
