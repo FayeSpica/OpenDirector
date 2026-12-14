@@ -860,3 +860,41 @@ def test_invalid_sft_adapter_blocks_launch(tmp_path, monkeypatch):
         assert error.value.code == 'local_model_start'
     finally:
         asyncio.run(backend.close())
+
+
+@pytest.mark.parametrize('index, enabled', [(0, True), (0, False), (1, True)])
+def test_sft_launcher_only_selects_distilled_service_for_opted_in_sft(tmp_path, monkeypatch, index, enabled):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
+    path = tmp_path / 'adapter.safetensors'
+    with path.open('wb') as file:
+        file.truncate(594633632)
+    if enabled:
+        monkeypatch.setenv('OPENDIRECTOR_MOSS_SFT_LORA', str(path))
+    else:
+        monkeypatch.delenv('OPENDIRECTOR_MOSS_SFT_LORA', raising=False)
+    backend = LocalInferenceBackend(tmp_path)
+    recipe = load_catalog()['models'][index]
+    snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    distilled = index == 0 and enabled
+
+    async def create(*args, env, **kwargs):
+        assert env.get('OPENDIRECTOR_MOSS_SFT_LORA') == (str(path) if distilled else None)
+        entry = args[args.index('serve') + 4:args.index(str(snapshot))]
+        if distilled:
+            assert Path(entry[0]).parts[-2:] == ('local_sft', 'serve.py')
+            assert entry[1:] == ('serve',)
+        else:
+            assert entry == ('-m', 'vllm_omni.entrypoints.cli.main', 'serve')
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout, returncode=None)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', create)
+    backend.open()
+    try:
+        process = asyncio.run(backend.launch(recipe, snapshot))
+        process.log.close()
+        assert process.distilled == distilled
+    finally:
+        asyncio.run(backend.close())

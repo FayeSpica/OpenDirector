@@ -300,6 +300,8 @@ class LocalInferenceBackend:
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
+        arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', str(snapshot),
+                     '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         adapter = os.environ.get('OPENDIRECTOR_MOSS_SFT_LORA')
         distilled = recipe['id'] == 'moss-image-sft' and bool(adapter)
         if distilled:
@@ -309,11 +311,7 @@ class LocalInferenceBackend:
                     log.write('OPENDIRECTOR_MOSS_SFT_LORA requires an absolute path to the pinned rank-64 adapter.\n')
                 raise local_error('local_model_start')
             env['OPENDIRECTOR_MOSS_SFT_LORA'] = str(path)
-            entrypoint = [str(WORKER.parent / 'local_sft' / 'serve.py')]
-        else:
-            entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
-        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
-                     '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
+            arguments[arguments.index('-m'):arguments.index('serve')] = [str(WORKER.parent / 'local_sft' / 'serve.py')]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)
