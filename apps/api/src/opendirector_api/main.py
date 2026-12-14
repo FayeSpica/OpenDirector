@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+import sqlite3
 from urllib.parse import urlparse
 from uuid import UUID
 
@@ -20,15 +21,17 @@ from opendirector.application.creation.creation_generation import CreationGenera
 from opendirector.application.creation.creation_pipeline import PipelineExecutor
 from opendirector.application.providers.model_catalog import ModelCatalog
 from opendirector.application.providers.model_availability import ModelAvailability
+from opendirector.application.providers.local_models import LocalModels
 from opendirector.application.preferences import Preferences
 from opendirector.application.prompt_optimization import PromptOptimization
 from opendirector.application.motion.motion_generation import MotionGeneration
 from opendirector.application.motion.motion_web_render import motion_web_render_manager
 from opendirector.application.media_tools.tool_tasks import ToolTasks
 from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
-from opendirector.infrastructure.local_projects import LocalProjects
+from opendirector.infrastructure.local_projects import LocalProjects, is_transient_sqlite_error
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
+from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.integrations.chat_completions import ChatCompletions
 from opendirector_api.creation import creation_routes, preview_until_disconnect
 from opendirector_api.agent import agent_routes
@@ -37,11 +40,12 @@ from opendirector_api.library import library_routes
 from opendirector_api.voices import voice_routes
 from opendirector_api.local_h3 import local_h3_routes
 from opendirector.local_h3.manager import LocalH3Manager
+from opendirector_api.local_models import local_model_routes
 from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
 from opendirector_api.localization import localized_error
 from opendirector_api.models import (ModelConfigInput, ModelConfigPublic, AgentModelTest,
-    ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
+    ToolModelConnection, ToolModelDiscovery, ModelCapabilityRequest, ModelDiscoveryRequest, ModelBatchInput,
     ToolTaskCreate, ToolPlacement, ImageSelectionCreate, AvailabilityRefresh, AvailabilityCatalog,
     ModelAvailability as ModelAvailabilityResponse, ModelStorage, ModelStoragePublic)
 
@@ -60,7 +64,7 @@ def model_options(value: ModelBatchInput):
 
 
 def create_app(store: LocalProjects | None = None, chat_provider=None, generation_provider=None, capability_probe=None,
-               *, desktop_updates=None) -> FastAPI:
+               *, local_inference_backend=None, desktop_updates=None) -> FastAPI:
     configure_runtime()
     repository = data_root()
     if store is None:
@@ -87,12 +91,19 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                 item['localRuntimeRunning'] = False
         return item
 
+    def local_model_busy(config_id):
+        return (bool(creation_generation.accepting) or bool(creation_tools.accepting)
+                or any(not job.future.done() and job.model_config_id == config_id for job in creation_generation.jobs.values())
+                or any(config_id in ids for ids in creation_tools.model_jobs.values()))
+    local_models = LocalModels(model_configs, local_inference_backend or LocalInferenceBackend(store.repository), busy=local_model_busy)
+
     active_agents = {}
 
     @asynccontextmanager
     async def lifespan(app):
-        await creation_generation.start()
+        await local_models.start()
         try:
+            await creation_generation.start()
             await creation_tools.start()
             await pipelines.start()
             yield
@@ -105,10 +116,15 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                 await pipelines.close()
                 await creation_tools.close()
             finally:
-                motion_web_render_manager.shutdown()
-                await creation_generation.close()
-                availability.probe.close()
-                await asyncio.to_thread(local_h3.shutdown)
+                try:
+                    motion_web_render_manager.shutdown()
+                    await creation_generation.close()
+                    availability.probe.close()
+                finally:
+                    try:
+                        await local_models.close()
+                    finally:
+                        await asyncio.to_thread(local_h3.shutdown)
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.8", lifespan=lifespan)
     app.include_router(update_routes(store.state_dir, desktop_updates))
@@ -120,10 +136,12 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     app.include_router(library_routes(creation_projects))
     app.include_router(voice_routes(creation_generation.voices))
     app.include_router(local_h3_routes(local_h3, model_configs))
+    app.include_router(local_model_routes(local_models))
     app.include_router(example_routes)
     app.state.desktop_activity = lambda: dict(
         agents=len(active_agents), generations=sum(not job.future.done() for job in creation_generation.jobs.values()),
-        tools=sum(not job.done() for job in creation_tools.jobs.values()) + motion_web_render_manager.active_job_count())
+        tools=sum(not job.done() for job in creation_tools.jobs.values()) + motion_web_render_manager.active_job_count() + len(local_models.tasks))
+    app.state.local_models = local_models
 
 
     @app.exception_handler(RequestValidationError)
@@ -206,6 +224,31 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
             headers={"Retry-After": "1"},
         )
 
+    @app.exception_handler(sqlite3.Error)
+    async def sqlite_error(request, error):
+        if is_transient_sqlite_error(error):
+            chinese = "项目存储正忙，请稍后重试。"
+            return JSONResponse(
+                {
+                    "detail": localized_error(
+                        request, chinese=chinese, status=409, code="storage_busy"
+                    ),
+                    "code": "storage_busy",
+                },
+                status_code=409,
+                headers={"Retry-After": "1"},
+            )
+        chinese = "项目目录数据库操作失败，请检查目录权限、磁盘空间及文件是否被占用；原有项目数据不会自动删除。"
+        return JSONResponse(
+            {
+                "detail": localized_error(
+                    request, chinese=chinese, status=503, code="catalog_storage_error"
+                ),
+                "code": "catalog_storage_error",
+            },
+            status_code=503,
+        )
+
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
         if request.url.path.startswith("/api/"):
@@ -254,7 +297,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.get("/api/model-configs", response_model=list[ModelConfigPublic])
     def list_model_configs():
-        return [local_runtime_state(dict(item)) for item in catalog.list()]
+        return local_models.annotate([local_runtime_state(dict(item)) for item in catalog.list()])
 
     @app.get('/api/model-configs/availability', response_model=AvailabilityCatalog)
     def model_availability():
@@ -289,18 +332,31 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.delete('/api/model-services/{config_id}', status_code=204)
     def delete_model_service(config_id: UUID):
+        local_models.unmanaged(str(config_id))
         catalog.delete_service(str(config_id))
 
     @app.post('/api/model-configs/batch', response_model=list[ModelConfigPublic])
     def save_model_batch(value: ModelBatchInput):
+        if value.configId:
+            local_models.unmanaged(str(value.configId))
         return catalog.save_many(value.kind, value.url, value.modelIds, value.apiKey.get_secret_value(),
                                  str(value.configId) if value.configId else None, connection_type=value.connectionType,
                                  protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode, video_adapter=value.videoAdapter,
                                  video_capabilities=video_capabilities(value), input_modalities=value.inputModalities,
-                                 model_options=model_options(value),
+                                 model_options=model_options(value), append_only=value.appendOnly,
                                  capabilities_supplied='videoCapabilities' in value.model_fields_set, capability_auto_check=value.capabilityAutoCheck,
                                  next_labs_token=value.nextLabsToken.get_secret_value() if value.nextLabsToken is not None else None,
                                  storage=value.storage.model_dump() if value.storage is not None else None)
+
+    @app.post('/api/model-configs/connect-tool', response_model=ModelConfigPublic)
+    async def connect_tool_model(value: ToolModelConnection):
+        return await catalog.connect_tool(value.capability, value.modelId, value.url, value.apiKey.get_secret_value(),
+                                          str(value.configId) if value.configId else None)
+
+    @app.post('/api/model-configs/discover-tool')
+    async def discover_tool_models(value: ToolModelDiscovery):
+        return await catalog.discover_tool(value.capabilities, value.url, value.apiKey.get_secret_value(),
+                                           str(value.configId) if value.configId else None)
 
     @app.post('/api/model-configs/discover')
     async def discover_models(value: ModelDiscoveryRequest):
@@ -335,6 +391,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.patch("/api/model-configs/{config_id}", response_model=ModelConfigPublic)
     def update_model_config(config_id: UUID, value: ModelConfigInput):
+        local_models.unmanaged(str(config_id))
         return catalog.save(value.kind, value.url, value.modelId, value.apiKey.get_secret_value(), str(config_id), connection_type=value.connectionType, protocol=value.protocol, auth_mode=value.authMode, proxy_mode=value.proxyMode,
                             video_adapter=value.videoAdapter, video_capabilities=video_capabilities(value),
                             capabilities_supplied='videoCapabilities' in value.model_fields_set, input_modalities=value.inputModalities,
@@ -343,6 +400,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.delete("/api/model-configs/{config_id}", status_code=204)
     def delete_model_config(config_id: UUID):
+        local_models.unmanaged(str(config_id))
         catalog.delete(str(config_id))
 
     @app.get('/api/tools')

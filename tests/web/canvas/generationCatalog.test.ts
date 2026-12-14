@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNode } from "../../../apps/web/src/features/providers/model.ts";
+import { createNode, type GenerationSettings } from "../../../apps/web/src/features/providers/model.ts";
 import {
   h3FrameCount,
   changeGenerationSettings,
@@ -10,6 +10,7 @@ import {
   generationModelsFor,
   generationReferenceIssue,
   observedGenerationPrice,
+  outputVideoNeedsStorage,
 } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
 
 const image = () =>
@@ -298,4 +299,33 @@ test("H3 output preview matches upward frame alignment and round-to-even ties", 
   for (const [seconds, frames] of [[4, 107], [107 / 24, 107], [4.5, 124], [5, 124], [15, 362], [124.5 / 24, 124]]) {
     assert.equal(h3FrameCount(seconds), frames);
   }
+});
+
+test("audio task switches leave no dubbing-only fields behind", () => {
+  const dubbing: GenerationSettings = {
+    ...generationDefaults("audio"),
+    audioTask: "dubbing",
+    targetLanguage: "it",
+    sourceLanguage: "en",
+    generateSubtitles: false,
+  };
+  const speech = changeGenerationSettings(dubbing, { audioTask: "text2audio" });
+  assert.equal(speech.targetLanguage, undefined);
+  assert.equal(speech.sourceLanguage, undefined);
+  assert.equal(speech.generateSubtitles, undefined);
+  assert.equal(
+    changeGenerationSettings(speech, { audioTask: "separation" }).outputVideo,
+    undefined,
+  );
+  const back = changeGenerationSettings(speech, { audioTask: "dubbing" });
+  assert.equal(back.targetLanguage, "en");
+});
+
+test("output video storage gate blocks only an enabled output with missing storage", () => {
+  assert.equal(outputVideoNeedsStorage(true, true, false), true);
+  assert.equal(outputVideoNeedsStorage(true, false, false), false);
+  assert.equal(outputVideoNeedsStorage(true, undefined, false), false);
+  assert.equal(outputVideoNeedsStorage(true, true, true), false);
+  assert.equal(outputVideoNeedsStorage(true, true, undefined), false);
+  assert.equal(outputVideoNeedsStorage(false, true, false), false);
 });

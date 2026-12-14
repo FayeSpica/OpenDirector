@@ -78,7 +78,7 @@ test("music and first-last visibility stay unchanged, and mentions stay off in r
   assert.equal(frames.showReadingContextNote, false);
 });
 
-test("image and video panels still show the manager and mention control", () => {
+test("image and video panels show the manager, and mentions only with connections", () => {
   const image = composerReferenceVisibility({
     firstLast: false,
     reading: false,
@@ -103,5 +103,5 @@ test("image and video panels still show the manager and mention control", () => 
   });
   assert.equal(video.showStrip, true);
   assert.equal(video.showEmptyAdd, true);
-  assert.equal(video.showMention, true);
+  assert.equal(video.showMention, false);
 });

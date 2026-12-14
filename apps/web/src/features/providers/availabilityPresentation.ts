@@ -2,6 +2,7 @@ import {
   availabilityProfile,
   availabilityReason,
   currentAvailability,
+  queryFailureReason,
   type ModelAvailability,
   type OperationAvailability,
 } from "../../backend/availability.ts";
@@ -39,6 +40,16 @@ export function availabilityNotice(
     : null;
 }
 
+export function presentedAvailability(
+  value: ModelAvailability | null | undefined,
+) {
+  if (!value) return { value: null, notice: "not_checked" };
+  const notice = availabilityNotice(value);
+  if (queryFailureReason(value) !== null) return { value, notice };
+  const current = currentAvailability(value);
+  return { value: current, notice: availabilityNotice(current) };
+}
+
 export function availabilityRow(
   item: OperationAvailability,
   notice: string | null,
@@ -70,8 +81,10 @@ export function availabilitySummary(
   value?: ModelAvailability | null,
 ): string | undefined {
   if (!value) return undefined;
-  const current = currentAvailability(value);
-  const notice = availabilityNotice(current);
+  const presented = presentedAvailability(value);
+  const current = presented.value;
+  if (!current) return undefined;
+  const notice = presented.notice;
   if (notice) return availabilityReason(notice);
   const details = current.operations
     .filter((item) => item.status !== "available")

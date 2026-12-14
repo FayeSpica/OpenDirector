@@ -639,9 +639,9 @@ export class CreationClient {
       this.mediaListeners.delete(listener);
     };
   }
-  thumbnailUrl(assetId: string, signal?: AbortSignal, kind: "image" | "video" = "image") {
+  thumbnailUrl(assetId: string, signal?: AbortSignal, kind: "image" | "video" | "canvas" = "image") {
     signal?.throwIfAborted();
-    const rendition = kind === "video" ? "preview" : "thumbnail";
+    const rendition = kind === "canvas" ? "canvas-thumbnail" : kind === "video" ? "preview" : "thumbnail";
     const key = `${rendition}:${assetId}`;
     let pending = this.media.get(key);
     if (!pending) {

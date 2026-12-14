@@ -13,6 +13,7 @@ import { TooltipButton } from "./TooltipButton";
 import { CANVAS_CREATION_TOOLS } from "../media-tools/creationTools";
 import type { CanvasNodeKind } from "../providers/model";
 import { useT } from "../../i18n/I18nProvider";
+import { shortcutKeys } from "./shortcuts";
 import "./canvas-creation-menu.css";
 
 function menuKeys(event: KeyboardEvent<HTMLDivElement>) {
@@ -228,9 +229,9 @@ export function CanvasCreationMenu({
       ? () => run(actions.onImportUrl!)
       : undefined,
   };
-  const shortcuts = navigator.platform.includes("Mac")
-    ? ["⌘V", "⌘⇧Z", "⌘Z"]
-    : ["Ctrl+V", "Ctrl+Shift+Z", "Ctrl+Z"];
+  const shortcuts = (["paste", "redo", "undo"] as const).map((id) =>
+    shortcutKeys(id),
+  );
   const shell = (content: ReactNode) => (
     <div ref={root} onPointerLeave={scheduleClose} onPointerEnter={cancelClose}>
       <CanvasContextMenu

@@ -182,8 +182,19 @@ for a video that promises sound. For an adoption claim, show the adopted
 asset or project result. For any performance claim, include comparable
 before-and-after measurements and the workload.
 
-Use attachments or links reviewers can open. Identify the tested commit,
-the reproduction steps or run inputs, and the result each artifact shows.
+Show the main result in the PR body. Embed images, compare before and
+after when available, and put performance measurements in a table.
+Prefer inline playback for recordings. If GitHub cannot play a video
+inline, show a key frame and link to the full recording. Explain any
+link-only fallback. Keep all required originals accessible to reviewers.
+
+During both author self-review and independent review, check that previews
+render and recordings play where supported. Report anything you could
+not verify. Flag avoidable link-only presentation separately from missing
+evidence.
+
+Identify the tested commit, the steps or run inputs, and the result each
+artifact shows.
 Label fixtures and model doubles. Verify real-provider claims against
 outputs and receipts from that provider and model. Require these artifacts
 alongside applicable tests and CI. The

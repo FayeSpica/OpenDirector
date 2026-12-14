@@ -7,6 +7,8 @@ import { isGenerationModel } from "../../backend/rules";
 import type { ModelSelections } from "../../backend/chat";
 import { useT } from "../../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../../i18n/types.ts";
+import { errorMessage } from "../../backend/api.ts";
+import { deploymentBusy } from "../../backend/localModels.ts";
 
 // Preserve OpenDirector's keyboard-accessible model and thinking pickers.
 const MODEL_KINDS = [
@@ -29,6 +31,7 @@ function modelOptions(models: ModelConfig[], kind: ModelKind) {
     return {
       id: model.id,
       modelId: model.modelId,
+      localDeployment: model.localDeployment,
       label: duplicate ? `${model.modelId} · ${host}` : model.modelId,
       description: [modelDescription(model), host].filter(Boolean).join(" · "),
     };
@@ -47,6 +50,7 @@ export function ModelPicker({
   onConfigure,
   disabled,
   includeAgent = true,
+  onStartLocal,
 }: {
   models: ModelConfig[];
   selections: ModelSelections;
@@ -54,10 +58,15 @@ export function ModelPicker({
   onConfigure: (kind: AssistantKind) => void;
   disabled: boolean;
   includeAgent?: boolean;
+  onStartLocal?: (deploymentId: string) => Promise<void>;
 }) {
   const t = useT();
-  const kinds = includeAgent ? MODEL_KINDS : MODEL_KINDS.filter(item => item.id !== "agent");
+  const kinds = includeAgent
+    ? MODEL_KINDS
+    : MODEL_KINDS.filter((item) => item.id !== "agent");
   const [open, setOpen] = useState(false);
+  const [localError, setLocalError] = useState("");
+  const [starting, setStarting] = useState<string | null>(null);
   const [selection, setKind] = useState<AssistantKind>("agent");
   const kind = !includeAgent && selection === "agent" ? "image" : selection;
   const root = useRef<HTMLDivElement>(null);
@@ -165,10 +174,14 @@ export function ModelPicker({
         disabled={disabled}
         aria-label={t("assistant.modelPicker.aria", {
           name: includeAgent
-            ? agent?.label ?? t("assistant.modelPicker.unconfiguredAgent")
+            ? (agent?.label ?? t("assistant.modelPicker.unconfiguredAgent"))
             : t("assistant.modelPicker.mediaModels"),
         })}
-        title={includeAgent ? t("assistant.modelPicker.chooseHint") : t("assistant.modelPicker.chooseMediaHint")}
+        title={
+          includeAgent
+            ? t("assistant.modelPicker.chooseHint")
+            : t("assistant.modelPicker.chooseMediaHint")
+        }
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -183,7 +196,7 @@ export function ModelPicker({
         <Icon name="cube" />
         <span>
           {includeAgent
-            ? agent?.label ?? t("assistant.modelPicker.choose")
+            ? (agent?.label ?? t("assistant.modelPicker.choose"))
             : t("assistant.modelPicker.mediaModels")}
         </span>
         <Icon name="chevron" />
@@ -244,9 +257,18 @@ export function ModelPicker({
             role="tabpanel"
             aria-labelledby={`${id}-${kind}`}
           >
+            {localError && (
+              <p role="alert" className="cw-model-feedback">
+                {localError}
+              </p>
+            )}
             {options.length === 0 ? (
               <div className="model-picker-empty">
-                <p>{t("assistant.modelPicker.empty", { kind: t(category.labelKey) })}</p>
+                <p>
+                  {t("assistant.modelPicker.empty", {
+                    kind: t(category.labelKey),
+                  })}
+                </p>
                 <button
                   type="button"
                   className="secondary-button"
@@ -258,7 +280,9 @@ export function ModelPicker({
             ) : (
               <div
                 role="listbox"
-                aria-label={t("assistant.modelPicker.listAria", { kind: t(category.labelKey) })}
+                aria-label={t("assistant.modelPicker.listAria", {
+                  kind: t(category.labelKey),
+                })}
                 onKeyDown={optionKeys}
               >
                 {options.map((option, index) => (
@@ -268,8 +292,30 @@ export function ModelPicker({
                     role="option"
                     aria-label={option.label}
                     aria-selected={selections[kind] === option.id}
+                    disabled={
+                      starting === option.id ||
+                      Boolean(
+                        option.localDeployment &&
+                        deploymentBusy(option.localDeployment.state),
+                      )
+                    }
                     tabIndex={index === focusIndex ? 0 : -1}
                     onClick={() => {
+                      if (
+                        option.localDeployment &&
+                        option.localDeployment.state !== "ready"
+                      ) {
+                        if (!onStartLocal) {
+                          configure();
+                          return;
+                        }
+                        setLocalError("");
+                        setStarting(option.id);
+                        void onStartLocal(option.localDeployment.id)
+                          .catch((error) => setLocalError(errorMessage(error)))
+                          .finally(() => setStarting(null));
+                        return;
+                      }
                       onChange(kind, option.id);
                       close();
                     }}
@@ -278,8 +324,22 @@ export function ModelPicker({
                       <ModelLogo modelId={option.modelId} />
                     </span>
                     <span className="model-picker-copy">
-                      <strong>{option.label}</strong>
-                      <small>{option.description}</small>
+                      <strong>
+                        {option.label}
+                        {option.localDeployment
+                          ? ` · ${t("localModels.localBadge")}`
+                          : ""}
+                      </strong>
+                      <small>
+                        {option.localDeployment
+                          ? t(
+                              option.localDeployment.state === "stopped" ||
+                                option.localDeployment.state === "failed"
+                                ? "localModels.startFromSettings"
+                                : `localModels.state.${option.localDeployment.state}`,
+                            )
+                          : option.description}
+                      </small>
                     </span>
                     {selections[kind] === option.id && <Icon name="check" />}
                   </button>

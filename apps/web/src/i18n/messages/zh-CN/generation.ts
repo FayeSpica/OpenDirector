@@ -54,7 +54,8 @@ export const generation = {
   "generation.preset.description.multi-camera":
     "以正面、左前方、右前方和俯视四个机位呈现同一场景。可上传参考图，也可用文字描述主体与环境。",
   "generation.preset.description.recommendedRatio": "推荐画面比例 {ratio}。",
-  "generation.preset.description.faceEmphasis": "人物正视图和侧视图的五官会留在画面外，以强调正脸特写。",
+  "generation.preset.description.faceEmphasis":
+    "人物正视图和侧视图的五官会留在画面外，以强调正脸特写。",
   "generation.preset.faceEmphasis": "脸部强调",
   "generation.preset.labelWithEmphasis": "{preset}（{emphasis}）",
   "generation.preset.faceEmphasisHint":
@@ -91,21 +92,54 @@ export const generation = {
   "generation.audioTask.text2audio": "语音生成",
   "generation.audioTask.dubbing": "视频重配音",
   "generation.audioTask.separation": "分轨",
+  "generation.separation.hint":
+    "分轨会输出 3 条音轨：人声分轨（节点主输出）、伴奏分轨和混合原声。接入一段「人声 + 伴奏」的混音即可拆分，例如带人声和马林巴的音频。",
+  "generation.text2audio.tav2aHint":
+    "提示词含引号台词时会逐字朗读：视频不再参与语音生成（避免为贴合画面重复或改写台词），只用于输出可播放成片；样音仍决定音色。需要参考画面节奏时，请去掉引号或改用声音设计描述。",
   "generation.audioTask.reference": "音色参考",
   "generation.outputVideo": "生成可播放的配音成片",
+  "generation.outputVideo.short": "输出成片",
+  "generation.outputVideo.hint":
+    "把配音合成到视频里，输出可播放的成片；关闭时只输出音频。",
+  "generation.outputVideo.storageRequired":
+    "合成输出成片需要配置对象存储；请先在服务设置中配置，或关闭此选项。",
   "generation.field.seedVoicePlaceholder": "默认音色，或选择预置/自有音色 ID",
   "generation.voice.seed.zh_female_vv_uranus_bigtts": "Vivi（中文女声）",
   "generation.voice.seed.zh_female_xiaohe_uranus_bigtts": "小何（中文女声）",
   "generation.voice.seed.zh_male_m191_uranus_bigtts": "云舟（中文男声）",
   "generation.voice.seed.zh_male_liufei_uranus_bigtts": "刘飞（中文男声）",
-  "generation.voice.seed.zh_female_shuangkuaisisi_uranus_bigtts": "爽快思思（中文女声）",
-  "generation.voice.seed.zh_female_tianmeitaozi_uranus_bigtts": "甜美桃子（中文女声）",
+  "generation.voice.seed.zh_female_shuangkuaisisi_uranus_bigtts":
+    "爽快思思（中文女声）",
+  "generation.voice.seed.zh_female_tianmeitaozi_uranus_bigtts":
+    "甜美桃子（中文女声）",
+  "generation.dubbing.options": "翻配设置",
   "generation.dubbing.targetLanguage": "目标语言",
   "generation.dubbing.targetLanguagePlaceholder": "选择配音语言",
   "generation.dubbing.sourceLanguage": "原始语言",
   "generation.dubbing.sourceLanguagePlaceholder": "自动检测",
-  "generation.dubbing.subtitle": "字幕文件",
-  "generation.dubbing.subtitlePlaceholder": "从视频识别",
+  "generation.dubbing.resultSubtitle": "结果字幕",
+  "generation.dubbing.resultSubtitleOn": "生成目标语言字幕",
+  "generation.dubbing.resultSubtitleOff": "不生成字幕",
+  "generation.dubbing.resultSubtitleHint":
+    "成片会附带「{language}」字幕文件，可在播放器中选择显示或隐藏。",
+  "generation.dubbing.resultSubtitleOffHint":
+    "成片不含字幕文件；视频画面里原有的字幕不会被去除。",
+  "generation.dubbing.audioReferenceConflict":
+    "视频重配音会沿用原片音色，不能叠加参考音频。如需按样音重新配音，请改为“语音生成”。",
+  "generation.dubbing.useText2Audio": "改为语音生成",
+  "generation.dubbing.sourceNote":
+    "台词取自原视频音频，自动翻译为「{language}」；视频画面中已有的字幕不会被去除。",
+  "generation.videoLink.options": "视频链接",
+  "generation.videoLink.placeholder": "粘贴视频直链或 B 站等公开视频页面",
+  "generation.videoLink.hint":
+    "直链由方舟直接读取；B 站、YouTube 等网页会先由服务端下载并转存到对象存储，使用前需配置对象存储。内网或本地文件请改用连接的视频素材。",
+  "generation.videoLink.requireSource":
+    "翻配和可播放成片需要一段视频：可连接视频素材，或在这里粘贴公开链接。",
+  "generation.videoLink.connected":
+    "已连接视频素材，当前以连接的视频为准；链接已保留，移除视频后自动恢复。",
+  "generation.videoLink.apply": "使用链接",
+  "generation.videoLink.clear": "清除链接",
+  "generation.videoLink.invalid": "请输入 http(s) 开头的公开视频链接。",
   "generation.language.zh": "中文",
   "generation.language.en": "英语",
   "generation.language.ja": "日语",
@@ -155,6 +189,13 @@ export const generation = {
   "generation.field.durationUnverified": "该模型普通生成的时长范围尚未核实",
   "generation.field.voice": "服务音色",
   "generation.field.defaultVoice": "默认音色",
+  "generation.field.seedVoice": "音色库",
+  "generation.field.defaultVoiceAuto": "未指定（模型自选）",
+  "generation.field.defaultVoiceChoice": "模型自选（默认）",
+  "generation.field.customVoice": "自定义音色：{id}",
+  "generation.voice.libraryChoice": "从音色库选择…",
+  "generation.field.seedVoiceHint":
+    "未选择音色时，模型会按台词自动分配音色，男女声可能不同；选择一个固定音色即可稳定复现。",
   "generation.field.requiredVoiceId": "音色 ID（必填）",
   "generation.field.voiceIdPlaceholder": "请输入音色 ID",
   "generation.field.mossVoiceHelp":
@@ -214,7 +255,8 @@ export const generation = {
   "generation.lyricsReferencePlaceholder":
     "歌词（可选，留空生成纯音乐）。按参照音乐的段落和乐句填写，段落标签单独成一行，例如：\n[verse]\n雨落在窗前\n[chorus]\n说不出的话，让旋律回答",
 
-  "generation.keyframes.title": "指定帧：给图片填一个时间，生成的视频会在那一刻出现这个画面",
+  "generation.keyframes.title":
+    "指定帧：给图片填一个时间，生成的视频会在那一刻出现这个画面",
   "generation.keyframes.placeholder": "不指定",
   "generation.keyframes.unit": "秒",
   "generation.keyframes.untitled": "未命名图片",
@@ -240,6 +282,9 @@ export const generation = {
   "generation.reference.addMusic": "添加参照音乐",
   "generation.reference.connected": "引用已连接节点",
   "generation.reference.upload": "上传节点参考",
+  "generation.reference.uploading": "正在上传参考素材…",
+  "generation.reference.dubbingUpload":
+    "视频重配音已使用连接的原视频，不能再添加参考素材。如需更换原视频，请先移除当前视频。字幕取自原视频音频，默认在成片中附上目标语言字幕。",
   "generation.reference.title": "{role}：{title}",
   "generation.reference.readingContext":
     "文本朗读不把这些参考作为模型输入，仍可查看或移除。",

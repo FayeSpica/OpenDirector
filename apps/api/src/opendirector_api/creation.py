@@ -468,7 +468,13 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
 
     @router.get('/projects/{project_id}/assets/{asset_id}/thumbnail')
     def thumbnail(project_id: UUID, asset_id: UUID):
-        value, asset = assets.thumbnail(project_id, asset_id)
+        return thumbnail_response(*assets.thumbnail(project_id, asset_id))
+
+    @router.get('/projects/{project_id}/assets/{asset_id}/canvas-thumbnail')
+    def canvas_thumbnail(project_id: UUID, asset_id: UUID):
+        return thumbnail_response(*assets.canvas_thumbnail(project_id, asset_id))
+
+    def thumbnail_response(value, asset):
         return Response(value, media_type='image/webp', headers={
             'Cache-Control': 'private, no-cache', 'ETag': '"thumbnail-' + asset.fingerprint + '"',
             'X-Content-Type-Options': 'nosniff'})

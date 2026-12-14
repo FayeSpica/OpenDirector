@@ -308,3 +308,34 @@ test("invalid JSON and pre-cancelled reads do not retry", async () => {
   );
   assert.equal(calls, 1);
 });
+
+test("a queued transcription keeps its text target through polling and only loads the transcript", async (t) => {
+  browser(t);
+  const projectId = crypto.randomUUID();
+  const transcription = {
+    ...task,
+    tool: "audio-transcribe",
+    canvas: { ...task.canvas, targetKind: "text" },
+    createdAt: "2026-12-13T07:00:00Z",
+  };
+  let response = { ...transcription, status: "queued", outputs: [] as unknown[] };
+  const readsSeen: string[] = [];
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/tool-tasks")) return Response.json({ tasks: [response] });
+    readsSeen.push(String(url));
+    return new Response(new Blob(["Hello"], { type: "text/plain" }));
+  };
+  const waiting = await toolHistoryJobs(projectId, [], reads);
+  assert.equal(waiting[0]?.activityPhase, "queued");
+  assert.equal(waiting[0]?.targetNodeId, "result");
+  response = { ...response, status: "succeeded", outputs: [
+    { id: "transcript", kind: "text", title: "Transcript", canvasItemId: "result" },
+    { id: "segments", kind: "text", title: "Segments", canvasItemId: null },
+  ] };
+  const completed = await toolHistoryJobs(projectId, waiting, reads);
+  assert.deepEqual(completed[0]?.toolTask?.outputIds, ["result"]);
+  assert.deepEqual(completed[0]?.outputs, [
+    { kind: "text", text: "Hello", title: "Transcript", assetId: "transcript" },
+  ]);
+  assert.deepEqual(readsSeen, [`/api/creation/projects/${projectId}/assets/transcript/content`]);
+});

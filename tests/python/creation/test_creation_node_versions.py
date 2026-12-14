@@ -10,6 +10,7 @@ from opendirector.application.creation.creation_history import CreationHistory
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.generation import GenerationError, GenerationFailure
 from opendirector.infrastructure.creation_projects import object_index
+from project_paths import project_dir
 from test_creation_canvas_service import project, media, send, text_material, ver
 from test_creation_generation_service import Provider, runtime, configure, anyio_backend
 
@@ -101,6 +102,65 @@ async def test_stopping_unknown_submission_unblocks_apply_without_discarding_res
 
 
 @pytest.mark.anyio
+async def test_terminal_input_failure_does_not_block_apply(project):
+    store, pid, session = project
+    _, _, target, _, _, output, _ = await generated(project)
+
+    class RejectedInput(Provider):
+        async def generate(self, config, task, submitted):
+            self.calls.append(task)
+            raise GenerationError(GenerationFailure(category='input', stage='submit',
+                message='视频下载失败，请确认链接公开且可下载。', suggestion='请检查链接'))
+
+    provider = RejectedInput()
+    runner, _ = runtime(project, provider)
+    before = store.snapshot(pid)
+    spec = before.generationSpecs[-1]
+    submit = parse_command(dict(commandId=uuid4(), projectId=pid, type='generation.submit',
+        expectedVersions=versions(before),
+        payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=target.id)))
+    try:
+        assert (await runner.execute(submit, session=session)).status == 'accepted'
+        await asyncio.gather(*(job.future for job in list(runner.jobs.values())))
+        failed = store.snapshot(pid).jobs[-1]
+        assert failed.status == 'failed' and failed.recovery == 'review'
+        assert failed.externalTaskId is None and not failed.resumeAllowed
+        history = CreationHistory(store)
+        assert history.node_versions(pid, target.id)['blockingJobIds'] == []
+        assert apply(store, pid, session, target, output)[1].status == 'applied'
+    finally:
+        await runner.close()
+
+
+def test_blocking_jobs_keep_in_flight_and_unknown_remote_work_only():
+    from types import SimpleNamespace
+    from opendirector.application.creation.creation_node_versions import blocking_version_jobs
+
+    def job(job_id, **overrides):
+        fields = dict(id=job_id, originItemId='item', status='failed', cancelRequested=False,
+            recovery='review', externalTaskId=None, resumeAllowed=False,
+            errorDetails=SimpleNamespace(category='input'),
+            inputSnapshot=SimpleNamespace(spec=SimpleNamespace(id='another-spec')))
+        fields.update(overrides)
+        return SimpleNamespace(**fields)
+
+    snapshot = SimpleNamespace(jobs=[
+        job('queued', status='queued'),
+        job('running', status='running'),
+        job('input-failure'),
+        job('download-failure', recovery='download', resumeAllowed=True),
+        job('unknown', errorDetails=SimpleNamespace(category='submission_unknown')),
+        job('remote', recovery='remote', externalTaskId='task-1'),
+        job('stopped-unknown', errorDetails=SimpleNamespace(category='submission_unknown'),
+            cancelRequested=True),
+        job('foreign', originItemId='another-item'),
+    ])
+    item = SimpleNamespace(id='item',
+        binding=SimpleNamespace(role='empty', objectRef=None, draftSpec=None))
+    assert blocking_version_jobs(snapshot, item) == ['queued', 'running', 'unknown', 'remote']
+
+
+@pytest.mark.anyio
 async def test_full_apply_uses_actual_inputs_with_hidden_follow_sources_and_atomic_undo_redo(project):
     store, pid, session = project
     source, original, target, spec, ref_id, output, _ = await generated(project)
@@ -143,7 +203,7 @@ async def test_pin_apply_uses_frozen_assets_and_rejects_tampering_without_partia
     state = store.snapshot(pid)
     assert state.references[0].binding == 'pinned'
     assert resolved_inputs(state, spec.id)[0].asset.assetId == original.id
-    (store.root / 'Unified' / original.path).write_bytes(b'tampered')
+    (project_dir(store, pid) / original.path).write_bytes(b'tampered')
     _, receipt = apply(store, pid, session, target, output, 'pinned')
     assert receipt.status == 'rejected'
     assert store.snapshot(pid) == state
@@ -432,7 +492,7 @@ def test_listing_and_counts_load_history_once_and_recheck_changed_files(project,
     history.version_counts(pid)
     assert len(calls) == 1
     # A warm verification cache cannot hide replacement or missing media.
-    path = store.root / 'Unified' / first.path
+    path = project_dir(store, pid) / first.path
     path.write_bytes(b'changed')
     calls.clear()
     listing = history.node_versions(pid, node.id)

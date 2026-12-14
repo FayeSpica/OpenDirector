@@ -40,6 +40,7 @@ export type CanvasToolId =
   | "video-blockout"
   | "extract-audio"
   | "audio-separation"
+  | "audio-transcribe"
   | "video-trim"
   | "audio-trim"
   | "video-frame-capture"
@@ -123,6 +124,20 @@ const prompt: ToolField = {
   type: "textarea",
   default: "",
 };
+const modelCapabilities = new Map([
+  ["imageModelConfigId", "image.edit"],
+  ["transcriptionModelConfigId", "audio.transcribe"],
+]);
+
+export function toolModelConfigIds(task: CanvasToolTask) {
+  const key = task.tool === "audio-transcribe"
+    ? "transcriptionModelConfigId"
+    : "imageModelConfigId";
+  const id = task.parameters[key];
+  return typeof id === "string" && id ? { [modelCapabilities.get(key)!]: id } : undefined;
+}
+
+const modelLabel = "模型";
 const dynamic = (key: string, label: string): ToolField => ({
   key,
   label,
@@ -212,7 +227,7 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
     "智能改图",
     "通过提示词与标记修改图像；绘图工具受模型能力限制。",
     [
-      dynamic("imageModelConfigId", "模型"),
+      dynamic("imageModelConfigId", modelLabel),
       prompt,
       choice("resolution", "清晰度", ["2K"]),
     ],
@@ -309,7 +324,7 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
     "720 全景",
     "从单张图片生成 2:1 全景；模型和清晰度由服务提供。",
     [
-      dynamic("imageModelConfigId", "模型"),
+      dynamic("imageModelConfigId", modelLabel),
       dynamic("resolution", "清晰度"),
       prompt,
     ],
@@ -457,7 +472,15 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
     "video-structure-reference",
     "结构参考",
     "去除外观，只保留原片的动作、时序、机位和场景结构，作为以相同动作、节奏和机位重新生成视频的参考：场景为灰色浮雕，跟踪到的对象各用一种纯色。输出 480P / 720P、与原片逐帧对齐的结构参考视频，素材最长 30 秒；需要接入视频跟踪和深度模型。",
-    [choice("resolution", "清晰度", ["480P", "720P"])],
+    [
+      choice(
+        "output",
+        translate("zh-CN", "tools.videoEditor.structureReference.output"),
+        ["structure", "subject-depth"],
+        "structure",
+      ),
+      choice("resolution", "清晰度", ["480P", "720P"]),
+    ],
     { category: "video", sources: ["video"], parameterCoverage: "entry-only" },
   ),
   tool(
@@ -476,7 +499,7 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
         key: "stretch",
         label: "拉伸明暗范围",
         type: "boolean",
-        default: true,
+        default: false,
       },
     ],
     {
@@ -555,6 +578,9 @@ export const CANVAS_TOOLS: readonly CanvasToolDefinition[] = [
       },
     ),
   ),
+  tool("audio-transcribe", translate("zh-CN", "localModels.transcribeTitle"), translate("zh-CN", "localModels.transcribeDescription"), [dynamic("transcriptionModelConfigId", modelLabel)], {
+    category: "audio", sources: ["audio", "video"], maxSources: 1, parameterCoverage: "verified",
+  }),
   tool("extract-audio", "提取音频", "将视频音轨另存为音频素材。", [], {
     category: "audio",
     sources: ["video"],
@@ -629,8 +655,9 @@ export function toolFields(
     ...fields,
   ].map((field) => {
     const shown = display(field);
-    const models = capability?.models?.["image.edit"];
-    if (shown.key !== "imageModelConfigId" || !models) return shown;
+    const operation = modelCapabilities.get(shown.key);
+    const models = operation && capability?.models?.[operation];
+    if (!models) return shown;
     return {
       ...shown,
       options: models.map((model) => ({ value: model.id, label: model.label })),

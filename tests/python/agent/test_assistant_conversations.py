@@ -1104,7 +1104,7 @@ def test_cli_transport_wait_outcome_persists_identically_for_numeric_string_and_
     monkeypatch.setattr(agent, 'skills', empty_skills)
     config = {'id': str(uuid4()), 'modelId': 'test-model', 'kind': 'agent', 'url': 'http://models.test/v1',
               'connectionType': 'api', 'protocol': 'openai', 'authMode': 'none', 'apiKey': ''}
-    monkeypatch.setattr(ModelConfigs, 'resolve', lambda *args: dict(config))
+    monkeypatch.setattr(ModelConfigs, 'resolve', lambda *args, require_running=False: dict(config))
 
     async def stream(self, run):
         business = AgentTools(CreationProjects(LocalProjects(tmp_path)), None, ModelConfigs(tmp_path))

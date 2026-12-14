@@ -21,6 +21,8 @@ The renderer requests application pages, media, and API resources through `opend
 
 Local browsers, the DSH plugin, and the `opendirector` CLI can connect to the same running Host directly instead of starting a second `opendirector serve` process on the same workspace. API access uses the same local-machine trust boundary as `opendirector serve`: loopback-only host check, cross-origin rejection, and `X-OpenDirector-Request: 1` on `/api/*`. This protects against cross-site browser access while intentionally trusting local processes running on the same single-user machine rather than enforcing a per-launch desktop-only credential.
 
+Renderer permissions are denied by default with an explicit clipboard allow list in [`permissions.mjs`](../../apps/desktop/src/permissions.mjs), limited to `opendirector://app`: `clipboard-sanitized-write`, the name a `navigator.clipboard.writeText` call carrying user activation requests. The read/write clipboard name stays denied because every copy in the shared UI starts from a click and the renderer never reads the system clipboard, so granting it would hand the page a capability no caller uses. Fullscreen is not part of this allow list: the main process keeps the existing policy, granting `fullscreen` only to the main window's main frame at the application origin, while `automatic-fullscreen` and every other renderer permission stay denied. With `OPENDIRECTOR_DESKTOP_SMOKE_CLIPBOARD=1`, the installed smoke test also asserts that a copy carrying renderer user activation reaches the system clipboard and that the renderer's clipboard read is refused; every smoke asserts that the video fullscreen control enters and exits and that an activation-free fullscreen request is refused. Granting a new renderer permission is a policy change, not a UI detail.
+
 ## The Host owns project state
 
 The Host uses the same project storage, command validation, and edit-session rules as the standalone API. The desktop shell handles window behavior and opens native dialogs for file input and downloads.
@@ -32,5 +34,13 @@ The installed application supplies the Web UI, Python runtime, and bundled tools
 Closing the main window hides it so work in progress can continue. Quitting the application checks local Agent runs, generation jobs, tool tasks, and renderer export activity before it stops the Host. The main process asks the user before interrupting active work. The Host releases edit sessions registered by this desktop instance during shutdown. Loss of the parent control pipe also starts Host cleanup.
 
 A provider can continue running a submitted job and charge for it after the local application quits. Browser export requires the renderer process.
+
+## Keyboard shortcuts belong to the page
+
+The application-level shortcuts (new project, switch project, settings, assistant) are registered, hinted, and listed in the help dialog by one registry in the renderer. They are registered and advertised only when the shell marks the document with `data-desktop-chrome`. Chromium inside the shell has no browser-level shortcut table, so `Ctrl+N`, `Ctrl+K` and `Ctrl+J` reach the page and run the registered action. In a normal browser those combinations belong to the browser (new window, address-bar search, downloads), which runs its own action instead and never delivers the key; the page therefore leaves them unhandled and shows no hint for them.
+
+Canvas editing shortcuts are handled separately by the canvas workspace, which owns camera, selection, clipboard, and tool keys in both shells.
+
+The packaged application registers hidden menu accelerators for window-level actions only: fullscreen, developer tools, quit (`CmdOrCtrl+Q`), and the standard edit roles (`undo`, `redo`, `cut`, `copy`, `paste`, `select all`) that keep native text fields working inside the shell. Those edit roles are not application shortcuts and the renderer advertises no hint for them; every application shortcut stays with the renderer.
 
 See [Desktop application development](../development/desktop.md) for build commands, CLI registration, and release checks.

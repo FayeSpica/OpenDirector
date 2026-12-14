@@ -99,7 +99,7 @@ def bind_local_listener(preferred_port: int | None = None, *, max_attempts: int 
 
 
 def runtime_check() -> dict[str, str]:
-    from opendirector.agent.native import executable
+    from opendirector.agent.native import executable, version_command
     from opendirector.installation import web_root
     if not (web_root() / 'index.html').is_file():
         raise RuntimeError('Web resources are missing.')
@@ -108,7 +108,8 @@ def runtime_check() -> dict[str, str]:
     for name, path in commands.items():
         if not path:
             raise RuntimeError(f'{name} is missing from the bundled runtime.')
-        result = subprocess.run([path, '--version' if name == 'agent' else '-version'],
+        args, env = version_command(path) if name == 'agent' else ([path, '-version'], None)
+        result = subprocess.run(args, env=env,
                                 capture_output=True, text=True, timeout=20, check=True)
         versions[name] = result.stdout.splitlines()[0]
     return versions

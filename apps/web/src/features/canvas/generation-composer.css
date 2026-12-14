@@ -191,7 +191,9 @@
 /* A generating node keeps its prompt read-only until the run settles. Dim the
    text and its inline reference labels so it reads as a preview of what is
    running rather than as live input. */
-.cw-workspace .cw-composer .cw-prompt-input:is([contenteditable="false"], :disabled) {
+.cw-workspace
+  .cw-composer
+  .cw-prompt-input:is([contenteditable="false"], :disabled) {
   color: var(--cw-prompt-dim, #7d8291);
   cursor: default;
 }
@@ -225,6 +227,527 @@
   padding: 4px 0 0;
   min-width: 0;
   min-height: 32px;
+}
+
+.cw-dubbing-trigger-label,
+.cw-task-trigger-label {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw-dubbing-trigger[aria-expanded="true"] > svg:last-child,
+.cw-task-trigger[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.cw-popover.cw-dubbing-popover {
+  width: 248px;
+  padding: 12px;
+  overflow: visible;
+}
+.cw-dubbing-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cw-dubbing-panel-title {
+  color: var(--chat-text, #e9e9ed);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cw-dubbing-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.cw-dubbing-field > span {
+  color: var(--cw-control-muted, #a3a5b0);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.cw-popover .cw-dubbing-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--cw-control-border, #4a4b55);
+  border-radius: 7px;
+  background: var(--cw-control-surface, #34353c);
+  color: var(--cw-control-fg, #e4e2ec);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.cw-dubbing-select-trigger:hover:not(:disabled) {
+  border-color: var(--cw-control-track, #5a5666);
+  background: var(--cw-control-hover, #41424b);
+}
+.cw-dubbing-select-trigger:focus-visible {
+  outline: 2px solid var(--cw-control-accent, #a78bd4);
+  outline-offset: 1px;
+}
+.cw-dubbing-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cw-dubbing-select-trigger > svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+.cw-dubbing-select-trigger > svg.is-open {
+  transform: rotate(180deg);
+}
+.cw-dubbing-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cw-dubbing-select-menu {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 2px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  max-width: 300px;
+  max-height: 220px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--cw-control-border, #4a4b55);
+  border-radius: 7px;
+  background: var(--cw-control-surface, #34353c);
+  box-shadow: 0 10px 28px #0006;
+}
+.cw-dubbing-select-menu.is-above {
+  top: auto;
+  bottom: calc(100% + 2px);
+}
+.cw-dubbing-select-menu.is-side {
+  top: 0;
+  left: 0;
+}
+.cw-popover .cw-dubbing-select-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--cw-control-fg, #e4e2ec);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.cw-dubbing-select-option:hover {
+  background: var(--cw-control-hover, #41424b);
+}
+.cw-dubbing-select-option:focus-visible {
+  outline: 2px solid var(--cw-control-accent, #a78bd4);
+  outline-offset: -2px;
+}
+.cw-dubbing-select-check {
+  flex: none;
+  visibility: hidden;
+  color: var(--cw-control-accent, #a78bd4);
+}
+.cw-dubbing-select-option[aria-selected="true"] > .cw-dubbing-select-check {
+  visibility: visible;
+}
+.cw-dubbing-select-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cw-dubbing-hint {
+  margin: 0;
+  color: var(--cw-control-muted, #a3a5b0);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.cw-dubbing-hint.cw-dubbing-warning {
+  color: #d8c69a;
+}
+:root[data-theme="light"] .cw-dubbing-hint.cw-dubbing-warning {
+  color: #7a5a1e;
+}
+
+.cw-video-link-trigger-label {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw-video-link-trigger[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.cw-popover.cw-video-link-popover {
+  width: 300px;
+  padding: 12px;
+}
+.cw-video-link-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cw-video-link-panel-title {
+  color: var(--chat-text, #e9e9ed);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cw-video-link-hint {
+  margin: 0;
+  color: var(--cw-control-muted, #a3a5b0);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.cw-popover .cw-video-link-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--cw-control-border, #4a4b55);
+  border-radius: 7px;
+  background: var(--cw-control-surface, #34353c);
+  color: var(--cw-control-fg, #e4e2ec);
+  font-size: 12px;
+}
+.cw-video-link-input:focus-visible {
+  outline: 2px solid var(--cw-control-accent, #a78bd4);
+  outline-offset: 1px;
+}
+.cw-video-link-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cw-video-link-input.cw-is-invalid {
+  border-color: #d48282;
+}
+.cw-video-link-error {
+  margin: 0;
+  color: #d99a9a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.cw-video-link-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.cw-popover .cw-video-link-actions > button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cw-video-link-actions > button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cw-video-link-secondary {
+  background: transparent;
+  color: var(--cw-control-muted, #a3a5b0);
+}
+.cw-video-link-secondary:hover:not(:disabled) {
+  background: var(--cw-control-hover, #41424b);
+  color: var(--cw-control-fg, #e4e2ec);
+}
+.cw-video-link-primary {
+  background: var(--cw-control-accent, #a78bd4);
+  color: #1d1c22;
+  font-weight: 600;
+}
+
+.cw-popover.cw-task-popover {
+  min-width: 168px;
+  padding: 5px;
+}
+.cw-popover.cw-seed-voice-popover {
+  min-width: 200px;
+  max-width: 260px;
+}
+.cw-seed-voice-popover .cw-task-option > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw-task-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cw-popover .cw-task-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--chat-text, #e9e9ed);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cw-task-option:hover:not(:disabled),
+.cw-task-option:focus-visible {
+  background: var(--cw-control-hover, #41424b);
+  outline: none;
+}
+.cw-task-option.is-selected {
+  color: var(--cw-control-accent, #a78bd4);
+}
+.cw-task-option > svg {
+  flex: 0 0 auto;
+}
+.cw-task-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cw-composer-options .cw-switch-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cw-control-muted, #a3a5b0);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cw-composer-options .cw-switch-pill:hover {
+  background: #383940;
+  color: #e1e1e9;
+}
+.cw-switch-pill:has(.cw-switch-input:checked) {
+  color: var(--cw-control-fg, #e3e1e9);
+}
+.cw-composer-options .cw-switch-pill .cw-switch-input {
+  position: relative;
+  flex: 0 0 32px;
+  align-self: center;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cw-control-track, #5b5568);
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.cw-composer-options .cw-switch-pill .cw-switch-input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cw-control-thumb, #f5edff);
+  box-shadow: 0 1px 2px #0006;
+  transition: transform 0.15s;
+}
+.cw-composer-options .cw-switch-pill .cw-switch-input:checked {
+  background: var(--cw-control-accent, #a78bd4);
+}
+.cw-composer-options .cw-switch-pill .cw-switch-input:checked::after {
+  transform: translateX(14px);
+}
+.cw-composer-options .cw-switch-pill .cw-switch-input:focus-visible {
+  outline: 2px solid var(--cw-control-accent, #a78bd4);
+  outline-offset: 2px;
+}
+.cw-composer-options .cw-switch-pill .cw-switch-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cw-composer .cw-dubbing-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, #a98a4e 55%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, #a98a4e 12%, transparent);
+  color: #d8c69a;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.cw-dubbing-conflict > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cw-dubbing-conflict button {
+  flex: 0 0 auto;
+  margin-left: 0;
+  padding: 2px 7px;
+  border: 1px solid #a98a4e;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.cw-dubbing-conflict button:hover:not(:disabled) {
+  background: color-mix(in srgb, #a98a4e 18%, transparent);
+}
+:root[data-theme="light"] .cw-composer .cw-dubbing-conflict {
+  border-color: #e3d3a8;
+  background: #fdf8ea;
+  color: #7a5a1e;
+}
+:root[data-theme="light"] .cw-dubbing-conflict button {
+  border-color: #cfa95c;
+}
+:root[data-theme="light"] .cw-dubbing-conflict button:hover:not(:disabled) {
+  background: #f6e7c2;
+}
+
+.cw-composer-options .cw-voice-choice {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  height: 28px;
+  max-width: 230px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cw-control-muted, #a3a5b0);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: default;
+}
+.cw-composer-options
+  .cw-voice-choice:hover:not(:has(.cw-voice-pick-trigger:disabled)) {
+  background: #36373e;
+}
+.cw-composer-options .cw-voice-choice > span {
+  flex: 0 0 auto;
+}
+.cw-composer-options .cw-voice-pick-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 150px;
+  height: 24px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cw-control-fg, #e3e1e9);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cw-voice-pick-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw-voice-pick-trigger > svg {
+  flex: 0 0 auto;
+  color: var(--cw-control-muted, #a3a5b0);
+}
+.cw-voice-pick-trigger[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.cw-composer-options .cw-voice-pick-trigger:focus-visible {
+  outline: 2px solid var(--cw-control-accent, #a78bd4);
+  outline-offset: 1px;
+}
+.cw-composer-options .cw-voice-pick-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.cw-composer .cw-dubbing-source-panel {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--input-min-height);
+  padding: 12px 14px;
+  border: 1px solid var(--cw-control-border, #4a4b55);
+  border-radius: 8px;
+  background: transparent;
+}
+.cw-dubbing-source-panel p {
+  margin: 0;
+  color: var(--chat-muted, #a3a4ae);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+:root[data-theme="light"] .cw-dubbing-source-panel {
+  border-color: #d8d3e3;
+}
+:root[data-theme="light"] .cw-dubbing-source-panel p {
+  color: #6d6a78;
+}
+
+.cw-composer .cw-audio-task-note {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 9px;
+  border-left: 2px solid var(--cw-control-accent, #a78bd4);
+  border-radius: 4px;
+  background: color-mix(
+    in srgb,
+    var(--cw-control-accent, #a78bd4) 9%,
+    transparent
+  );
+  color: var(--cw-control-muted, #a3a5b0);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+:root[data-theme="light"] .cw-composer .cw-audio-task-note {
+  background: #f6f2fb;
+  color: #5f596d;
+}
+
+.cw-composer .cw-seed-voice-note {
+  padding: 0 2px;
+  border-left: 0;
+  background: none;
+  font-size: 11px;
 }
 
 /* Music models take lyrics apart from the style prompt; tags sit on their own lines. */

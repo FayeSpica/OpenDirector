@@ -13,7 +13,7 @@ from opendirector.domain.rule_facts import SERVICE_VOICE_PATTERN
 from .base import Contract
 
 ModelKind = Literal['agent', 'image', 'video', 'audio', 'vision']
-Protocol = Literal['openai', 'volcengine', 'higgsfield_open', 'opendev_magi', 'bigmodel_video', 'happywan_video', 'kling_video', 'minimax_video_v2', 'vllm_omni', 'vllm_omni_segmentation', 'vllm_omni_music', 'vllm_omni_depth', 'vllm_omni_score', 'vllm_omni_bodies', 'comfyui']
+Protocol = Literal['openai', 'volcengine', 'higgsfield_open', 'opendev_magi', 'bigmodel_video', 'happywan_video', 'kling_video', 'minimax_video_v2', 'vllm_omni', 'vllm_omni_segmentation', 'vllm_omni_music', 'vllm_omni_depth', 'vllm_omni_score', 'vllm_omni_bodies', 'vllm_omni_asr', 'comfyui']
 VideoMode = Literal['first_frame', 'reference', 'continuation', 'control', 'edit', 'extend']
 ImageQuality = Literal['auto', 'low', 'medium', 'high']
 Count = Annotated[int, Field(strict=True, ge=0)]
@@ -31,7 +31,7 @@ class ImageOutput(Contract):
 
 
 class VoiceLibraryCapabilities(Contract):
-    provider: Literal['vllm_omni', 'moss', 'minimax', 'zhipu'] = Field(description='Voice registry protocol.')
+    provider: Literal['vllm_omni', 'moss', 'minimax', 'zhipu', 'seed'] = Field(description='Voice registry protocol.')
     connectionId: str = Field(min_length=1, max_length=200, description='Opaque service, endpoint and account identity.')
     requiresTranscript: bool = Field(description='Registered voice must have a reference transcript.')
     acceptsTranscript: bool = Field(default=False, description='Registry stores an optional reference transcript when one is supplied.')
@@ -128,6 +128,13 @@ class InputRules(Contract):
         if self.referenceImageResolutions is not None and not set(self.referenceImageResolutions) <= set(self.outputResolutions):
             raise ValueError('Reference resolutions must be supported output resolutions')
         return self
+
+
+STORAGE_KEYS = ('accessKey', 'secretKey', 'bucket', 'region')
+
+
+def storage_ready(storage: dict | None) -> bool:
+    return all((storage or {}).get(key) for key in STORAGE_KEYS)
 
 
 class ModelStorage(Contract):
@@ -262,15 +269,17 @@ class ModelConfigPublic(ModelConnection):
     inputRules: InputRules = Field(description='Verified model input limits and output choices.')
     capabilityAutoCheck: bool | None = Field(default=None, strict=True, exclude_if=lambda value: value is None,
         description='Service preference; omitted defaults to automatic for self-hosted connections.')
+    storageReady: bool = Field(default=True, description='Whether object-storage credentials are complete for this connection.')
     availability: ModelAvailability | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Ephemeral observation, never persisted in project snapshots.')
 
     @classmethod
     def from_service(cls, config: dict, rules: InputRules) -> 'ModelConfigPublic':
         fields = set(cls.model_fields)
+        storage = config.get('storage') or {}
         return cls.model_validate({key: value for key, value in config.items()
                                    if key not in {'apiKey', 'storage', 'nextLabsToken'} and key in fields}
-                                  | {'inputRules': rules})
+                                  | {'inputRules': rules, 'storageReady': storage_ready(storage)})
 
 
 class ModelConfigWrite(ModelConnection):

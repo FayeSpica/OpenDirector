@@ -106,6 +106,29 @@ export function projectAssetMetadata(asset: Asset, title = asset.name): CanvasRe
   };
 }
 
+function targetSubtitle(
+  snapshot: ProjectSnapshot,
+  jobId: string | null | undefined,
+): { asset: Asset; language?: string } | undefined {
+  if (!jobId) return undefined;
+  const job = snapshot.jobs.find((entry) => entry.id === jobId);
+  const execution = job?.execution.kind === "audio" ? job.execution : undefined;
+  if (execution?.generateSubtitles === false) return undefined;
+  const language = execution?.targetLanguage ?? undefined;
+  const result = snapshot.results.find(
+    (entry) =>
+      entry.jobId === jobId &&
+      entry.role === "subtitle" &&
+      entry.variant === "target_srt",
+  );
+  const returned = result
+    ? snapshot.assets.find((entry) => entry.id === result.asset.assetId)
+    : undefined;
+  if (returned?.kind === "text")
+    return { asset: returned, ...(language ? { language } : {}) };
+  return undefined;
+}
+
 export class CreationProjection {
   baseline!: CanvasDocument;
   basis!: ProjectSnapshot;
@@ -750,6 +773,15 @@ export class CreationProjection {
             height: asset.metadata.height ?? undefined,
             durationSeconds: asset.metadata.durationSeconds ?? undefined,
           };
+          const subtitle = targetSubtitle(snapshot, evidence.jobId);
+          if (subtitle) {
+            node.data.subtitleSrc = assetSource(
+              snapshot.project.id,
+              subtitle.asset.id,
+            );
+            if (subtitle.language)
+              node.data.subtitleLanguage = subtitle.language;
+          }
         } else if (item.binding.role === "empty" && item.kind === "text")
           node.data.text = item.binding.manualText ?? "";
         const spec = itemSpec(snapshot, item);
@@ -911,8 +943,11 @@ export class CreationProjection {
                     outputVideo: spec.parameters.outputVideo ?? undefined,
                     targetLanguage: spec.parameters.targetLanguage ?? undefined,
                     sourceLanguage: spec.parameters.sourceLanguage ?? undefined,
-                    subtitleAssetId:
-                      spec.parameters.subtitleAssetId ?? undefined,
+                    generateSubtitles:
+                      spec.parameters.generateSubtitles === false
+                        ? false
+                        : undefined,
+                    videoUrl: spec.parameters.videoUrl ?? undefined,
                     ...(spec.parameters.creationType === "music"
                       ? {
                           lyrics: spec.parameters.lyrics,
@@ -1146,7 +1181,8 @@ export class CreationProjection {
             outputFormat: "png",
           },
         };
-      case "audio":
+      case "audio": {
+        const audioParameters = audioTaskParameters(node.data.settings ?? {});
         return {
           ...common,
           kind: "audio",
@@ -1157,7 +1193,12 @@ export class CreationProjection {
               : {}),
             creationType: node.data.settings?.audioCreationType ?? "audio",
             mode: node.data.settings?.audioMode ?? "tts",
-            ...audioTaskParameters(node.data.settings ?? {}),
+            ...(audioParameters.taskType === "dubbing" &&
+            current?.kind === "audio" &&
+            current.parameters.subtitleAssetId
+              ? { subtitleAssetId: current.parameters.subtitleAssetId }
+              : {}),
+            ...audioParameters,
             ...(node.data.settings?.audioCreationType === "music"
               ? {
                   lyrics: node.data.settings.lyrics ?? "",
@@ -1170,6 +1211,7 @@ export class CreationProjection {
               : {}),
           },
         };
+      }
       case "video": {
         const settings = node.data.settings;
         return {
@@ -1598,7 +1640,6 @@ export class CreationProjection {
         if (spec) specs.set(node.id, spec.id);
         continue;
       }
-      if (item) expect("canvas_item", item);
       let binding: CanvasItem["binding"] | undefined = item?.binding;
       const isMedia = ["text", "image", "video", "audio", "file"].includes(
         node.type,
@@ -1682,7 +1723,8 @@ export class CreationProjection {
                 (asset) => asset.id === ref.assetId,
               )!,
             );
-          } else if (item)
+          } else if (item) {
+            expect("canvas_item", item);
             operations.push({
               type: "canvas.materialize",
               payload: {
@@ -1691,6 +1733,7 @@ export class CreationProjection {
                 discardGenerationDraft: true,
               },
             });
+          }
           materializedAssets.set(node.id, ref);
           binding =
             layerEdit && source
@@ -1725,7 +1768,12 @@ export class CreationProjection {
                 type: "generationSpec.create",
                 payload: { spec },
               });
-            else if (!same(spec, this.specInput(old ?? node, current))) {
+            else if (
+              !same(
+                spec,
+                this.specInput(old ?? node, current),
+              )
+            ) {
               expect("generation_spec", current);
               operations.push({
                 type: "generationSpec.update",
@@ -1751,6 +1799,7 @@ export class CreationProjection {
               if (!item)
                 binding = { role: "material", objectRef: binding.objectRef };
               // Preserve handwritten content while explicitly enabling Agent.
+              if (item) expect("canvas_item", item);
               operations.push({
                 type: "canvas.configure",
                 payload: {
@@ -1820,6 +1869,7 @@ export class CreationProjection {
         const show: CreationOperation = {
           type: "canvas.show",
           payload: {
+            ...(node.parentId ? { positionSpace: "parent" } : {}),
             item: {
               id: node.id,
               projectId: this.client.id,
@@ -1866,7 +1916,8 @@ export class CreationProjection {
         const changedFields = presentationFields.filter(
           (field) => !same(presentation[field], oldPresentation[field]),
         );
-        if (changedFields.length)
+        if (changedFields.length) {
+          expect("canvas_item", item);
           operations.push({
             type: "canvas.update",
             payload: {
@@ -1876,8 +1927,11 @@ export class CreationProjection {
               ),
             },
           });
-        if (!same(node.position, old?.position))
+        }
+        if (!same(node.position, old?.position)) {
+          expect("canvas_item", item);
           moves.push({ itemId: node.id, position: node.position });
+        }
       }
     }
     // Retained image editors and the published output share one commit.
@@ -2353,9 +2407,9 @@ export class CreationProjection {
     this.basis = this.client.snapshot;
     this.baseline = this.withMediaAvailability(document);
     this.pendingSpecIds.clear();
-    if (options.saveView === false) return operations.length > 0;
+    if (options.saveView === false) return true;
     await this.saveView(document);
-    return operations.length > 0;
+    return true;
   }
 
   /** View state is independent of the business commit; panning only needs this. */

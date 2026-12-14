@@ -268,7 +268,7 @@ try {
       library.getByRole("button", { name: "关闭资产库", exact: true }).click();
     const openSubject = async (id) => {
       const card = node(id);
-      await card.locator(".cw-subject-main,.cw-subject-video").first().hover();
+      await card.locator(".cw-subject-main,.cw-subject-video").first().click();
       await card
         .getByRole("button", { name: "导入主体内容", exact: true })
         .click();

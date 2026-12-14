@@ -3,14 +3,13 @@ import {
   availabilityDelay,
   availabilityProfile,
   availabilityReason,
-  currentAvailability,
   type ModelAvailability,
 } from "../../backend/availability.ts";
 import { useI18n } from "../../i18n/I18nProvider";
 import {
   availabilityCardDetails,
-  availabilityNotice,
   availabilityRow,
+  presentedAvailability,
 } from "./availabilityPresentation.ts";
 
 /** Observations do not edit the model's saved input rules or voice selection. */
@@ -20,6 +19,7 @@ export function ModelAvailabilityCard({
   checking = false,
   title,
   error,
+  actions = true,
   compact = false,
 }: {
   value?: ModelAvailability | null;
@@ -27,6 +27,7 @@ export function ModelAvailabilityCard({
   checking?: boolean;
   title?: string;
   error?: string;
+  actions?: boolean;
   compact?: boolean;
 }) {
   const { t, locale } = useI18n();
@@ -40,8 +41,9 @@ export function ModelAvailabilityCard({
     );
     return () => clearTimeout(timer);
   }, [value, tick]);
-  const current = value ? currentAvailability(value) : null;
-  const notice = availabilityNotice(current);
+  const presented = presentedAvailability(value);
+  const current = presented.value;
+  const notice = presented.notice;
   const message = checking
     ? null
     : error || (notice ? availabilityReason(notice) : null);
@@ -61,9 +63,36 @@ export function ModelAvailabilityCard({
       aria-label={title ?? t("availability.title")}
     >
       <div className="cw-model-availability-heading">
-        <strong>{title ?? t("availability.title")}</strong>
+        <div className="cw-model-availability-title">
+          <strong>{title ?? t("availability.title")}</strong>
+          {current?.operations.length ? (
+            <span className="cw-availability-chips">
+              {current.operations.map((item) => {
+                const chip = availabilityRow(item, notice);
+                return (
+                  <span
+                    key={`${item.operation}:${item.profile}:${item.path}`}
+                    className="cw-availability-chip"
+                    data-availability={chip.status}
+                    data-stale={chip.muted || undefined}
+                  >
+                    <span className="cw-availability-op">
+                      {availabilityProfile(item.profile)}
+                    </span>
+                    <span
+                      className="cw-availability-state"
+                      data-availability={chip.status}
+                    >
+                      {chip.text}
+                    </span>
+                  </span>
+                );
+              })}
+            </span>
+          ) : null}
+        </div>
         {compact && messageNode}
-        {onRefresh && (
+        {actions && onRefresh && (
           <button
             type="button"
             className="cw-settings-button"
@@ -83,24 +112,6 @@ export function ModelAvailabilityCard({
         )}
       </div>
       {!compact && messageNode}
-      {current?.operations.length ? (
-        <ul>
-          {current.operations.map((item) => {
-            const row = availabilityRow(item, notice);
-            return (
-              <li
-                key={`${item.operation}:${item.profile}:${item.path}`}
-                data-stale={row.muted || undefined}
-              >
-                <span>{availabilityProfile(item.profile)}</span>
-                <div>
-                  <span data-availability={row.status}>{row.text}</span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
       {details.length > 0 && (
         <details
           className="cw-model-input-details"

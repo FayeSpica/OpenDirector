@@ -23,3 +23,15 @@ export function clampSeekTime(value: number, duration: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(Math.max(value, 0), duration);
 }
+
+export function videoFullscreenAction(
+  active: Element | null,
+  frame: HTMLElement | null,
+  video: HTMLElement | null,
+  captions: boolean,
+): { target: HTMLElement | null; exit: boolean } {
+  if (active !== null && (active === frame || active === video)) {
+    return { target: null, exit: true };
+  }
+  return { target: captions ? frame ?? video : video, exit: false };
+}

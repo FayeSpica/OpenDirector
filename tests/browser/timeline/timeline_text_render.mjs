@@ -639,7 +639,7 @@ try {
     [...tail].filter((v) => v > 200).length > 300,
     "Pure text MP4 must contain actual glyphs",
   );
-  const regression = run(process.execPath, ["tests/browser/mp4_export.mjs"], {
+  const regression = run(process.execPath, ["tests/browser/timeline/mp4_export.mjs"], {
     CREATION_WEB_URL: base,
   });
   const [regressionExit] = await once(regression, "exit");

@@ -1,5 +1,6 @@
 import { updates } from "./updates.ts";
 import { workspaceModes } from "./workspaceModes.ts";
+import { localModels } from "./localModels.ts";
 import { availability } from "./availability.ts";
 import { voiceLibrary } from "./voiceLibrary.ts";
 import { trace } from "./trace.ts";
@@ -27,6 +28,7 @@ type ZhCatalog = typeof import("../zh-CN/index.ts").zhCN;
 
 /** `Record<keyof ZhCatalog, ...>` makes a missing English key a compile error. */
 export const enUS: Record<keyof ZhCatalog, MessageEntry> = {
+  ...localModels,
   ...common,
   ...updates,
   ...workspaceModes,

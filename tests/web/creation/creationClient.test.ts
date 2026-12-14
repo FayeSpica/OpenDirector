@@ -8,6 +8,7 @@ import type {
   CanvasItem,
   TextGenerationSpec,
   ImageGenerationSpec,
+  AudioGenerationSpec,
   Asset,
   Reference,
 } from "../../../apps/web/src/contracts/generated.ts";
@@ -19,7 +20,11 @@ import {
   type CreationOperation,
 } from "../../../apps/web/src/backend/creationClient.ts";
 import { CreationProjection } from "../../../apps/web/src/backend/creationProjection.ts";
-import { createDocument, createNode } from "../../../apps/web/src/features/providers/model.ts";
+import {
+  DEFAULT_SETTINGS,
+  createDocument,
+  createNode,
+} from "../../../apps/web/src/features/providers/model.ts";
 import { importLinkedVideo } from "../../../apps/web/src/features/canvas/workspace/linkImport.ts";
 
 function empty(): ProjectSnapshot {
@@ -788,6 +793,57 @@ test("renaming sends only the edited field and rebases over a generated size", a
   assert.equal(client.batches[1]!.versions[0]!.revision, 2);
 });
 
+test("a settings-only edit does not gate the save on the canvas item", async () => {
+  const { client, projection, document, node } = presentationFixture();
+  client.batch = async (operations, versions) => {
+    client.batches.push({ operations, versions });
+    return undefined;
+  };
+  await projection.save(
+    { ...document, nodes: [{ ...node, data: { ...node.data, prompt: "new prompt" } }] },
+    { saveView: false },
+  );
+  assert.ok(
+    client.batches[0]!.operations.every((operation) =>
+      operation.type.startsWith("generationSpec."),
+    ),
+  );
+  assert.deepEqual(
+    client.batches[0]!.versions.map((version) => version.objectType),
+    ["generation_spec"],
+  );
+});
+
+test("a draft that needs no command still reports reconciliation", async () => {
+  const { client, projection, document, node } = presentationFixture();
+  client.batch = async (operations, versions) => {
+    client.batches.push({ operations, versions });
+    return undefined;
+  };
+  const edited = {
+    ...document,
+    nodes: [
+      {
+        ...node,
+        data: {
+          ...node.data,
+          settings: {
+            mode: "image" as const,
+            model: "",
+            aspectRatio: "auto",
+            durationSeconds: 5,
+            resolution: "1024",
+            prompt: "",
+            count: 2,
+          },
+        },
+      },
+    ],
+  };
+  assert.equal(await projection.save(edited, { saveView: false }), true);
+  assert.deepEqual(client.batches[0]?.operations ?? [], []);
+});
+
 for (const [label, change] of [
   ["position", { position: { x: 999, y: 999 } }],
   ["lock", { locked: true }],
@@ -1398,6 +1454,93 @@ test("an older square audio card projects as the compact control strip", async (
   const document = await new CreationProjection(client).read(basis);
   assert.equal(document.nodes[0]?.width, 300);
   assert.equal(document.nodes[0]?.height, 112);
+});
+
+test("connecting a video keeps a public link saved before the connection", async () => {
+  const snapshot = empty();
+  const link = "https://cdn.example/clip.mp4";
+  const audio = createNode("audio", { x: 10, y: 20 });
+  const video = createNode("video", { x: 400, y: 20 }, { src: "asset:clip" });
+  audio.data.settings = {
+    ...DEFAULT_SETTINGS,
+    mode: "audio",
+    audioCreationType: "audio",
+    audioMode: "unified",
+    audioTask: "text2audio",
+    videoUrl: link,
+  };
+  const spec: AudioGenerationSpec = {
+    id: crypto.randomUUID(),
+    projectId: snapshot.project.id,
+    revision: 1,
+    kind: "audio",
+    purpose: "draft",
+    prompt: "",
+    promptContent: null,
+    modelConfigId: null,
+    currentResultId: null,
+    parameters: {
+      creationType: "audio",
+      mode: "unified",
+      voice: null,
+      taskType: "text2audio",
+      videoUrl: link,
+    },
+  };
+  const item: CanvasItem = {
+    id: audio.id,
+    projectId: snapshot.project.id,
+    revision: 1,
+    kind: "audio",
+    title: audio.data.title,
+    position: audio.position,
+    width: audio.width,
+    height: audio.height,
+    locked: false,
+    visible: true,
+    zIndex: 0,
+    parentId: null,
+    tags: [],
+    editors: [],
+    binding: {
+      role: "generation",
+      objectRef: { objectType: "generation_spec", id: spec.id },
+      materialOverride: null,
+    },
+  };
+  const basis = { ...snapshot, canvasItems: [item], generationSpecs: [spec] };
+  const client = new CommandCapture(snapshot.project.id);
+  client.install(basis);
+  const projection = new CreationProjection(client);
+  const document = { ...createDocument(), id: client.id, nodes: [audio, video] };
+  projection.baseline = document;
+  projection.basis = basis;
+  const edge = {
+    id: crypto.randomUUID(),
+    source: video.id,
+    target: audio.id,
+    intent: "generation_input" as const,
+  };
+  await projection.save({ ...document, edges: [edge] }, { saveView: false });
+  const batch = client.batches[0]!;
+  const updates = batch.operations.filter(
+    (operation) => operation.type === "generationSpec.update",
+  ) as Extract<CreationOperation, { type: "generationSpec.update" }>[];
+  for (const update of updates) {
+    const updated = update.payload.spec;
+    assert.equal(
+      updated.kind === "audio" ? updated.parameters?.videoUrl : "unexpected",
+      link,
+    );
+  }
+  assert.ok(batch.operations.some((op) => op.type === "reference.add"));
+
+  const reloaded = { ...document, edges: [edge], nodes: [audio, video] };
+  client.install(basis);
+  projection.basis = client.snapshot;
+  projection.baseline = reloaded;
+  const { operations } = await projection.prepare(reloaded);
+  assert.deepEqual(operations, []);
 });
 
 test("a viewport-only save skips business preparation and batching", async () => {
@@ -2081,5 +2224,28 @@ test("cancelling a link import while its registration receipt is pending keeps t
     assert.equal(placed.length, 1);
   } finally {
     globalThis.fetch = original;
+  }
+});
+
+test("new grouped UI nodes declare parent coordinates without shifting their positions", async () => {
+  const snapshot = empty();
+  const client = new CommandCapture(snapshot.project.id);
+  client.install(snapshot);
+  const projection = new CreationProjection(client);
+  projection.basis = snapshot;
+  projection.baseline = { ...createDocument(), id: client.id };
+  const group = createNode("group", { x: 400, y: 300 });
+  const image = { ...createNode("image", { x: 50, y: 50 }), parentId: group.id };
+  const video = { ...createNode("video", { x: 430, y: 50 }), parentId: group.id };
+  const document = { ...createDocument(), id: client.id, nodes: [group, image, video] };
+  const prepared = await projection.prepare(document);
+  const shows = prepared.operations.filter(operation => operation.type === "canvas.show");
+  assert.equal(shows.length, 3);
+  for (const node of [image, video]) {
+    const show = shows.find(operation => operation.payload.item.id === node.id);
+    assert.ok(show);
+    assert.equal(show.payload.positionSpace, "parent");
+    assert.equal(show.payload.item.parentId, group.id);
+    assert.deepEqual(show.payload.item.position, node.position);
   }
 });

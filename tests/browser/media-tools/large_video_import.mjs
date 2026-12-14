@@ -51,8 +51,11 @@ try {
     const imported = await verify();
     const sourcePath = base + '/assets/' + imported.assetId;
     let originalReads = 0;
+    let canvasThumbnailReads = 0;
     page.on('request', (request) => {
-      if (new URL(request.url()).pathname === sourcePath + '/content') originalReads += 1;
+      const path = new URL(request.url()).pathname;
+      if (path === sourcePath + '/content') originalReads += 1;
+      if (path === sourcePath + '/canvas-thumbnail') canvasThumbnailReads += 1;
     });
     await page.mouse.move(0, 0);
     await page.reload();
@@ -72,6 +75,7 @@ try {
     assert.ok(posterWidth > 0 && posterWidth <= 640);
     assert.equal(await video.evaluate(media => media.currentSrc), '');
     assert.equal(originalReads, 0, 'Reloading must not fetch the original video for the canvas poster');
+    assert.equal(canvasThumbnailReads, 1, 'Reloading should use the canvas-only display path once');
 
     await page.route('**' + sourcePath + '/content', route => route.fulfill({
       status: 404,

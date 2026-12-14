@@ -80,6 +80,11 @@ try {
     assert.equal(await page.getByLabel("API Key", { exact: true }).getAttribute("placeholder"), "KEY_ID:KEY_SECRET");
     await page.getByLabel("API Key", { exact: true }).fill("fixture-id:fixture-secret");
     await page.getByRole("checkbox", { name: "sand/magi-2", exact: true }).check();
+    const magiRow = page
+      .getByRole("checkbox", { name: "sand/magi-2", exact: true })
+      .locator("xpath=../..");
+    if ((await magiRow.locator(".cw-model-row-toggle").getAttribute("aria-expanded")) === "false")
+      await magiRow.locator(".cw-model-row-toggle").click();
     await page.getByText(text.summary, { exact: true }).waitFor();
     await page.getByText("1080P", { exact: true }).waitFor();
     await page.screenshot({ path: join(output, `provider-${locale}.png`), fullPage: true });

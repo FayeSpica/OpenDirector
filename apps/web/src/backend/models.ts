@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, json, request } from "./api.ts";
+import { useLocalModels } from "./localModels.ts";
 import type {
   ModelConfig,
   ModelKind,
@@ -9,7 +10,7 @@ import type {
 import {
   availabilityModelKey,
   availabilityMatchesModel,
-  currentAvailability,
+  currentAvailabilityForCatalog,
   failedAvailability,
   nextAvailabilityDelay,
   receiveAvailability,
@@ -64,6 +65,32 @@ export interface ModelConfigInput {
   inputModalities?: ModelConfig["inputModalities"];
   videoAdapter?: VideoAdapter;
   videoCapabilities?: VideoCapabilities | null;
+}
+
+export type ToolService =
+  | { configId: string; url?: never; apiKey?: never }
+  | { url: string; apiKey: string; configId?: never };
+
+export type ToolModelConnection = ToolService & {
+  capability: string;
+  modelId: string;
+};
+
+export function discoverToolModels(capabilities: string[], service: ToolService) {
+  return request<{ models: string[]; compatible: Record<string, string[]> }>(
+    "/model-configs/discover-tool",
+    json("POST", { capabilities, ...service }),
+  );
+}
+
+export interface ToolModelPreset {
+  capability: string;
+  kind: "image" | "video";
+  protocol: ModelConfigInput["protocol"];
+  name: string;
+  modelId: string;
+  available: boolean;
+  allowedSources: readonly Pick<ModelConfigInput, "kind" | "protocol">[];
 }
 
 export interface ModelStorageInput {
@@ -297,7 +324,7 @@ export function useBackendModels() {
             model.availability
               ? {
                   ...model,
-                  availability: currentAvailability(model.availability),
+                  availability: currentAvailabilityForCatalog(model.availability),
                 }
               : model,
           ),
@@ -307,15 +334,17 @@ export function useBackendModels() {
     );
     return () => clearTimeout(timer);
   }, [models, storeModels]);
+  const afterSave = async (saved: ModelConfig[]) => {
+    await refresh();
+    void refreshAvailability(saved.map((model) => model.id));
+  };
   const save = async (value: ModelConfigInput, id?: string) => {
     epoch.current += 1;
     const saved = await request<ModelConfig>(
       `/model-configs${id ? `/${id}` : ""}`,
       json(id ? "PATCH" : "POST", value),
     );
-    // The directory supplies the opaque server identity, including credentials.
-    await refresh();
-    void refreshAvailability([saved.id]);
+    await afterSave([saved]);
   };
   const saveMany = async (
     value: ModelConfigInput,
@@ -323,15 +352,29 @@ export function useBackendModels() {
     id?: string,
     modelOptions: Record<string, ModelOptions> = {},
     storage: ModelStorageInput | null = null,
+    appendOnly = false,
   ) => {
     epoch.current += 1;
     const saved = await request<ModelConfig[]>(
       "/model-configs/batch",
-      json("POST", { ...value, modelIds, modelOptions, configId: id, storage }),
+      json("POST", { ...value, modelIds, modelOptions, configId: id, storage, appendOnly }),
     );
-    await refresh();
-    void refreshAvailability(saved.map((model) => model.id));
+    await afterSave(saved);
     return saved;
+  };
+  const connect = async (rows: readonly ToolModelConnection[]) => {
+    epoch.current += 1;
+    const saved: ModelConfig[] = [];
+    const failures = new Map<string, string>();
+    for (const row of rows) {
+      try {
+        saved.push(await request<ModelConfig>("/model-configs/connect-tool", json("POST", row)));
+      } catch (error) {
+        failures.set(row.capability, errorMessage(error));
+      }
+    }
+    if (saved.length) await afterSave(saved);
+    return failures;
   };
   const removeService = async (id: string) => {
     epoch.current += 1;
@@ -358,7 +401,9 @@ export function useBackendModels() {
       throw failure;
     }
   };
+  const localModels = useLocalModels(refresh);
   return {
+    localModels,
     models,
     settings,
     error,
@@ -367,6 +412,7 @@ export function useBackendModels() {
     refresh,
     save,
     saveMany,
+    connect,
     remove,
     removeService,
     updateSettings,

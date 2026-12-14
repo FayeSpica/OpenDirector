@@ -46,6 +46,9 @@ export function ReferenceThumbnail({
         ) : (
           <CanvasIcon name={source.kind} size={22} />
         )}
+        <span className="cw-reference-kind" aria-hidden>
+          <CanvasIcon name={source.kind} size={10} />
+        </span>
         <span>{name}</span>
       </button>
       <button

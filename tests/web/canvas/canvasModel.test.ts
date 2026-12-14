@@ -8,6 +8,7 @@ import {
   createDocument,
   createNode,
   canAddReference,
+  usableVideoNode,
 } from "../../../apps/web/src/features/providers/model.ts";
 import { sameCanvasContent } from "../../../apps/web/src/features/canvas/history.ts";
 import {
@@ -565,4 +566,18 @@ test("a group color change is a business content change", () => {
   );
   assert.equal(parseDocument(colored).ok, true);
   assert.equal(parseDocument({ ...document, nodes: [{ ...group, color: "blue" }] }).ok, false);
+});
+
+test("a video reference only supplies a source when its media is usable", () => {
+  const video = createNode("video", { x: 0, y: 0 }, {
+    src: "asset:video",
+    assetState: "ready",
+  });
+  assert.equal(usableVideoNode(video), true);
+  assert.equal(
+    usableVideoNode({ ...video, data: { ...video.data, assetState: "missing" } }),
+    false,
+  );
+  assert.equal(usableVideoNode({ ...video, data: { ...video.data, src: undefined } }), false);
+  assert.equal(usableVideoNode(createNode("image")), false);
 });

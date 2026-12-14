@@ -126,17 +126,17 @@ try {
     exact: true,
   });
   assert.doesNotMatch(await parameters.innerText(), /秒/);
-  const order = await trigger.evaluate((element) => {
-    const mode = document.querySelector('[aria-label="视频创作模式"]');
-    const at = document.querySelector('[aria-label="引用已连接节点"]');
-    return (
-      !!(
-        mode.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
-      ) &&
-      !!(element.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING)
-    );
-  });
-  assert.equal(order, true, "Duration belongs between video mode and @");
+  const row = trigger.locator("..");
+  const mode = row.getByRole("combobox", { name: "视频创作模式", exact: true });
+  const add = row.getByRole("button", { name: "添加参考素材", exact: true });
+  await mode.waitFor();
+  await add.waitFor();
+  assert.deepEqual(
+    await mode.or(add).or(trigger).evaluateAll((controls) =>
+      controls.map((control) => control.getAttribute("aria-label")),
+    ),
+    ["视频创作模式", "添加参考素材", "视频生成时长"],
+  );
   const popup = page.getByRole("dialog", {
     name: "视频生成时长设置",
     exact: true,
@@ -149,10 +149,6 @@ try {
   await popup.waitFor();
   const followControl = popup.getByRole("checkbox", {
     name: "跟随控制视频",
-    exact: true,
-  });
-  const mode = page.getByRole("combobox", {
-    name: "视频创作模式",
     exact: true,
   });
   await followControl.check();

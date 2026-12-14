@@ -46,11 +46,12 @@ def form(request):
     return fields, files
 
 
-def setup(project, kind, parameters, handler, *, model='fixture', protocol='openai', caps=None, url='http://fixture.invalid/v1'):
+def setup(project, kind, parameters, handler, *, model='fixture', protocol='openai', caps=None,
+          url='http://fixture.invalid/v1', connection_type='self_hosted'):
     store, pid, session = project
     configs = ModelConfigs(store.local.repository)
     config = configs.save('agent' if kind == 'text' else kind, url, model, 'fixture-key' if protocol == 'volcengine' else '',
-                          connection_type='self_hosted', protocol=protocol, auth_mode='bearer' if protocol == 'volcengine' else 'none', video_capabilities=caps)
+                          connection_type=connection_type, protocol=protocol, auth_mode='bearer' if protocol == 'volcengine' else 'none', video_capabilities=caps)
     runner = CreationGeneration(store, configs)
     runner.provider = GenerationProviders(runner.store, transport=httpx.MockTransport(handler), poll_interval=0)
     item, spec = media(project, kind)

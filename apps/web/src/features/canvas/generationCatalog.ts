@@ -4,6 +4,11 @@ import { subjectReferenceNodes } from "../library/subjectReferences.ts";
 import { frameImageLimitIssue } from "./frameReferences.ts";
 import type { Translate } from "../../i18n/I18nProvider.tsx";
 import { defaultTranslate } from "../assistant/assistantTranslate.ts";
+import {
+  chosenAudioTask,
+  defaultDubbingTargetLanguage,
+  validDubbingLanguage,
+} from "../media-tools/audioTask.ts";
 
 /** Authored capability catalog, based on the 2026-10-26 original-site session.
  * Menu visibility is separate from a verified parameter combination. This is
@@ -200,6 +205,22 @@ export function changeGenerationSettings(
     next.aspectRatio = "16:9";
     next.resolution = "2K";
     next.count = 1;
+  }
+  if (next.mode === "audio" && next.audioCreationType !== "music") {
+    const task = chosenAudioTask(next);
+    if (task === "dubbing") {
+      const source = validDubbingLanguage(next.sourceLanguage);
+      next.sourceLanguage = source;
+      next.targetLanguage =
+        validDubbingLanguage(next.targetLanguage) ??
+        defaultDubbingTargetLanguage(source);
+      next.outputVideo = undefined;
+    } else {
+      next.targetLanguage = undefined;
+      next.sourceLanguage = undefined;
+      next.generateSubtitles = undefined;
+      if (task === "separation") next.outputVideo = undefined;
+    }
   }
   return next;
 }
@@ -478,6 +499,14 @@ export function observedGenerationPrice(
       };
   }
   return null;
+}
+
+export function outputVideoNeedsStorage(
+  available: boolean,
+  outputVideo: boolean | undefined,
+  storageReady: boolean | undefined,
+): boolean {
+  return available && Boolean(outputVideo) && storageReady === false;
 }
 
 /** Match H3's round-to-even frame conversion, then align upward to 17k+5. */

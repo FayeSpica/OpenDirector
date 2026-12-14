@@ -3,14 +3,14 @@ import math
 import re
 from typing import Annotated, Literal
 from datetime import datetime
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, field_validator, model_validator
 
 from opendirector.domain.providers.minimax_models import MINIMAX_MODELS
 from opendirector.domain.providers import opendev_magi
 from opendirector.domain.media.image_presets import PRESETS
-from opendirector.domain.projects import ProjectError
 from opendirector.domain.generation import GenerationFailure, ResultCheck
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import (
@@ -19,6 +19,7 @@ from opendirector.domain.rule_facts import (
     REFERENCE_MEDIA_SECONDS, STORED_VOICE_PATTERN, TEXT_DEFAULT_MAX_TOKENS, TEXT_MAX_TOKENS,
     duration_matches, effective_video_mode, generate_audio_options, prompt_optional_with_media,
 )
+from opendirector.domain.providers.video_capabilities import mixed_h3_guide_error, supports_h3_segments, unsupported_h3_segment
 from .assets import AssetRef, MediaMetadata
 from .base import CanvasItemVersion, Contract, Digest, GenerationKind, NonNegative, ObjectVersion, PositiveInt, ProjectEntity, Revision, digest, unique
 from .models import ImageQuality, ModelConfigPublic, ModelSnapshot, VideoMode
@@ -42,6 +43,18 @@ class ImageParameters(Contract):
     outputFormat: Literal['png'] = Field(default='png', description='Generated image encoding.')
 
 
+class H3Segment(Contract):
+    guideReferenceId: UUID | None = Field(default=None, description='Reference to the preceding raw generated video.')
+    sourceFrames: tuple[Annotated[int, Field(strict=True, ge=0, le=359)], Annotated[int, Field(strict=True, ge=0, le=359)]] | None = Field(
+        default=None, description='Zero-based source frames placed at output frames 0 and 21, in order.')
+
+    @model_validator(mode='after')
+    def guide_pair(self):
+        if (self.guideReferenceId is None) != (self.sourceFrames is None):
+            raise ValueError('导帧来源与源帧号必须同时填写。')
+        return self
+
+
 class VideoReferenceUrl(Contract):
     kind: Literal['image', 'video', 'audio'] = Field(description='Media type of the remote reference.')
     url: str = Field(min_length=9, max_length=4096, pattern=r'^https://',
@@ -49,6 +62,10 @@ class VideoReferenceUrl(Contract):
 
 
 class VideoParameters(Contract):
+    h3Segment: H3Segment | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Native H3 source-video segment and optional timeline guides.')
+    seed: int | None = Field(default=None, strict=True, ge=0, le=2**31 - 1, exclude_if=lambda value: value is None,
+        description='Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.')
     generateAudio: bool = Field(default=True, description='Include audio; value must be allowed by model inputRules.generateAudioOptions.')
     videoMode: VideoMode = Field(default='first_frame', description='Video generation input mode.')
     autoDuration: bool = Field(default=False, exclude_if=lambda value: not value, description='Let the video model select the duration.')
@@ -135,6 +152,28 @@ class AudioParameters(Contract):
     subtitleAssetId: UUID | None = Field(
         default=None, exclude_if=lambda value: value is None,
         description='Dubbing: SRT asset that fixes the spoken lines instead of listening to the video.')
+    generateSubtitles: bool = Field(
+        default=True, exclude_if=lambda value: value is True,
+        description='Dubbing: return a target-language subtitle file with the dubbed video.')
+    videoUrl: str | None = Field(
+        default=None, max_length=2048, exclude_if=lambda value: value is None,
+        description='Public http(s) video the provider fetches; replaces a locally uploaded video and needs no storage.')
+
+    @field_validator('videoUrl')
+    @classmethod
+    def public_video_url(cls, value):
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            parts = urlsplit(value)
+        except ValueError:
+            raise ValueError('The public video URL is invalid') from None
+        if (not value or len(value) > 2048 or any(char.isspace() for char in value)
+                or parts.scheme not in {'http', 'https'} or not parts.hostname
+                or parts.username is not None or parts.password is not None):
+            raise ValueError('The public video URL must be an http(s) address')
+        return value
 
     @model_validator(mode='after')
     def separation_shape(self):
@@ -142,6 +181,8 @@ class AudioParameters(Contract):
             return self
         if self.subtitleAssetId is not None:
             raise ValueError('Separation takes no subtitle file')
+        if self.videoUrl is not None:
+            raise ValueError('Separation takes audio input, not a video URL')
         if self.outputVideo:
             raise ValueError('Separation returns audio tracks, not a video')
         for name in ('speechRate', 'loudnessRate', 'pitchRate'):
@@ -158,6 +199,8 @@ class AudioParameters(Contract):
             raise ValueError('Language selection applies to dubbing only')
         if self.subtitleAssetId is not None and self.taskType != 'dubbing':
             raise ValueError('A subtitle asset applies to dubbing only')
+        if not self.generateSubtitles and self.taskType != 'dubbing':
+            raise ValueError('Subtitle generation applies to dubbing only')
         if self.outputVideo and self.taskType == 'dubbing':
             raise ValueError('Dubbing already returns a video')
         return self
@@ -267,6 +310,21 @@ class ResolvedReference(Contract):
     transmission: Literal['content', 'metadata', 'context_only', 'latent'] = Field(default='content', description='How reference content is sent to the provider.')
 
 
+def resolve_h3_timeline_guide(spec: GenerationSpec, references: tuple[ResolvedReference, ...], *, required=False):
+    segment = spec.parameters.h3Segment if spec.kind == 'video' else None
+    reference_id = segment.guideReferenceId if segment is not None else None
+    if reference_id is None and not required:
+        return None
+    if reference_id is not None and segment.sourceFrames is not None and spec.parameters.videoMode == 'reference':
+        guides = [reference for reference in references if reference.referenceId == reference_id]
+        if len(guides) == 1:
+            guide = guides[0]
+            if (guide.asset.kind == 'video' and guide.role == 'reference' and guide.transmission == 'content'
+                    and (guide.sourceVersion is None or guide.sourceVersion.objectType == 'canvas_item')):
+                return guide
+    raise ValueError('H3 导帧来源必须是一段可用的原始视频。')
+
+
 class InputSnapshot(Contract):
     """Only creative inputs; layout, selection and credentials are excluded."""
     spec: GenerationSpec = Field(description='Generation configuration for this operation.')
@@ -354,6 +412,10 @@ class AudioExecution(Contract):
         description='Dubbing: language of the original track fixed when the job was accepted.')
     subtitleAssetId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Dubbing: subtitle asset that fixed the spoken lines when the job was accepted.')
+    generateSubtitles: bool = Field(default=True, exclude_if=lambda value: value is True,
+        description='Whether the accepted dubbing requested a target-language subtitle file.')
+    videoUrl: str | None = Field(default=None, max_length=2048, exclude_if=lambda value: value is None,
+        description='Public video link the provider fetched when the job was accepted.')
     creationType: Literal['audio', 'music'] = Field(default='audio', exclude_if=lambda value: value == 'audio', description='Speech or music creation mode.')
     outputKind: Literal['audio', 'video'] | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Media the provider delivers when it differs from the model kind, as a re-voiced video does.')
@@ -525,7 +587,9 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         'hasMedia': any(ref.transmission != 'context_only' and ref.asset.kind in {'image', 'video', 'audio'} for ref in references),
     })
     has_preset = spec.kind == 'image' and spec.parameters.preset in PRESETS
-    if not written and not has_preset and not implicit_text_prompt(spec, references) and not optional_prompt:
+    dubbing = spec.kind == 'audio' and spec.parameters.taskType == 'dubbing'
+    if (not dubbing and not written and not has_preset
+            and not implicit_text_prompt(spec, references) and not optional_prompt):
         raise ValueError('请填写生成提示词。')
     rules = model.inputRules
     if spec.kind == 'video':
@@ -556,9 +620,23 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
     unique([(ref.referenceId, ref.asset.assetId) for ref in references], 'resolved reference assets')
     if spec.promptContent and any(isinstance(part, PromptReference) and part.referenceId not in {ref.referenceId for ref in references} for part in spec.promptContent):
         raise ValueError('提示词引用了未解析的参考素材。')
+    h3_segment = spec.parameters.h3Segment if spec.kind == 'video' else None
+    guide_id = h3_segment.guideReferenceId if h3_segment else None
+    if h3_segment is not None:
+        timeline_guides = rules.videoCapabilities is not None and rules.videoCapabilities.timelineGuides
+        if not supports_h3_segments(rules.profile, timeline_guides) or spec.parameters.videoMode != 'reference':
+            raise unsupported_h3_segment()
+        guide = resolve_h3_timeline_guide(spec, references)
+        if guide is not None and any(ref.role == 'keyframe' for ref in references):
+            raise mixed_h3_guide_error()
+        if guide is not None and any(r.asset.assetId == guide.asset.assetId for r in references if r.referenceId != guide_id):
+            raise ValueError('H3 导帧视频和普通参考必须使用不同的素材。')
+        if guide_id and any(isinstance(part, PromptReference) and part.referenceId == guide_id for part in spec.promptContent or ()):
+            raise ValueError('导帧视频不能作为提示词中的普通素材引用。')
     keyframes = [ref for ref in references if ref.role == 'keyframe']
     references = tuple(ref for ref in references if ref not in keyframes)
-    transmitted = [ref for ref in references if ref.role != 'continuation' and ref.transmission != 'context_only']
+    transmitted = [ref for ref in references if ref.role != 'continuation' and ref.transmission != 'context_only'
+                   and ref.referenceId != guide_id]
     if sum(ref.metadata.size for ref in (*transmitted, *keyframes)) > rules.requestBytes:
         raise ValueError('参考素材总大小超过模型请求上限。')
     for ref in transmitted:
@@ -577,7 +655,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
             raise ValueError('参照音乐最多连接 1 个音频节点。')
     if any(kind not in rules.allowedKinds for kind in kinds):
         raise ValueError('当前模型不支持这种参考素材类型。')
-    for kind, limit in [('image', rules.maxImages), ('video', rules.maxVideos), ('audio', rules.maxAudios)] if spec.kind != 'text' else []:
+    for kind, limit in [('image', rules.maxImages), ('video', 1 if h3_segment is not None else rules.maxVideos), ('audio', rules.maxAudios)] if spec.kind != 'text' else []:
         count = sum(ref.asset.kind == kind for ref in transmitted)
         if count > limit:
             label = {'image': '图片', 'video': '视频', 'audio': '音频'}[kind]
@@ -592,6 +670,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         if spec.parameters.preset == 'product-views':
             raise ValueError('当前服务不支持产品三视图预设，请使用自由创作。')
         resolve_image_output(model.model_dump(), rules.model_dump(), spec.parameters.model_dump())
+    if spec.kind == 'audio' and spec.parameters.videoUrl is not None and rules.profile != 'seed-audio':
+        raise ProjectError('公开视频链接只用于 Seed Audio。', 422, code='audio_video_source')
     if spec.kind == 'audio' and rules.profile == 'vllm-omni-music':
         if spec.parameters.creationType != 'music':
             raise ValueError('所选模型用于音乐生成，请切换为音乐生成。')
@@ -602,9 +682,17 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
             raise ProjectError('Seed Audio 需要使用“全能配音”模式。', 422, code='audio_mode_required')
         if spec.parameters.taskType not in tuple(rules.audioTasks or ()):
             raise ProjectError('当前 Seed Audio 适配器尚未实现该音频任务。', 422, code='audio_task_unsupported')
+        source_videos = [ref for ref in transmitted if ref.asset.kind == 'video']
+        if spec.parameters.taskType == 'dubbing' and not spec.parameters.videoUrl and not source_videos:
+            raise ProjectError('翻配需要引用一段视频，或粘贴方舟可访问的公开视频链接。', 422,
+                               code='audio_dubbing_source')
+        if spec.parameters.outputVideo and not model.storageReady:
+            raise ProjectError('可播放配音成片需要先配置对象存储。', 422, code='seed_audio_storage')
     elif spec.kind == 'audio' and (spec.parameters.creationType != 'audio' or spec.parameters.mode != 'tts'):
         raise ValueError('当前语音服务仅支持文本朗读。')
-    if spec.kind == 'audio' and spec.promptContent is not None and not any(part.type == 'text' and part.text.strip() for part in spec.promptContent):
+    if (spec.kind == 'audio' and spec.parameters.taskType != 'dubbing'
+            and spec.promptContent is not None
+            and not any(part.type == 'text' and part.text.strip() for part in spec.promptContent)):
         raise ValueError('语音生成需要实际文本，不能只使用参考标签。')
     if spec.kind != 'video':
         if keyframes or any(ref.role != 'reference' for ref in references):
@@ -688,7 +776,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
             if rules.referenceMediaSeconds is not None:
                 raise ProjectError('参考视频和音频每段须为 2–30 秒，同类素材总时长不能超过 30 秒。', 422, code='higgsfield_duration')
             raise ValueError(f'{label}参考的时长必须已知，且总时长不能超过 {REFERENCE_MEDIA_SECONDS} 秒。')
-    if rules.profile == 'fasth3-omni' and sum(kind in {'image', 'video', 'audio'} for kind in kinds) > FASTH3_MEDIA_REFERENCE_LIMIT:
+    if rules.profile == 'fasth3-omni' and sum(ref.asset.kind in {'image', 'video', 'audio'} and ref.referenceId != guide_id
+            for ref in references if ref.transmission != 'context_only') > FASTH3_MEDIA_REFERENCE_LIMIT:
         raise ValueError(f'FastH3 最多支持 {FASTH3_MEDIA_REFERENCE_LIMIT} 个媒体参考。')
     if params.resolution != 'auto':
         choices = rules.referenceImageResolutions if params.videoMode == 'reference' and 'image' in kinds and rules.referenceImageResolutions is not None else rules.outputResolutions

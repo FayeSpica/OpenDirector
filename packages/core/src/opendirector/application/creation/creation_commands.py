@@ -31,6 +31,9 @@ class CreationCommands:
             return save_segment_plan(projects, command, session=session, source=source)
         if command.type == 'group.publishRun':
             return publish_segment_plan(projects, command, session=session, source=source)
+        if command.type == 'group.assemble':
+            from opendirector.application.creation.creation_workflow_assembly import CreationWorkflowAssembly
+            return CreationWorkflowAssembly(projects).execute(command, session=session, source=source)
         if command.type == 'video.trim':
             from opendirector.application.media_tools.creation_video_trim import CreationVideoTrim
             return CreationVideoTrim(projects).execute(command, session=session, source=source)

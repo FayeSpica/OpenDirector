@@ -143,6 +143,10 @@ export const errors = {
   "errors.rules.voiceId":
     "Enter a voice id supported by the service (letters, numbers, dots, underscores, or hyphens).",
   "errors.rules.voiceRequired": "Enter a valid Voice ID from the service's voice library before generating.",
+  "errors.rules.videoLinkInvalid": "The public video link must be an http(s) address.",
+  "errors.rules.videoLinkScope": "A public video link is only used for Seed Audio speech or dubbing.",
+  "errors.rules.dubbingSource": "Dubbing needs a connected video or a public video link Ark can fetch.",
+  "errors.rules.outputVideoSource": "A playable re-voiced video needs a connected video or a public video link.",
   "errors.rules.referencesUnsupported": "This model does not support references. Disconnect the references before generating.",
   "errors.generationFailure.voiceNotFound": "The voice was not found or is unavailable to this account. Select an available voice in the voice library.",
   "errors.rules.audioDisable":
@@ -368,6 +372,7 @@ export const errors = {
   "errors.tools.error.generic": "The tool task did not complete. Try again.",
   "errors.tools.error.conceptTranslation":
     'Could not translate "{label}" into an English object name. Enter a short English description or check the chat model used for translation.',
+  "errors.tools.error.depthUnreachable": "Could not connect to the depth model. No depth request was sent. Check the service and port forwarding, then try again.",
   "errors.tools.error.noVideoMatch":
     'Could not find "{label}" in the video. Try a different description.',
   "errors.tools.error.localStopped": "Local processing stopped.",
@@ -751,6 +756,20 @@ export const errors = {
     "A playable re-voiced video needs a referenced video with speech or voice-reference generation.",
   "errors.generationFailure.audioSeparationVideo":
     "Track separation takes one audio input and no video.",
+  "errors.generationFailure.audioVideoExclusive":
+    "Use a connected video or a public video link, not both.",
+  "errors.generationFailure.audioVideoLinkUrl":
+    "The video link must be a public http(s) address that does not point at a private network.",
+  "errors.generationFailure.audioVideoLinkDuration":
+    "The video link must point to a 4-second to 6-minute video.",
+  "errors.generationFailure.audioVideoLinkSize":
+    "The downloaded video is over 50 MB. Use a shorter clip or upload the video.",
+  "errors.generationFailure.audioVideoLinkUnsupported":
+    "This page cannot be converted into a video file. Use a direct video link or upload the video.",
+  "errors.generationFailure.audioVideoLinkDownload":
+    "The video could not be downloaded. Check that the page is public and playable, then try again.",
+  "errors.generationFailure.audioVideoLinkStorage":
+    "Converting a web-page link needs object storage. Configure it, or use a direct video link or an uploaded video.",
   "errors.generationFailure.download":
     "The generated result could not be downloaded.",
   "errors.generationFailure.downloadAddress":

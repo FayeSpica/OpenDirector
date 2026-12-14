@@ -234,6 +234,51 @@
   background: #000;
 }
 
+.cw-video-frame.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  background: #000;
+}
+
+.cw-video-captions {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  z-index: 2;
+  max-width: 92%;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-line;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.cw-video-frame:not(.is-controls-visible) .cw-video-captions {
+  bottom: 10px;
+}
+
+.cw-video-frame.is-fullscreen .cw-video-captions {
+  bottom: 12%;
+  font-size: clamp(16px, 2.2vw, 30px);
+  padding: 6px 16px;
+}
+
+.cw-video-frame.is-fullscreen .cw-video-controls {
+  width: min(920px, calc(100% - 40px));
+}
+
+.cw-video-control-button.is-active {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.22);
+}
+
 .cw-video-controls {
   position: absolute;
   left: 50%;
@@ -761,19 +806,6 @@
   background: #ffffff08;
   color: #e9e9ed;
 }
-.cw-voice-trigger {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  margin: 0;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #c7c7d2;
-  font-size: 12px !important;
-}
 .cw-voices-popover {
   width: 330px;
 }
@@ -1012,6 +1044,21 @@
   color: #f2f2f4;
   background: linear-gradient(transparent, #000c);
 }
+.cw-reference-chip .cw-reference-kind {
+  top: 3px;
+  right: auto;
+  bottom: auto;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 4px;
+  background: #000000a6;
+  color: #f0eef8;
+  font-size: 0;
+  line-height: 0;
+}
 .cw-workspace .cw-composer .cw-prompt-input {
   box-sizing: border-box;
   padding: 2px 18px 2px 1px;
@@ -1034,6 +1081,9 @@
   flex-wrap: wrap;
   min-width: 0;
   min-height: 32px;
+}
+.cw-composer-options .cw-provider-picker.is-compact {
+  max-width: 180px;
 }
 .cw-model-select {
   --model-select-inset: 4px;
@@ -1082,6 +1132,9 @@
 }
 .cw-composer-options .cw-parameter-trigger,
 .cw-composer-options .cw-duration-trigger,
+.cw-composer-options .cw-dubbing-trigger,
+.cw-composer-options .cw-video-link-trigger,
+.cw-composer-options .cw-task-trigger,
 .cw-composer-options .cw-reference-trigger {
   display: flex;
   align-items: center;
@@ -1098,12 +1151,21 @@
 }
 .cw-parameter-trigger:hover,
 .cw-duration-trigger:hover,
+.cw-dubbing-trigger:hover,
+.cw-video-link-trigger:hover,
+.cw-task-trigger:hover,
 .cw-reference-trigger:hover,
 .cw-parameter-trigger.cw-is-active,
 .cw-duration-trigger.cw-is-active,
+.cw-dubbing-trigger.cw-is-active,
+.cw-video-link-trigger.cw-is-active,
+.cw-task-trigger.cw-is-active,
 .cw-reference-trigger.cw-is-active {
   background: #383940;
   color: #e1e1e9;
+}
+.cw-composer-options .cw-video-link-trigger.cw-has-value {
+  color: #cfc8e6;
 }
 .cw-composer-options .cw-reference-trigger {
   flex: 0 0 28px;
@@ -1263,7 +1325,7 @@
   min-width: 0;
 }
 .cw-composer-options .cw-generation-mode-controls select,
-.cw-composer-options .cw-generation-mode-controls input {
+.cw-composer-options .cw-generation-mode-controls input:not(.cw-switch-input) {
   min-width: 0;
   max-width: min(150px, 100%);
   height: 28px;
@@ -1276,7 +1338,7 @@
   font-size: 12px;
   text-overflow: ellipsis;
 }
-.cw-generation-mode-controls input {
+.cw-generation-mode-controls input:not(.cw-switch-input) {
   width: 105px;
 }
 .cw-composer-options .cw-generation-mode-controls select {
@@ -1291,7 +1353,7 @@
   background: #292929;
   color: #e4e4e7;
 }
-.cw-generation-mode-controls :is(select, input, button):hover:not(:disabled) {
+.cw-generation-mode-controls :is(select, input:not(.cw-switch-input), button):hover:not(:disabled) {
   background: #36373e;
 }
 .cw-run-button {
@@ -1365,6 +1427,12 @@
   margin-bottom: 8px;
   color: #9295a3;
   font-size: 11px;
+}
+.cw-parameter-note {
+  margin: 6px 0 0;
+  color: #8f919e;
+  font-size: 11px;
+  line-height: 1.5;
 }
 .cw-ratio-options {
   display: grid;
@@ -1504,6 +1572,14 @@
 @media (max-width: 700px) {
   .cw-composer {
     width: calc(100vw - 30px);
+  }
+}
+@container composer (max-width: 660px) {
+  .cw-composer-options .cw-voice-choice > span {
+    display: none;
+  }
+  .cw-composer-options .cw-voice-choice {
+    max-width: 160px;
   }
 }
 @container composer (max-width: 420px) {

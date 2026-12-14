@@ -21,7 +21,7 @@ def config(model='MOSS-TTS-Nano', **patch):
 
 class Configs:
     def __init__(self, value): self.value = value
-    def resolve(self, identity, kind):
+    def resolve(self, identity, kind, *, require_running=False):
         assert identity == self.value['id'] and kind == 'audio'
         return self.value
 
@@ -29,6 +29,12 @@ class Configs:
 def library(value, handler):
     from opendirector.application.library.voice_library import VoiceLibrary
     return VoiceLibrary(Configs(value), transport=httpx.MockTransport(handler))
+
+
+def seed_config():
+    value = config('doubao-seed-audio-1-5-261128')
+    value.update(protocol='volcengine', url='https://ark.cn-beijing.volces.com/api/v3')
+    return value
 
 
 def wav(seconds=2):
@@ -722,3 +728,95 @@ def test_vllm_paging_uses_one_native_response_without_limit_or_cursor():
     with pytest.raises(ProjectError) as error:
         service.list(value['id'], page_size=1, after='unknown', connection_id=result['connectionId'])
     assert error.value.status == 422
+
+
+def test_seed_audio_lists_presets_and_only_this_model_account_voices():
+    value = seed_config()
+    rules = input_rules(value)['voiceLibrary']
+    assert rules['provider'] == 'seed' and rules['supportsUploadedVoices']
+    assert not rules['canDelete'] and rules['formats'] == []
+    assert not rules['requiresReferenceAudio'] and not rules['requiresTranscript']
+    model = value['modelId']
+    def handle(request):
+        assert request.method == 'GET' and request.url.path == '/api/v3/files'
+        assert request.url.params['purpose'] == 'voice'
+        return httpx.Response(200, json={'object': 'list', 'data': [
+            {'id': 'file-v-live', 'purpose': 'voice', 'status': 'active', 'model': model,
+             'description': 'Alice', 'filename': 'alice.wav', 'bytes': 2048, 'mime_type': 'audio/wav'},
+            {'id': 'file-v-wait', 'purpose': 'voice', 'status': 'processing', 'model': model,
+             'description': 'Wait'},
+            {'id': 'file-v-other', 'purpose': 'voice', 'status': 'active', 'model': 'other-model',
+             'description': 'Other'},
+        ], 'has_more': False})
+    service = library(value, handle)
+    result = service.list(value['id'])
+    voices = {voice['voiceId']: voice for voice in result['voices']}
+    assert len(voices) == 7 and 'zh_female_xiaohe_uranus_bigtts' in voices
+    assert voices['zh_female_xiaohe_uranus_bigtts']['source'] == 'builtin'
+    assert voices['file-v-live']['name'] == 'Alice' and voices['file-v-live']['compatible']
+    assert voices['file-v-live']['hasReferenceAudio']
+    assert not voices['file-v-live']['canDelete']
+    assert voices['file-v-live']['previewUrl'] is None
+    assert 'file-v-wait' not in voices and 'file-v-other' not in voices
+    service.validate_selection(value, 'file-v-live', dict(
+        connectionId=rules['connectionId'], voiceId='file-v-live', name='Alice', source='uploaded',
+        hasReferenceAudio=True, refText=None))
+
+
+@pytest.mark.parametrize('voice_id,source', [
+    ('zh_female_xiaohe_uranus_bigtts', 'builtin'),
+    ('file://file-v-live', 'uploaded'),
+])
+def test_seed_stored_selection_validates_without_the_file_listing(voice_id, source):
+    value = seed_config()
+    rules = input_rules(value)['voiceLibrary']
+    calls = []
+    def handle(request):
+        calls.append(request.url.path)
+        return httpx.Response(502, json={'error': {'message': 'Files unavailable'}})
+    service = library(value, handle)
+    service.validate_selection(value, voice_id, dict(
+        connectionId=rules['connectionId'], voiceId=voice_id, name='Selected', source=source,
+        hasReferenceAudio=source == 'uploaded', refText=None))
+    assert calls == []
+
+
+def test_seed_unknown_selection_still_uses_the_file_listing():
+    value = seed_config()
+    rules = input_rules(value)['voiceLibrary']
+    calls = []
+    def handle(request):
+        calls.append(request.url.path)
+        return httpx.Response(502, json={'error': {'message': 'Files unavailable'}})
+    service = library(value, handle)
+    for voice_id, selection in [
+        ('custom-voice', {'connectionId': rules['connectionId'], 'voiceId': 'custom-voice',
+                          'name': 'Custom', 'source': 'uploaded'}),
+        ('zh_female_xiaohe_uranus_bigtts', {'connectionId': 'stale',
+                                            'voiceId': 'zh_female_xiaohe_uranus_bigtts',
+                                            'name': 'Selected', 'source': 'builtin'}),
+    ]:
+        with pytest.raises(ProjectError) as error:
+            service.validate_selection(value, voice_id, selection)
+        assert error.value.code in {'voice_provider_error', 'voice_connection_changed'}
+    assert calls == ['/api/v3/files']
+
+
+def test_seed_audio_offers_no_upload_delete_or_preview():
+    value = seed_config()
+    rules = input_rules(value)['voiceLibrary']
+    service = library(value, lambda request: httpx.Response(500))
+    with pytest.raises(ProjectError) as unsupported:
+        service.create(value['id'], wav(3), filename='sample.wav', name='Alice')
+    assert unsupported.value.code == 'voice_model_unsupported'
+    with pytest.raises(ProjectError) as delete:
+        service.delete(value['id'], 'file-v-live', rules['connectionId'])
+    assert delete.value.code == 'voice_delete_unsupported'
+    def handle(request):
+        return httpx.Response(200, json={'object': 'list', 'data': [
+            {'id': 'file-v-live', 'purpose': 'voice', 'status': 'active', 'model': value['modelId'],
+             'description': 'Alice'}], 'has_more': False})
+    preview = library(value, handle)
+    with pytest.raises(ProjectError) as denied:
+        preview.preview(value['id'], 'file-v-live', rules['connectionId'])
+    assert denied.value.code == 'voice_not_found'

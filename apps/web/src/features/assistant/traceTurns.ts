@@ -4,6 +4,7 @@ export type ConversationTurn = {
   number: number;
   text: string;
   runtime: string;
+  traceEngine?: "pi";
   model: string | null;
   status: "streaming" | "complete" | "stopped" | "interrupted";
   startedAt?: string | null;
@@ -16,13 +17,15 @@ const RUNTIME_NAMES: Record<string, string> = {
   jiuwenswarm: "JiuwenSwarm", deepseek: "DeepSeek Harness", pi: "Pi", antigravity: "Antigravity",
 };
 
-/** The Default runtime logs under the opencode source. */
-export const traceRuntime = (runtime: string) => runtime === "default" ? "opencode" : runtime;
+export const traceRuntime = (runtime: string, traceEngine?: "pi") =>
+  runtime === "default" ? (traceEngine ?? "opencode") : runtime;
 
 export const runtimeName = (runtime: string) => RUNTIME_NAMES[runtime] ?? runtime;
 
-/** Log sources read for a runtime. Only opencode records raw model requests. */
-export const traceSources = (runtime: string) => runtime === "opencode" ? ["model", runtime] : [runtime];
+export function traceSources(runtime: string, traceEngine?: "pi") {
+  const engine = traceRuntime(runtime, traceEngine);
+  return runtime === "default" || engine === "opencode" ? ["model", engine] : [engine];
+}
 
 /** The linked turn if the conversation lists it, otherwise the latest turn. */
 export function initialTurn(turns: ConversationTurn[], target: string): string {

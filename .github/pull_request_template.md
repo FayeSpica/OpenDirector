@@ -26,7 +26,7 @@ Say what you ran locally and what you left to Release checks. Name checks you co
 
 ## Evidence that it works
 
-Attach evidence from the tested revision alongside the test plan.
+Show the main result inline in the PR body. Embed images with `![result](image-url)` and use playable recordings where supported. Keep the original evidence from the tested revision.
 
 - User-visible bug fix. Attach a screenshot of the corrected result from the actual reproduction path, with steps and the previous failure for comparison. Add a short recording if the fix depends on a transition the screenshot cannot show.
 - User-visible feature. Attach a playable video showing the workflow and its result in OpenDirector.
@@ -35,7 +35,7 @@ Attach evidence from the tested revision alongside the test plan.
 
 Include the tested SHA and describe what each artifact shows. See the [review evidence rules](../.agents/skills/opendirector-review/SKILL.md#required-evidence).
 
-- [ ] Applicable evidence attached and any visual N/A explained
+- [ ] Attached applicable evidence, checked inline previews, and explained any link-only fallback or visual N/A
 
 ## Provider verification
 

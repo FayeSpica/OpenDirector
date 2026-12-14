@@ -14,6 +14,7 @@ from uuid import UUID, uuid5
 from PIL import Image
 
 from opendirector.application.media_tools.tool_operations import TOOLS, Source, ToolContext, select_image_objects
+from opendirector.application.providers.tool_models import tool_model_setup
 from opendirector.application.providers.model_availability import ModelAvailability, tool_request
 from opendirector.application.media_tools.tool_image_inputs import image_execution, image_request_parameters, local_image_resize, validate_image_sources
 from opendirector.domain.providers.capabilities import LABELS
@@ -43,10 +44,12 @@ def _model_label(config):
 
 
 def output_item_id(task, index, kind):
+    canvas = task.get('canvas') or {}
+    if task.get('tool') == 'audio-transcribe' and canvas.get('targetKind') == 'text' and index > 0:
+        return None
     outputs = task.get('outputs', [])
     if index < len(outputs) and outputs[index].get('canvasItemId'):
         return outputs[index]['canvasItemId']
-    canvas = task.get('canvas') or {}
     if index == 0 and canvas.get('targetNodeId') and canvas.get('targetKind') == kind:
         return canvas['targetNodeId']
     return str(uuid5(UUID(task['id']), f'canvas-output-{index}'))
@@ -57,6 +60,7 @@ class ToolTasks(ToolTaskLifecycle):
         self.store, self.configs, self.assets = store, configs, assets
         self.transport, self.poll_interval = transport, poll_interval
         self.jobs: dict[tuple[str, str], asyncio.Task] = {}
+        self.model_jobs = {}
         self.limit = asyncio.Semaphore(concurrency)
         self.projects = projects
         self.availability = availability or ModelAvailability(configs)
@@ -107,7 +111,8 @@ class ToolTasks(ToolTaskLifecycle):
         selection = {'available': 'image.segment' in served}
         if not selection['available']:
             selection['reason'] = '接入图像分割模型后可自动识别选区；仍可手动画选区。'
-        return {'capabilities': {item: [{'id': config['id'], 'label': _model_label(config)} for config in configs]
+        return {'modelSetup': tool_model_setup(served),
+                'capabilities': {item: [{'id': config['id'], 'label': _model_label(config)} for config in configs]
                                  for item, configs in served.items()}, 'tools': tools, 'selectionPreview': selection,
                 'availabilityRevision': self.availability.list()['revision']}
 
@@ -116,7 +121,7 @@ class ToolTasks(ToolTaskLifecycle):
         public = next((item for item in candidates if item['id'] == chosen), None) if chosen else (candidates[0] if candidates else None)
         if public is None:
             raise MissingToolModelError(capability)
-        config = self.configs.resolve(public['id'], public['kind'])
+        config = self.configs.resolve(public['id'], public['kind'], require_running=True)
         return config, adapter_for(config, self.transport, self.poll_interval)
 
     async def selection_preview(self, project_id, value, session):
@@ -241,6 +246,13 @@ class ToolTasks(ToolTaskLifecycle):
         for index, output in enumerate(task.get('outputs', [])):
             # Canvas items and assets occupy different project identities.
             output.setdefault('canvasItemId', output_item_id(task, index, output['kind']))
+        if task['status'] == 'succeeded' and task.get('tool') in {
+                'video-matting', 'video-depth-capture', 'video-structure-reference', 'video-mask-composite', 'video-blockout'}:
+            task['videoRole'] = 'other'
+            if task['tool'] == 'video-matting' and task['parameters'].get('background') == 'mask':
+                task['videoRole'] = 'mask'
+            elif task['tool'] == 'video-depth-capture':
+                task['videoRole'] = 'depth'
         if 'sourceFingerprint' not in task and task.get('sourceAssetIds'):
             records = self.assets._records(path.parent.parent, project_id)
             source = records.get(task['sourceAssetIds'][0], {})
@@ -296,6 +308,10 @@ class ToolTasks(ToolTaskLifecycle):
         source_ids = [identifier(str(item)) for item in value.get('sourceAssetIds') or []]
         if not source_ids or len(source_ids) > MAX_SOURCES or len(set(source_ids)) != len(source_ids):
             raise ProjectError('请提供 1–20 个不重复的来源素材。', 422)
+        if spec.source_count is not None and len(source_ids) != spec.source_count:
+            message = ('遮罩合成需要按顺序提供内容视频和遮罩视频。' if spec.id == 'video-mask-composite'
+                       else f'「{spec.id}」需要且只需要一个来源视频。')
+            raise ProjectError(message, 422, code='tool_source_count')
         directory = self._directory(project_id, session)
         path = gateway().child(self._folder(directory), task_id + '.json')
         if path.is_file():
@@ -316,7 +332,11 @@ class ToolTasks(ToolTaskLifecycle):
         if spec.sources == ('image',):
             validate_image_sources(spec.id, [records[asset_id] for asset_id in source_ids])
         if records[source_ids[0]]['kind'] not in spec.sources:
+            if spec.source_count is not None:
+                raise ProjectError('来源素材类型与工具不匹配。', 422, code='tool_source_kind')
             raise ProjectError('来源素材类型与工具不匹配。', 422)
+        if spec.source_count is not None and any(records[asset_id]['kind'] not in spec.sources for asset_id in source_ids):
+            raise ProjectError('来源素材类型与工具不匹配。', 422, code='tool_source_kind')
         if mask_id and records[mask_id]['kind'] != 'image':
             raise ProjectError('选区必须是图片。', 422)
         if annotation_id and records[annotation_id]['kind'] != 'image':
@@ -409,7 +429,12 @@ class ToolTasks(ToolTaskLifecycle):
                 if records is not None and key not in self.jobs:
                     job = asyncio.create_task(self._run(task, directory, records))
                     self.jobs[key] = job
-                    job.add_done_callback(lambda done: self.jobs.pop(key, None) if self.jobs.get(key) is done else None)
+                    self.model_jobs[key] = set(task['modelConfigIds'].values())
+                    def finished(done):
+                        if self.jobs.get(key) is done:
+                            self.jobs.pop(key, None)
+                            self.model_jobs.pop(key, None)
+                    job.add_done_callback(finished)
                 return task
             finally:
                 self.accepting.discard(key)
@@ -522,6 +547,10 @@ class ToolTasks(ToolTaskLifecycle):
                     config, adapter = frozen_model('video.body_capture')
                     return await self._model_call(task, 'video.body_capture', lambda _: adapter.bodies(config, request))
 
+                async def transcription_model(request):
+                    config, adapter = frozen_model('audio.transcribe')
+                    return await self._model_call(task, 'audio.transcribe', lambda _: adapter.transcribe(config, request))
+
                 keeps_layout, edit_max_images = True, 1
                 if 'image.edit' in task['requires']:
                     _, painter = frozen_model('image.edit')
@@ -545,7 +574,7 @@ class ToolTasks(ToolTaskLifecycle):
                                       annotation=annotation, edit_max_images=edit_max_images,
                                       native_mask=task.get('imageExecutionPolicy') is not None and task.get('imageExecution', {}).get('mode') == 'native_mask',
                                       segment_available='image.segment' in task['requires'], depth_model=depth_model,
-                                      camera_model=camera_model, body_model=body_model)
+                                      camera_model=camera_model, body_model=body_model, transcription_model=transcription_model)
                 outputs = await spec.recipe(context)
                 # Preserve already-produced bytes even if cancellation arrives
                 # during registration. Each asset is checkpointed independently.

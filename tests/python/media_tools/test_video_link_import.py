@@ -79,6 +79,7 @@ class FakeDownloader:
     info: dict = {}
     options: dict = {}
     chunks: tuple = ()
+    files: tuple = ()
 
     def __init__(self, options):
         FakeDownloader.options = options
@@ -101,6 +102,11 @@ class FakeDownloader:
         for downloaded in self.chunks:
             for hook in self.options['progress_hooks']:
                 hook({'status': 'downloading', 'tmpfilename': 'source.part', 'downloaded_bytes': downloaded})
+        for name, downloaded in self.files:
+            for hook in self.options['progress_hooks']:
+                hook({'status': 'downloading', 'filename': name, 'tmpfilename': name + '.part',
+                      'downloaded_bytes': downloaded})
+                hook({'status': 'finished', 'filename': name, 'downloaded_bytes': downloaded})
         path = Path(self.options['outtmpl']['default']).parent / 'source.mp4'
         path.write_bytes(self.info.get('bytes', b'video'))
         if self.info.get('skip'):
@@ -113,8 +119,8 @@ FAKE_YTDLP = SimpleNamespace(YoutubeDL=FakeDownloader,
                                                    YoutubeDLError=YoutubeDLError))
 
 
-def fetch(tmp_path, info, *, chunks=(), max_bytes=1000):
-    FakeDownloader.info, FakeDownloader.chunks = info, chunks
+def fetch(tmp_path, info, *, chunks=(), files=(), max_bytes=1000):
+    FakeDownloader.info, FakeDownloader.chunks, FakeDownloader.files = info, chunks, files
     return download_worker.fetch({'url': 'https://www.example.com/watch?v=1', 'folder': str(tmp_path),
                                   'format': downloads.download_format(), 'maxBytes': max_bytes, 'maxSeconds': 900}, FAKE_YTDLP)
 
@@ -152,6 +158,12 @@ def test_worker_stops_once_the_streamed_bytes_exceed_the_budget(tmp_path):
     with pytest.raises(download_worker.Rejected) as large:
         fetch(tmp_path, {'title': 'Big', 'bytes': b'x' * 1001})
     assert large.value.code == 'url_import_too_large'
+
+
+def test_worker_counts_each_separate_stream_once_across_finish_events(tmp_path):
+    files = (('source.f30080.mp4', 600), ('source.f30280.m4a', 300))
+    video = fetch(tmp_path, {'title': 'Two streams', 'duration': 10}, files=files)
+    assert Path(video['path']).read_bytes() == b'video'
 
 
 def test_worker_uses_site_extractors_direct_connections_and_playable_formats(tmp_path):

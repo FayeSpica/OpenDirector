@@ -19,6 +19,7 @@ import httpx
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
+from opendirector.domain.generation import GenerationError, GenerationFailure
 from opendirector.domain.library.assets import MAX_ASSET_BYTES
 from opendirector.domain.providers.capability_messages import constraint_rejection
 from opendirector.domain.providers.capabilities import (BodyCapture, BodyRequest, CameraRequest, CameraTrack, ChatRequest, CutoutRequest,
@@ -453,9 +454,11 @@ class OpenAIImages(ModelAdapter):
     OPENAI_SIZES = ((1024, 1024), (1536, 1024), (1024, 1536))
 
     def __init__(self, transport=None, poll_interval=3, *, free_size=False, max_edge=1536, grid=16, strength=False, max_images=1,
-                 transparent=False, response_format=True, reference_field='image', image_policy=None, legacy_image_policy=False):
+                 transparent=False, response_format=True, reference_field='image', image_policy=None, legacy_image_policy=False,
+                 request_timeout=240):
         super().__init__(transport, poll_interval)
         self.free_size, self.max_edge, self.grid = free_size, max_edge, grid
+        self.request_timeout = request_timeout
         # img2img services honour strength; instruction editors ignore it.
         self.strength, self.max_images = strength, max_images
         # gpt-image omits `response_format`: it is documented base64 output only.
@@ -524,7 +527,7 @@ class OpenAIImages(ModelAdapter):
         fields = {key: value for key, value in parameters.items() if key not in {'width', 'height'}}
 
         async def work():
-            async with _client(self, config) as client:
+            async with _client(self, config, timeout=self.request_timeout) as client:
                 if not images:
                     payload = {'model': config['modelId'], 'prompt': request.prompt, **fields}
                     async with client.stream('POST', endpoint(config['url'], '/images/generations'),
@@ -984,13 +987,19 @@ class VllmOmniDepth(ModelAdapter):
 
         async def work():
             # Depth runs in 32-frame windows; a 26-second 720P clip took about 30 s on one H200 (Small).
-            async with _client(self, config, timeout=1800) as client:
-                async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
-                                         data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
-                                         extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
-                    # Base64 inflates the MP4 by a third.
-                    value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
-                                                     limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
+            try:
+                async with _client(self, config, timeout=1800) as client:
+                    async with client.stream('POST', endpoint(config['url'], '/videos/depth'), headers=auth_headers(config),
+                                             data=form, files=[('video', ('clip.mp4', request.video, 'video/mp4'))],
+                                             extensions={'model_parameters': {'fields': form, 'file_count': 1}}) as response:
+                        value = json.loads(await bounded(response, stage='submit', secrets=(config.get('apiKey', ''),),
+                                                         limit=MAX_ASSET_BYTES * 4 // 3 + 64 * 1024))
+            except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+                failure = GenerationError(GenerationFailure(
+                    stage='prepare', category='local', message='无法连接深度模型服务，深度请求未发送。',
+                    suggestion='请检查模型服务和端口转发，连接恢复后再试。'), status=503)
+                failure.code = 'tool_depth_unreachable'
+                raise failure from None
             meters = (float(value['depth_min']), float(value['depth_max'])) if value['metric'] is True else None
             return base64.b64decode(value['video'], validate=True), meters
         data, meters = await _call('submit', work)
@@ -1147,6 +1156,9 @@ def adapter_for(config, transport=None, poll_interval=3, *, image_policy=None, l
         return VllmOmniBodies(transport, poll_interval)
     if profile == 'vllm-omni-score':
         return VllmOmniScore(transport, poll_interval)
+    if profile == 'vllm-omni-asr':
+        from .speech_transcription import SpeechTranscription
+        return SpeechTranscription(transport, poll_interval)
     if kind == 'agent':
         return OpenAIChat(transport, poll_interval)
     if profile == 'bigmodel-glm-image':
@@ -1161,6 +1173,11 @@ def adapter_for(config, transport=None, poll_interval=3, *, image_policy=None, l
         return MinimaxSpeech(transport, poll_interval)
     if profile == 'zhipu-speech':
         return ZhipuSpeech(transport, poll_interval)
+    if kind == 'image' and profile == 'vllm-omni-moss-image':
+        adapter = OpenAIImages(transport, poll_interval, free_size=True, max_edge=1024,
+                               request_timeout=1800, **image_options)
+        adapter.capabilities = frozenset({'image.generate'})
+        return adapter
     if kind == 'image' and profile == 'vllm-omni-image':
         return OpenAIImages(transport, poll_interval, free_size=True, strength=True, **image_options)
     if kind == 'image' and profile == 'vllm-omni-qwen-image':

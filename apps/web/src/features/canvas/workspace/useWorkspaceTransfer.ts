@@ -918,7 +918,20 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
         controller.signal,
       );
       if (target && failures.length) throw new Error(failures[0]!.message);
-      for (const { index: i, value: resource } of successes) {
+      for (const { index: i, value: imported } of successes) {
+        const resource =
+          target && i === 0 && !imported.assetId && imported.kind !== "text" && files[i]
+            ? await workspaceProjection(importDocumentId).resource(
+                await creationClient(importDocumentId).importBlob(
+                  files[i]!,
+                  files[i]!.name,
+                  imported.kind,
+                  undefined,
+                  undefined,
+                  controller.signal,
+                ),
+              )
+            : imported;
         const kind = resource.kind;
         const data = resourceNodeData(resource);
         if (target && i === 0) {

@@ -219,6 +219,39 @@ export function currentAvailability(
   };
 }
 
+const QUERY_FAILURE_REASONS = new Set([
+  "authentication_failed",
+  "connection_failed",
+  "invalid_response",
+  "observation_time_invalid",
+  "protocol_unavailable",
+  "query_busy",
+  "query_failed",
+  "query_timeout",
+  "unsupported_version",
+]);
+
+export function queryFailureReason(value: ModelAvailability): string | null {
+  if (QUERY_FAILURE_REASONS.has(value.reasonCode)) return value.reasonCode;
+  const reasons = new Set(value.operations.map((item) => item.reasonCode));
+  const reason = value.operations[0]?.reasonCode;
+  return reasons.size === 1 &&
+    reason !== undefined &&
+    QUERY_FAILURE_REASONS.has(reason) &&
+    value.operations.every((item) => item.status !== "available")
+    ? reason
+    : null;
+}
+
+export function currentAvailabilityForCatalog(
+  value: ModelAvailability,
+  timing: AvailabilityClock = clock,
+): ModelAvailability {
+  return queryFailureReason(value) !== null
+    ? value
+    : currentAvailability(value, timing);
+}
+
 export function availabilityReason(code: string): string {
   if (code === "mixed_operations") return tNow("availability.status.unknown");
   const key = `availability.reason.${code}`;

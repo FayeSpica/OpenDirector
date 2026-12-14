@@ -81,6 +81,46 @@ def test_voice_list_cli_rejects_invalid_page_size(size, monkeypatch):
     client.request.assert_not_called()
 
 
+@pytest.mark.parametrize('live', [False, True], ids=['http', 'agent'])
+@pytest.mark.parametrize('select_model', [False, True])
+def test_audio_transcribe_uses_project_tool_tasks(live, select_model, monkeypatch):
+    source, task, model = [str(uuid4()) for _ in range(3)]
+    client = Mock(live=live, opened=False)
+    client.path.side_effect = lambda suffix: '/api/creation/projects/current' + suffix
+    client.call.return_value = client.request.return_value = {'id': task, 'status': 'queued'}
+    monkeypatch.setattr(cli, 'Client', lambda *args: client)
+    options = ['--model', model] if select_model else []
+    result = CliRunner().invoke(cli.app, ['audio', 'transcribe', '--asset-id', source,
+        '--operation-id', task, *options])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)['id'] == task
+    if live:
+        client.call.assert_called_once_with('audio_transcribe', dict(taskId=task, sourceAssetId=source,
+            **({'modelConfigId': model} if select_model else {})), identity=UUID(task))
+    else:
+        client.open.assert_called_once()
+        client.request.assert_called_once_with('POST', '/api/creation/projects/current/tool-tasks', json=dict(
+            id=task, tool='audio-transcribe', sourceAssetIds=[source], parameters={},
+            **({'modelConfigIds': {'audio.transcribe': model}} if select_model else {})))
+
+
+@pytest.mark.parametrize('live', [False, True], ids=['http', 'agent'])
+@pytest.mark.parametrize('action', ['get', 'cancel', 'publish'])
+def test_transcription_task_cli_uses_the_original_task(live, action, monkeypatch):
+    task = str(uuid4())
+    client = Mock(live=live, opened=False)
+    client.path.side_effect = lambda suffix: '/api/creation/projects/current' + suffix
+    client.call.return_value = client.request.return_value = {'id': task, 'tool': 'audio-transcribe'}
+    monkeypatch.setattr(cli, 'Client', lambda *args: client)
+    result = CliRunner().invoke(cli.app, ['audio', 'transcription-task', task, '--action', action])
+    assert result.exit_code == 0, result.output
+    if live:
+        client.call.assert_called_once_with('transcription_task', dict(taskId=task, action=action))
+    else:
+        assert client.request.call_args_list[0].args == ('GET', '/api/creation/projects/current/tool-tasks/' + task)
+        assert client.request.call_count == (1 if action == 'get' else 2)
+
+
 def test_voice_create_sends_private_fields_in_multipart_to_api(tmp_path, monkeypatch):
     model = ModelConfigs(tmp_path).save('audio', 'http://voice.test/v1', 'Drama3', '',
         connection_type='self_hosted', protocol='openai', auth_mode='none')['id']
@@ -792,6 +832,7 @@ def test_capabilities_names_commands_that_have_no_command_model(help_color):
     assert result.exit_code == 0, result.output
     listed = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
     assert {"job wait", "job show", "project show", "query", "model list", "model show",
+            "audio transcribe", "audio transcription-task",
             "model availability", "asset import", "video create", "video compress",
             "video compression-task", "video structure-reference", "video structure-reference-task",
             "video blockout", "video blockout-task", "canvas add-material",

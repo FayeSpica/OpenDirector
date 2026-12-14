@@ -56,6 +56,22 @@ test("non-public download DNS explains the cause in both languages", () => {
   assert.match(generationFailureMessage(value), /域名解析/);
 });
 
+test("public-link failures explain the link problem in both languages", () => {
+  for (const [message, english, chinese] of [
+    ["视频链接不能指向内网或本机地址。", /public http\(s\) address/, /http\(s\) 地址/],
+    ["视频链接需为 4 秒至 6 分钟的视频。", /4-second to 6-minute/, /4 秒至 6 分钟/],
+    ["视频超过 50 MB，请改用较短的视频或直接上传视频。", /over 50 MB/, /50 MB/],
+    ["这个网页视频不支持服务端转存，请改用视频直链或上传视频。", /Use a direct video link/, /视频直链/],
+    ["网页视频需要先配置对象存储转存，或改用视频直链/上传视频。", /needs object storage/, /对象存储/],
+  ] as const) {
+    const value = failure({ category: "input", stage: "prepare", message });
+    setActiveLocale("en-US");
+    assert.match(generationFailureMessage(value), english);
+    setActiveLocale("zh-CN");
+    assert.match(generationFailureMessage(value), chinese);
+  }
+});
+
 test("known persisted failures are translated without showing backend Chinese", () => {
   setActiveLocale("en-US");
   assert.equal(

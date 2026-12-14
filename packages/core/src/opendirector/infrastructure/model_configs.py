@@ -10,16 +10,30 @@ from filelock import FileLock
 
 from opendirector.domain.projects import ProjectError, identifier
 from opendirector.domain.providers.happywan import validate_connection as validate_happywan_connection
-from opendirector.domain.input_rules import input_rules
+from opendirector.domain.creation.models import STORAGE_KEYS, storage_ready
+from opendirector.domain.input_rules import input_rules, model_input_rules
 from opendirector.domain.providers.capabilities import agent_input_modalities
-from opendirector.domain.providers.model_connection import connection_fields, model_fields
+from opendirector.domain.providers.model_connection import connection_fields, connection_key, model_fields
 from opendirector.domain.providers.video_capabilities import check_video_config
 from opendirector.infrastructure.local_projects import child, read_json, write_json
 from opendirector.installation import legacy_state_file
 
 MODEL_KINDS = ("agent", "image", "video", "audio", "vision")
 LOCAL_CAPABILITIES = ("t2v", "i2v", "flf2v", "r2v")
-STORAGE_KEYS = ("accessKey", "secretKey", "bucket", "region")
+
+
+def _header_text(value):
+    return all(32 < ord(char) < 127 for char in value)
+
+
+def _validate_model(item):
+    settings = {key: item[key] for key in ('kind', 'modelId', 'url', 'protocol', 'connectionType',
+                                          'videoAdapter', 'videoCapabilities', 'localCapabilities') if key in item}
+    settings['nextLabsToken'] = bool(item.get('nextLabsToken'))
+    profile = model_input_rules(settings)['profile']
+    if item['videoCapabilities'] is not None and profile in {'fasth3-omni', 'vllm-omni-h3'}:
+        adapter = 'fasth3' if profile == 'fasth3-omni' else 'minimax_h3'
+        check_video_config(item['kind'], 'vllm_omni', adapter, item['videoCapabilities'])
 
 
 def storage_settings(storage, *, existing=None):
@@ -31,7 +45,19 @@ def storage_settings(storage, *, existing=None):
     if set(merged) != set(STORAGE_KEYS):
         raise ProjectError("对象存储需要同时填写 Access Key、Secret Key、Bucket 和 Region。", 409,
                            code="model_storage_incomplete")
+    if not all(_header_text(merged[key]) for key in ('accessKey', 'bucket', 'region')):
+        raise ProjectError("Access Key、Bucket 和 Region 只能包含可打印的 ASCII 字符。", 409,
+                           code="model_storage_invalid")
     return merged
+
+
+def _deployment_capabilities(previous, updated, capabilities):
+    if (isinstance(capabilities, dict) and capabilities.get('timelineGuides') and previous
+            and (previous.get('videoCapabilities') or {}).get('timelineGuides')
+            and any(previous[key] != updated[key] for key in (
+                'url', 'kind', 'modelId', 'protocol', 'videoAdapter', 'connectionType', 'authMode', 'proxyMode'))):
+        return {key: value for key, value in capabilities.items() if key != 'timelineGuides'}
+    return capabilities
 
 
 class ModelConfigs:
@@ -45,6 +71,7 @@ class ModelConfigs:
             self.directory.chmod(0o700)
         self.path = child(self.directory, "models.json")
         self.lock = FileLock(self.directory / "models.lock", timeout=15)
+        self.running_check = lambda config_id: None
 
     def _read(self) -> list[dict]:
         path = self.path
@@ -105,10 +132,12 @@ class ModelConfigs:
 
     @staticmethod
     def _public(item: dict) -> dict:
+        storage = item.get('storage') or {}
         return {**({'providerId': item['providerId']} if 'providerId' in item else {}),
                 **({'capabilityAutoCheck': item['capabilityAutoCheck']} if 'capabilityAutoCheck' in item else {}),
                 **{key: item[key] for key in ("id", "kind", "url", "modelId", "connectionType", "protocol", "authMode", "proxyMode", "videoAdapter", "videoCapabilities", "inputModalities")},
                 **({'localCapabilities': item['localCapabilities']} if 'localCapabilities' in item else {}),
+                'storageReady': storage_ready(storage),
                 'inputRules': input_rules(item)}
 
     def list(self) -> list[dict]:
@@ -128,12 +157,15 @@ class ModelConfigs:
         """Resolve a private credential snapshot for a backend call only."""
         return self.resolve(config_id, "agent")
 
-    def resolve(self, config_id: str, kind: str) -> dict:
+    def resolve(self, config_id: str, kind: str, *, require_running=False) -> dict:
         with self.lock:
             item = next((item for item in self._read() if item["id"] == config_id and item["kind"] == kind), None)
             if item is None:
                 raise ProjectError("所选模型不存在或类别不符，请在设置中配置并重新选择。", 409)
-            return dict(item)
+            result = dict(item)
+        if require_running:
+            self.running_check(config_id)
+        return result
 
     @staticmethod
     def _upload_token(item, existing, supplied):
@@ -145,7 +177,19 @@ class ModelConfigs:
         if token:
             item['nextLabsToken'] = token
 
-    def save(self, kind: str, url: str, model_id: str, api_key: str, config_id: str | None = None, *, connection_type='api', protocol=None, auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, capabilities_supplied=False, input_modalities=None, capability_auto_check=None, next_labs_token=None, local_capabilities=None) -> dict:
+    def add_checked(self, config: dict, source: dict | None) -> dict:
+        with self.lock:
+            models = self._read()
+            if source and source not in models:
+                raise ProjectError('检测期间服务配置已变化，请刷新后重试。', 409, code='tool_connection_changed')
+            service = source if source and source['protocol'] == config['protocol'] else None
+            return self.save_many(config['kind'], config['url'], [config['modelId']], config['apiKey'],
+                                  service['id'] if service else None, append_only=True,
+                                  connection_type=config['connectionType'], protocol=config['protocol'],
+                                  auth_mode=config['authMode'], proxy_mode=config['proxyMode'],
+                                  capability_auto_check=source.get('capabilityAutoCheck') if source else None)[0]
+
+    def save(self, kind: str, url: str, model_id: str, api_key: str, config_id: str | None = None, *, connection_type='api', protocol=None, auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, capabilities_supplied=False, input_modalities=None, capability_auto_check=None, next_labs_token=None, local_capabilities=None, _create=False) -> dict:
         if capability_auto_check is not None and type(capability_auto_check) is not bool:
             raise ProjectError('自动能力检查设置必须为布尔值。')
         if kind not in MODEL_KINDS:
@@ -159,19 +203,14 @@ class ModelConfigs:
             existing = next((item for item in models if item["id"] == config_id), None)
             if proxy_mode is None and existing:
                 connection['proxyMode'] = existing['proxyMode']
-            if config_id and not existing:
+            if config_id and not existing and not _create:
                 raise ProjectError("模型配置已被删除，请重新加载。", 404)
             # An old standalone SAM entry may be edited through either media
             # category without replacing its identity or credential.
             legacy_segmentation = existing and existing['kind'] == 'vision' and kind in {'image', 'video'}
             if existing and existing["kind"] != kind and not legacy_segmentation:
                 raise ProjectError("不能修改模型所属类别。")
-            if connection['authMode'] == 'none':
-                fields['apiKey'] = ''
-            elif not fields['apiKey']:
-                if not existing or not existing['apiKey']:
-                    raise ProjectError('请填写 API Key，或将鉴权方式设为无需鉴权。')
-                fields['apiKey'] = existing['apiKey']
+            fields['apiKey'] = connection_key(fields['url'], fields['apiKey'], connection['authMode'], existing)
             item = {'id': config_id or str(uuid4()), 'kind': kind, **fields, **connection}
             self._upload_token(item, existing, next_labs_token)
             auto_check = capability_auto_check if capability_auto_check is not None else (existing or {}).get('capabilityAutoCheck')
@@ -182,16 +221,15 @@ class ModelConfigs:
             raw = video_capabilities if capabilities_supplied or video_capabilities is not None else (existing or {}).get('videoCapabilities')
             if existing and 'storage' in existing:
                 item['storage'] = existing['storage']
-            item['videoCapabilities'] = check_video_config(kind, connection['protocol'], item['videoAdapter'], raw)
+            caps = _deployment_capabilities(existing, item, raw)
+            item['videoCapabilities'] = check_video_config(kind, connection['protocol'], item['videoAdapter'], caps)
             local = local_capabilities if local_capabilities is not None else (existing or {}).get('localCapabilities')
             if local is not None:
                 if (connection['protocol'] != 'comfyui' or not isinstance(local, (list, tuple)) or not local
                         or any(value not in LOCAL_CAPABILITIES for value in local)):
                     raise ProjectError('本地模型能力配置无效。', 409, code='local_h3_capabilities')
                 item['localCapabilities'] = list(dict.fromkeys(local))
-            profile = input_rules(item)['profile']
-            if item['videoCapabilities'] is not None and profile in {'fasth3-omni', 'vllm-omni-h3'}:
-                check_video_config(kind, 'vllm_omni', 'fasth3' if profile == 'fasth3-omni' else 'minimax_h3', item['videoCapabilities'])
+            _validate_model(item)
             if existing:
                 models[models.index(existing)] = item
             else:
@@ -199,8 +237,10 @@ class ModelConfigs:
             if existing and 'providerId' in existing:
                 item['providerId'] = existing['providerId']
                 for peer in models:
-                    if peer.get('providerId') == item['providerId']:
-                        peer.update({key: item[key] for key in ('url', 'apiKey', 'connectionType', 'authMode', 'proxyMode')})
+                    if peer is not item and peer.get('providerId') == item['providerId']:
+                        updated = {**peer, **{key: item[key] for key in ('url', 'apiKey', 'connectionType', 'authMode', 'proxyMode')}}
+                        updated['videoCapabilities'] = _deployment_capabilities(peer, updated, peer['videoCapabilities'])
+                        peer.update(updated)
                         if 'storage' in item:
                             peer['storage'] = item['storage']
                         if auto_check is not None:
@@ -269,11 +309,13 @@ class ModelConfigs:
 
     def save_many(self, kind: str, url: str, model_ids: list[str], api_key: str,
                   config_id: str | None = None, *, connection_type='api', protocol=None,
-                  auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, input_modalities=None, model_options=None, capabilities_supplied=False, capability_auto_check=None, storage=None, next_labs_token=None) -> list[dict]:
+                  auth_mode=None, proxy_mode=None, video_adapter=None, video_capabilities=None, input_modalities=None, model_options=None, capabilities_supplied=False, capability_auto_check=None, storage=None, next_labs_token=None, append_only=False) -> list[dict]:
         if capability_auto_check is not None and type(capability_auto_check) is not bool:
             raise ProjectError('自动能力检查设置必须为布尔值。')
         if kind not in MODEL_KINDS or not 1 <= len(model_ids) <= 200:
             raise ProjectError('请选择 1—200 个模型。')
+        if len(model_ids) > 1 and isinstance(video_capabilities, dict) and video_capabilities.get('timelineGuides'):
+            raise ProjectError('请为单个 FastH3 模型配置导帧能力。', 422, code='h3_timeline_guides_single_model')
         model_options = model_options or {}
         if set(model_options) - set(model_ids):
             raise ProjectError('模型能力配置必须属于本次选择的模型。')
@@ -294,16 +336,21 @@ class ModelConfigs:
             legacy_segmentation = existing and existing['kind'] == 'vision' and kind in {'image', 'video'}
             if existing and existing['kind'] != kind and not legacy_segmentation:
                 raise ProjectError('不能修改模型所属类别。')
-            key = api_key.strip()
-            if connection['authMode'] == 'none':
-                key = ''
-            elif not key:
-                if not existing or existing['url'] != fields[0]['url'] or not existing['apiKey']:
-                    raise ProjectError('请填写该服务的 API Key；新地址不能复用原地址的密钥。')
-                key = existing['apiKey']
+            key = connection_key(fields[0]['url'], fields[0]['apiKey'], connection['authMode'], existing)
+            if append_only:
+                identity = {'kind': kind, 'url': fields[0]['url'], 'apiKey': key, **connection}
+                if not existing:
+                    requested = {field['modelId'] for field in fields}
+                    existing = next((item for item in models if item['modelId'] in requested and
+                                     all(item.get(k) == v for k, v in identity.items())), None)
+                if existing:
+                    if any(existing.get(k) != v for k, v in identity.items()):
+                        raise ProjectError('此操作只能添加模型，请在设置中修改服务连接。', 409, code='model_append_conflict')
+                    capability_auto_check = existing.get('capabilityAutoCheck')
+                    storage = None
             provider_id = existing.get('providerId', existing['id']) if existing else str(uuid4())
             auto_check = capability_auto_check if capability_auto_check is not None else (existing or {}).get('capabilityAutoCheck')
-            previous = [item for item in models if item.get('providerId') == provider_id or item['id'] == config_id]
+            previous = [item for item in models if item.get('providerId', item['id']) == provider_id]
             # Storage belongs to the provider account, so rebuilding the model
             # rows must carry it forward. A partial update (the UI never reads
             # the keys back) merges into the stored account in this same write.
@@ -313,7 +360,10 @@ class ModelConfigs:
             saved = []
             for field in fields:
                 old = peers.get(field['modelId'])
-                if old is None and len(previous) == 1 and len(fields) == 1:
+                if append_only and old:
+                    saved.append(old)
+                    continue
+                if not append_only and old is None and len(previous) == 1 and len(fields) == 1:
                     old = existing
                 item = {'id': old['id'] if old else str(uuid4()), 'kind': kind, **field, **connection,
                         'apiKey': key, 'providerId': provider_id, 'videoAdapter': video_adapter or 'auto'}
@@ -327,11 +377,17 @@ class ModelConfigs:
                 modalities = options.get('inputModalities', input_modalities if input_modalities is not None else (old or {}).get('inputModalities'))
                 item['inputModalities'] = agent_input_modalities(kind, modalities)
                 caps = options.get('videoCapabilities', video_capabilities if capabilities_supplied or video_capabilities is not None else (old or {}).get('videoCapabilities'))
+                caps = _deployment_capabilities(old, item, caps)
                 item['videoCapabilities'] = check_video_config(kind, connection['protocol'], item['videoAdapter'], caps)
-                profile = input_rules(item)['profile']
-                if item['videoCapabilities'] is not None and profile in {'fasth3-omni', 'vllm-omni-h3'}:
-                    check_video_config(kind, 'vllm_omni', 'fasth3' if profile == 'fasth3-omni' else 'minimax_h3', item['videoCapabilities'])
+                _validate_model(item)
                 saved.append(item)
+            if append_only:
+                additions = [item for item in saved if item['modelId'] not in peers]
+                if additions:
+                    if existing:
+                        existing['providerId'] = provider_id
+                    self._write(models + additions)
+                return [self._public(item) for item in saved]
             remaining = [item for item in models if item not in previous]
             for item in remaining:
                 if item.get('providerId') == provider_id:

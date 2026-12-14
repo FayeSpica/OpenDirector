@@ -1,0 +1,214 @@
+.cw-omni-models {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 24px;
+  scrollbar-width: thin;
+}
+.cw-local-heading p,
+.cw-local-card p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.7;
+}
+.cw-local-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cw-local-heading h3,
+.cw-local-card h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.cw-local-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+}
+.cw-local-card {
+  padding: 18px;
+  border: 1px solid var(--settings-border, #8883);
+  border-radius: 13px;
+  min-width: 0;
+}
+.cw-local-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cw-local-card-heading > div {
+  flex: 1;
+}
+.cw-omni-model-icon {
+  opacity: 0.8;
+}
+.cw-local-badge {
+  border: 1px solid rgba(178, 144, 71, 0.35);
+  background: rgba(178, 144, 71, 0.08);
+  color: inherit;
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.cw-local-card .cw-local-model-id {
+  margin-top: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.cw-local-card-status {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  margin: 15px 0;
+}
+.cw-local-card-status span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #999;
+  margin-right: 6px;
+}
+.cw-local-card-status span[data-ready="true"]::before {
+  background: #76ae8b;
+}
+.cw-local-card-status small {
+  opacity: 0.6;
+}
+.cw-local-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cw-local-back {
+  align-self: flex-start;
+}
+.cw-local-wizard-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 14px 0;
+  border-top: 1px solid var(--settings-border);
+  background: var(--settings-surface);
+}
+.cw-local-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.cw-local-facts div {
+  padding: 12px;
+  border: 1px solid var(--settings-border, #8883);
+  border-radius: 8px;
+}
+.cw-local-facts dt {
+  font-size: 11px;
+  opacity: 0.6;
+  margin-bottom: 7px;
+}
+.cw-local-facts dd {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.cw-local-note {
+  font-size: 12px;
+  line-height: 1.7;
+  opacity: 0.65;
+  margin: 0;
+}
+.cw-omni-steps {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.cw-omni-progress {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #8881;
+  font-size: 13px;
+}
+.cw-omni-progress progress {
+  width: 100%;
+  accent-color: #a28cbd;
+}
+.cw-local-operation {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+.cw-local-card > .cw-local-operation {
+  margin-bottom: 16px;
+}
+.cw-local-operation-phase,
+.cw-local-transfer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  line-height: 1.6;
+}
+.cw-local-operation progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--cw-control-accent);
+}
+.cw-local-transfer,
+.cw-local-operation > small {
+  color: var(--settings-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cw-local-operation-artifact {
+  overflow-wrap: anywhere;
+}
+.cw-omni-progress p,
+.cw-local-remove p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.cw-local-remove {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid #8883;
+}
+.cw-local-remove button {
+  margin-top: 10px;
+}
+.cw-local-storage {
+  font-size: 11px;
+  opacity: 0.65;
+  overflow-wrap: anywhere;
+}
+.cw-local-storage summary {
+  cursor: pointer;
+}
+.cw-local-storage code {
+  display: block;
+  margin-top: 12px;
+}
+.cw-local-card .cw-model-feedback {
+  opacity: 1;
+}

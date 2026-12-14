@@ -59,6 +59,11 @@ def _adapter_rules(config):
             and model.rsplit('/', 1)[-1].lower() == 'minimax-h3-image'):
         rules.update(profile='vllm-omni-minimax-h3-image')
         return rules
+    if (kind == 'image' and config.get('protocol') == 'openai'
+            and config.get('connectionType') == 'self_hosted'
+            and model in {'OpenMOSS-Team/MOSS-Image-Base', 'OpenMOSS-Team/MOSS-Image-SFT'}):
+        rules.update(profile='vllm-omni-moss-image', allowedKinds=['text'], maxImages=0)
+        return rules
     if is_moss_image(config):
         rules.update(profile='moss-image', allowedKinds=['text'], maxImages=0,
                      maxPromptCharacters=MOSS_IMAGE_PROMPT_CHARACTERS)
@@ -88,6 +93,9 @@ def _adapter_rules(config):
         return rules
     if config.get('protocol') == 'vllm_omni_bodies':
         rules.update(profile='vllm-omni-bodies', allowedKinds=[], maxImages=0, videoModes=[])
+        return rules
+    if config.get('protocol') == 'vllm_omni_asr':
+        rules.update(profile='vllm-omni-asr', allowedKinds=[], maxImages=0)
         return rules
     if config.get('protocol') == 'vllm_omni_score':
         # SheetSage2 transcription service: it turns a reference recording into
@@ -232,16 +240,21 @@ def _adapter_rules(config):
     return rules
 
 
-def input_rules(config):
+def model_input_rules(config):
     rules = _adapter_rules(config)
-    if config['kind'] == 'audio':
-        from .voices import voice_library_capabilities
-        library = voice_library_capabilities(config)
-        if library is not None:
-            rules['voiceLibrary'] = library
     if config['kind'] == 'video':
         rules.setdefault('generateAudioOptions', [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True])
     if config['kind'] == 'image' and rules['profile'] != 'vllm-omni-segmentation':
         from .media.image_output import image_outputs
         rules['imageOutputs'] = image_outputs(config, rules['profile'])
     return capability_fields(config, rules) if config['kind'] == 'video' else rules
+
+
+def input_rules(config):
+    rules = model_input_rules(config)
+    if config['kind'] == 'audio':
+        from .voices import voice_library_capabilities
+        library = voice_library_capabilities(config)
+        if library is not None:
+            rules['voiceLibrary'] = library
+    return rules

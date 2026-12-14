@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatMediaTime } from "./mediaPlayback";
 import { estimatedProgress } from "./generationDurations";
 import {
   GENERATION_LABELS,
@@ -40,10 +41,12 @@ function useProgress(activity: NodeGenerationActivity) {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, [startedAt]);
-  if (startedAt === undefined || expectedMs === undefined) return null;
+  if (startedAt === undefined) return { progress: null };
+  if (expectedMs === undefined)
+    return { progress: null, elapsed: formatMediaTime((now - startedAt) / 1000) };
   const estimate = estimatedProgress(now - startedAt, expectedMs);
   // Reading and saving the result is the last step of the work.
-  return phase === "finishing" ? Math.max(estimate, 0.98) : estimate;
+  return { progress: phase === "finishing" ? Math.max(estimate, 0.98) : estimate };
 }
 
 function ProgressRing({ progress }: { progress: number }) {
@@ -95,7 +98,7 @@ export function GeneratingOverlay({
   label?: string;
 }) {
   const t = useT();
-  const estimate = useProgress(activity);
+  const { progress: estimate, elapsed } = useProgress(activity);
   const progress = actualProgress ?? estimate;
   return (
     <div
@@ -116,6 +119,7 @@ export function GeneratingOverlay({
       <div className="cw-generating-caption" role="status" aria-atomic="true">
         <span className="cw-generating-indicator" aria-hidden="true" />
         <span>{label ?? t(GENERATION_LABELS[activity.phase])}</span>
+        {elapsed && <span aria-hidden="true">{elapsed}</span>}
         {activity.count > 1 && (
           <span className="cw-generating-count">
             {t("generation.overlay.tasks", { count: activity.count })}

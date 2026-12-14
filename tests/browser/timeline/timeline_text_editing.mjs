@@ -618,7 +618,7 @@ try {
   assert.equal(await content.inputValue(), "Edited source copy");
   await page
     .getByLabel("Import OTF or TTF font", { exact: true })
-    .setInputFiles("public/fonts/NotoSansCJKsc-Regular.otf");
+    .setInputFiles("apps/web/public/fonts/NotoSansCJKsc-Regular.otf");
   await page.waitForFunction(
     () =>
       document.querySelector(".cw-timeline-text-inspector select")

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import httpx
 
+from opendirector import local_hardware
+from opendirector.local_h3 import hardware
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer, Layout
 
@@ -168,45 +170,18 @@ def _guard_child(process: subprocess.Popen):
         return None
 
 
-def _total_ram_bytes() -> int:
-    if os.name != 'nt':
-        return 0
-    import ctypes
-
-    class MemoryStatus(ctypes.Structure):
-        _fields_ = [('length', ctypes.c_ulong), ('memory_load', ctypes.c_ulong),
-                    ('total_phys', ctypes.c_ulonglong), ('avail_phys', ctypes.c_ulonglong),
-                    ('total_page_file', ctypes.c_ulonglong), ('avail_page_file', ctypes.c_ulonglong),
-                    ('total_virtual', ctypes.c_ulonglong), ('avail_virtual', ctypes.c_ulonglong),
-                    ('avail_extended_virtual', ctypes.c_ulonglong)]
-
-    status = MemoryStatus()
-    status.length = ctypes.sizeof(MemoryStatus)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        return 0
-    return int(status.total_phys)
-
-
 def low_memory_args() -> list[str]:
     """Pinned memory and async offload need more RAM than a 32 GB laptop has."""
-    if _total_ram_bytes() and _total_ram_bytes() < 48 * 1024 ** 3:
+    ram = local_hardware.host().memory_bytes
+    if ram and ram < 48 * 1024 ** 3:
         return ['--cache-none', '--disable-async-offload', '--disable-pinned-memory']
     return []
 
 
-def _total_vram_mb() -> int:
-    try:
-        output = subprocess.run(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'],
-                                capture_output=True, text=True, timeout=10)
-        return max(int(line.strip()) for line in output.stdout.splitlines() if line.strip().isdigit())
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return 0
-
-
 def low_vram_args() -> list[str]:
     """Dynamic VRAM streaming crashed on an 8 GB RTX 5060; use estimate loading there."""
-    vram = _total_vram_mb()
-    return ['--disable-dynamic-vram'] if vram and vram < 10 * 1024 else []
+    device = hardware.gpu()
+    return ['--disable-dynamic-vram'] if device and device.vram_mb < 10 * 1024 else []
 
 
 @dataclass

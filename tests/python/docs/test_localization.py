@@ -115,7 +115,11 @@ def test_a_video_reference_is_refused_in_the_interface_language():
         ('audio_dubbing_video', '翻配视频需为 MP4，时长 4 秒至 6 分钟。',
          'A dubbing source must be an MP4 clip of 4 seconds to 6 minutes.'),
         ('audio_dubbing_source', '翻配需要引用一段视频。',
-         'Dubbing needs a source video to re-voice.'),
+         'Dubbing needs a connected video or a public video link Ark can fetch.'),
+        ('audio_video_source', '公开视频链接只用于 Seed Audio。',
+         'A public video link is only supported by Seed Audio.'),
+        ('audio_video_link_duration', '视频链接需为 4 秒至 6 分钟的视频。',
+         'The video link must point to a 4-second to 6-minute video.'),
         ('audio_separation_video', '分轨只接收一段音频，不支持视频。',
          'Track separation takes one audio input and no video.'),
     ]:

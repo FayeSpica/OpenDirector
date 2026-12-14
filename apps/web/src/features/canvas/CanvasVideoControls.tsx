@@ -8,6 +8,7 @@ import {
 import { CanvasIcon } from "./CanvasIcon";
 import { clampSeekTime, formatMediaTime } from "./mediaPlayback";
 import { useT } from "../../i18n/I18nProvider.tsx";
+import type { MessageKey } from "../../i18n/types.ts";
 
 export { clampSeekTime, formatMediaTime } from "./mediaPlayback";
 
@@ -22,6 +23,10 @@ export type VideoControlsProps = {
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
   fullscreen: boolean;
+  captionsAvailable?: boolean;
+  captionsEnabled?: boolean;
+  captionsLanguage?: string;
+  onToggleCaptions?: () => void;
 };
 
 /**
@@ -40,8 +45,22 @@ export function VideoControls({
   onToggleMute,
   onToggleFullscreen,
   fullscreen,
+  captionsAvailable = false,
+  captionsEnabled = true,
+  captionsLanguage,
+  onToggleCaptions,
 }: VideoControlsProps) {
   const t = useT();
+  const captionsHint = (() => {
+    const action = captionsEnabled
+      ? t("canvasNodes.video.hideCaptions")
+      : t("canvasNodes.video.showCaptions");
+    if (!captionsLanguage) return action;
+    const language = t(
+      `generation.language.${captionsLanguage}` as MessageKey,
+    );
+    return `${action} · ${language}`;
+  })();
   const track = useRef<HTMLDivElement>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
@@ -172,6 +191,25 @@ export function VideoControls({
       >
         <CanvasIcon name={muted ? "volumeOff" : "volumeHigh"} />
       </button>
+      {captionsAvailable && onToggleCaptions && (
+        <button
+          type="button"
+          className={`cw-video-control-button${captionsEnabled ? " is-active" : ""}`}
+          aria-pressed={captionsEnabled}
+          aria-label={
+            captionsEnabled
+              ? t("canvasNodes.video.hideCaptions")
+              : t("canvasNodes.video.showCaptions")
+          }
+          title={captionsHint}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleCaptions();
+          }}
+        >
+          <CanvasIcon name="captions" />
+        </button>
+      )}
       <button
         type="button"
         className="cw-video-control-button"

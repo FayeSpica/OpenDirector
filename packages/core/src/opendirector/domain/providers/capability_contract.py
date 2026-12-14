@@ -438,6 +438,7 @@ UNROUTED: dict[str, str] = {
     'video.body_capture': NO_UPSTREAM_PROFILE,
     # Upstream publishes no transcription operation at all.
     'audio.score': NO_UPSTREAM_OPERATION,
+    'audio.transcribe': NO_UPSTREAM_OPERATION,
     # Request field of an operation that does publish a profile.
     'image.cutout': PARAMETER_ONLY,
     # No adapter here offers it; upstream says nothing either way.

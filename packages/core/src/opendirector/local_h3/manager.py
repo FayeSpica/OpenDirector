@@ -32,7 +32,7 @@ class LocalH3Manager:
             capabilities=capabilities, running=healthy,
             port=running.port if healthy else None, pid=running.pid if healthy else None)
         value = status.as_dict()
-        value.update({'tier': 'lite', 'license': 'GPL-3.0 (ComfyUI) + MiniMax H3 Community License',
+        value.update({'tier': 'lite', 'license': catalog.LICENSE,
                       'totalBytes': catalog.install_bytes(catalog.CAPABILITY_IDS),
                       'modelsBytes': catalog.artifact_bytes(catalog.artifacts_for(catalog.CAPABILITY_IDS)),
                       'configuredPort': self.supervisor.port,
@@ -43,8 +43,7 @@ class LocalH3Manager:
         return catalog.catalog()
 
     def hardware(self, capabilities=None) -> dict:
-        return hardware.checks(capabilities, self.layout.root.parent if self.layout.root.parent.exists()
-                               else self.root)
+        return hardware.checks(capabilities, self.layout.root)
 
     @property
     def layout(self):
@@ -113,7 +112,7 @@ class LocalH3Manager:
                     if installed.get(capability)]
         port = running.port if healthy else self.supervisor.port
         return {'kind': 'video', 'url': f'http://127.0.0.1:{port}',
-                'modelId': 'minimax-h3-lite', 'connectionType': 'self_hosted', 'protocol': 'comfyui',
+                'modelId': catalog.MODEL_ID, 'connectionType': 'self_hosted', 'protocol': 'comfyui',
                 'authMode': 'none', 'localCapabilities': selected}
 
     async def generate(self, prompt: str, *, width: int = 864, height: int = 480, seconds: float = 5.0,

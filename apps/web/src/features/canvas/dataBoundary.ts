@@ -60,7 +60,8 @@ const SETTINGS_KEYS = [
   "outputVideo",
   "targetLanguage",
   "sourceLanguage",
-  "subtitleAssetId",
+  "generateSubtitles",
+  "videoUrl",
   "voiceName",
   "voiceSelection",
   "lyrics",
@@ -172,7 +173,9 @@ export function isGenerationSettings(
         ))) &&
     (value.outputVideo === undefined ||
       typeof value.outputVideo === "boolean") &&
-    (value.subtitleAssetId === undefined || nonempty(value.subtitleAssetId)) &&
+    (value.generateSubtitles === undefined ||
+      typeof value.generateSubtitles === "boolean") &&
+    (value.videoUrl === undefined || nonempty(value.videoUrl)) &&
     optionalString(value.voiceName) &&
     (value.voiceSelection === undefined ||
       (record(value.voiceSelection) &&

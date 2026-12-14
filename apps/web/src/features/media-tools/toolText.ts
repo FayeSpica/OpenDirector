@@ -11,6 +11,8 @@ import type { Locale } from "../../i18n/types.ts";
 import type { CanvasToolDefinition, ToolField } from "./toolCatalog.ts";
 
 const EN: Record<string, string> = {
+  [translate("zh-CN", "localModels.transcribeTitle")]: translate("en-US", "localModels.transcribeTitle"),
+  [translate("zh-CN", "localModels.transcribeDescription")]: translate("en-US", "localModels.transcribeDescription"),
   [translate("zh-CN", "tools.blockout.title")]: translate("en-US", "tools.blockout.title"),
   [translate("zh-CN", "tools.blockout.description")]: translate("en-US", "tools.blockout.description"),
   "视频压缩": "Compress Video",
@@ -152,20 +154,25 @@ const EN: Record<string, string> = {
   "标记": "Mark",
   "仅保存拟用工具，不会生成视频标注数据。":
     "Only the intended tool is saved; no video annotation data is generated.",
-  "深度动作捕捉": "Depth Motion Capture",
+  "深度动作捕捉": "Depth video",
   "输出 480P / 720P 灰度深度视频（近处亮、远处暗），素材最长 30 秒；需要接入 vLLM-Omni 深度接口。":
     "Outputs 480P/720P grayscale depth video (near is bright, far is dark) for media up to 30 seconds; requires the vLLM-Omni depth endpoint.",
   "字幕擦除": "Subtitle Erasure",
   "擦除视频中的字幕，需要连接视频处理服务。":
     "Remove subtitles from video using a video processing service.",
-  "视频抠像": "Video Matting",
+  "视频抠像": "Video matting",
   "选择黑色、绿色或透明背景，或输出黑底白色的对象遮罩；输出格式由服务提供。":
     "Choose a black, green, or transparent background, or output a white-on-black object mask; output formats depend on the service.",
   "遮罩": "Mask",
   "结构参考": "Structure Reference",
+  "输出类型": "Output",
+  "主体深度": "Subject depth",
+  "structure": "Structure reference",
+  "subject-depth": "Subject depth",
   "去除外观，只保留原片的动作、时序、机位和场景结构，作为以相同动作、节奏和机位重新生成视频的参考：场景为灰色浮雕，跟踪到的对象各用一种纯色。输出 480P / 720P、与原片逐帧对齐的结构参考视频，素材最长 30 秒；需要接入视频跟踪和深度模型。":
     "Strips appearance and keeps the source's motion, timing, camera and scene structure, as a reference for regenerating the clip with the same motion, pacing and camera: the scene becomes gray relief and each tracked subject one solid color. Outputs a 480P / 720P structure reference video aligned frame by frame with the source, up to 30 seconds; requires a video tracking model and a depth model.",
   "遮罩合成": "Mask Composite",
+  "三维白模": "3D blockout",
   "保留内容视频在遮罩视频白色区域内的画面，其余变黑；可拉伸遮罩内的明暗范围。本地处理，不调用模型。":
     "Keeps the content video inside the white area of the mask video and blacks out the rest; can stretch brightness inside the mask. Local processing, no model.",
   "拉伸明暗范围": "Stretch brightness range",

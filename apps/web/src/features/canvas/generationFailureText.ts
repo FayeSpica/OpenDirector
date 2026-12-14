@@ -69,6 +69,28 @@ const BY_MESSAGE: Record<string, MessageKey> = {
     "errors.generationFailure.audioStorageUpload",
   "翻配需要引用一段视频。":
     "errors.generationFailure.audioDubbingSource",
+  "翻配需要引用一段视频，或粘贴方舟可访问的公开视频链接。":
+    "errors.generationFailure.audioDubbingSource",
+  "连接的视频素材与公开视频链接只能二选一，请移除其中一个。":
+    "errors.generationFailure.audioVideoExclusive",
+  "视频链接必须是公开的 http(s) 地址。":
+    "errors.generationFailure.audioVideoLinkUrl",
+  "视频链接不能指向内网或本机地址。":
+    "errors.generationFailure.audioVideoLinkUrl",
+  "视频链接的域名无法解析，请确认它可以公开访问。":
+    "errors.generationFailure.audioVideoLinkUrl",
+  "视频链接需为 4 秒至 6 分钟的视频。":
+    "errors.generationFailure.audioVideoLinkDuration",
+  "视频超过 50 MB，请改用较短的视频或直接上传视频。":
+    "errors.generationFailure.audioVideoLinkSize",
+  "这个网页视频不支持服务端转存，请改用视频直链或上传视频。":
+    "errors.generationFailure.audioVideoLinkUnsupported",
+  "视频下载失败，请确认链接公开且可下载。":
+    "errors.generationFailure.audioVideoLinkDownload",
+  "网页视频需要先配置对象存储转存，或改用视频直链/上传视频。":
+    "errors.generationFailure.audioVideoLinkStorage",
+  "分轨只接收一段音频，不支持视频链接。":
+    "errors.generationFailure.audioSeparationVideo",
   "音色选择只用于文生音频或参考生音频；翻配沿用原片音色，分轨不选择音色。":
     "errors.generationFailure.audioVoiceScope",
   "可播放配音成片需要引用一段视频，并选择文生音频或参考生音频。":

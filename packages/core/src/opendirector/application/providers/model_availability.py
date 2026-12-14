@@ -69,6 +69,8 @@ def requests_for(config, *, inputs=None):
                 for profile in profiles]
     if kind == 'audio' and protocol in {'openai', 'vllm_omni_music'}:
         return [request('speech', 'lyrics_to_music' if protocol == 'vllm_omni_music' else 'text_to_speech', '/audio/speech', 'audio')]
+    if kind == 'audio' and protocol == 'vllm_omni_asr':
+        return [request('transcription', 'audio_to_text', '/audio/transcriptions', 'text')]
     return []
 
 
@@ -76,7 +78,9 @@ def generation_request(config, spec, references, *, parameters=None):
     candidates = requests_for(config)
     if not candidates:
         return None
-    transmitted = [item for item in references if item.transmission == 'content' and getattr(item, 'role', None) != 'keyframe']
+    segment = getattr(getattr(spec, 'parameters', None), 'h3Segment', None) if spec.kind == 'video' else None
+    guide_id = segment.guideReferenceId if segment else None
+    transmitted = [item for item in references if item.transmission == 'content' and getattr(item, 'role', None) != 'keyframe' and (guide_id is None or item.referenceId != guide_id)]
     kinds = {item.asset.kind for item in transmitted}
     if spec.kind == 'image':
         profile = 'image_to_image' if 'image' in kinds else 'text_to_image'
@@ -148,6 +152,8 @@ def generation_request(config, spec, references, *, parameters=None):
 def tool_request(config, capability, *, actual=False):
     if config['kind'] == 'video' and config.get('protocol') == 'volcengine':
         return None
+    if capability == 'audio.transcribe' and config.get('protocol') == 'vllm_omni_asr' and config['kind'] == 'audio':
+        return replace(requests_for(config)[0], inputs=frozenset({'audio'}), input_counts=(('audio', 1),))
     # RGBA cutout sends an image edit with background=transparent. Its adapter
     # still decides whether cutout is offered; the contract has no cutout profile.
     upstream_capability = 'image.edit' if capability == 'image.cutout' else capability

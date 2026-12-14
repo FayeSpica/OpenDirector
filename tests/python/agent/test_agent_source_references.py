@@ -210,7 +210,7 @@ def test_video_trim_publishes_the_selected_source_node_and_exact_asset(project, 
     outer, inner = str(uuid4()), str(uuid4())
     command(client, base, 'canvas.show', {'item': dict(id=outer, projectId=project_id,
         kind='group', title='Outer', position={'x': 420, 'y': -90})})
-    command(client, base, 'canvas.show', {'item': dict(id=inner, projectId=project_id,
+    command(client, base, 'canvas.show', {'positionSpace': 'parent', 'item': dict(id=inner, projectId=project_id,
         kind='group', title='Inner', parentId=outer, position={'x': 80, 'y': 140})})
     selected = next(item for item in client.get(base).json()['canvasItems'] if item['id'] == nodes[1])
     command(client, base, 'canvas.update', dict(itemId=selected['id'], parentId=inner,

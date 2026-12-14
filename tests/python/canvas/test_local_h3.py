@@ -9,6 +9,7 @@ import pytest
 
 pytestmark = pytest.mark.cpu
 
+from opendirector import local_hardware
 from opendirector.local_h3 import modelscope
 from opendirector.local_h3.client import ComfyUIClient, video_outputs
 from opendirector.local_h3.errors import LocalH3Error
@@ -264,12 +265,12 @@ def test_requirements_keep_torchsde():
 def test_memory_policy_for_small_machines(monkeypatch):
     from opendirector.local_h3 import supervisor
 
-    monkeypatch.setattr(supervisor, '_total_ram_bytes', lambda: 32 * 1024 ** 3)
-    monkeypatch.setattr(supervisor, '_total_vram_mb', lambda: 8151)
+    monkeypatch.setattr(local_hardware, 'host', lambda: local_hardware.Host('Windows', 'AMD64', 32 << 30))
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (local_hardware.NvidiaGpu('gpu', 'RTX', 8151, '580'),))
     assert '--cache-none' in supervisor.low_memory_args()
     assert '--disable-dynamic-vram' in supervisor.low_vram_args()
-    monkeypatch.setattr(supervisor, '_total_ram_bytes', lambda: 64 * 1024 ** 3)
-    monkeypatch.setattr(supervisor, '_total_vram_mb', lambda: 24576)
+    monkeypatch.setattr(local_hardware, 'host', lambda: local_hardware.Host('Windows', 'AMD64', 64 << 30))
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (local_hardware.NvidiaGpu('gpu', 'RTX', 24576, '580'),))
     assert supervisor.low_memory_args() == [] and supervisor.low_vram_args() == []
 
 
@@ -299,14 +300,12 @@ def test_capability_artifact_sets():
 
 
 def test_hardware_checks_pass_on_this_machine(monkeypatch, tmp_path):
-    import types
-
     from opendirector.local_h3 import hardware
 
-    monkeypatch.setattr(hardware, 'sys', types.SimpleNamespace(platform='win32'))
-    monkeypatch.setattr(hardware, 'gpu', lambda: hardware.Gpu('NVIDIA GeForce RTX 5060', 8151, '616.56'))
-    monkeypatch.setattr(hardware, 'total_ram_bytes', lambda: 32 * 1024 ** 3)
-    monkeypatch.setattr(hardware, 'disk_free_bytes', lambda root: 100 * 1024 ** 3)
+    card = local_hardware.NvidiaGpu('GPU-A', 'NVIDIA GeForce RTX 5060', 8151, '616.56')
+    monkeypatch.setattr(local_hardware, 'host', lambda: local_hardware.Host('Windows', 'AMD64', 32 << 30))
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (card,))
+    monkeypatch.setattr(local_hardware, 'disk_free_bytes', lambda root: 100 << 30)
     value = hardware.checks(['t2v', 'i2v', 'flf2v', 'r2v'], tmp_path)
     rows = {row['id']: row for row in value['checks']}
     assert rows['vram']['ok'] is True

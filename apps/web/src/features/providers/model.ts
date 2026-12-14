@@ -81,7 +81,8 @@ export interface GenerationSettings {
   outputVideo?: boolean;
   targetLanguage?: string;
   sourceLanguage?: string;
-  subtitleAssetId?: string;
+  generateSubtitles?: boolean;
+  videoUrl?: string;
   voiceName?: string;
   voiceSelection?: VoiceSelection;
   /** Music models: words to sing; empty asks for an instrumental piece. */
@@ -236,6 +237,8 @@ export interface CanvasNodeData extends Record<string, unknown> {
   /** Imported/derived assets have editing controls, not an automatic generator.
    * Omitted in older documents; keep their existing generator behavior. */
   mediaRole?: "asset" | "generation";
+  subtitleSrc?: string;
+  subtitleLanguage?: string;
   /** Where this node's media came from, carried so archives round-trip a
    * generation node with real provenance instead of a fabricated one. */
   generationProvenance?: {
@@ -539,6 +542,14 @@ export type CanvasCommand =
   | { type: "batch"; commands: CanvasCommand[] };
 
 /** Shared by the port preview and every reference-creation command. */
+export function usableVideoNode(node: CanvasNode) {
+  return (
+    node.data.kind === "video" &&
+    Boolean(node.data.src) &&
+    node.data.assetState !== "missing"
+  );
+}
+
 export function canAddReference(
   document: Pick<CanvasDocument, "nodes" | "edges">,
   source: string | null | undefined,

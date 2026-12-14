@@ -15,6 +15,7 @@ from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector_api.main import create_app
+from project_paths import project_dir
 
 
 pytestmark = pytest.mark.cpu
@@ -67,7 +68,7 @@ def test_history_is_service_owned_and_placement_acknowledgement_survives_restart
             assert output['canvasItemId'] != output['id']
             material = assets.assets.get(project_id, output['id'])
             assert material.provenance.sources[0].assetId == uuid_from(source['id'])
-            assert not (store.root / 'Tool history' / 'assets.json').exists()
+            assert not (project_dir(store, project_id) / 'assets.json').exists()
             assert projects.snapshot(project_id).jobs == ()  # not a fabricated GenerationSpec job
             restarted = factory()
             assert restarted.list(project_id)[0]['status'] == 'succeeded'
@@ -180,6 +181,10 @@ def test_pending_target_contract_rejects_partial_or_source_identities(tool_proje
     from opendirector_api.models import ToolTaskCreate
     from pydantic import ValidationError
     _, _, _, _, _, _, value, _ = tool_project
+    text = {**value['canvas'], 'targetNodeId': str(uuid4()), 'targetKind': 'text', 'targetTitle': 'Transcript'}
+    ToolTaskCreate.model_validate({**value, 'tool': 'audio-transcribe', 'canvas': text})
+    with pytest.raises(ValidationError):
+        ToolTaskCreate.model_validate({**value, 'tool': 'audio-transcribe', 'canvas': {**text, 'targetKind': 'audio'}})
     for extra in ({'targetNodeId': str(uuid4())},
                   {'targetNodeId': value['canvas']['nodeId'], 'targetKind': 'image', 'targetTitle': 'Pending'},
                   {'targetNodeId': str(uuid4()), 'targetKind': 'text', 'targetTitle': 'Pending'}):
@@ -232,7 +237,7 @@ def test_selection_route_uses_owned_assets_in_unified_projects(tool_project, mon
     assert len(calls) == 1
     assert factory().list(project_id) == []
     assert set(assets._records(None, project_id)) == before
-    assert not (store.root / 'Tool history' / 'assets.json').exists()
+    assert not (project_dir(store, project_id) / 'assets.json').exists()
 
 
 def test_selection_cancellation_releases_upstream_and_creates_no_task(tool_project):

@@ -17,6 +17,16 @@ from opendirector.media.probe import probe_file
 
 logger = logging.getLogger(__name__)
 
+SEED_AUDIO_PRESET_VOICES = (
+    ('zh_female_vv_uranus_bigtts', 'Vivi（中文女声）'),
+    ('zh_female_xiaohe_uranus_bigtts', '小何（中文女声）'),
+    ('zh_male_m191_uranus_bigtts', '云舟（中文男声）'),
+    ('zh_male_liufei_uranus_bigtts', '刘飞（中文男声）'),
+    ('zh_female_shuangkuaisisi_uranus_bigtts', '爽快思思（中文女声）'),
+    ('zh_female_tianmeitaozi_uranus_bigtts', '甜美桃子（中文女声）'),
+)
+SEED_AUDIO_PRESET_IDS = frozenset(identity for identity, _ in SEED_AUDIO_PRESET_VOICES)
+
 
 # Trusted internal callers may omit the scope. Public adapters always pass the
 # supplied connection, including None when a client omits a required field.
@@ -34,7 +44,7 @@ class VoiceLibrary:
         self.configs, self.transport, self.resolve_public = configs, transport, resolve_public
 
     def _config(self, model_config_id):
-        config = dict(self.configs.resolve(str(model_config_id), 'audio'))
+        config = dict(self.configs.resolve(str(model_config_id), 'audio', require_running=True))
         capabilities = voice_library_capabilities(config)
         if capabilities is None: raise voice_error('voice_library_unsupported', 409)
         return config, capabilities
@@ -205,6 +215,41 @@ class VoiceLibrary:
                                         capabilities, source='uploaded', has_audio=True, config=config))
         return records, None
 
+    def _seed_page(self, config, capabilities, limit, after):
+        limit = min(limit, 100)
+        params = {'purpose': 'voice', 'limit': limit}
+        if after is not None:
+            params['after'] = after
+        value = self._request(config, 'GET', path='/files', params=params)
+        items, more = value.get('data'), value.get('has_more')
+        if not isinstance(items, list) or len(items) > limit or not isinstance(more, bool):
+            raise voice_error('voice_provider_protocol', 502)
+        cursor = value.get('last_id') if more else None
+        if more and (not items or not self._valid_cursor(cursor) or cursor == after):
+            raise voice_error('voice_provider_protocol', 502)
+        if not more and cursor not in (None, ''):
+            raise voice_error('voice_provider_protocol', 502)
+        records = []
+        if after is None:
+            records.extend(self._record({'id': identity, 'name': name}, capabilities,
+                                        source='builtin', has_audio=False, config=config)
+                           for identity, name in SEED_AUDIO_PRESET_VOICES)
+        model_id = config['modelId'].rsplit('/', 1)[-1]
+        for item in items:
+            if not isinstance(item, dict): raise voice_error('voice_provider_protocol', 502)
+            identity = item.get('id')
+            if not valid_voice_name(identity): raise voice_error('voice_provider_protocol', 502)
+            if item.get('purpose') != 'voice' or item.get('status') != 'active': continue
+            model = item.get('model')
+            if isinstance(model, str) and model and model.rsplit('/', 1)[-1] != model_id:
+                continue
+            name = item.get('description') or item.get('filename') or identity
+            if not valid_voice_name(name): name = identity
+            record, _ = self._record({**item, 'name': name}, capabilities,
+                                     source='uploaded', has_audio=True, config=config)
+            records.append((record, None))
+        return records, cursor if more else None
+
     def _assert_current(self, config, capabilities):
         current, rules = self._config(config['id'])
         if rules != capabilities or current['modelId'] != config['modelId']:
@@ -235,6 +280,8 @@ class VoiceLibrary:
                 records, cursor = self._minimax_page(config, capabilities)
             elif capabilities['provider'] == 'zhipu':
                 records, cursor = self._zhipu_page(config, capabilities)
+            elif capabilities['provider'] == 'seed':
+                records, cursor = self._seed_page(config, capabilities, limit, after)
             else:
                 records, cursor = self._vllm_page(config, capabilities)
             for record, _ in records:
@@ -282,7 +329,8 @@ class VoiceLibrary:
         config, capabilities = self._config(model_config_id)
         if connection_id is not _CURRENT_CONNECTION and connection_id != capabilities['connectionId']:
             raise voice_error('voice_connection_changed', 409)
-        if not capabilities['supportsUploadedVoices']: raise voice_error('voice_model_unsupported')
+        if not capabilities['supportsUploadedVoices'] or not capabilities['formats']:
+            raise voice_error('voice_model_unsupported')
         if not valid_voice_name(name): raise voice_error('voice_name_invalid')
         name = name.strip()
         if capabilities['provider'] == 'vllm_omni' and (not isinstance(consent, str) or not consent.strip()):
@@ -403,6 +451,14 @@ class VoiceLibrary:
         value = self._request(config, 'DELETE', '/' + quote(voice_id, safe=''))
         if value.get('success') is not True: raise voice_error('voice_provider_protocol', 502)
 
+    @staticmethod
+    def _seed_voice_known_locally(voice_id, selection):
+        if voice_id in SEED_AUDIO_PRESET_IDS:
+            return True
+        file_id = voice_id.removeprefix('file://')
+        return (file_id.startswith('file-') and valid_voice_name(file_id)
+                and isinstance(selection, dict) and selection.get('source') == 'uploaded')
+
     def validate_selection(self, config, voice_id, selection):
         capabilities = voice_library_capabilities(config)
         if selection is not None:
@@ -416,6 +472,8 @@ class VoiceLibrary:
                 return
         if not voice_id: raise voice_error('voice_reference_required')
         if voice_id == 'default' and capabilities['requiresReferenceAudio']: raise voice_error('voice_reference_required')
+        if capabilities['provider'] == 'seed' and self._seed_voice_known_locally(voice_id, selection):
+            return
         record, _ = self._find(config, capabilities, voice_id)
         if record is None: raise voice_error('voice_not_found', 409)
         if not record['compatible']: raise voice_error(record['incompatibility'])

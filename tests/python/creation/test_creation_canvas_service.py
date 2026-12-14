@@ -15,6 +15,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.creation_records import CommitRecord
 from opendirector.infrastructure.local_projects import LocalProjects
+from project_paths import project_dir
 
 
 pytestmark = pytest.mark.cpu
@@ -129,7 +130,7 @@ def test_projection_reuses_read_basis_checks_each_asset_once_and_rechecks_change
     # the invariant is that a projection never loads the project more than once.
     assert len(loads) <= 1 and checks == [asset.id]
     assert projection['edges'][0]['state'] != 'unavailable'
-    file = store.root / 'Unified' / asset.path
+    file = project_dir(store, pid) / asset.path
     original = file.read_bytes()
     file.write_bytes(b'v2')  # Same length; cached verification must still invalidate.
     assert canvas.projection(pid)['edges'][0]['state'] == 'unavailable'
@@ -358,7 +359,7 @@ def test_missing_and_blank_text_sources_are_unavailable_and_cannot_be_connected(
         reference=dict(id=uuid4(), projectId=pid, targetSpecId=spec.id, binding='follow_current', source=dict(id=source.id)))
     assert receipt.status == 'rejected'
     assert not store.snapshot(pid).references
-    (store.root / 'Unified' / asset.path).unlink()
+    (project_dir(store, pid) / asset.path).unlink()
     assert not CreationCanvas(store).projection(pid)['capabilities'][str(source.id)].canExport
 
 
@@ -533,7 +534,7 @@ def test_create_generation_replay_uses_the_recorded_order_rule(project, batched,
     before = store.snapshot(pid)
     assert [ref.order for ref in before.references] == [7, 0]
     if legacy:
-        path = store.root / 'Unified' / 'commits' / f'{command.commandId}.json'
+        path = project_dir(store, pid) / 'commits' / f'{command.commandId}.json'
         record = json.loads(path.read_text(encoding='utf-8'))
         record['receipt']['inputFingerprint'] = digest(command)
         path.write_text(json.dumps(record), encoding='utf-8')
@@ -598,7 +599,7 @@ def test_rejected_generation_preserves_old_reader_and_strict_replay(project, mon
     assert receipt.eventCursor == before.eventCursor and not receipt.jobIds
     assert store.snapshot(pid) == before
 
-    file = store.root / 'Unified' / 'commits' / f'{command_id}.json'
+    file = project_dir(store, pid) / 'commits' / f'{command_id}.json'
     record = json.loads(file.read_text(encoding='utf-8'))
     assert 'schemaVersion' not in record
     assert receipt.inputFingerprint == digest(parse_command(record['command']), context={'reference_order': 'legacy'})
@@ -873,7 +874,7 @@ def test_open_text_contents_isolate_one_unreadable_body(project):
     store, pid, _ = project
     _, readable = text_material(project, title='Readable', text='\ufeffkept')
     _, broken = text_material(project, title='Broken', text='lost')
-    (store.root / 'Unified' / 'assets' / str(broken.id)).write_text('changed')
+    (project_dir(store, pid) / 'assets' / str(broken.id)).write_text('changed')
     assert CreationCanvas(store).text_contents(store.snapshot(pid)) == {str(readable.id): 'kept'}
 
 
@@ -892,7 +893,7 @@ def test_canvas_placement_persists_nested_coordinates_and_preserves_position_on_
         show(parent_id, 1600, 620),
         show(nested_id, 1620, 650, parent=parent_id, space='canvas'),
         show(child_id, 1650, 700, parent=nested_id, space='canvas'),
-        show(legacy_id, 24, 40, parent=parent_id),
+        show(legacy_id, 24, 40, parent=parent_id, space='parent'),
         dict(type='canvas.createGeneration', payload=dict(positionSpace='canvas',
             spec=dict(id=spec_id, projectId=pid, kind='image', purpose='generation'),
             item=dict(id=generation_id, projectId=pid, kind='image', parentId=parent_id, position=dict(x=1650, y=700),
@@ -945,7 +946,7 @@ def test_canvas_placement_rejects_entire_batch(project, fault):
     root_id, child_id, unrelated_id = uuid4(), uuid4(), uuid4()
     assert send(store, pid, 'creation.batch', session=session, operations=[
         dict(type='canvas.show', payload=dict(item=dict(id=root_id, projectId=pid, kind='group'))),
-        dict(type='canvas.show', payload=dict(item=dict(id=child_id, projectId=pid, kind='group',
+        dict(type='canvas.show', payload=dict(positionSpace='parent', item=dict(id=child_id, projectId=pid, kind='group',
                                                        parentId=root_id, locked=fault in {'locked_parent', 'locked_reparent'}))),
     ]).status == 'applied'
     before = store.snapshot(pid)
@@ -970,6 +971,43 @@ def test_canvas_placement_rejects_entire_batch(project, fault):
     }[fault]
     assert not receipt.canvasPlacements
     assert store.snapshot(pid) == before
+
+
+def test_group_creation_rejects_unlabeled_canvas_coordinates(project):
+    store, pid, session = project
+    group_id, child_id = uuid4(), uuid4()
+    parent = dict(id=group_id, projectId=pid, kind='group', position=dict(x=200, y=620),
+                  width=1900, height=520)
+    child = dict(id=child_id, projectId=pid, kind='group', parentId=group_id,
+                 position=dict(x=560, y=665))
+
+    def submit(space=None):
+        payload = dict(item=child)
+        if space:
+            payload['positionSpace'] = space
+        command = parse_command(dict(commandId=uuid4(), projectId=pid, type='creation.batch',
+            payload=dict(operations=[
+                dict(type='canvas.show', payload=dict(item=parent)),
+                dict(type='canvas.show', payload=payload),
+            ])))
+        return store.execute(command, session=session, source='agent')
+
+    rejected = submit()
+    assert rejected.status == 'rejected'
+    assert rejected.issues[0].code == 'canvas_position_space_required'
+    assert store.snapshot(pid).canvasItems == ()
+    original_position = child['position']
+    child['position'] = dict(x=24, y=45)
+    inside = submit()
+    assert inside.status == 'rejected'
+    assert inside.issues[0].code == 'canvas_position_space_required'
+    assert store.snapshot(pid).canvasItems == ()
+    child['position'] = original_position
+    applied = submit('canvas')
+    assert applied.status == 'applied'
+    placed, = applied.canvasPlacements
+    assert placed.position.model_dump() == dict(x=360, y=45)
+    assert placed.canvasPosition.model_dump() == dict(x=560, y=665)
 
 
 def settle(store, project_id, job_id, status):
@@ -1149,3 +1187,28 @@ def test_canvas_status_wait_copies_once_and_returns_on_a_commit(project, monkeyp
     changed = asyncio.run(canvas.wait_item_status(pid, item_id, 5))
     timer.join()
     assert changed['status'] == 'failed' and changed == canvas.item_status(pid, item_id)
+
+
+@pytest.mark.parametrize('kind', ['image', 'video'])
+@pytest.mark.parametrize('position', [dict(x=24, y=45), dict(x=560, y=665)])
+def test_grouped_generation_requires_coordinate_space_and_reopens(project, kind, position):
+    store, pid, session = project
+    group_id, item_id, spec_id = uuid4(), uuid4(), uuid4()
+    assert send(store, pid, 'canvas.show', session=session, item=dict(
+        id=group_id, projectId=pid, kind='group', position=dict(x=200, y=620))).status == 'applied'
+    before = store.snapshot(pid)
+    payload = dict(spec=dict(id=spec_id, projectId=pid, kind=kind, purpose='generation'),
+        item=dict(id=item_id, projectId=pid, kind=kind, parentId=group_id, position=position,
+                  binding=dict(role='generation', objectRef=dict(id=spec_id))))
+    rejected = send(store, pid, 'canvas.createGeneration', session=session, **payload)
+    assert rejected.status == 'rejected'
+    assert rejected.issues[0].code == 'canvas_position_space_required'
+    assert store.snapshot(pid) == before
+    receipt = send(store, pid, 'canvas.createGeneration', session=session, positionSpace='parent', **payload)
+    assert receipt.status == 'applied', receipt
+    reopened = CreationProjects(LocalProjects(store.local.repository)).snapshot(pid)
+    item = next(item for item in reopened.canvasItems if item.id == item_id)
+    assert item.position.model_dump() == position
+    assert item.parentId == group_id
+    assert item.binding.objectRef.id == spec_id
+    assert next(spec for spec in reopened.generationSpecs if spec.id == spec_id).kind == kind

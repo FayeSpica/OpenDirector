@@ -106,6 +106,18 @@ test("manifest lists sources, byte counts, snapshot semantics and job lookup sta
   assert.equal(manifest.turns[4].sources[0].status, "unsupported");
 });
 
+test("default trace exports keep the engine used by each turn across a desktop upgrade", async () => {
+  const calls: string[] = [];
+  const bytes = encoder.encode("trace");
+  const { entries } = await zipOf(await conversationTraceArchive("p", "c", {
+    fetcher: api({ turns: [turn("old", 1), { ...turn("new", 2), traceEngine: "pi" }, turn("local", 3, "pi")],
+      logs: { "/old/model": bytes, "/old/opencode": bytes, "/new/model": bytes, "/new/pi": bytes, "/local/pi": bytes } }, calls),
+  }));
+  assert.deepEqual(entries.map(entry => entry.name), ["manifest.json",
+    "turn-0001/model.jsonl", "turn-0001/opencode.jsonl", "turn-0002/model.jsonl", "turn-0002/pi.jsonl", "turn-0003/pi.jsonl"]);
+  assert.equal(calls.some(url => url.endsWith("/local/model") || url.endsWith("/new/opencode")), false);
+});
+
 test("48 MiB single source is exported byte for byte under the 64 MiB total cap", async () => {
   const big = new Uint8Array(48 * MiB);
   for (let index = 0; index < big.length; index += 4099) big[index] = (index * 31) & 0xff;

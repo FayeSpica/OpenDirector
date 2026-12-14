@@ -81,6 +81,7 @@ export interface InheritedJob {
   jobId: string | null;
 }
 export interface ChatMessage {
+  traceEngine?: "pi";
   revisionOf?: string;
   inheritedJobs?: InheritedJob[];
   publishedTimelines?: {

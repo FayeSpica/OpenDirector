@@ -21,7 +21,7 @@ export function composerReferenceVisibility(
     showStrip:
       canManage && (input.mode === "video" || input.incomingCount > 0),
     showEmptyAdd: canManage && input.incomingCount === 0 && !input.reading,
-    showMention: !input.reading && !input.music,
+    showMention: !input.reading && !input.music && input.incomingCount > 0,
     showReadingContextNote: input.reading && input.incomingCount > 0,
   };
 }

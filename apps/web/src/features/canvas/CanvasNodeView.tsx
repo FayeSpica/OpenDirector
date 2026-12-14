@@ -203,6 +203,8 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
               playsInline
               preload="metadata"
               selected={selected}
+              subtitleSrc={data.subtitleSrc}
+              subtitleLanguage={data.subtitleLanguage}
               onClick={selectMedia}
               onDurationChange={(event) =>
                 actions?.metadata(id, {
@@ -230,6 +232,8 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
               playsInline
               preload="metadata"
               selected={selected}
+              subtitleSrc={data.subtitleSrc}
+              subtitleLanguage={data.subtitleLanguage}
               onClick={selectMedia}
               onDurationChange={(event) =>
                 actions?.metadata(id, {
@@ -367,7 +371,7 @@ export const CanvasNodeView = memo(
 
 function CanvasVideoCover({ source, title }: { source: string; title: string }) {
   const t = useI18n().t;
-  const poster = useAssetMedia(source, undefined, "thumbnail");
+  const poster = useAssetMedia(source, undefined, "canvas-thumbnail");
   return poster.src ? (
     <img src={poster.src} alt={title} draggable={false} />
   ) : (

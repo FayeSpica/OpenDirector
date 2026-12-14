@@ -205,16 +205,35 @@ try {
   await page.getByRole("tooltip", { name: "停靠到右侧", exact: true }).waitFor();
   await placement.click();
   await dragChat(() => ({ x: page.viewportSize().width - 3, y: 300 }));
-  await page.reload();
-  await page.locator('.cw-workspace[aria-busy="false"][data-chat-dock="right"]').waitFor();
-  assert.equal(Number(await assistant.getByRole("separator").getAttribute("aria-valuenow")), 412);
+  const chatRestore = `**/api${root}/assistant`;
+  const releaseChatRestore = Promise.withResolvers();
+  await page.route(chatRestore, async (route) => {
+    if (route.request().method() === "GET") await releaseChatRestore.promise;
+    await route.continue();
+  });
+  const rightSeparator = assistant.getByRole("separator");
+  try {
+    await page.reload();
+    await page.locator('.cw-workspace[aria-busy="false"][data-chat-dock="right"]').waitFor();
+    assert.equal(Number(await rightSeparator.getAttribute("aria-valuenow")), 412);
+    assert.equal(await assistant.locator(".cw-chat-reference-editor").getAttribute("aria-disabled"), "true");
+    await rightSeparator.focus();
+  } finally {
+    releaseChatRestore.resolve();
+    await page.unroute(chatRestore);
+  }
+  await until(() => assistant.locator(".cw-chat-reference-editor").getAttribute("aria-disabled"),
+    (value) => value === "false", "conversation restored and composer is editable");
+  await settleLayout();
+  assert.ok(await rightSeparator.evaluate(element => document.activeElement === element),
+    "conversation restore must preserve an already focused chat separator");
   const rightBox = await assistant.boundingBox();
   const leftArea = await canvas.boundingBox();
   assert.ok(leftArea.x + leftArea.width <= rightBox.x && leftArea.x <= 2);
-  const rightSeparator = assistant.getByRole("separator");
   const rightWidth = Number(await rightSeparator.getAttribute("aria-valuenow"));
-  await rightSeparator.press("ArrowLeft");
-  assert.equal(Number(await rightSeparator.getAttribute("aria-valuenow")), rightWidth + 10);
+  await page.keyboard.press("ArrowLeft");
+  await until(async () => Number(await rightSeparator.getAttribute("aria-valuenow")),
+    width => width === rightWidth + 10, "ArrowLeft increases the right dock width by 10 px");
   const edge = await rightSeparator.boundingBox();
   assert.ok(Math.abs(edge.x - rightBox.x) < 16);
   await page.mouse.move(edge.x + edge.width / 2, edge.y + 80);

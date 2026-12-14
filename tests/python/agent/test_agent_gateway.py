@@ -696,7 +696,8 @@ async def test_read_only_tools_skip_write_lease_renewal(tmp_path, monkeypatch):
     assert _requires_edit_lease('read_project', {}) is False
     assert _requires_edit_lease('motion_render', {'editorId': str(uuid4()), 'path': 'out.mp4'}) is False
     assert _requires_edit_lease('motion_render', {'publishItemId': str(uuid4())}) is True
-    for task_tool in ('compression_task', 'structure_reference_task', 'blockout_task'):
+    assert _requires_edit_lease('audio_transcribe', {}) is True
+    for task_tool in ('transcription_task', 'compression_task', 'structure_reference_task', 'blockout_task'):
         assert _requires_edit_lease(task_tool, {'taskId': str(uuid4()), 'action': 'get'}) is False
         assert _requires_edit_lease(task_tool, {'taskId': str(uuid4()), 'action': 'cancel'}) is True
         assert _requires_edit_lease(task_tool, {'taskId': str(uuid4()), 'action': 'publish'}) is True

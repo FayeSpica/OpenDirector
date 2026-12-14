@@ -223,13 +223,15 @@ function TraceJobs({ jobs }: { jobs: TurnJob[] }) {
   );
 }
 
-function TurnTrace({ project, turn, runtime, live }: {
-  project: string; turn: string; runtime: string; live: boolean;
+function TurnTrace({ project, turn, runtime, traceEngine, live }: {
+  project: string; turn: string; runtime: string; traceEngine?: "pi"; live: boolean;
 }) {
   const [input, setInput] = useState<string | null>(null);
   const [traces, setTraces] = useState<readonly (TraceSnapshot | undefined)[]>([]);
   const [showModel, setShowModel] = useState(false);
-  const rawModel = runtime === "opencode" && showModel;
+  const sourceNames = useMemo(() => traceSources(runtime, traceEngine), [runtime, traceEngine]);
+  const hasModel = sourceNames.includes("model");
+  const rawModel = hasModel && showModel;
   const [status, setStatus] = useState<number | null>(null);
   const [waiting, setWaiting] = useState(live);
   const [jobs, setJobs] = useState<TurnJob[]>([]);
@@ -238,7 +240,7 @@ function TurnTrace({ project, turn, runtime, live }: {
   useEffect(() => {
     const controller = new AbortController();
     const [projectPath, turnPath] = [project, turn].map(encodeURIComponent);
-    const sources = traceSources(runtime).map(createTraceCursor);
+    const sources = sourceNames.map(createTraceCursor);
     setInput(null);
     const traceUrl = `/api/creation/projects/${projectPath}/assistant/traces/${turnPath}`;
     const options = { headers: { "X-OpenDirector-Request": "1" }, signal: controller.signal };
@@ -288,11 +290,11 @@ function TurnTrace({ project, turn, runtime, live }: {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [project, turn, live, runtime]);
+  }, [project, turn, live, sourceNames]);
 
   return (
     <>
-      {runtime === "opencode" && (
+      {hasModel && (
         <nav className="cw-trace-tabs" aria-label={t("trace.views")}>
           <button type="button" aria-pressed={!rawModel} onClick={() => setShowModel(false)}>
             {t("trace.title")}
@@ -415,7 +417,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
             <span className="cw-trace-turn-number">{t("trace.turn.number", { number: item.number })}</span>
             <span className="cw-trace-preview">{maskSecrets(item.text)}</span>
             <span className="cw-trace-turn-meta">
-              <span>{runtimeName(item.runtime)}</span>
+              <span>{runtimeName(traceRuntime(item.runtime, item.traceEngine))}</span>
               <span className={`cw-trace-badge is-turn-${item.status}`}>{t(TURN_STATUS_KEYS[item.status])}</span>
               {item.status !== "streaming" && (
                 <span className="cw-trace-turn-duration">{turnTiming(item, t).duration ?? t("trace.turn.duration.unavailable")}</span>
@@ -423,7 +425,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
             </span>
           </summary>
           {loaded.has(item.id) && (
-            <TurnTrace project={project} turn={item.id} runtime={traceRuntime(item.runtime)} live />
+            <TurnTrace project={project} turn={item.id} runtime={item.runtime} traceEngine={item.traceEngine} live />
           )}
         </details>
       ))}
@@ -435,6 +437,7 @@ export default function AssistantTracePage({ params }: { params: URLSearchParams
   const project = params.get("traceProject") ?? "";
   const turn = params.get("turn") ?? "";
   const runtime = params.get("runtime") ?? "opencode";
+  const traceEngine = params.get("traceEngine") === "pi" ? "pi" : undefined;
   const live = params.get("live") === "1";
   const requested = params.get("conversation");
   // undefined: not resolved yet. null: no conversation could be found, show the single turn.
@@ -483,7 +486,7 @@ export default function AssistantTracePage({ params }: { params: URLSearchParams
       {conversation === undefined ? <p role="status">{t("trace.loading")}</p> : wide ? (
         <ConversationTrace project={project} conversationId={conversation.id} target={turn} turns={conversation.turns} />
       ) : (
-        <TurnTrace key={`${project}:${turn}:${runtime}`} project={project} turn={turn} runtime={runtime} live={live} />
+        <TurnTrace key={`${project}:${turn}:${runtime}`} project={project} turn={turn} runtime={runtime} traceEngine={traceEngine} live={live} />
       )}
     </main>
   );

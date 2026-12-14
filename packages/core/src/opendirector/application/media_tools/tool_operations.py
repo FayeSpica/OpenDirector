@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from opendirector.application.media_tools.tool_context import Output, Source, ToolContext
+from opendirector.application.media_tools.tool_transcription import transcribe
 from opendirector.application.media_tools.tool_image_edits import (
     dynamic_poster, image_hd, image_presets, inpainting_remove, lighting, multi_size,
     outpaint, panorama, product_replacement, smart_edit, view_control,
@@ -35,6 +36,7 @@ class ToolSpec:
     # Options the frontend cannot know without the service (ToolField shape).
     fields: tuple[dict, ...] = field(default_factory=tuple)
     note: str = ''
+    source_count: int | None = None
 
 def _needs(*capabilities):
     return lambda parameters: capabilities
@@ -63,6 +65,7 @@ def _preset_select():
             'options': options}
 
 TOOLS: dict[str, ToolSpec] = {item.id: item for item in [
+    ToolSpec('audio-transcribe', ('audio', 'video'), _needs('audio.transcribe'), transcribe),
     ToolSpec('smart-edit', ('image',), _needs('image.edit'), smart_edit),
     ToolSpec('outpaint', ('image',), _needs('image.edit'), outpaint),
     # Normal mode is local, so the catalog lists it available without an image model.
@@ -104,17 +107,18 @@ TOOLS: dict[str, ToolSpec] = {item.id: item for item in [
              note='智能拆分识别人物、动物、车辆、商品等常见对象；按描述拆分可写多个对象，用逗号分隔。'
                   '接入图片编辑模型时会补全背景。'),
     ToolSpec('video-matting', ('video',), _needs('video.matting'), video_matting,
-             note='按描述跟踪对象（默认人物），多个对象用逗号分隔；透明背景输出带透明通道的 WebM；遮罩输出黑底白色对象。'),
+             note='按描述跟踪对象（默认人物），多个对象用逗号分隔；透明背景输出带透明通道的 WebM；遮罩输出黑底白色对象。', source_count=1),
     # Two video sources: the content first, then its mask (e.g. depth + person mask for FastH3 结构控制).
     ToolSpec('video-mask-composite', ('video',), _needs(), mask_composite,
-             ({'key': 'stretch', 'label': '拉伸明暗范围', 'type': 'boolean', 'default': True, 'required': False},),
-             note='本地处理：保留内容视频在遮罩白色区域内的画面，其余变黑；可把遮罩内的明暗拉伸到完整范围（适合人物深度控制视频）。'),
+             ({'key': 'stretch', 'label': '拉伸明暗范围', 'type': 'boolean', 'default': False, 'required': False},),
+             note='本地处理：保留内容视频在遮罩白色区域内的画面，其余变黑；可把遮罩内的明暗拉伸到完整范围（适合人物深度控制视频）。', source_count=2),
     ToolSpec('video-depth-capture', ('video',), _needs('video.motion_capture'), depth_capture,
-             note='逐帧估计景深，输出灰度深度视频（近处亮、远处暗），可作为视频生成的动作与结构参考；最长 30 秒。'),
+             note='逐帧估计景深，输出灰度深度视频（近处亮、远处暗），可作为视频生成的动作与结构参考；最长 30 秒。', source_count=1),
     ToolSpec('video-structure-reference', ('video',), _needs('video.matting', 'video.motion_capture'), structure_reference,
+             (_select('output', '输出内容', [('structure', '结构参考'), ('subject-depth', '主体深度')], 'structure'),),
              note='去除外观，只保留原片的动作、时序、机位和场景结构，作为以相同动作、节奏和机位重新生成视频的参考：'
-                  '场景渲染为灰色浮雕，跟踪到的对象（默认人物）各用一种纯色；输出与原片逐帧对齐的无声结构参考视频，最长 30 秒。'),
+                  '场景渲染为灰色浮雕，跟踪到的对象（默认人物）各用一种纯色；输出与原片逐帧对齐的无声结构参考视频，最长 30 秒。', source_count=1),
     ToolSpec('video-blockout', ('video',), _needs('video.matting', 'video.camera', 'video.body_capture'), video_blockout,
              note='在三维中重建原片的机位、场景和人物：场景为灰色白模，每个人物为一个固定颜色的人体模型，按原机位逐帧渲染；'
-                  '输出与原片帧率和尺寸一致、按时间对齐的无声视频（恒定帧率素材帧数也一致），并保存相机、尺度和人体参数布局；最长 30 秒。'),
+                  '输出与原片帧率和尺寸一致、按时间对齐的无声视频（恒定帧率素材帧数也一致），并保存相机、尺度和人体参数布局；最长 30 秒。', source_count=1),
 ]}

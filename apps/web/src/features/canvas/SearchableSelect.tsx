@@ -30,6 +30,7 @@ export function SearchableSelect({
   onChange,
   label,
   compact = false,
+  openOnHover = false,
 }: {
   options: PickerOption[];
   value: string;
@@ -37,12 +38,16 @@ export function SearchableSelect({
   onChange: (id: string) => void;
   label: string;
   compact?: boolean;
+  openOnHover?: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const focusSearch = useRef(false);
   const [placement, setPlacement] = useState<CSSProperties>({});
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -76,6 +81,23 @@ export function SearchableSelect({
       {item.id === value && <CanvasIcon name="check" size={16} />}
     </button>
   );
+  const cancelClose = () => window.clearTimeout(closeTimer.current);
+  const closeSoon = () => {
+    cancelClose();
+    closeTimer.current = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && popover.current?.contains(active))
+        return;
+      setOpen(false);
+    }, 200);
+  };
+  useEffect(() => cancelClose, []);
+  useEffect(() => {
+    if (open && focusSearch.current) {
+      focusSearch.current = false;
+      search.current?.focus();
+    }
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
@@ -122,11 +144,13 @@ export function SearchableSelect({
         ref={popover}
         className="cw-provider-popover"
         style={compact ? placement : undefined}
+        onPointerEnter={openOnHover ? cancelClose : undefined}
+        onPointerLeave={openOnHover ? closeSoon : undefined}
       >
         <div className="cw-provider-search">
           <CanvasIcon name="search" size={16} />
           <input
-            autoFocus
+            ref={search}
             aria-label={t("common.searchNamed", { name: label })}
             placeholder={t("common.searchNamed", { name: label })}
             value={query}
@@ -203,14 +227,38 @@ export function SearchableSelect({
         aria-controls={open ? id : undefined}
         aria-haspopup="listbox"
         disabled={disabled}
+        onPointerEnter={
+          openOnHover
+            ? (event) => {
+                if (disabled || event.pointerType === "touch") return;
+                cancelClose();
+                if (!open) {
+                  setQuery("");
+                  setOpen(true);
+                }
+              }
+            : undefined
+        }
+        onPointerLeave={openOnHover ? closeSoon : undefined}
         onClick={() => {
-          setQuery("");
-          setOpen(!open);
+          cancelClose();
+          if (openOnHover) {
+            if (open) search.current?.focus();
+            else {
+              setQuery("");
+              focusSearch.current = true;
+              setOpen(true);
+            }
+          } else {
+            setQuery("");
+            setOpen(!open);
+          }
         }}
         onKeyDown={(event) => {
           if (!open && ["ArrowDown", "ArrowUp"].includes(event.key)) {
             event.preventDefault();
             setQuery("");
+            focusSearch.current = true;
             setOpen(true);
           }
         }}
@@ -228,7 +276,11 @@ export function SearchableSelect({
       </button>
       {compact && popup
         ? createPortal(
-            <div className="cw-provider-picker is-compact cw-select-floating cw-composer-popover">
+            <div
+              className="cw-provider-picker is-compact cw-select-floating cw-composer-popover"
+              onPointerEnter={openOnHover ? cancelClose : undefined}
+              onPointerLeave={openOnHover ? closeSoon : undefined}
+            >
               {popup}
             </div>,
             document.body,

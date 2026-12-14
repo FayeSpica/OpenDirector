@@ -17,6 +17,11 @@
       "note": "Bilingual Trace error visibility with synthetic Antigravity events, including empty and partial responses. No model calls."
     },
     {
+      "file": "providers/local_models.mjs",
+      "lanes": ["manual"],
+      "note": "Run with local_models_server.py and Vite. Bilingual deployment wizard, cancellation/resume, automatic registration and media picker. Fake inference; no model downloads."
+    },
+    {
       "file": "canvas_creation.mjs",
       "helper": true
     },
@@ -251,6 +256,11 @@
       "note": "First launch: workspace mode, assistant prerequisite, task-specific model setup and direct access to examples."
     },
     {
+      "file": "node_media_upload.mjs",
+      "lanes": ["gate"],
+      "note": "Media uploaded into an existing node is saved as an asset instead of a page-local preview that disappears on refresh."
+    },
+    {
       "file": "canvas/selection_toolbar_hover.mjs",
       "lanes": [
         "gate"
@@ -290,6 +300,13 @@
       "lanes": [
         "gate"
       ]
+    },
+    {
+      "file": "canvas/canvas_group_position_space.mjs",
+      "lanes": [
+        "gate"
+      ],
+      "note": "Bilingual creation, explicit coordinate rejection, UI duplication and reopening of grouped nodes with an isolated fixture."
     },
     {
       "file": "canvas/canvas_keyboard.mjs",
@@ -390,7 +407,7 @@
       "lanes": [
         "extended"
       ],
-      "note": "Filters video models from this page's fixture catalog and verifies the empty selector opens settings without losing the draft."
+      "note": "Checks inline video setup and advanced settings without losing the generation or chat draft."
     },
     {
       "file": "canvas/composer_duration.mjs",
@@ -762,6 +779,18 @@
       ]
     },
     {
+      "file": "media-tools/image_model_setup.mjs",
+      "lanes": ["extended"],
+      "note": "Verifies image tools can connect only missing models while keeping prompts, manual selections and local controls."
+    },
+    {
+      "file": "media-tools/video_model_guide.mjs",
+      "lanes": [
+        "extended"
+      ],
+      "note": "Checks inline setup for seven video tools with a real clip and simulated services. Verifies batch retry, retained inputs, advanced settings and no automatic generation."
+    },
+    {
       "file": "media-tools/tool_drafts.mjs",
       "lanes": [
         "extended"
@@ -797,6 +826,14 @@
         "gate"
       ],
       "note": "Discovers a loopback GET /models catalog, keeps one checkbox per model with per-row capability details, keeps an edited selection across refresh, and saves one service with every model enabled."
+    },
+    {
+      "file": "shortcuts.mjs",
+      "previewSafe": true,
+      "lanes": [
+        "gate"
+      ],
+      "note": "Checks the shared registry feeds application tooltips, hints, help rows and the app-wide keys, that canvas rows use the same spellings, and that open dialogs and text fields keep their keys."
     },
     {
       "file": "zhipu_catalog_fixture.mjs",

@@ -7,6 +7,7 @@ import {
   artifactDetailKey,
   artifactNote,
   artifactRoleKey,
+  isSeparationTrack,
 } from "../../../apps/web/src/features/canvas/artifactLabel.ts";
 
 test("a side artifact of one job is named, and only the primary is adopted", () => {
@@ -55,6 +56,19 @@ test("a side artifact of one job is named, and only the primary is adopted", () 
     artifactDetailKey({ role: "audio_track", track: "unknown:0" }),
     null,
   );
+});
+
+test("separation stems are recognized by their job, not their track name", () => {
+  const separation = (taskType?: string, kind = "audio") => ({
+    role: "audio_track",
+    track: "bgm:0",
+    inputSnapshot: { spec: { kind, parameters: { taskType } } },
+  });
+  assert.equal(isSeparationTrack(separation("separation")), true);
+  assert.equal(isSeparationTrack(separation(undefined)), false);
+  assert.equal(isSeparationTrack(separation("text2audio")), false);
+  assert.equal(isSeparationTrack(separation("separation", "video")), false);
+  assert.equal(isSeparationTrack({ role: "audio_track", track: "bgm:0" }), false);
 });
 
 test("a source subtitle is not labeled with the target language", () => {

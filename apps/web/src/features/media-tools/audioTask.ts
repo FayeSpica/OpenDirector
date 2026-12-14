@@ -1,4 +1,5 @@
 import type { GenerationSettings } from "../providers/model";
+import type { VoiceSelection } from "../../contracts/generated.ts";
 
 export const AUDIO_TASKS = [
   "text2audio",
@@ -39,8 +40,81 @@ export const SEED_AUDIO_VOICE_PRESETS = [
   "zh_female_tianmeitaozi_uranus_bigtts",
 ] as const;
 
+export function presetVoiceSelection(
+  voiceId: string,
+  connectionId: string | undefined,
+  name: string,
+): VoiceSelection | undefined {
+  if (
+    !connectionId ||
+    !(SEED_AUDIO_VOICE_PRESETS as readonly string[]).includes(voiceId)
+  )
+    return undefined;
+  return {
+    connectionId,
+    voiceId,
+    name,
+    source: "builtin",
+    hasReferenceAudio: false,
+    embeddingDim: null,
+    refText: null,
+  };
+}
+
 const known = new Set<string>(AUDIO_TASKS);
 const languages = new Set<string>(DUBBING_LANGUAGES);
+
+export function validDubbingLanguage(
+  value: string | undefined,
+): DubbingLanguage | undefined {
+  return value && languages.has(value) ? (value as DubbingLanguage) : undefined;
+}
+
+export function defaultDubbingTargetLanguage(
+  sourceLanguage?: string,
+): DubbingLanguage {
+  return sourceLanguage === "en" ? "zh" : "en";
+}
+
+export function retitleDubbingLanguage(
+  title: string,
+  previous: string,
+  next: string,
+): string {
+  if (!title || !previous || !next || previous === next) return title;
+  const body = title.trimEnd();
+  if (body.endsWith(previous)) {
+    return `${body.slice(0, -previous.length)}${next}${title.slice(body.length)}`;
+  }
+  const token = `· ${previous}`;
+  return title.includes(token) ? title.replace(token, `· ${next}`) : title;
+}
+
+export function quotedSpeech(prompt: string | undefined): string | null {
+  if (!prompt) return null;
+  const lines = [...prompt.matchAll(/[“"]([^“”"\n]+)[”"]/g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+  return lines.length ? lines.join("\n") : null;
+}
+
+export function validPublicVideoUrl(value: string | undefined): string | undefined {
+  const url = value?.trim();
+  if (!url || url.length > 2048 || /\s/.test(url)) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password
+    )
+      return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
 
 export function declaredAudioTasks(declared?: readonly string[]): AudioTask[] {
   return (declared ?? []).filter((task): task is AudioTask => known.has(task));
@@ -72,7 +146,8 @@ export interface AudioTaskParameters {
   outputVideo?: boolean;
   targetLanguage?: DubbingLanguage;
   sourceLanguage?: DubbingLanguage;
-  subtitleAssetId?: string;
+  generateSubtitles?: boolean;
+  videoUrl?: string;
 }
 
 export function audioTaskParameters(
@@ -84,60 +159,29 @@ export function audioTaskParameters(
     settings.outputVideo === true && task === "text2audio"
       ? { outputVideo: true }
       : {};
-  if (task === "text2audio") return outputVideo;
-  const target =
-    settings.targetLanguage && languages.has(settings.targetLanguage)
-      ? { targetLanguage: settings.targetLanguage as DubbingLanguage }
+  const videoUrl =
+    task === "separation" ? undefined : validPublicVideoUrl(settings.videoUrl);
+  const linkedVideo = videoUrl ? { videoUrl } : {};
+  if (task === "text2audio") return { ...outputVideo, ...linkedVideo };
+  const sourceLanguage = validDubbingLanguage(settings.sourceLanguage);
+  const dubbingFields =
+    task === "dubbing"
+      ? {
+          targetLanguage:
+            validDubbingLanguage(settings.targetLanguage) ??
+            defaultDubbingTargetLanguage(sourceLanguage),
+          ...(sourceLanguage ? { sourceLanguage } : {}),
+        }
       : {};
-  const source =
-    settings.sourceLanguage && languages.has(settings.sourceLanguage)
-      ? { sourceLanguage: settings.sourceLanguage as DubbingLanguage }
-      : {};
-  const subtitle =
-    settings.subtitleAssetId && task === "dubbing"
-      ? { subtitleAssetId: settings.subtitleAssetId }
+  const generatedSubtitles =
+    task === "dubbing" && settings.generateSubtitles === false
+      ? { generateSubtitles: false }
       : {};
   return {
     taskType: task,
     ...outputVideo,
-    ...(task === "dubbing" ? target : {}),
-    ...(task === "dubbing" ? source : {}),
-    ...subtitle,
+    ...linkedVideo,
+    ...dubbingFields,
+    ...generatedSubtitles,
   };
-}
-
-export function needsTargetLanguage(
-  settings: Partial<GenerationSettings>,
-  declared?: readonly string[],
-): boolean {
-  return chosenAudioTask(settings, declared) === "dubbing";
-}
-
-export function needsSubtitle(
-  settings: Partial<GenerationSettings>,
-  declared?: readonly string[],
-): boolean {
-  return chosenAudioTask(settings, declared) === "dubbing";
-}
-
-export interface SubtitleChoice {
-  id: string;
-  name: string;
-}
-
-export function subtitleChoices(
-  assets: readonly {
-    id: string;
-    name?: string;
-    kind?: string;
-    mimeType?: string;
-  }[],
-): SubtitleChoice[] {
-  return assets
-    .filter(
-      (asset) =>
-        asset.kind === "text" &&
-        (asset.mimeType ?? "").toLowerCase().startsWith(SUBTITLE_MIME),
-    )
-    .map((asset) => ({ id: asset.id, name: asset.name ?? asset.id }));
 }

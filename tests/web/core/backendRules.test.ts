@@ -8,7 +8,10 @@ import {
 import { generationDefaults } from "../../../apps/web/src/features/canvas/generationCatalog.ts";
 import { newNodeGenerationSettings } from "../../../apps/web/src/features/providers/modelResolution.ts";
 import { appendServiceResults } from "../../../apps/web/src/features/canvas/linkedResults.ts";
-import { isGenerationSettings } from "../../../apps/web/src/features/canvas/dataBoundary.ts";
+import {
+  copyGenerationSettings,
+  isGenerationSettings,
+} from "../../../apps/web/src/features/canvas/dataBoundary.ts";
 import {
   backendBlocker,
   backendReferenceIssue,
@@ -569,6 +572,8 @@ test("Seed Audio keeps a reusable voice and clears fields that do not apply", ()
     audioMode: "unified" as const,
     voiceName: "zh_female_vv_uranus_bigtts",
     outputVideo: true,
+    videoUrl: "https://cdn.example/clip.mp4",
+    generateSubtitles: false,
   };
   const speech = serviceGenerationSettings(
     { ...base, audioTask: "text2audio" as const },
@@ -576,6 +581,10 @@ test("Seed Audio keeps a reusable voice and clears fields that do not apply", ()
   );
   assert.equal(speech.voiceName, "zh_female_vv_uranus_bigtts");
   assert.equal(speech.outputVideo, true);
+  assert.equal(speech.videoUrl, "https://cdn.example/clip.mp4");
+  assert.equal(copyGenerationSettings(speech).videoUrl, "https://cdn.example/clip.mp4");
+  assert.equal(speech.generateSubtitles, undefined);
+  assert.equal(isGenerationSettings({ ...speech, videoUrl: "" }), false);
   const dubbed = serviceGenerationSettings(
     { ...base, audioTask: "dubbing" as const, targetLanguage: "en" },
     model,
@@ -583,12 +592,116 @@ test("Seed Audio keeps a reusable voice and clears fields that do not apply", ()
   assert.equal(dubbed.voiceName, undefined);
   assert.equal(dubbed.outputVideo, undefined);
   assert.equal(dubbed.targetLanguage, "en");
+  assert.equal(dubbed.videoUrl, "https://cdn.example/clip.mp4");
+  assert.equal(dubbed.generateSubtitles, false);
+  assert.equal(copyGenerationSettings(dubbed).generateSubtitles, false);
   const separated = serviceGenerationSettings(
     { ...base, audioTask: "separation" as const },
     model,
   );
   assert.equal(separated.voiceName, undefined);
   assert.equal(separated.outputVideo, undefined);
+  assert.equal(separated.videoUrl, undefined);
+  assert.equal(separated.generateSubtitles, undefined);
+  const plain = config("audio", {
+    profile: "tts",
+    allowedKinds: ["text"],
+    maxImages: 0,
+    maxVideos: 0,
+    maxAudios: 0,
+    videoModes: [],
+  });
+  assert.equal(
+    serviceGenerationSettings({ ...base, audioTask: "text2audio" as const }, plain)
+      .videoUrl,
+    undefined,
+  );
+});
+
+test("Seed Audio dubbing accepts a public link instead of a connected video", () => {
+  const model = {
+    ...config("audio", {
+      profile: "seed-audio",
+      allowedKinds: ["image", "audio", "video"],
+      maxImages: 1,
+      maxVideos: 1,
+      maxAudios: 6,
+      videoModes: [],
+      audioTasks: ["text2audio", "dubbing", "separation"],
+      outputFormats: ["mp3", "wav"],
+      referencesAllowed: true,
+      voiceLibrary: {
+        provider: "seed" as const,
+        connectionId: "seed",
+        requiresTranscript: false,
+        acceptsTranscript: true,
+        requiresReferenceAudio: false,
+        canDelete: true,
+        supportsUploadedVoices: false,
+        referenceEmbeddingDimension: null,
+        maxBytes: 1000000,
+        formats: ["wav"],
+        minSeconds: null,
+        maxSeconds: null,
+      },
+    }),
+    url: "https://ark.cn-beijing.volces.com/api/v3",
+    protocol: "volcengine" as const,
+    modelId: "doubao-seed-audio-1-5-261128",
+  };
+  const dubbing = {
+    ...generationDefaults("audio"),
+    modelConfigId: model.id,
+    prompt: "",
+    audioMode: "unified" as const,
+    audioTask: "dubbing" as const,
+    targetLanguage: "en",
+    voiceName: undefined,
+    voiceSelection: {
+      connectionId: "seed",
+      voiceId: "zh_female_vv_uranus_bigtts",
+      source: "builtin" as const,
+      name: "Vivi（中文女声）",
+      hasReferenceAudio: false,
+      embeddingDim: null,
+      refText: null,
+    },
+  };
+  assert.match(backendBlocker(dubbing, [], [model])!, /翻配需要连接一段视频/);
+  assert.equal(
+    backendBlocker(
+      { ...dubbing, videoUrl: "https://cdn.example/clip.mp4" },
+      [],
+      [model],
+    ),
+    null,
+  );
+  assert.match(
+    backendBlocker({ ...dubbing, videoUrl: "ftp://cdn.example/clip.mp4" }, [], [model])!,
+    /公开视频链接需为 http/,
+  );
+  assert.equal(
+    backendBlocker(
+      { ...dubbing, videoUrl: "https://cdn.example/clip.mp4" },
+      [media("video")],
+      [model],
+    ),
+    null,
+  );
+  assert.equal(
+    backendBlocker(
+      {
+        ...dubbing,
+        videoUrl: undefined,
+        prompt: "“你好。”",
+        audioTask: "text2audio",
+        voiceName: "zh_female_vv_uranus_bigtts",
+      },
+      [],
+      [model],
+    ),
+    null,
+  );
 });
 
 

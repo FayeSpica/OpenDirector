@@ -10,7 +10,6 @@ import { tNow } from "../../i18n/messages.ts";
 import type { VideoCrop } from "./videoCrop.ts";
 import { fetchMediaSource } from "../../backend/creationClient.ts";
 import { prepareSoftwareAac } from "../timeline/softwareAac.ts";
-
 export interface VideoTimeRange {
   start: number;
   end: number;
@@ -38,7 +37,10 @@ export async function renderTrimmedMp4(
   if (!response.ok) throw new Error(tNow("errors.videoAction.mp4TrimFailed"));
   const source = await response.blob();
   signal.throwIfAborted();
-  const input = new Input({ source: new BlobSource(source), formats: ALL_FORMATS });
+  const input = new Input({
+    source: new BlobSource(source),
+    formats: ALL_FORMATS,
+  });
   try {
     const audio = await input.getPrimaryAudioTrack();
     if (audio) await prepareSoftwareAac();
@@ -115,13 +117,13 @@ export function initialVideoActionParameters(
     case "video-depth-capture":
       return { resolution: "480P" };
     case "video-structure-reference":
-      return { resolution: "480P", prompt: "" };
+      return { resolution: "480P", prompt: "", output: "structure" };
     case "video-frame-interpolation":
       return { fps: 30 };
     case "video-matting":
       return { background: "black" };
     case "video-mask-composite":
-      return { stretch: true };
+      return { stretch: false };
     case "audio-separation":
       return { mode: "voice", description: "" };
     case "video-subtitle-erasure":
@@ -166,6 +168,9 @@ export function videoActionInputError(
       ],
     },
   };
+  if (tool === "video-structure-reference" && parameters.output !== undefined &&
+      parameters.output !== "structure" && parameters.output !== "subject-depth")
+    return tNow("errors.videoAction.options");
   const field = options[tool];
   if (field && !field.values.includes(parameters[field.key] as string | number))
     return tNow("errors.videoAction.options");
@@ -299,7 +304,9 @@ export async function captureVideoEndpoint(
         : await new Promise<Blob>((resolve, reject) =>
             canvas.toBlob(
               (blob) =>
-                blob ? resolve(blob) : reject(new Error(tNow("errors.videoAction.frameExport"))),
+                blob
+                  ? resolve(blob)
+                  : reject(new Error(tNow("errors.videoAction.frameExport"))),
               "image/png",
             ),
           );

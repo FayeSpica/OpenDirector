@@ -16,6 +16,11 @@ import {
 } from "../../backend/workspace";
 import { errorMessage } from "../../backend/api";
 import { useT } from "../../i18n/I18nProvider";
+import {
+  appShortcutsAvailable,
+  shortcutAriaKeys,
+  shortcutKeys,
+} from "./shortcuts";
 
 const ACTION_MENU_HEIGHT = 92;
 
@@ -50,6 +55,7 @@ export function ProjectSelector({
   onDeleteProject: (project: WorkspaceProject) => Promise<void>;
 }) {
   const t = useT();
+  const appHints = appShortcutsAvailable();
   const canOpenInNewTab = !window.opendirectorDesktop;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -542,6 +548,7 @@ export function ProjectSelector({
           <button
             className="cw-project-create"
             role="menuitem"
+            aria-keyshortcuts={appHints ? shortcutAriaKeys("new-project") : undefined}
             disabled={readOnly || busy || loading || disabled}
             onClick={() => {
               setOpen(false);
@@ -549,6 +556,7 @@ export function ProjectSelector({
             }}
           >
             <span>{t("canvas.project.create")}</span>
+            {appHints && <kbd aria-hidden="true">{shortcutKeys("new-project")}</kbd>}
             <CanvasIcon name="plus" size={20} />
           </button>
           {actions && (

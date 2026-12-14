@@ -17,7 +17,13 @@ import { subjectReferenceNodes } from "../features/library/subjectReferences.ts"
 export { subjectReferenceNodes } from "../features/library/subjectReferences.ts";
 import { frameImageLimitIssue } from "../features/canvas/frameReferences.ts";
 import { nodeDownstreamKinds } from "../features/canvas/connectionPolicy.ts";
-import { chosenAudioTask, declaredAudioTasks } from "../features/media-tools/audioTask.ts";
+import {
+  chosenAudioTask,
+  declaredAudioTasks,
+  defaultDubbingTargetLanguage,
+  validDubbingLanguage,
+  validPublicVideoUrl,
+} from "../features/media-tools/audioTask.ts";
 import { tNow } from "../i18n/messages.ts";
 import type { MessageKey } from "../i18n/types.ts";
 import type { ModelAvailability } from "../contracts/generated.ts";
@@ -73,8 +79,10 @@ export interface InputRules {
 }
 
 export interface ModelConfig {
+  localDeployment?: { id: string; state: import("./localModels.ts").DeploymentState; operation: "image" | "tts" | "asr" } | null;
   capabilityAutoCheck?: boolean | null;
   availability?: ModelAvailability | null;
+  storageReady?: boolean;
   providerId?: string | null;
   id: string;
   kind: ModelKind;
@@ -95,6 +103,7 @@ export interface ModelConfig {
     | "vllm_omni_music"
     | "vllm_omni_depth"
     | "vllm_omni_score"
+    | "vllm_omni_asr"
     | "vllm_omni_bodies"
     | "comfyui"
     | null;
@@ -174,21 +183,28 @@ export function serviceAudioSettings(
   const tasks = declaredAudioTasks(config.inputRules.audioTasks);
   const task = chosenAudioTask(settings, tasks);
   const dubbing = task === "dubbing";
+  const sourceLanguage = validDubbingLanguage(settings.sourceLanguage);
   const voiceApplies = seedAudio && !dubbing && task !== "separation";
   return {
     ...settings,
     audioCreationType: music ? "music" : "audio",
     audioMode: unified ? "unified" : "tts",
     audioTask: tasks.length ? task : undefined,
-    ...(dubbing || task === "separation"
+    ...(!seedAudio || dubbing || task === "separation"
       ? { outputVideo: undefined }
       : {}),
+    ...(!seedAudio || task === "separation" ? { videoUrl: undefined } : {}),
     ...(dubbing
-      ? {}
+      ? {
+          targetLanguage:
+            validDubbingLanguage(settings.targetLanguage) ??
+            defaultDubbingTargetLanguage(sourceLanguage),
+          sourceLanguage,
+        }
       : {
           targetLanguage: undefined,
           sourceLanguage: undefined,
-          subtitleAssetId: undefined,
+          generateSubtitles: undefined,
         }),
     ...(seedAudio &&
     (!voiceApplies || !isServiceVoice(settings.voiceName))
@@ -224,6 +240,7 @@ export function isGenerationModel(
     !isDepthModel(model) &&
     !isScoreModel(model) &&
     !isBodyModel(model)
+    && model.protocol !== "vllm_omni_asr"
   );
 }
 
@@ -687,14 +704,36 @@ export function backendBlocker(
     return tNow("errors.rules.bodyModel");
   if (!isGenerationModel(config))
     return tNow("errors.rules.segmentationModel");
-  if (
-    settings.mode === "audio" &&
-    chosenAudioTask(settings, declaredAudioTasks(config.inputRules.audioTasks)) ===
-      "dubbing" &&
-    !settings.targetLanguage
-  )
+  const audioTask =
+    settings.mode === "audio"
+      ? chosenAudioTask(
+          settings,
+          declaredAudioTasks(config.inputRules.audioTasks),
+        )
+      : undefined;
+  const dubbing = audioTask === "dubbing";
+  if (dubbing && !settings.targetLanguage)
     return tNow("generation.issue.audioTaskTarget");
   const references = backendReferences(settings, [...incoming, ...pinned], config);
+  const connectedVideo = references.some(
+    (ref) => ref.node.data.kind === "video",
+  );
+  const videoUrl = connectedVideo ? undefined : settings.videoUrl?.trim();
+  if (settings.mode === "audio" && videoUrl) {
+    if (config.inputRules.profile !== "seed-audio" || audioTask === "separation")
+      return tNow("errors.rules.videoLinkScope");
+    if (!validPublicVideoUrl(videoUrl))
+      return tNow("errors.rules.videoLinkInvalid");
+  }
+  if (dubbing && !videoUrl && !connectedVideo)
+    return tNow("errors.rules.dubbingSource");
+  if (
+    settings.mode === "audio" &&
+    settings.outputVideo &&
+    !videoUrl &&
+    !connectedVideo
+  )
+    return tNow("errors.rules.outputVideoSource");
   if (config.protocol === "opendev_magi" && [...incoming, ...pinned].some(
     (node) => ["video", "audio"].includes(node.data.kind) || node.data.kind === "image" && !config.inputRules.maxImages,
   )) return tNow("generation.magiLinks.localReference");
@@ -710,6 +749,7 @@ export function backendBlocker(
   const capabilityIssue = availabilityBlocker(config, profile);
   if (capabilityIssue) return capabilityIssue;
   if (
+    !dubbing &&
     !settings.prompt.trim() &&
     !hasImplicitTextPrompt(settings, [...incoming, ...pinned], config) &&
     !promptOptionalWithMedia({
@@ -726,7 +766,8 @@ export function backendBlocker(
   const rules = config.inputRules;
   if (rules.referencesAllowed === false && (incoming.length || pinned.length))
     return tNow("errors.rules.referencesUnsupported");
-  if (settings.mode === "audio" && !isMusicModel(config)) {
+  const voiceApplies = audioTask !== "dubbing" && audioTask !== "separation";
+  if (settings.mode === "audio" && !isMusicModel(config) && voiceApplies) {
     const issue = voiceIssue(settings.voiceSelection, rules.voiceLibrary);
     if (issue) return tNow(issue);
     if (
@@ -735,7 +776,7 @@ export function backendBlocker(
     )
       return tNow("voiceLibrary.selectRequired");
   }
-  if (rules.voiceRequired && !serviceVoice(settings))
+  if (voiceApplies && rules.voiceRequired && !serviceVoice(settings))
     return tNow(rules.voiceLibrary ? "voiceLibrary.selectRequired" : "errors.rules.voiceRequired");
   if (rules.profile === "moss-image" && [...incoming, ...pinned].some((node) => node.data.kind === "text")) {
     let layout: unknown;

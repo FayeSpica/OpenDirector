@@ -72,3 +72,17 @@ export function artifactDetailKey(version: ArtifactVersion): MessageKey | null {
 export function adoptableVersion(version: ArtifactVersion): boolean {
   return !version.role || version.role === "primary";
 }
+
+export interface ArtifactJobVersion extends ArtifactVersion {
+  inputSnapshot?: {
+    spec?: { kind?: string; parameters?: object };
+  } | null;
+}
+
+export function isSeparationTrack(version: ArtifactJobVersion): boolean {
+  const spec = version.inputSnapshot?.spec;
+  const parameters = spec?.parameters as { taskType?: string } | undefined;
+  return Boolean(
+    spec?.kind === "audio" && parameters?.taskType === "separation",
+  );
+}

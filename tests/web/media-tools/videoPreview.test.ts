@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   clampSeekTime,
   formatMediaTime,
+  videoFullscreenAction,
 } from "../../../apps/web/src/features/canvas/mediaPlayback.ts";
 
 test("formatMediaTime pads minutes and seconds", () => {
@@ -54,4 +55,25 @@ test("clampSeekTime accepts the boundaries produced by a ratio multiply", () => 
   // A pointer slightly outside the track must not overshoot.
   assert.equal(clampSeekTime(1.2 * duration, duration), 4);
   assert.equal(clampSeekTime(-0.2 * duration, duration), 0);
+});
+
+test("fullscreen exits the active element after captions toggle off", () => {
+  const frame = {} as HTMLElement;
+  const video = {} as HTMLElement;
+  assert.deepEqual(videoFullscreenAction(null, frame, video, true), {
+    target: frame,
+    exit: false,
+  });
+  assert.deepEqual(videoFullscreenAction(frame, frame, video, false), {
+    target: null,
+    exit: true,
+  });
+  assert.deepEqual(videoFullscreenAction(video, frame, video, false), {
+    target: null,
+    exit: true,
+  });
+  assert.deepEqual(videoFullscreenAction({} as HTMLElement, frame, video, false), {
+    target: video,
+    exit: false,
+  });
 });

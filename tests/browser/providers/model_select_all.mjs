@@ -29,6 +29,16 @@ async function call(path, { method = "GET", body } = {}) {
   return response.status === 204 ? null : response.json();
 }
 
+async function until(read, accept, label) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    const value = await read();
+    if (accept(value)) return value;
+    assert.ok(Date.now() < deadline, `${label}: ${JSON.stringify(value)}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function deleteService(configId) {
   const response = await fetch(`${api}/api/model-services/${configId}`, { method: "DELETE", headers });
   assert.ok(response.ok || response.status === 404, `Fixture API DELETE model service: ${response.status}`);
@@ -52,7 +62,8 @@ await mkdir(output, { recursive: true });
 const copy = {
   "zh-CN": {
     settings: "设置", models: "模型接入", agentOverview: "文本模型", add: "添加服务",
-    provider: "提供商", zhipu: "智谱 BigModel", fetch: "获取模型", fetched: "已获取 13 个模型",
+    provider: "提供商", zhipu: "智谱 BigModel", fetch: "获取模型", fetching: "正在获取模型列表",
+    fetched: "已获取 13 个模型",
     save: "保存服务", cancel: "取消", manage: "管理", refresh: "刷新列表",
     enabled: "将启用 13 个模型", none: "请选择至少一个模型",
     showDetails: id => `展开 ${id} 的服务能力`,
@@ -63,7 +74,7 @@ const copy = {
   },
   "en-US": {
     settings: "Settings", models: "Model connections", agentOverview: "Text model", add: "Add service",
-    provider: "Provider", zhipu: "Zhipu BigModel", fetch: "Fetch models", fetched: "13 models fetched",
+    provider: "Provider", zhipu: "Zhipu BigModel", fetch: "Fetch models",
     save: "Save service", cancel: "Cancel", manage: "Manage", refresh: "Refresh list",
     enabled: "Will enable 13 models", none: "Select at least one model",
     showDetails: id => `Show service capabilities for ${id}`,
@@ -84,7 +95,8 @@ try {
     localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
     localStorage.setItem("opendirector.locale.v1", "zh-CN");
   });
-  catalog = await startZhipuCatalog(page, () => ({ status: 200, ids: modelIds, ready: Promise.resolve() }));
+  let catalogGate = Promise.resolve();
+  catalog = await startZhipuCatalog(page, () => ({ status: 200, ids: modelIds, ready: catalogGate }));
   const button = (name, scope = page) => scope.getByRole("button", { name, exact: true });
   const picker = page.locator(".cw-model-picker");
   const footer = page.locator(".cw-model-save-status");
@@ -120,7 +132,12 @@ try {
   await page.getByLabel("API Key", { exact: true }).fill(fixtureKey);
 
   await button(copy["zh-CN"].fetch).click();
-  await picker.getByText(copy["zh-CN"].fetched, { exact: true }).waitFor();
+  await until(
+    () => catalog.requests.length,
+    (count) => count > 0,
+    "catalogue request",
+  );
+  await picker.getByText(copy["zh-CN"].count(modelIds.length), { exact: true }).waitFor();
   assert.deepEqual(catalog.requests, [{ method: "GET", path: zhipuModelsPath, authorized: true }]);
   assert.deepEqual(
     await page.locator(".cw-model-option").evaluateAll(rows => rows.map(row => row.querySelector("label").innerText.split("\n")[0].trim())),
@@ -130,13 +147,24 @@ try {
   assert.equal(await checked(), modelIds.length, "One API key selects every discovered model");
   await footer.getByText(copy["zh-CN"].enabled, { exact: true }).waitFor();
 
-  const toolbar = await picker.evaluate(element => ({
-    heading: element.querySelector(".cw-model-picker-heading").innerText,
-    extra: element.querySelectorAll(".cw-model-filterbar, .cw-model-search, .cw-model-bulk-action").length,
-  }));
-  assert.match(toolbar.heading, /已获取 13 个模型/, `fetch feedback stays in the heading: ${toolbar.heading}`);
+  const toolbar = await picker.evaluate(element => {
+    const heading = element.querySelector(".cw-model-picker-heading").cloneNode(true);
+    heading.querySelectorAll(".sr-only").forEach((item) => item.remove());
+    return {
+      heading: heading.textContent,
+      extra: element.querySelectorAll(".cw-model-filterbar, .cw-model-search, .cw-model-bulk-action").length,
+    };
+  });
+  assert.doesNotMatch(toolbar.heading, /已获取 13 个模型/, `the heading does not repeat the count row: ${toolbar.heading}`);
   assert.doesNotMatch(toolbar.heading, /已选/, "the heading does not repeat the selection count");
+  assert.equal(
+    await picker.getByText(copy["zh-CN"].count(modelIds.length), { exact: true }).count(),
+    1,
+    "the model count appears once",
+  );
   assert.equal(toolbar.extra, 3, "the picker keeps a search box and a bulk selection row");
+  assert.equal(await picker.locator(".cw-model-filter").count(), 0,
+    "the compact form does not offer the selected-only filter");
   const bulk = picker.locator(".cw-model-bulk-action");
   const bulkLook = await bulk.evaluate(element => {
     const style = getComputedStyle(element);
@@ -165,9 +193,10 @@ try {
   const search = picker.getByLabel(copy["zh-CN"].search, { exact: true });
   await search.fill("4.7");
   assert.equal(await page.locator(".cw-model-option").count(), 3, "search filters the visible rows");
-  assert.equal(await picker.locator(".cw-model-bulk").innerText(), [copy["zh-CN"].count(3), copy["zh-CN"].deselectAll].join("\n"));
+  assert.equal(await picker.locator(".cw-model-bulk").innerText(), [copy["zh-CN"].count(modelIds.length), copy["zh-CN"].deselectAll].join("\n"));
   await page.locator(".cw-model-option").first().getByRole("checkbox").uncheck();
   assert.equal(await bulk.innerText(), "全选 3 个模型", "the bulk label counts only the visible rows");
+  await picker.screenshot({ path: join(output, "zh-CN-search-count.png") });
   await bulk.click();
   assert.equal(await checked(), 3, "select all checks every visible row");
   assert.equal(await bulk.innerText(), copy["zh-CN"].deselectAll);
@@ -200,8 +229,25 @@ try {
 
   await page.getByRole("checkbox", { name: modelIds[0], exact: true }).uncheck();
   assert.equal(await checked(), modelIds.length - 1);
+  let releaseRefresh;
+  catalogGate = new Promise((resolve) => { releaseRefresh = resolve; });
+  const requestsBeforeRefresh = catalog.requests.length;
   await button(copy["zh-CN"].refresh).click();
+  await picker.getByText(copy["zh-CN"].fetching, { exact: true }).waitFor();
+  await until(
+    () => catalog.requests.length,
+    (count) => count > requestsBeforeRefresh,
+    "catalogue refresh request",
+  );
+  releaseRefresh();
+  await until(
+    () => button(copy["zh-CN"].refresh).isDisabled(),
+    (disabled) => disabled === false,
+    "refresh finished",
+  );
   await picker.getByText(copy["zh-CN"].fetched, { exact: true }).waitFor();
+  assert.equal(await picker.locator(".cw-model-picker-status").evaluate((node) => node.textContent),
+    copy["zh-CN"].fetched, "the persistent status region receives the completion text");
   assert.equal(await page.getByRole("checkbox", { name: modelIds[0], exact: true }).isChecked(), false,
     "Discovery must not overwrite an edited selection");
   assert.equal(await checked(), modelIds.length - 1);
@@ -275,6 +321,66 @@ try {
       .getByRole("button", { name: copy["en-US"].manage, exact: true }).waitFor();
   } finally {
     await english.close();
+  }
+
+  const manual = await browser.newPage({ locale: "zh-CN", viewport: { width: 1500, height: 1000 } });
+  try {
+    manual.setDefaultTimeout(15000);
+    await manual.addInitScript(() => {
+      localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
+      localStorage.setItem("opendirector.locale.v1", "zh-CN");
+    });
+    await manual.goto(await newProject("manual"));
+    await openAgentServices(copy["zh-CN"], manual);
+    await button(copy["zh-CN"].add, manual).click();
+    const manualPicker = manual.locator(".cw-model-picker");
+    let manualModelsResponse = [];
+    await manual.route("**/api/model-configs/discover", (route) =>
+      route.fulfill({ json: { models: manualModelsResponse } }));
+    await manual.getByLabel("服务地址（Base URL）").fill("http://127.0.0.1:12345/v1");
+    await manual.getByRole("checkbox", { name: "无需密钥", exact: true }).check();
+    const manualIds = ["manual-a", "manual-b", "manual-c", "manual-d", "manual-e"];
+    for (const id of manualIds) {
+      await button("手动添加", manualPicker).click();
+      await manualPicker.locator(".cw-model-manual input").fill(id);
+      await button("添加", manualPicker.locator(".cw-model-manual")).click();
+    }
+    assert.equal(await manualPicker.locator(".cw-model-option").count(), manualIds.length,
+      "manually added models render as rows");
+    assert.equal(await manualPicker.locator(".cw-model-bulk > span").innerText(),
+      copy["zh-CN"].count(manualIds.length),
+      "the count row counts every rendered model, not only fetched ones");
+    assert.equal(await manualPicker.locator(".cw-model-picker-status").evaluate((node) => node.textContent),
+      "", "manual rows do not claim the service returned no models");
+    const emptyResponse = manual.waitForResponse((response) =>
+      response.url().includes("/api/model-configs/discover") && response.request().method() === "POST");
+    await button(copy["zh-CN"].fetch, manualPicker).click();
+    await emptyResponse;
+    await manualPicker.getByText("服务未返回模型", { exact: true }).waitFor();
+    assert.equal(await manualPicker.locator(".cw-model-option").count(), manualIds.length,
+      "an empty service response keeps the manually added rows");
+    assert.equal(await manualPicker.locator(".cw-model-picker-status").evaluate((node) => node.textContent),
+      "服务未返回模型", "an empty service response is still reported beside the manual rows");
+    assert.equal(await button(copy["zh-CN"].deselectAll, manualPicker).count(), 1,
+      "the bulk action covers the added rows");
+    await manual.screenshot({ path: join(output, "manual-empty-result.png"), fullPage: true });
+    manualModelsResponse = modelIds;
+    const fetchedResponse = manual.waitForResponse((response) =>
+      response.url().includes("/api/model-configs/discover") && response.request().method() === "POST");
+    await button(copy["zh-CN"].refresh, manualPicker).click();
+    await fetchedResponse;
+    await manualPicker.getByText(copy["zh-CN"].fetched, { exact: true }).waitFor();
+    await button("手动添加", manualPicker).click();
+    await manualPicker.locator(".cw-model-manual input").fill("manual-f");
+    await button("添加", manualPicker.locator(".cw-model-manual")).click();
+    assert.equal(await manualPicker.locator(".cw-model-bulk > span").innerText(),
+      copy["zh-CN"].count(modelIds.length + manualIds.length + 1),
+      "the count row includes the fetched and manual rows");
+    assert.equal(await manualPicker.locator(".cw-model-picker-status .sr-only").count(), 0,
+      "a manual row keeps the fetched status visible instead of sr-only");
+    await manual.screenshot({ path: join(output, "fetched-with-manual.png"), fullPage: true });
+  } finally {
+    await manual.close();
   }
 
   assert.equal(catalog.requests.length, 2, "Only the Chinese page discovers models");

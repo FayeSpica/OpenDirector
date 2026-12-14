@@ -52,6 +52,7 @@ import type { MessageKey } from "../../i18n/types.ts";
 import { AssetMedia, useInViewport } from "../library/useAssetMedia.tsx";
 import { parseAssetSource } from "../../backend/assetSource.ts";
 import { creationClient, resolveMediaSource } from "../../backend/creationClient.ts";
+import { APP_SHORTCUTS, matchesShortcut } from "../canvas/shortcuts";
 
 function MentionVideoPreview({
   source,
@@ -1132,7 +1133,11 @@ export function ChatReferenceEditor({
             event.nativeEvent.keyCode === 229
           )
             return;
-          if (event.key !== "Escape") event.stopPropagation();
+          if (
+            event.key !== "Escape" &&
+            !APP_SHORTCUTS.some((id) => matchesShortcut(event, id))
+          )
+            event.stopPropagation();
           if (disabled || busy) {
             event.preventDefault();
             return;

@@ -267,7 +267,7 @@ export const assistant = {
   "assistant.agent.editModels": "编辑 {name} 模型",
   "assistant.agent.edit": "Edit",
   "assistant.agent.defaultGroup": "Default",
-  "assistant.agent.bundled": "OpenCode bundled",
+  "assistant.agent.bundled": "内置智能体",
   "assistant.agent.noAgentModels": "尚未配置对话模型",
   "assistant.agent.manageModels": "管理模型",
   "assistant.agent.models": "Models",

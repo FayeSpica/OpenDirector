@@ -5,7 +5,9 @@ import type {
 } from "../../contracts/generated.ts";
 import { creationClient } from "../../backend/creationClient.ts";
 import { CanvasIcon } from "./CanvasIcon";
-import { useT } from "../../i18n/I18nProvider";
+import { useI18n, useT } from "../../i18n/I18nProvider";
+import { translateDynamic } from "../../i18n/messages";
+import { quotedSpeech } from "../media-tools/audioTask.ts";
 import type { NodeVersion } from "./NodeVersionHistory";
 import "./reference-mentions.css";
 
@@ -48,7 +50,8 @@ function HistoricalReference({
       active = false;
     };
   }, [projectId, asset.assetId, asset.kind]);
-  const label = sourceTitle || name || t("canvasNodes.versionComposer.referenceFallback");
+  const label =
+    sourceTitle || name || t("canvasNodes.versionComposer.referenceFallback");
   return (
     <span
       className={`cw-chat-reference${unavailable ? " is-unavailable" : ""}`}
@@ -84,7 +87,7 @@ function HistoricalOptions({
   frozen: InputSnapshot;
   available: boolean | null;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const spec = frozen.spec;
   const auto = (value: string | number | null) =>
     !value || value === "auto" ? t("common.auto") : String(value);
@@ -119,65 +122,124 @@ function HistoricalOptions({
         extend: t("generation.mode.extend"),
       }[spec.parameters.videoMode];
       break;
-    case "audio":
-      summary =
+    case "audio": {
+      const task = spec.parameters.taskType;
+      const parts = [
         spec.parameters.creationType === "music"
           ? t("canvasNodes.versionComposer.mode.music")
-          : spec.parameters.mode === "tts"
-            ? t("canvasNodes.versionComposer.mode.speech")
-            : t("canvasNodes.versionComposer.mode.voice");
+          : task === "dubbing"
+            ? t("generation.audioTask.dubbing")
+            : task === "separation"
+              ? t("generation.audioTask.separation")
+              : spec.parameters.mode === "tts"
+                ? t("canvasNodes.versionComposer.mode.speech")
+                : t("canvasNodes.versionComposer.mode.voice"),
+      ];
+      if (task === "dubbing") {
+        const language = (value: "zh" | "en" | "ja" | "ko" | "es" | "fr" | "de" | "it" | "pt" | "ru" | "ar" | "th" | "vi" | "id" | "ms" | "tr" | "hi") =>
+          t(`generation.language.${value}`);
+        const pair = [
+          spec.parameters.sourceLanguage
+            ? language(spec.parameters.sourceLanguage)
+            : "",
+          spec.parameters.targetLanguage
+            ? language(spec.parameters.targetLanguage)
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" → ");
+        if (pair) parts.push(pair);
+      }
+      if (task === "separation")
+        parts.push(t("canvasNodes.versionComposer.separationOutputs"));
+      if (spec.parameters.outputVideo)
+        parts.push(t("generation.outputVideo.short"));
+      summary = parts.join(" · ");
       mode = spec.parameters.voice ?? "";
       break;
+    }
     default:
       summary = Object.entries(spec.parameters)
         .filter(([, value]) => value != null)
         .map(([key, value]) => `${key}: ${value}`)
         .join(" · ");
   }
-  if (spec.kind === "video") {
-    return (
-      <dl className="cw-video-version-options">
-        <div>
-          <dt>{t("canvasNodes.versionComposer.videoModel")}</dt>
-          <dd>{frozen.model.modelId}
-            {available === false && t("canvasNodes.versionComposer.modelUnavailable")}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("canvasNodes.versionComposer.videoParameters")}</dt>
-          <dd>{summary}</dd>
-        </div>
-        <div>
-          <dt>{t("canvasNodes.versionComposer.videoMode")}</dt>
-          <dd>{mode}</dd>
-        </div>
-      </dl>
-    );
-  }
+  const third =
+    spec.kind === "audio"
+      ? spec.parameters.taskType === "dubbing" ||
+        spec.parameters.taskType === "separation"
+        ? null
+        : {
+            label: t("canvasNodes.versionComposer.voice"),
+            value: mode
+              ? (translateDynamic(locale, `generation.voice.seed.${mode}`) ??
+                t("generation.field.customVoice", { id: mode }))
+              : t("generation.field.defaultVoiceAuto"),
+          }
+      : spec.kind === "image"
+        ? { label: t("canvasNodes.versionComposer.mode"), value: mode }
+        : { label: t("canvasNodes.versionComposer.videoMode"), value: mode };
   return (
-    <div className="cw-composer-footer cw-version-options">
-      <div className="cw-composer-options">
-        <span
-          className="cw-model-select"
-          title={`${frozen.model.modelId}${
-            available === false
-              ? t("canvasNodes.versionComposer.modelUnavailable")
-              : ""
-          }`}
-        >
-          <span>{frozen.model.modelId}</span>
-          <CanvasIcon name="chevronDown" size={12} />
-        </span>
-        <span className="cw-parameter-trigger" title={summary}>
-          <CanvasIcon name="sliders" size={15} />
-          <span>{summary}</span>
-        </span>
-        {mode && (
-          <span className="cw-version-mode">
-            {mode}
-            <CanvasIcon name="chevronDown" size={12} />
+    <dl
+      className={`cw-video-version-options${
+        spec.kind === "video" ? "" : " cw-history-version-options"
+      }`}
+    >
+      <div>
+        <dt>{t("canvasNodes.versionComposer.model")}</dt>
+        <dd>
+          {frozen.model.modelId}
+          {available === false &&
+            t("canvasNodes.versionComposer.modelUnavailable")}
+        </dd>
+      </div>
+      <div>
+        <dt>
+          {t(
+            spec.kind === "video"
+              ? "canvasNodes.versionComposer.videoParameters"
+              : "canvasNodes.versionComposer.parameters",
+          )}
+        </dt>
+        <dd>{summary}</dd>
+      </div>
+      {third?.value && (
+        <div>
+          <dt>{third.label}</dt>
+          <dd>{third.value}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+const MATERIAL_SOURCES = {
+  upload: "upload",
+  manual: "manual",
+  agent_written: "agentWritten",
+  generated: "generated",
+  edited: "edited",
+  rendered: "rendered",
+  imported: "imported",
+} as const;
+
+function MaterialVersion({ version }: { version: NodeVersion }) {
+  const t = useT();
+  const source = t(
+    `canvasNodes.versionComposer.material.${MATERIAL_SOURCES[version.asset.provenance.source]}`,
+  );
+  return (
+    <div className="cw-composer cw-generation-composer cw-version-composer cw-version-material">
+      <div className="cw-composer-body">
+        <p className="cw-version-material-note">
+          {t("canvasNodes.versionComposer.materialNote")}
+        </p>
+        <div className="cw-version-material-file" title={version.asset.name}>
+          <span className="cw-version-material-source">{source}</span>
+          <span className="cw-version-material-name">
+            {version.asset.name}
           </span>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -190,17 +252,29 @@ export function NodeVersionComposer({
   projectId: string;
   version: NodeVersion;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const frozen = version.inputSnapshot;
-  const parts = frozen?.spec.promptContent;
-  const references: readonly HistoricalReferenceValue[] =
-    frozen?.references ??
-    version.asset.provenance.sources.map((asset) => ({
-      asset,
-      referenceId: asset.assetId,
-      name: t("canvasNodes.versionComposer.source"),
-      sourceTitle: "",
-    }));
+  if (!frozen) return <MaterialVersion version={version} />;
+  const task =
+    frozen.spec.kind === "audio"
+      ? frozen.spec.parameters.taskType
+      : undefined;
+  const dubbingVersion = task === "dubbing";
+  const separationVersion = task === "separation";
+  const tav2aVersion =
+    frozen.spec.kind === "audio" &&
+    !task &&
+    frozen.references.some((ref) => ref.asset.kind === "video") &&
+    quotedSpeech(frozen.spec.prompt) !== null;
+  const voice =
+    frozen.spec.kind === "audio" ? frozen.spec.parameters.voice : null;
+  const seedSpeech = frozen.spec.kind === "audio" && !task;
+  const voiceLabel = voice
+    ? (translateDynamic(locale, `generation.voice.seed.${voice}`) ??
+      t("generation.field.customVoice", { id: voice }))
+    : "";
+  const parts = frozen.spec.promptContent;
+  const references: readonly HistoricalReferenceValue[] = frozen.references;
   const mentioned = new Set(
     parts?.flatMap((part) =>
       part.type === "reference" ? [part.referenceId] : [],
@@ -210,7 +284,7 @@ export function NodeVersionComposer({
   const unmentioned = references.filter(
     (ref) => !mentioned.has(ref.referenceId),
   );
-  const prompt = frozen?.spec.prompt ?? version.asset.provenance.prompt;
+  const prompt = frozen.spec.prompt;
   const renderReference = (ref: HistoricalReferenceValue, index: number) => (
     <HistoricalReference
       key={`${ref.referenceId}:${index}`}
@@ -229,37 +303,58 @@ export function NodeVersionComposer({
             {unmentioned.map(renderReference)}
           </div>
         )}
-        <div
-          className="cw-version-prompt"
-          aria-label={t("canvasNodes.versionComposer.prompt")}
-          tabIndex={0}
-        >
-          {parts?.length
-            ? parts.map((part, index) => (
-                <Fragment key={index}>
-                  {part.type === "text" ? (
-                    part.text
-                  ) : references.some(
-                      (ref) => ref.referenceId === part.referenceId,
-                    ) ? (
-                    references
-                      .filter((ref) => ref.referenceId === part.referenceId)
-                      .map(renderReference)
-                  ) : (
-                    <span className="cw-chat-reference is-unavailable">
-                      {t("canvasNodes.versionComposer.referenceMissing")}
-                    </span>
-                  )}
-                </Fragment>
-              ))
-            : prompt ||
-              (frozen
-                ? t("canvasNodes.versionComposer.noPrompt")
-                : t("canvasNodes.versionComposer.noRecord"))}
-        </div>
+        {dubbingVersion ? (
+          <p className="cw-version-task-note" role="note">
+            {t("canvasNodes.versionComposer.dubbingPromptNote")}
+          </p>
+        ) : (
+          <div
+            className="cw-version-prompt"
+            aria-label={t("canvasNodes.versionComposer.prompt")}
+            title={prompt || undefined}
+            tabIndex={0}
+          >
+            {parts?.length
+              ? parts.map((part, index) => (
+                  <Fragment key={index}>
+                    {part.type === "text" ? (
+                      part.text
+                    ) : references.some(
+                        (ref) => ref.referenceId === part.referenceId,
+                      ) ? (
+                      references
+                        .filter((ref) => ref.referenceId === part.referenceId)
+                        .map(renderReference)
+                    ) : (
+                      <span className="cw-chat-reference is-unavailable">
+                        {t("canvasNodes.versionComposer.referenceMissing")}
+                      </span>
+                    )}
+                  </Fragment>
+                ))
+              : prompt || t("canvasNodes.versionComposer.noPrompt")}
+          </div>
+        )}
+        {separationVersion && (
+          <p className="cw-version-task-note" role="note">
+            {t("canvasNodes.versionComposer.separationNote")}
+          </p>
+        )}
+        {tav2aVersion && (
+          <p className="cw-version-task-note" role="note">
+            {t("canvasNodes.versionComposer.tav2aNote")}
+          </p>
+        )}
       </div>
-      {frozen && (
-        <HistoricalOptions frozen={frozen} available={version.modelAvailable} />
+      <HistoricalOptions frozen={frozen} available={version.modelAvailable} />
+      {seedSpeech && (
+        <p className="cw-version-voice-hint" role="note">
+          {voice
+            ? t("canvasNodes.versionComposer.voiceFixedHint", {
+                voice: voiceLabel,
+              })
+            : t("canvasNodes.versionComposer.voiceAutoHint")}
+        </p>
       )}
     </div>
   );

@@ -106,6 +106,9 @@ jobs:
           python -m pip install -v -r requirements.txt
           npm exec --no -- opencode --version
           python -m pip check
+      - name: Install pinned Pi for the desktop agent tests
+        if: matrix.shard == 'agent-cli'
+        run: npm ci --prefix apps/desktop --ignore-scripts
       - name: Check layer imports
         if: always() && steps.install.outcome == 'success' && matrix.shard == 'core'
         run: lint-imports

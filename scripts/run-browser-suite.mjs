@@ -28,6 +28,7 @@ const workflows = [
   { name: "provider settings", script: "tests/browser/providers/provider_settings.mjs" },
   { name: "new model discovery", script: "tests/browser/providers/new_model_discovery.mjs" },
   { name: "model select all", script: "tests/browser/providers/model_select_all.mjs" },
+  { name: "shortcut hints", script: "tests/browser/shortcuts.mjs" },
   { name: "Zhipu model settings feedback", script: "tests/browser/providers/zhipu_provider.mjs" },
   { name: "capability discovery", script: "tests/browser/providers/capability_discovery.mjs" },
   { name: "canvas composer placement", script: "tests/browser/canvas/canvas_composer_placement.mjs" },
@@ -88,8 +89,10 @@ const workflows = [
   { name: "first-run setup", script: "tests/browser/canvas/first_run.mjs" },
   { name: "welcome draft preview", script: "tests/browser/canvas/welcome_draft_preview.mjs" },
   { name: "selection toolbar hover", script: "tests/browser/canvas/selection_toolbar_hover.mjs" },
+  { name: "node media upload", script: "tests/browser/node_media_upload.mjs" },
   { name: "model editor hosts", script: "tests/browser/providers/model_editor_hosts.mjs" },
   { name: "motion studio", script: "tests/browser/motion/motion_studio.mjs" },
+  { name: "grouped coordinate space", script: "tests/browser/canvas/canvas_group_position_space.mjs" },
 ];
 
 const { values } = parseArgs({

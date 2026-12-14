@@ -54,6 +54,8 @@ const cases = [
       voice: "voice-1",
       creationType: "audio",
       mode: "tts",
+      taskType: "dubbing",
+      subtitleAssetId: "7d2f43e9-6a1c-4f0e-9b2a-1c3d5e7f9a0b",
       voiceSelection: {
         connectionId: "connection-a",
         voiceId: "voice-1",
@@ -65,7 +67,23 @@ const cases = [
       },
     },
     patch: { voiceName: "voice_2", voiceSelection: undefined },
-    expected: { voice: "voice_2", voiceSelection: undefined },
+    expected: {
+      voice: "voice_2",
+      voiceSelection: undefined,
+      subtitleAssetId: "7d2f43e9-6a1c-4f0e-9b2a-1c3d5e7f9a0b",
+    },
+  },
+  {
+    kind: "audio",
+    parameters: {
+      voice: "voice-1",
+      creationType: "audio",
+      mode: "tts",
+      taskType: "dubbing",
+      subtitleAssetId: "7d2f43e9-6a1c-4f0e-9b2a-1c3d5e7f9a0b",
+    },
+    patch: { audioTask: "text2audio" },
+    expected: { taskType: undefined, subtitleAssetId: undefined },
   },
   {
     kind: "audio",
@@ -160,7 +178,9 @@ for (const scenario of cases)
       assert.equal(settings.voiceName, "voice-1");
       assert.deepEqual(
         settings.voiceSelection,
-        scenario.parameters.voiceSelection,
+        "voiceSelection" in scenario.parameters
+          ? scenario.parameters.voiceSelection
+          : undefined,
       );
       assert.equal(settings.audioMode, "tts");
     }
@@ -181,11 +201,15 @@ for (const scenario of cases)
       .flat()
       .find((op) => op.type === "generationSpec.update");
     assert.ok(update && update.type === "generationSpec.update");
-    for (const [key, value] of Object.entries(scenario.expected))
-      assert.equal(
-        (update.payload.spec.parameters as Record<string, unknown>)[key],
-        value,
-      );
+    for (const [key, value] of Object.entries(scenario.expected)) {
+      const parameters = update.payload.spec.parameters as Record<
+        string,
+        unknown
+      >;
+      if (value === undefined)
+        assert.ok(!(key in parameters), `${key} is not sent`);
+      else assert.equal(parameters[key], value);
+    }
     assert.equal(update.payload.spec.id, spec.id);
     assert.equal(update.payload.spec.modelConfigId, spec.modelConfigId);
   });

@@ -128,11 +128,11 @@ export async function saveWorkspaceDocument(
   document: CanvasDocument,
   options: { saveView?: boolean } = {},
 ) {
-  const changed = await workspaceProjection(document.id).save(
+  const reconciled = await workspaceProjection(document.id).save(
     document,
     options,
   );
-  if (changed)
+  if (reconciled)
     creationClient(document.id).install(creationClient(document.id).snapshot);
   return;
 }

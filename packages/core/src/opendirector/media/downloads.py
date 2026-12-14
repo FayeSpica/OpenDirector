@@ -80,10 +80,12 @@ def rejection(code, detail=''):
     return url_import_error(code, detail if code == 'url_import_failed' else '')
 
 
-def download_video(url: str, folder: Path, *, cancelled=None) -> DownloadedVideo:
+def download_video(url: str, folder: Path, *, cancelled=None,
+                   max_bytes: int = MAX_DOWNLOAD_BYTES,
+                   max_seconds: int = MAX_DOWNLOAD_SECONDS) -> DownloadedVideo:
     url = validate_url(url)
     request = {'url': url, 'folder': str(folder), 'format': download_format(),
-               'maxBytes': MAX_DOWNLOAD_BYTES, 'maxSeconds': MAX_DOWNLOAD_SECONDS}
+               'maxBytes': max_bytes, 'maxSeconds': max_seconds}
     worker = subprocess.Popen(WORKER, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               text=True, encoding='utf-8', start_new_session=not WINDOWS)
     chunks = []

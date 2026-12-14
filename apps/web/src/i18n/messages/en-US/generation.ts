@@ -56,7 +56,8 @@ export const generation = {
     "Plans wide, medium, close and detail shots of the same scene. Upload a reference image or describe the setting and action.",
   "generation.preset.description.multi-camera":
     "Shows one scene from the front, front left, front right and above. Upload a reference image or describe the subject and setting.",
-  "generation.preset.description.recommendedRatio": "Recommended aspect ratio {ratio}.",
+  "generation.preset.description.recommendedRatio":
+    "Recommended aspect ratio {ratio}.",
   "generation.preset.description.faceEmphasis":
     "The front and side views keep facial features out of frame to emphasize the frontal close-up.",
   "generation.preset.faceEmphasis": "Face emphasis",
@@ -95,21 +96,57 @@ export const generation = {
   "generation.audioTask.text2audio": "Speech",
   "generation.audioTask.dubbing": "Video dubbing",
   "generation.audioTask.separation": "Track separation",
+  "generation.separation.hint":
+    "Separation outputs three tracks: voice (the node's main output), accompaniment, and the mixed original. Connect a mix of voice and music, such as a clip with speech over marimba, to split it.",
+  "generation.text2audio.tav2aHint":
+    "A quoted line is read verbatim: the video no longer drives speech generation (which repeated or rewrote the line to fill the picture) and only supplies the playable clip; the sample still sets the timbre. To follow the picture instead, remove the quotes or describe a sound design.",
   "generation.audioTask.reference": "Voice reference",
   "generation.outputVideo": "Create a playable re-voiced video",
-  "generation.field.seedVoicePlaceholder": "Default voice, or pick a preset / registered voice ID",
+  "generation.outputVideo.short": "Video output",
+  "generation.outputVideo.hint":
+    "Render the voice into the video and output a playable clip; off outputs audio only.",
+  "generation.outputVideo.storageRequired":
+    "Compositing the output video needs object storage; configure it in the service settings or turn this off.",
+  "generation.field.seedVoicePlaceholder":
+    "Default voice, or pick a preset / registered voice ID",
   "generation.voice.seed.zh_female_vv_uranus_bigtts": "Vivi (Chinese female)",
-  "generation.voice.seed.zh_female_xiaohe_uranus_bigtts": "Xiaohe (Chinese female)",
+  "generation.voice.seed.zh_female_xiaohe_uranus_bigtts":
+    "Xiaohe (Chinese female)",
   "generation.voice.seed.zh_male_m191_uranus_bigtts": "Yunzhou (Chinese male)",
   "generation.voice.seed.zh_male_liufei_uranus_bigtts": "Liufei (Chinese male)",
-  "generation.voice.seed.zh_female_shuangkuaisisi_uranus_bigtts": "Shuangkuai Sisi (Chinese female)",
-  "generation.voice.seed.zh_female_tianmeitaozi_uranus_bigtts": "Sweet Peach (Chinese female)",
+  "generation.voice.seed.zh_female_shuangkuaisisi_uranus_bigtts":
+    "Shuangkuai Sisi (Chinese female)",
+  "generation.voice.seed.zh_female_tianmeitaozi_uranus_bigtts":
+    "Sweet Peach (Chinese female)",
+  "generation.dubbing.options": "Dubbing settings",
   "generation.dubbing.targetLanguage": "Target language",
   "generation.dubbing.targetLanguagePlaceholder": "Choose the dubbing language",
   "generation.dubbing.sourceLanguage": "Source language",
   "generation.dubbing.sourceLanguagePlaceholder": "Detected automatically",
-  "generation.dubbing.subtitle": "Subtitle file",
-  "generation.dubbing.subtitlePlaceholder": "Detected from the video",
+  "generation.dubbing.resultSubtitle": "Result subtitles",
+  "generation.dubbing.resultSubtitleOn": "Generate target-language subtitles",
+  "generation.dubbing.resultSubtitleOff": "No subtitles",
+  "generation.dubbing.resultSubtitleHint":
+    "The result includes a {language} subtitle file that the player can show or hide.",
+  "generation.dubbing.resultSubtitleOffHint":
+    "The result has no subtitle file. Subtitles already burned into the video frames are kept.",
+  "generation.dubbing.audioReferenceConflict":
+    "Video dubbing keeps the original voice and cannot take reference audio. Use Speech instead to re-voice with a sample.",
+  "generation.dubbing.useText2Audio": "Use speech generation",
+  "generation.dubbing.sourceNote":
+    "The line comes from the video's audio and is translated into {language}; subtitles already burned into the frames are kept.",
+  "generation.videoLink.options": "Video link",
+  "generation.videoLink.placeholder":
+    "Paste a direct video link or a Bilibili/YouTube page",
+  "generation.videoLink.hint":
+    "Ark reads direct links itself; Bilibili, YouTube and other pages are downloaded by the service and re-hosted in object storage, so they need object storage configured. Use a connected video for intranet or local files.",
+  "generation.videoLink.requireSource":
+    "Dubbing and playable results need a video: connect a video or paste a public link here.",
+  "generation.videoLink.connected":
+    "A connected video takes precedence. The link is kept and resumes once the video is removed.",
+  "generation.videoLink.apply": "Use link",
+  "generation.videoLink.clear": "Clear link",
+  "generation.videoLink.invalid": "Enter a public http(s) video link.",
   "generation.language.zh": "Chinese",
   "generation.language.en": "English",
   "generation.language.ja": "Japanese",
@@ -167,6 +204,13 @@ export const generation = {
     "The duration range for regular generation with this model is not verified",
   "generation.field.voice": "Service voice",
   "generation.field.defaultVoice": "Default voice",
+  "generation.field.seedVoice": "Voice library",
+  "generation.field.defaultVoiceAuto": "Unspecified (model-chosen)",
+  "generation.field.defaultVoiceChoice": "Model-chosen (default)",
+  "generation.field.customVoice": "Custom voice: {id}",
+  "generation.voice.libraryChoice": "Choose from voice library…",
+  "generation.field.seedVoiceHint":
+    "With no voice selected, the model assigns one based on the line, so the gender can vary. Pick a fixed voice to get the same voice every time.",
   "generation.field.requiredVoiceId": "Voice ID (required)",
   "generation.field.voiceIdPlaceholder": "Enter a Voice ID",
   "generation.field.mossVoiceHelp":
@@ -192,7 +236,8 @@ export const generation = {
   "generation.voice.demo": "Anime Sponge",
 
   "generation.optimize.action": "Optimize prompt",
-  "generation.optimize.agentLoading": "The Agent model selection is loading. Try again shortly.",
+  "generation.optimize.agentLoading":
+    "The Agent model selection is loading. Try again shortly.",
   "generation.optimize.alreadyDone": "This prompt is already optimized",
   "generation.optimize.running": "Optimizing prompt...",
   "generation.optimize.toast": "Prompt optimized. Press {shortcut} to undo.",
@@ -235,7 +280,8 @@ export const generation = {
   "generation.keyframes.unit": "s",
   "generation.keyframes.untitled": "Untitled image",
   "generation.keyframes.time": "Second at which to pin “{title}”",
-  "generation.keyframes.lossless": "With keyframes the video is generated at lossless quality.",
+  "generation.keyframes.lossless":
+    "With keyframes the video is generated at lossless quality.",
   "generation.frame.title": "First and last frame references",
   "generation.frame.first": "First frame",
   "generation.frame.last": "Last frame",
@@ -261,6 +307,9 @@ export const generation = {
   "generation.reference.addMusic": "Add reference music",
   "generation.reference.connected": "Reference connected node",
   "generation.reference.upload": "Upload node reference",
+  "generation.reference.uploading": "Uploading reference…",
+  "generation.reference.dubbingUpload":
+    "Video dubbing already uses the connected source video and cannot take more references. Remove the current video to replace it. Subtitles come from the video's audio; the result includes target-language subtitles by default.",
   "generation.reference.title": "{role}: {title}",
   "generation.reference.readingContext":
     "Text-to-speech does not send these references to the model. You can still inspect or remove them.",

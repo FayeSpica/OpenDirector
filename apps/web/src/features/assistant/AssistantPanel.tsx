@@ -267,7 +267,7 @@ export function AssistantPanel({
     const active = document.activeElement;
     // Loading a default-open chat must not dismiss a project menu or rename.
     // An explicit open retains focus intent until the user chooses another control.
-    if (!active?.closest('[aria-modal="true"]') &&
+    if (!active?.closest('[aria-modal="true"], .cw-assistant-resizer') &&
         (active === document.body || active?.closest("#canvas-assistant") ||
          active === openFocusTarget.current))
       editor.current?.focus();
@@ -445,7 +445,8 @@ export function AssistantPanel({
       traceProject: documentId,
       ...(value.conversationId ? { conversation: value.conversationId } : {}),
       turn: latestUser.id,
-      runtime: latestReply.runtime === "default" ? "opencode" : latestReply.runtime ?? "opencode",
+      runtime: latestReply.runtime ?? "default",
+      ...(latestReply.traceEngine ? { traceEngine: latestReply.traceEngine } : {}),
       ...(latestReply.status === "streaming" ? { live: "1" } : {}),
     });
 
@@ -554,7 +555,8 @@ export function AssistantPanel({
               traceProject: documentId,
               ...(value.conversationId ? { conversation: value.conversationId } : {}),
               turn: previous.id,
-              runtime: message.runtime === "default" ? "opencode" : message.runtime ?? "opencode",
+              runtime: message.runtime ?? "default",
+              ...(message.traceEngine ? { traceEngine: message.traceEngine } : {}),
             });
           const hidesSecret = message.role === "user" && !!message.text && maskSecrets(message.text) !== message.text;
           const masked = hidesSecret && !revealed.has(message.id);
@@ -950,6 +952,7 @@ export function AssistantPanel({
               includeAgent={false}
               models={catalog.models}
               selections={value.modelSelections}
+              onStartLocal={catalog.localModels.start}
               disabled={readOnly || !chat.loaded || !catalog.connected}
               onChange={chat.selectMediaModel}
               onConfigure={onOpenSettings}

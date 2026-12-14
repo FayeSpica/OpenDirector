@@ -58,6 +58,7 @@ export type WorkspaceVersionHistory = {
   itemId: string;
   anchor: DOMRect;
   preparation: Promise<void>;
+  retry?: () => Promise<void>;
 };
 
 export type WorkspaceSubjectImport = {
@@ -69,6 +70,7 @@ export type WorkspaceSubjectImport = {
 };
 
 export type WorkspaceActionSession = ResultSource & {
+  composite?: import("../../media-tools/videoSelection").CompositeBinding;
   tool: CanvasToolId;
   token: string;
   parameters?: ToolParameters;

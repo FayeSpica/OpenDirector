@@ -5,6 +5,15 @@ interface Rect {
   bottom: number;
 }
 
+export function anchorInViewport(anchor: Rect, viewport: Rect) {
+  return (
+    anchor.bottom > viewport.top &&
+    anchor.top < viewport.bottom &&
+    anchor.right > viewport.left &&
+    anchor.left < viewport.right
+  );
+}
+
 /** Place a composer popover outside its card when there is usable space. */
 export function composerPopoverPlacement(
   anchor: Rect,

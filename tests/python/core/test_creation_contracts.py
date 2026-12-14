@@ -45,7 +45,7 @@ def model(kind='image', **fields):
 
 
 def model_snapshot(config):
-    fields = config.model_dump(exclude={'id', 'inputRules', 'authMode', 'videoCapabilities'})
+    fields = config.model_dump(exclude={'id', 'inputRules', 'authMode', 'videoCapabilities', 'storageReady'})
     return ModelSnapshot(modelConfigId=config.id, **fields)
 
 
@@ -385,7 +385,7 @@ def test_shared_generation_contract_rejects_depth_models():
 
 
 def test_credential_write_is_separate_and_protocols_are_restricted():
-    value = model().model_dump(exclude={'id', 'inputRules'})
+    value = model().model_dump(exclude={'id', 'inputRules', 'storageReady'})
     write = ModelConfigWrite(**value, apiKey='private-key')
     assert write.apiKey.get_secret_value() == 'private-key'
     assert 'private-key' not in write.model_dump_json()

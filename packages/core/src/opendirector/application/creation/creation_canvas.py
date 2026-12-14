@@ -470,11 +470,20 @@ class CreationCanvas:
         origin = canvas_origin(parent_id, lookup, item_id=item_id)
         return Point(x=position.x - origin.x, y=position.y - origin.y).model_dump()
 
-    def _validate_timeline(self, document, snapshot):
-        from ..timeline.creation_timeline import validate_timeline_resources
-        validate_timeline_resources(document.data, snapshot, self.assets)
+    @classmethod
+    def require_editable_owner(cls, data, object_id):
+        for item in data['canvasItems']:
+            binding = item['binding']
+            ref = binding.get('objectRef') or binding.get('draftSpec')
+            attached = any(str(editor['id']) == str(object_id) for editor in item.get('editors', []))
+            if (ref and str(ref.get('id')) == str(object_id)) or attached:
+                cls._editable(data, item['id'])
 
-    def _publish_render(self, data, payload):
+    def _validate_timeline(self, document, snapshot, *, staged=frozenset()):
+        from ..timeline.creation_timeline import validate_timeline_resources
+        validate_timeline_resources(document.data, snapshot, self.assets, staged=staged)
+
+    def publish_render(self, data, payload, *, staged=frozenset()):
         from ..timeline.creation_timeline import timeline_source_refs
         from opendirector.domain.creation.editors import timeline_duration
         item = self._editable(data, payload.itemId)
@@ -482,11 +491,11 @@ class CreationCanvas:
             raise ContractError('reference_invalid', '合成来源不是当前时间线。', payload.itemId)
         snapshot = ProjectSnapshot.model_validate(data)
         doc = next(d for d in snapshot.editorDocuments if d.id == payload.editorId)
-        self._validate_timeline(doc, snapshot)
+        self._validate_timeline(doc, snapshot, staged=staged)
         output = self.assets._reference(snapshot, payload.asset)
         if output.kind != 'video' or output.provenance.source != 'upload' or any(r.assetId == output.id for r in asset_references(snapshot)):
             raise ContractError('role_restricted', '合成输出必须是尚未发布的视频素材。', output.id)
-        if any(r.assetId == output.id for record in self.projects.history(snapshot.project.id) for r in asset_references(record.snapshot)):
+        if output.id not in staged and any(r.assetId == output.id for record in self.projects.history(snapshot.project.id) for r in asset_references(record.snapshot)):
             raise ContractError('role_restricted', '合成输出已有历史用途，不能改写来源。', output.id)
         duration = timeline_duration(doc.data)
         meta = output.metadata
@@ -494,7 +503,9 @@ class CreationCanvas:
             raise ContractError('invalid_input', '合成视频的实际尺寸或时长与时间线不一致。', output.id)
         sources = timeline_source_refs(doc.data)
         for ref in (*sources, payload.asset):
-            self._available(self.assets._reference(snapshot, ref))
+            resolved = self.assets._reference(snapshot, ref)
+            if resolved.id not in staged:
+                self._available(resolved)
         asset = self._get(data, 'asset', output.id)
         existing = next((i for i in snapshot.canvasItems if i.id == payload.outputId), None)
         if existing is not None:
@@ -595,7 +606,15 @@ class CreationCanvas:
                 binding=dict(role='editor', objectRef=dict(id=payload.document.id, kind='timeline')))
             self._mutate(data, 'canvas.show', CanvasShow(item=item))
         elif kind == 'timeline.publishRender':
-            self._publish_render(data, payload)
+            self.publish_render(data, payload)
+        elif kind == 'group.configureAssembly':
+            group = self._editable(data, payload.groupId)
+            if group['kind'] != 'group':
+                raise ContractError('role_restricted', '仅分组可以配置成片组装。', payload.groupId)
+            if payload.assembly is None:
+                group.pop('assembly', None)
+            else:
+                group['assembly'] = value['assembly']
         elif kind == 'canvas.createGeneration':
             self._mutate(data, 'generationSpec.create', SpecWrite(spec=payload.spec))
             self._mutate(data, 'canvas.show', CanvasShow(item=payload.item, positionSpace=payload.positionSpace))
@@ -624,12 +643,7 @@ class CreationCanvas:
             immutable = ('kind', 'purpose', 'currentResultId') if key == 'spec' else ('kind',)
             if any(obj[field] != old[field] for field in (*immutable, 'projectId')):
                 raise ContractError('role_restricted', '配置编辑不能修改对象角色或结果选择。', UUID(obj['id']))
-            for item in data['canvasItems']:
-                binding = item['binding']
-                ref = binding.get('objectRef') or binding.get('draftSpec')
-                attached = any(str(editor['id']) == str(obj['id']) for editor in item.get('editors', []))
-                if (ref and str(ref.get('id')) == str(obj['id'])) or attached:
-                    self._editable(data, item['id'])
+            self.require_editable_owner(data, obj['id'])
             old.update(obj)
         elif kind in {'canvas.layoutRuns', 'canvas.layoutPipelines'}:
             pass  # The commit arranges the authoritative canvas after validating edits.
@@ -640,11 +654,15 @@ class CreationCanvas:
             if str(obj['projectId']) != str(data['project']['id']):
                 raise ContractError('invalid_input', '节点不属于当前工程。')
             old = next((o for o in data['canvasItems'] if o['id'] == obj['id']), None)
-            if payload.positionSpace == 'canvas' and obj['parentId'] is not None:
-                if not old:
-                    self._editable(data, obj['parentId'])
-                lookup = self._placement_lookup({item['id']: item for item in data['canvasItems']})
-                obj['position'] = self._relative_position(payload.item.position, obj['parentId'], lookup, obj['id'])
+            if obj['parentId'] is not None:
+                if old is None and payload.positionSpace is None:
+                    raise ContractError('canvas_position_space_required',
+                        '新建分组子节点时，请显式指定 positionSpace 为 canvas 或 parent。', payload.item.id)
+                if payload.positionSpace == 'canvas':
+                    if old is None:
+                        self._editable(data, obj['parentId'])
+                    lookup = self._placement_lookup({item['id']: item for item in data['canvasItems']})
+                    obj['position'] = self._relative_position(payload.item.position, obj['parentId'], lookup, obj['id'])
             if old:
                 # Restoring an existing identity cannot replace its binding or
                 # overwrite newer presentation data supplied by another client.

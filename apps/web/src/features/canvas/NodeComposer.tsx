@@ -1,3 +1,4 @@
+import { ToolModelSetup, type ToolSetup } from "../providers/ToolModelSetup";
 import { availabilitySummary } from "../providers/availabilityPresentation.ts";
 import { VoiceLibrary } from "../library/VoiceLibrary";
 import { MagiReferenceLinks } from "./MagiReferenceLinks";
@@ -27,10 +28,12 @@ import { translateToolText } from "../media-tools/toolText.ts";
 import type { MessageKey } from "../../i18n/types.ts";
 
 import type { CanvasNode, CanvasNodeData, GenerationSettings } from "../providers/model";
-import { LOCAL_DEMO_MODEL } from "../providers/model";
+import { LOCAL_DEMO_MODEL, usableVideoNode } from "../providers/model";
 import { CanvasIcon } from "./CanvasIcon";
 import { TooltipButton } from "./TooltipButton";
 import { ComposerPopover } from "./ComposerPopover";
+import { DubbingControls } from "./DubbingControls";
+import { SeedVoicePicker, type SeedVoiceOption } from "./SeedVoicePicker";
 import { DurationControl } from "./DurationControl";
 import { ReferenceThumbnail } from "./ReferenceThumbnail";
 import {
@@ -40,6 +43,7 @@ import {
   generationModel,
   generationReferenceIssue,
   generationReferenceRole,
+  outputVideoNeedsStorage,
   GENERATION_RATIOS,
 } from "./generationCatalog.ts";
 import {
@@ -67,9 +71,16 @@ import {
   SEED_AUDIO_VOICE_PRESETS,
   chosenAudioTask,
   declaredAudioTasks,
-  needsTargetLanguage,
-  subtitleChoices,
+  defaultDubbingTargetLanguage,
+  presetVoiceSelection,
+  quotedSpeech,
+  retitleDubbingLanguage,
+  validDubbingLanguage,
+  validPublicVideoUrl,
+  type AudioTask,
 } from "../media-tools/audioTask.ts";
+import { AudioTaskPicker } from "./AudioTaskPicker";
+import { SeedVideoLink } from "./SeedVideoLink";
 import { GenerationComposerShell } from "./GenerationComposerShell";
 import { useI18n } from "../../i18n/I18nProvider";
 import {
@@ -115,22 +126,26 @@ export interface NodeComposerProps {
 
   /** Models configured in the local API, usable alongside the catalog. */
   backendModels?: readonly ModelConfig[];
-  projectAssets?: readonly {
-    id: string;
-    name?: string;
-    kind?: string;
-    mimeType?: string;
-  }[];
   onCheckModels?: (ids: readonly string[]) => Promise<void>;
   removeWatermark?: boolean;
   referenceControls?: GenerationReferenceControls;
   /** Opens model settings on the category the node needs when none is configured. */
+  modelSetupFor?: (capability: string) => ToolSetup | undefined;
   onConfigureModel?: (kind: "image" | "video" | "audio") => void;
 }
 
 export type ComposerSettings = GenerationSettings;
 const ratios = GENERATION_RATIOS;
-type Panel = "parameters" | "duration" | "voices" | null;
+type Panel =
+  | "setup"
+  | "parameters"
+  | "duration"
+  | "voices"
+  | "voiceMenu"
+  | "task"
+  | "dubbing"
+  | "videoLink"
+  | null;
 /** 239 s → "3:59", for reference lengths. */
 function clockTime(seconds: number) {
   const whole = Math.round(seconds);
@@ -141,13 +156,34 @@ function clockTime(seconds: number) {
 const DEMO_VOICE = "动漫海绵";
 
 /** Help shown beside a preset chip while the prompt is empty. */
-const PRESET_HELP: Record<string, { description: MessageKey; ratios: readonly string[] }> = {
-  "three-view": { description: "generation.preset.description.three-view", ratios: ["16:9", "3:2"] },
-  "four-view": { description: "generation.preset.description.four-view", ratios: ["21:9", "16:9", "3:2"] },
-  "face-three-view": { description: "generation.preset.description.face-three-view", ratios: ["21:9", "16:9", "3:2"] },
-  "product-three-view": { description: "generation.preset.description.product-three-view", ratios: ["16:9", "3:2"] },
-  storyboard: { description: "generation.preset.description.storyboard", ratios: ["16:9", "3:2"] },
-  "multi-camera": { description: "generation.preset.description.multi-camera", ratios: ["16:9", "3:2"] },
+const PRESET_HELP: Record<
+  string,
+  { description: MessageKey; ratios: readonly string[] }
+> = {
+  "three-view": {
+    description: "generation.preset.description.three-view",
+    ratios: ["16:9", "3:2"],
+  },
+  "four-view": {
+    description: "generation.preset.description.four-view",
+    ratios: ["21:9", "16:9", "3:2"],
+  },
+  "face-three-view": {
+    description: "generation.preset.description.face-three-view",
+    ratios: ["21:9", "16:9", "3:2"],
+  },
+  "product-three-view": {
+    description: "generation.preset.description.product-three-view",
+    ratios: ["16:9", "3:2"],
+  },
+  storyboard: {
+    description: "generation.preset.description.storyboard",
+    ratios: ["16:9", "3:2"],
+  },
+  "multi-camera": {
+    description: "generation.preset.description.multi-camera",
+    ratios: ["16:9", "3:2"],
+  },
 };
 
 export function NodeComposer({
@@ -166,11 +202,11 @@ export function NodeComposer({
   running = false,
   imagePresets = [],
   backendModels = [],
-  projectAssets = [],
   onCheckModels,
   removeWatermark = false,
   referenceControls,
   onConfigureModel,
+  modelSetupFor,
 }: NodeComposerProps) {
   const { t, locale } = useI18n();
   const [openPanel, setPanel] = useState<Panel>(null);
@@ -196,15 +232,15 @@ export function NodeComposer({
   );
   const [presetCopied, setPresetCopied] = useState(false);
   /** Hover hint for the preset selector, anchored to its own rect. */
-  const [presetHint, setPresetHint] = useState<HTMLElement | null>(
-    null,
-  );
+  const [presetHint, setPresetHint] = useState<HTMLElement | null>(null);
   const presetHintId = useId();
   const presetHintElement = useRef<HTMLDivElement>(null);
-  const presetHintEnabled = selectedNode?.type === "image" && !running && !optimizing;
-  const presetValue = selectedNode?.type === "image"
-    ? selectedNode.data.settings?.imagePreset ?? "none"
-    : "none";
+  const presetHintEnabled =
+    selectedNode?.type === "image" && !running && !optimizing;
+  const presetValue =
+    selectedNode?.type === "image"
+      ? (selectedNode.data.settings?.imagePreset ?? "none")
+      : "none";
   const panel = running || optimizing ? null : openPanel;
   const [optimizedText, setOptimizedText] = useState(lastOptimizedText);
   const latestRunning = useRef(running);
@@ -336,7 +372,9 @@ export function NodeComposer({
           const reference = references[Number(index) - 1];
           return reference ? [reference] : [];
         });
-      const rewritten = normalizeContent(withPresetPart(output, presetPart(before) ?? null));
+      const rewritten = normalizeContent(
+        withPresetPart(output, presetPart(before) ?? null),
+      );
       if (!mentions.current?.replacePrompt(rewritten))
         throw new Error(t("generation.optimize.changed"));
       const text = promptText(rewritten);
@@ -345,7 +383,10 @@ export function NodeComposer({
       // The completion notice is the toast; only an omitted audio caveat is
       // extra, and it is a warning rather than a failure.
       if (result.audioOmitted)
-        onOptimizationNotice?.(t("generation.optimize.doneAudioOmitted"), false);
+        onOptimizationNotice?.(
+          t("generation.optimize.doneAudioOmitted"),
+          false,
+        );
     } catch (error) {
       if (!controller.signal.aborted)
         onOptimizationNotice?.(
@@ -371,6 +412,13 @@ export function NodeComposer({
   const serviceModels = backendModels.filter(
     (item) => item.kind === mode && isGenerationModel(item),
   );
+  const setup = !serviceModels.length && mode !== "audio"
+    ? modelSetupFor?.(mode === "image" ? "image.generate" : "video.generate")
+    : undefined;
+  const configuring = panel === "setup" && setup && (setup.missing.length > 0 || !!setup.refreshError);
+  useEffect(() => {
+    if (panel === "setup" && !configuring) setPanel(null);
+  }, [panel, configuring]);
   const resolution = resolveGenerationModel(settings, mode, backendModels);
   const unconfigured = resolution.status === "unconfigured";
   const referenceIssue = (node: CanvasNode) =>
@@ -380,15 +428,20 @@ export function NodeComposer({
         ? backendReferenceIssue(node, settings, config)
         : t("generation.model.unavailable");
   // The chip mirrors the saved preset and supplies its own prompt.
-  const activePreset = mode === "image"
-    ? imagePresets.find((item) => item.value === presetValue)
-    : undefined;
+  const activePreset =
+    mode === "image"
+      ? imagePresets.find((item) => item.value === presetValue)
+      : undefined;
   const faceEmphasis =
     settings.faceEmphasis === true && supportsFaceEmphasis(activePreset);
   const presetPromptText = activePreset
     ? presetSkillText(
         activePreset,
-        presetImageTitles(settings, presetSources ?? [...incomingNodes, ...(pinnedPrecheck ?? [])], config),
+        presetImageTitles(
+          settings,
+          presetSources ?? [...incomingNodes, ...(pinnedPrecheck ?? [])],
+          config,
+        ),
         faceEmphasis,
       )
     : "";
@@ -396,15 +449,125 @@ export function NodeComposer({
     ...settings,
     prompt: promptWithPreset(settings.prompt, presetPromptText),
   };
+  const audioTasks =
+    mode === "audio" ? declaredAudioTasks(config?.inputRules.audioTasks) : [];
+  const audioTask = chosenAudioTask(settings, audioTasks);
+  const dubbing = audioTasks.length > 0 && audioTask === "dubbing";
+  const separation = mode === "audio" && audioTask === "separation";
+  const seedAudio = config?.inputRules.profile === "seed-audio";
+  const voiceApplies =
+    seedAudio && audioTask !== "dubbing" && audioTask !== "separation";
+  const compactAudioParameters = seedAudio && audioTasks.length > 0;
+  const seedVoice = settings.voiceName?.trim() ?? "";
+  const seedVoiceFromLibrary =
+    seedVoice !== "" && settings.voiceSelection?.voiceId === seedVoice;
+  const seedVoicePreset =
+    seedVoice !== "" &&
+    (SEED_AUDIO_VOICE_PRESETS as readonly string[]).includes(seedVoice);
+  const seedVoiceUnknown =
+    seedVoice !== "" && !seedVoiceFromLibrary && !seedVoicePreset;
+  const seedVoiceOptions: SeedVoiceOption[] = [
+    {
+      id: "",
+      label: t("generation.field.defaultVoiceChoice"),
+      selected: seedVoice === "",
+    },
+    ...(seedVoiceFromLibrary && !seedVoicePreset
+      ? [
+          {
+            id: seedVoice,
+            label: settings.voiceSelection?.name ?? seedVoice,
+            selected: true,
+          },
+        ]
+      : []),
+    ...(seedVoiceUnknown
+      ? [
+          {
+            id: seedVoice,
+            label: t("generation.field.customVoice", { id: seedVoice }),
+            selected: true,
+          },
+        ]
+      : []),
+    ...SEED_AUDIO_VOICE_PRESETS.map((voice) => ({
+      id: voice,
+      label: t(`generation.voice.seed.${voice}` as MessageKey),
+      selected: seedVoice === voice,
+    })),
+    ...(voiceLibrary
+      ? [
+          {
+            id: "__library__",
+            label: t("generation.voice.libraryChoice"),
+            selected: false,
+          },
+        ]
+      : []),
+  ];
+  const chooseSeedVoice = (value: string) => {
+    if (value === seedVoice) return;
+    updateSettings({
+      voiceName: value || undefined,
+      voiceSelection: (SEED_AUDIO_VOICE_PRESETS as readonly string[]).includes(value)
+        ? presetVoiceSelection(
+            value,
+            voiceLibrary?.connectionId,
+            t(`generation.voice.seed.${value}` as MessageKey),
+          )
+        : undefined,
+    });
+  };
+  const dubbingTarget =
+    validDubbingLanguage(settings.targetLanguage) ??
+    defaultDubbingTargetLanguage(validDubbingLanguage(settings.sourceLanguage));
+  const dubbingTargetLabel = t(
+    `generation.language.${dubbingTarget}` as MessageKey,
+  );
+  const referencedVideo = [...incomingNodes, ...(pinnedPrecheck ?? [])].some(
+    usableVideoNode,
+  );
+  const videoLink = validPublicVideoUrl(settings.videoUrl);
+  const hasVideoSource = referencedVideo || Boolean(videoLink);
+  const tav2aHint =
+    seedAudio &&
+    audioTask === "text2audio" &&
+    referencedVideo &&
+    quotedSpeech(settings.prompt) !== null;
+  const outputVideoAvailable =
+    seedAudio && audioTask === "text2audio" && hasVideoSource;
+  const outputVideoStorageMissing = outputVideoNeedsStorage(
+    outputVideoAvailable,
+    settings.outputVideo,
+    config?.storageReady,
+  );
+  const audioReferenceAttached =
+    mode === "audio" &&
+    ([...incomingNodes, ...(pinnedPrecheck ?? [])].some(
+      (node) => node.data.kind === "audio",
+    ) ||
+      (referenceControls?.pinned ?? []).some(
+        (asset) => assetKind(asset) === "audio",
+      ));
+  const dubbingAudioConflict = dubbing && audioReferenceAttached;
   const localStopped =
     config?.protocol === "comfyui" && config.localRuntimeRunning === false;
   const blocker = unconfigured
     ? t("generation.model.unconfigured")
     : localStopped
       ? t("generation.model.localStopped")
-      : backend
-        ? backendBlocker(checkedSettings, incomingNodes, backendModels, pinnedPrecheck)
-        : generationBlocker(checkedSettings, incomingNodes, t);
+      : dubbingAudioConflict
+        ? t("generation.dubbing.audioReferenceConflict")
+        : outputVideoStorageMissing
+          ? t("generation.outputVideo.storageRequired")
+            : backend
+            ? backendBlocker(
+                checkedSettings,
+                incomingNodes,
+                backendModels,
+                pinnedPrecheck,
+              )
+            : generationBlocker(checkedSettings, incomingNodes, t);
   const canRun = !blocker;
   // A blank prompt falls back to connected text references.
   const implicitTextPrompt = Boolean(
@@ -432,17 +595,6 @@ export function NodeComposer({
     !music &&
     !config?.inputRules.audioTasks?.length &&
     (backend || settings.audioMode === "tts");
-  const audioTasks = mode === "audio" ? declaredAudioTasks(config?.inputRules.audioTasks) : [];
-  const audioTask = chosenAudioTask(settings, audioTasks);
-  const dubbing = audioTasks.length > 0 && audioTask === "dubbing";
-  const subtitles = dubbing ? subtitleChoices(projectAssets) : [];
-  const seedAudio = config?.inputRules.profile === "seed-audio";
-  const voiceApplies =
-    seedAudio && audioTask !== "dubbing" && audioTask !== "separation";
-  const outputVideoAvailable =
-    seedAudio &&
-    audioTask === "text2audio" &&
-    incomingNodes.some((node) => node.data.kind === "video");
   // YuE2-style music models can follow one connected recording.
   const musicReferences =
     music && Boolean(config?.inputRules.allowedKinds.includes("audio"));
@@ -454,16 +606,23 @@ export function NodeComposer({
     incomingCount: incomingNodes.length,
     mode,
   });
-  const fixedReferences = mode === "video" ? referenceControls?.pinned : undefined;
+  const fixedReferences =
+    mode === "video" ? referenceControls?.pinned : undefined;
   const promptContent = selectedNode.data.promptContent;
-  const fixedReferenceIds = fixedReferences?.length && promptContent
-    ? new Set(promptContent.flatMap((part) =>
-        part.type === "reference" && part.binding === "asset" ? [part.referenceId] : [],
-      ))
-    : undefined;
-  const visibleFixedReferences = fixedReferences?.filter((asset) =>
-    !fixedReferenceIds || fixedReferenceIds.has(asset.referenceId),
-  ) ?? [];
+  const fixedReferenceIds =
+    fixedReferences?.length && promptContent
+      ? new Set(
+          promptContent.flatMap((part) =>
+            part.type === "reference" && part.binding === "asset"
+              ? [part.referenceId]
+              : [],
+          ),
+        )
+      : undefined;
+  const visibleFixedReferences =
+    fixedReferences?.filter(
+      (asset) => !fixedReferenceIds || fixedReferenceIds.has(asset.referenceId),
+    ) ?? [];
   const followsReference = Boolean(
     config && hasMusicReference(settings, incomingNodes, config),
   );
@@ -571,11 +730,44 @@ export function NodeComposer({
     if (pendingOptimization.current) return;
     const next = changeGenerationSettings(settings, patch);
     const target = backendModel(next, backendModels);
-    onUpdate({
+    const changed: Partial<CanvasNodeData> = {
       settings: target
         ? serviceGenerationSettings(next, target, incomingNodes)
         : next,
-    });
+    };
+    if (
+      dubbing &&
+      patch.targetLanguage &&
+      patch.targetLanguage !== settings.targetLanguage
+    ) {
+      const nextLabel = t(
+        `generation.language.${patch.targetLanguage}` as MessageKey,
+      );
+      let title = retitleDubbingLanguage(
+        selectedNode.data.title,
+        dubbingTargetLabel,
+        nextLabel,
+      );
+      if (
+        title === selectedNode.data.title &&
+        nextLabel !== dubbingTargetLabel
+      ) {
+        for (const language of DUBBING_LANGUAGES) {
+          const label = t(`generation.language.${language}` as MessageKey);
+          const candidate = retitleDubbingLanguage(
+            selectedNode.data.title,
+            label,
+            nextLabel,
+          );
+          if (candidate !== selectedNode.data.title) {
+            title = candidate;
+            break;
+          }
+        }
+      }
+      if (title !== selectedNode.data.title) changed.title = title;
+    }
+    onUpdate(changed);
   };
   useEffect(() => {
     if (mode !== "video" || !config) return;
@@ -585,7 +777,9 @@ export function NodeComposer({
       updateSettings({ videoMode: "first-last" });
   }, [config?.id, settings.videoMode, mode]);
   const presetHelp = activePreset ? PRESET_HELP[activePreset.value] : undefined;
-  const availableRatios = config ? backendAspectRatios(settings, config) : undefined;
+  const availableRatios = config
+    ? backendAspectRatios(settings, config)
+    : undefined;
   const recommendedRatio = availableRatios
     ? presetHelp?.ratios.find((ratio) => availableRatios.includes(ratio))
     : presetHelp?.ratios[0];
@@ -593,7 +787,11 @@ export function NodeComposer({
     ? [
         t(presetHelp.description),
         ...(recommendedRatio
-          ? [t("generation.preset.description.recommendedRatio", { ratio: recommendedRatio })]
+          ? [
+              t("generation.preset.description.recommendedRatio", {
+                ratio: recommendedRatio,
+              }),
+            ]
           : []),
         ...(faceEmphasis
           ? [t("generation.preset.description.faceEmphasis")]
@@ -614,7 +812,37 @@ export function NodeComposer({
     panelAnchor.current = anchor;
     setPanel((current) => (current === next ? null : next));
   };
+  const setFloatingPanel = (
+    next: "task" | "dubbing" | "videoLink" | "voiceMenu",
+    open: boolean,
+  ) => setPanel((current) => (open ? next : current === next ? null : current));
+  const setAudioTask = (next: AudioTask) => {
+    updateSettings({
+      audioTask: next,
+      ...(next === "dubbing"
+        ? {
+            targetLanguage:
+              validDubbingLanguage(settings.targetLanguage) ??
+              defaultDubbingTargetLanguage(settings.sourceLanguage),
+          }
+        : {
+            targetLanguage: undefined,
+            sourceLanguage: undefined,
+          }),
+    });
+  };
   const insertReference = (node: CanvasNode) => mentions.current?.insert(node);
+  const openReferenceUpload = () => {
+    if (
+      mode === "audio" &&
+      audioTask === "dubbing" &&
+      incomingNodes.some(usableVideoNode)
+    ) {
+      mentions.current?.notify(t("generation.reference.dubbingUpload"));
+      return;
+    }
+    mentions.current?.openUpload();
+  };
   const popoverProps = {
     anchor: panelAnchor.current,
     composer: rootRef.current,
@@ -634,6 +862,7 @@ export function NodeComposer({
         pendingOptimization.current?.abort();
       }}
     >
+      {configuring && <ToolModelSetup {...setup} onBack={() => setPanel(null)} />}
       <div className="cw-composer-body">
         {firstLast && (
           <div
@@ -765,12 +994,21 @@ export function NodeComposer({
           </div>
         )}
         {pinnableFrames && (
-          <div className="cw-keyframes" aria-label={t("generation.keyframes.title")}>
-            <span className="cw-keyframes-title">{t("generation.keyframes.title")}</span>
+          <div
+            className="cw-keyframes"
+            aria-label={t("generation.keyframes.title")}
+          >
+            <span className="cw-keyframes-title">
+              {t("generation.keyframes.title")}
+            </span>
             {frameCandidates.map((node) => {
-              const pinned = settings.pinnedFrames?.find((frame) => frame.nodeId === node.id);
-              const usable = node.data.src && node.data.assetState !== "missing";
-              const name = node.data.title || t("generation.keyframes.untitled");
+              const pinned = settings.pinnedFrames?.find(
+                (frame) => frame.nodeId === node.id,
+              );
+              const usable =
+                node.data.src && node.data.assetState !== "missing";
+              const name =
+                node.data.title || t("generation.keyframes.untitled");
               return (
                 <label
                   key={node.id}
@@ -779,7 +1017,12 @@ export function NodeComposer({
                 >
                   <span className="cw-frame-thumbnail">
                     {usable ? (
-                      <AssetMedia as="img" src={node.data.src!} alt={name} draggable={false} />
+                      <AssetMedia
+                        as="img"
+                        src={node.data.src!}
+                        alt={name}
+                        draggable={false}
+                      />
                     ) : (
                       <CanvasIcon name="plus" size={20} />
                     )}
@@ -797,68 +1040,86 @@ export function NodeComposer({
                     onChange={(event) => {
                       const text = event.target.value.trim();
                       const seconds = Number(text);
-                      const others = (settings.pinnedFrames ?? []).filter((frame) => frame.nodeId !== node.id);
+                      const others = (settings.pinnedFrames ?? []).filter(
+                        (frame) => frame.nodeId !== node.id,
+                      );
                       const next =
                         text === "" || !Number.isFinite(seconds) || seconds < 0
                           ? others
                           : [...others, { nodeId: node.id, seconds }];
-                      updateSettings({ pinnedFrames: next.length ? next : undefined });
+                      updateSettings({
+                        pinnedFrames: next.length ? next : undefined,
+                      });
                     }}
                   />
-                  <span className="cw-keyframe-unit">{t("generation.keyframes.unit")}</span>
+                  <span className="cw-keyframe-unit">
+                    {t("generation.keyframes.unit")}
+                  </span>
                 </label>
               );
             })}
-            {frameCandidates.some((node) => settings.pinnedFrames?.some((frame) => frame.nodeId === node.id)) && (
-              <small className="cw-keyframes-note">{t("generation.keyframes.lossless")}</small>
+            {frameCandidates.some((node) =>
+              settings.pinnedFrames?.some((frame) => frame.nodeId === node.id),
+            ) && (
+              <small className="cw-keyframes-note">
+                {t("generation.keyframes.lossless")}
+              </small>
             )}
           </div>
         )}
-        {(referenceVisibility.showStrip || visibleFixedReferences.length > 0) && (
+        {(referenceVisibility.showStrip ||
+          visibleFixedReferences.length > 0) && (
           <div className="cw-reference-strip">
             {referenceVisibility.showStrip && (
               <TooltipButton
                 type="button"
                 className="cw-add-reference"
                 disabled={running || optimizing}
-                onClick={() => mentions.current?.openUpload()}
+                onClick={openReferenceUpload}
                 aria-label={t("generation.reference.add")}
                 label={t("generation.reference.add")}
               >
                 <CanvasIcon name="plus" size={20} />
               </TooltipButton>
             )}
-            {referenceVisibility.showStrip && incomingNodes.map((node) => (
-              <ReferenceThumbnail
-                key={node.id}
-                node={node}
-                onInsert={() => insertReference(node)}
-                onRemove={() => mentions.current?.remove(node)}
-                disabled={
-                  running || optimizing || Boolean(referenceIssue(node))
-                }
-                removalDisabled={running || optimizing}
-                title={`${t("generation.reference.title", {
-                  role: generationReferenceRole(node, t),
-                  title: node.data.title,
-                })}${referenceIssue(node) ? ` · ${referenceIssue(node)}` : ""}`}
-              />
-            ))}
-            {referenceControls && visibleFixedReferences.map((asset) => (
-              <ReferenceThumbnail
-                key={asset.referenceId}
-                media={{
-                  name: asset.name,
-                  kind: assetKind(asset),
-                  imageSrc: assetSource(referenceControls.projectId, asset.id),
-                }}
-                title={`${asset.name} ${t("assistant.reference.pinned")}`}
-                disabled={running || optimizing}
-                removalDisabled={running || optimizing}
-                onInsert={() => mentions.current?.insertPinned(asset)}
-                onRemove={() => mentions.current?.removePinned(asset.referenceId)}
-              />
-            ))}
+            {referenceVisibility.showStrip &&
+              incomingNodes.map((node) => (
+                <ReferenceThumbnail
+                  key={node.id}
+                  node={node}
+                  onInsert={() => insertReference(node)}
+                  onRemove={() => mentions.current?.remove(node)}
+                  disabled={
+                    running || optimizing || Boolean(referenceIssue(node))
+                  }
+                  removalDisabled={running || optimizing}
+                  title={`${t("generation.reference.title", {
+                    role: generationReferenceRole(node, t),
+                    title: node.data.title,
+                  })}${referenceIssue(node) ? ` · ${referenceIssue(node)}` : ""}`}
+                />
+              ))}
+            {referenceControls &&
+              visibleFixedReferences.map((asset) => (
+                <ReferenceThumbnail
+                  key={asset.referenceId}
+                  media={{
+                    name: asset.name,
+                    kind: assetKind(asset),
+                    imageSrc: assetSource(
+                      referenceControls.projectId,
+                      asset.id,
+                    ),
+                  }}
+                  title={`${asset.name} ${t("assistant.reference.pinned")}`}
+                  disabled={running || optimizing}
+                  removalDisabled={running || optimizing}
+                  onInsert={() => mentions.current?.insertPinned(asset)}
+                  onRemove={() =>
+                    mentions.current?.removePinned(asset.referenceId)
+                  }
+                />
+              ))}
           </div>
         )}
         {referenceVisibility.showReadingContextNote && (
@@ -884,13 +1145,37 @@ export function NodeComposer({
           }}
           onUpdate={onUpdate}
           running={running || optimizing}
-          presetNote={
-            activePreset && presetOnlyContent(draft) ? presetDescription : undefined
+          uploadAccept={
+            mode === "audio" && audioTask === "dubbing"
+              ? "video/*,.mkv"
+              : undefined
           }
-          preset={activePreset ? {
-            type: "skill", name: activePreset.label, preset: activePreset.value,
-            ...(faceEmphasis ? { faceEmphasis: true } : {}),
-          } : undefined}
+          promptReplacement={
+            dubbing ? (
+              <div className="cw-dubbing-source-panel" role="note">
+                <p>
+                  {t("generation.dubbing.sourceNote", {
+                    language: dubbingTargetLabel,
+                  })}
+                </p>
+              </div>
+            ) : undefined
+          }
+          presetNote={
+            activePreset && presetOnlyContent(draft)
+              ? presetDescription
+              : undefined
+          }
+          preset={
+            activePreset
+              ? {
+                  type: "skill",
+                  name: activePreset.label,
+                  preset: activePreset.value,
+                  ...(faceEmphasis ? { faceEmphasis: true } : {}),
+                }
+              : undefined
+          }
           presetLabel={
             activePreset
               ? faceEmphasis
@@ -907,7 +1192,9 @@ export function NodeComposer({
             setPresetCopied(false);
             if (action === "tune") {
               setPresetPromptAnchor(null);
-              setPresetTuneAnchor((anchor) => anchor === element ? null : element);
+              setPresetTuneAnchor((anchor) =>
+                anchor === element ? null : element,
+              );
             } else {
               setPresetTuneAnchor(null);
               setPresetPromptAnchor(element);
@@ -942,6 +1229,25 @@ export function NodeComposer({
                         : t("generation.prompt.audioPlaceholder")
           }
         />
+        {separation && (
+          <p className="cw-audio-task-note" role="note">
+            {t("generation.separation.hint")}
+          </p>
+        )}
+        {tav2aHint && (
+          <p className="cw-audio-task-note" role="note">
+            {t("generation.text2audio.tav2aHint")}
+          </p>
+        )}
+        {mode === "audio" &&
+          seedAudio &&
+          voiceApplies &&
+          !seedVoice &&
+          !audioReferenceAttached && (
+            <p className="cw-audio-task-note cw-seed-voice-note" role="note">
+              {t("generation.field.seedVoiceHint")}
+            </p>
+          )}
         {presetPromptAnchor && activePreset && (
           <ComposerPopover
             anchor={presetPromptAnchor}
@@ -985,7 +1291,9 @@ export function NodeComposer({
             <div className="cw-preset-popover-body">{presetPromptText}</div>
           </ComposerPopover>
         )}
-        {!running && !optimizing && presetTuneAnchor?.isConnected &&
+        {!running &&
+          !optimizing &&
+          presetTuneAnchor?.isConnected &&
           activePreset &&
           supportsFaceEmphasis(activePreset) && (
             <ComposerPopover
@@ -1057,6 +1365,26 @@ export function NodeComposer({
             {t("generation.bigmodel.watermarkWaiver")}
           </p>
         )}
+      {dubbingAudioConflict && (
+        <p
+          className="cw-composer-provider-note cw-dubbing-conflict"
+          role="alert"
+        >
+          <span>{t("generation.dubbing.audioReferenceConflict")}</span>
+          <button
+            type="button"
+            disabled={running || optimizing}
+            onClick={() =>
+              updateSettings({
+                audioTask: "text2audio",
+                targetLanguage: undefined,
+              })
+            }
+          >
+            {t("generation.dubbing.useText2Audio")}
+          </button>
+        </p>
+      )}
       <div className="cw-composer-footer">
         <div className="cw-composer-options">
           {!serviceModels.length && onConfigureModel ? (
@@ -1064,7 +1392,7 @@ export function NodeComposer({
               type="button"
               className="cw-parameter-trigger cw-model-setup-trigger"
               disabled={running || optimizing}
-              onClick={() => onConfigureModel(mode)}
+              onClick={() => setup?.missing.length ? setPanel("setup") : onConfigureModel(mode)}
             >
               <CanvasIcon name="model" size={15} />
               <span>
@@ -1080,6 +1408,7 @@ export function NodeComposer({
           ) : (
             <SearchableSelect
               compact
+              openOnHover
               label={t("generation.model.select")}
               value={
                 backend ? `config:${settings.modelConfigId}` : "unconfigured"
@@ -1131,30 +1460,37 @@ export function NodeComposer({
             type="button"
             className={`cw-parameter-trigger${panel === "parameters" ? " cw-is-active" : ""}`}
             aria-label={t("generation.field.signature")}
+            title={
+              compactAudioParameters
+                ? t("generation.field.signature")
+                : undefined
+            }
             disabled={running || optimizing}
             aria-expanded={panel === "parameters"}
             onClick={(event) => togglePanel("parameters", event.currentTarget)}
           >
             <CanvasIcon name="sliders" size={15} />
-            <span>
-              {mode === "audio"
-                ? music
-                  ? lengthFromReference
-                    ? referenceSeconds
-                      ? `${t("generation.field.followReference")} ${clockTime(referenceSeconds)}`
-                      : t("generation.field.followReference")
-                    : backend
-                      ? t("generation.field.maxDurationSeconds", {
-                          count: settings.durationSeconds,
-                        })
-                      : t("generation.duration.seconds", {
-                          count: settings.durationSeconds,
-                        })
-                  : reading
-                    ? t("generation.audioMode.tts")
-                    : t("generation.audioMode.unified")
-                : `${settings.aspectRatio === "auto" ? t("common.auto") : settings.aspectRatio} · ${settings.resolution === "auto" ? t("common.auto") : settings.resolution}${mode === "image" ? ` · ${t("generation.field.imageCount", { count: settings.count ?? 1 })}` : ""}`}
-            </span>
+            {!compactAudioParameters && (
+              <span>
+                {mode === "audio"
+                  ? music
+                    ? lengthFromReference
+                      ? referenceSeconds
+                        ? `${t("generation.field.followReference")} ${clockTime(referenceSeconds)}`
+                        : t("generation.field.followReference")
+                      : backend
+                        ? t("generation.field.maxDurationSeconds", {
+                            count: settings.durationSeconds,
+                          })
+                        : t("generation.duration.seconds", {
+                            count: settings.durationSeconds,
+                          })
+                    : reading
+                      ? t("generation.audioMode.tts")
+                      : t("generation.audioMode.unified")
+                  : `${settings.aspectRatio === "auto" ? t("common.auto") : settings.aspectRatio} · ${settings.resolution === "auto" ? t("common.auto") : settings.resolution}${mode === "image" ? ` · ${t("generation.field.imageCount", { count: settings.count ?? 1 })}` : ""}`}
+              </span>
+            )}
           </button>
           <div className="cw-generation-mode-controls">
             {mode === "image" && (
@@ -1167,33 +1503,38 @@ export function NodeComposer({
                 onPointerLeave={() => setPresetHint(null)}
                 onPointerDown={() => setPresetHint(null)}
               >
-              <select
-                aria-label={t("generation.imagePreset")}
-                aria-describedby={presetHint && presetHintEnabled ? presetHintId : undefined}
-                value={presetValue}
-                disabled={running || optimizing}
-                onFocus={(event) => {
-                  if (presetHintEnabled && event.currentTarget.matches(":focus-visible"))
-                    setPresetHint(event.currentTarget);
-                }}
-                onBlur={() => setPresetHint(null)}
-                onKeyDown={() => setPresetHint(null)}
-                onChange={(event) => applyPreset(event.target.value)}
-              >
-                <option value="none">{t("generation.preset.none")}</option>
-                {imagePresets.map((preset) => (
-                  <option key={preset.value} value={preset.value}>
-                    {translateToolText(locale, preset.label)}
-                  </option>
-                ))}
-                {/* A draft saved before presets became prompt skills still
-                    selects the legacy generation preset. */}
-                {presetValue !== "none" && !activePreset && (
-                  <option value={presetValue}>
-                    {presetValue === "product-views" ? t("generation.preset.productViews") : presetValue}
-                  </option>
-                )}
-              </select>
+                <select
+                  aria-label={t("generation.imagePreset")}
+                  aria-describedby={
+                    presetHint && presetHintEnabled ? presetHintId : undefined
+                  }
+                  value={presetValue}
+                  disabled={running || optimizing}
+                  onFocus={(event) => {
+                    if (
+                      presetHintEnabled &&
+                      event.currentTarget.matches(":focus-visible")
+                    )
+                      setPresetHint(event.currentTarget);
+                  }}
+                  onBlur={() => setPresetHint(null)}
+                  onKeyDown={() => setPresetHint(null)}
+                  onChange={(event) => applyPreset(event.target.value)}
+                >
+                  <option value="none">{t("generation.preset.none")}</option>
+                  {imagePresets.map((preset) => (
+                    <option key={preset.value} value={preset.value}>
+                      {translateToolText(locale, preset.label)}
+                    </option>
+                  ))}
+                  {presetValue !== "none" && !activePreset && (
+                    <option value={presetValue}>
+                      {presetValue === "product-views"
+                        ? t("generation.preset.productViews")
+                        : presetValue}
+                    </option>
+                  )}
+                </select>
               </span>
             )}
             {mode === "video" && !opendevMagi && (
@@ -1299,150 +1640,101 @@ export function NodeComposer({
               </>
             )}
             {mode === "audio" && audioTasks.length > 1 && (
-              <select
-                aria-label={t("generation.audioTask")}
+              <AudioTaskPicker
+                composer={rootRef.current}
+                tasks={audioTasks}
                 value={audioTask}
                 disabled={running || optimizing}
-                onChange={(event) =>
-                  updateSettings({
-                    audioTask: event.target
-                      .value as ComposerSettings["audioTask"],
-                    ...(event.target.value === "dubbing"
-                      ? {}
-                      : { subtitleAssetId: undefined }),
-                  })
-                }
-              >
-                {audioTasks.map((task) => (
-                  <option key={task} value={task}>
-                    {t(`generation.audioTask.${task}` as MessageKey)}
-                  </option>
-                ))}
-              </select>
+                open={panel === "task"}
+                onOpenChange={(open) => setFloatingPanel("task", open)}
+                onChange={setAudioTask}
+              />
             )}
             {dubbing && (
-              <>
-                <select
-                  aria-label={t("generation.dubbing.targetLanguage")}
-                  aria-required
-                  required
-                  value={settings.targetLanguage ?? ""}
-                  disabled={running || optimizing}
-                  onChange={(event) =>
-                    updateSettings({
-                      targetLanguage: event.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">
-                    {t("generation.dubbing.targetLanguagePlaceholder")}
-                  </option>
-                  {DUBBING_LANGUAGES.map((language) => (
-                    <option key={language} value={language}>
-                      {t(`generation.language.${language}` as MessageKey)}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t("generation.dubbing.sourceLanguage")}
-                  value={settings.sourceLanguage ?? ""}
-                  disabled={running || optimizing}
-                  onChange={(event) =>
-                    updateSettings({
-                      sourceLanguage: event.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">
-                    {t("generation.dubbing.sourceLanguagePlaceholder")}
-                  </option>
-                  {DUBBING_LANGUAGES.map((language) => (
-                    <option key={language} value={language}>
-                      {t(`generation.language.${language}` as MessageKey)}
-                    </option>
-                  ))}
-                </select>
-                {subtitles.length > 0 && (
-                  <select
-                    aria-label={t("generation.dubbing.subtitle")}
-                    value={settings.subtitleAssetId ?? ""}
-                    disabled={running || optimizing}
-                    onChange={(event) =>
-                      updateSettings({
-                        subtitleAssetId: event.target.value || undefined,
-                      })
-                    }
-                  >
-                    <option value="">
-                      {t("generation.dubbing.subtitlePlaceholder")}
-                    </option>
-                    {subtitles.map((subtitle) => (
-                      <option key={subtitle.id} value={subtitle.id}>
-                        {subtitle.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </>
-            )}
-            {outputVideoAvailable && (
-              <label className="cw-audio-toggle cw-duration-follow-control">
-                <span>{t("generation.outputVideo")}</span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(settings.outputVideo)}
-                  disabled={running || optimizing}
-                  onChange={(event) =>
-                    updateSettings({
-                      outputVideo: event.target.checked || undefined,
-                    })
-                  }
-                />
-              </label>
+              <DubbingControls
+                composer={rootRef.current}
+                settings={settings}
+                disabled={running || optimizing}
+                open={panel === "dubbing"}
+                onOpenChange={(open) => setFloatingPanel("dubbing", open)}
+                updateSettings={updateSettings}
+              />
             )}
             {mode === "audio" &&
               backend &&
               !music &&
+              seedAudio &&
+              !separation && (
+                <SeedVideoLink
+                  composer={rootRef.current}
+                  value={settings.videoUrl}
+                  connectedVideo={referencedVideo}
+                  required={dubbing}
+                  disabled={running || optimizing}
+                  open={panel === "videoLink"}
+                  onOpenChange={(open) => setFloatingPanel("videoLink", open)}
+                  onChange={(videoUrl) => updateSettings({ videoUrl })}
+                />
+              )}
+            {mode === "audio" &&
+              backend &&
+              !music &&
+              seedAudio &&
+              voiceApplies && (
+                <>
+                  <div
+                    className="cw-voice-choice"
+                    title={t("generation.field.seedVoiceHint")}
+                  >
+                    <CanvasIcon name="audio" size={14} />
+                    <span>{t("generation.field.seedVoice")}</span>
+                    <SeedVoicePicker
+                      composer={rootRef.current}
+                      label={t("generation.field.seedVoice")}
+                      options={seedVoiceOptions}
+                      disabled={running || optimizing}
+                      open={panel === "voiceMenu"}
+                      onOpenChange={(open) =>
+                        setFloatingPanel("voiceMenu", open)
+                      }
+                      onSelect={chooseSeedVoice}
+                      onOpenLibrary={(anchor) => togglePanel("voices", anchor)}
+                    />
+                  </div>
+                </>
+              )}
+            {mode === "audio" &&
+              backend &&
+              !music &&
               !voiceLibrary &&
-              (seedAudio ? voiceApplies : !audioTasks.length) && (
-              <input
-                aria-label={t(
-                  voiceRequired
-                    ? "generation.field.requiredVoiceId"
-                    : "generation.field.voice",
-                )}
-                aria-required={voiceRequired || undefined}
-                required={voiceRequired}
-                value={settings.voiceName ?? ""}
-                list={seedAudio ? "cw-seed-audio-voices" : undefined}
-                placeholder={t(
-                  seedAudio
-                    ? "generation.field.seedVoicePlaceholder"
-                    : voiceRequired
+              !seedAudio &&
+              !audioTasks.length && (
+                <input
+                  aria-label={t(
+                    voiceRequired
+                      ? "generation.field.requiredVoiceId"
+                      : "generation.field.voice",
+                  )}
+                  aria-required={voiceRequired || undefined}
+                  required={voiceRequired}
+                  value={settings.voiceName ?? ""}
+                  placeholder={t(
+                    voiceRequired
                       ? "generation.field.voiceIdPlaceholder"
                       : "generation.field.defaultVoice",
-                )}
-                disabled={running || optimizing}
-                spellCheck={false}
-                onChange={(event) =>
-                  updateSettings({
-                    voiceName:
-                      event.target.value
-                        .trim()
-                        .replace(/^(?:speaker|file):\/\//, "") || undefined,
-                  })
-                }
-              />
-            )}
-            {seedAudio && voiceApplies && (
-              <datalist id="cw-seed-audio-voices">
-                {SEED_AUDIO_VOICE_PRESETS.map((voice) => (
-                  <option key={voice} value={voice}>
-                    {t(`generation.voice.seed.${voice}` as MessageKey)}
-                  </option>
-                ))}
-              </datalist>
-            )}
+                  )}
+                  disabled={running || optimizing}
+                  spellCheck={false}
+                  onChange={(event) =>
+                    updateSettings({
+                      voiceName:
+                        event.target.value
+                          .trim()
+                          .replace(/^(?:speaker|file):\/\//, "") || undefined,
+                    })
+                  }
+                />
+              )}
             {reading && (!backend || voiceLibrary) && (
               <button
                 type="button"
@@ -1477,7 +1769,7 @@ export function NodeComposer({
                   : t("generation.reference.add")
               }
               disabled={running || optimizing}
-              onClick={() => mentions.current?.openUpload()}
+              onClick={openReferenceUpload}
             >
               <CanvasIcon name="plus" size={16} />
             </TooltipButton>
@@ -1845,6 +2137,33 @@ export function NodeComposer({
               )}
             </div>
           </div>
+          {outputVideoAvailable && (
+            <div className="cw-parameter-section">
+              <label className="cw-audio-toggle">
+                <span>
+                  <CanvasIcon name="video" size={16} />
+                  {t("generation.outputVideo")}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.outputVideo)}
+                  disabled={running || optimizing}
+                  onChange={(event) =>
+                    updateSettings({
+                      outputVideo: event.target.checked || undefined,
+                    })
+                  }
+                />
+              </label>
+              <p className="cw-parameter-note">
+                {t(
+                  config?.storageReady === false
+                    ? "generation.outputVideo.storageRequired"
+                    : "generation.outputVideo.hint",
+                )}
+              </p>
+            </div>
+          )}
           {mode === "video" &&
             (!backend ||
               config?.protocol === "volcengine" ||
@@ -1920,7 +2239,8 @@ export function NodeComposer({
           )}
         </ComposerPopover>
       )}
-      {presetHint && presetHintEnabled &&
+      {presetHint &&
+        presetHintEnabled &&
         createPortal(
           <div
             id={presetHintId}

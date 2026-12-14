@@ -135,9 +135,48 @@
   color: var(--mention-muted);
 }
 .cw-reference-mention-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   margin: 6px 4px 0;
-  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, #e8a2a2 55%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, #e8a2a2 12%, transparent);
   color: #e8a2a2;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cw-reference-mention-notice::before {
+  content: "!";
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: currentColor;
+  color: #2b2b30;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+:root[data-theme="light"] .cw-reference-mention-notice {
+  border-color: #e7b3b3;
+  background: #fdf1f1;
+  color: #a03c3c;
+}
+:root[data-theme="light"] .cw-reference-mention-notice::before {
+  color: #fff;
+}
+.cw-reference-upload-status {
+  margin: 6px 4px 0;
+  padding: 0 2px;
+  color: var(--mention-muted, #a3a5b0);
+  font-size: 11px;
+  line-height: 1.5;
 }
 :root[data-theme="light"] .cw-reference-mention-picker {
   --mention-surface: #fff;

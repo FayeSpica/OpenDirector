@@ -16,19 +16,30 @@ import { createNode } from "../../../apps/web/src/features/providers/model.ts";
 
 test("voice registration keeps all upload data in the multipart body", async (test) => {
   const fields = {
-    name: "Narrator", connectionId: "sample-connection", consent: "sample-consent-id",
-    refText: "Sample transcript", speakerDescription: "Sample description",
+    name: "Narrator",
+    connectionId: "sample-connection",
+    consent: "sample-consent-id",
+    refText: "Sample transcript",
+    speakerDescription: "Sample description",
   };
   const file = new File(["sample audio"], "sample.wav", { type: "audio/wav" });
-  const send = test.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
-    assert.equal(url, "/api/voices?modelConfigId=model-1");
-    assert.equal(new Headers(options.headers).has("Content-Type"), false);
-    assert.ok(options.body instanceof FormData);
-    assert.equal(options.body.get("audio_sample"), file);
-    for (const [name, value] of Object.entries(fields)) assert.equal(options.body.get(name), value);
-    return Response.json({ voiceId: "server-id" });
-  });
-  assert.equal((await createVoice("model-1", file, fields)).voiceId, "server-id");
+  const send = test.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      assert.equal(url, "/api/voices?modelConfigId=model-1");
+      assert.equal(new Headers(options.headers).has("Content-Type"), false);
+      assert.ok(options.body instanceof FormData);
+      assert.equal(options.body.get("audio_sample"), file);
+      for (const [name, value] of Object.entries(fields))
+        assert.equal(options.body.get(name), value);
+      return Response.json({ voiceId: "server-id" });
+    },
+  );
+  assert.equal(
+    (await createVoice("model-1", file, fields)).voiceId,
+    "server-id",
+  );
   assert.equal(send.mock.callCount(), 1);
 });
 
@@ -291,7 +302,10 @@ test("direct embeddings report the same incompatibility as the voice registry", 
     voiceIssue({ ...direct, embeddingDim: 2048 }, capabilities),
     "voiceLibrary.modelUnsupported",
   );
-  assert.equal(voiceIssue(direct, capabilities), "voiceLibrary.referenceRequired");
+  assert.equal(
+    voiceIssue(direct, capabilities),
+    "voiceLibrary.referenceRequired",
+  );
   assert.equal(
     voiceIssue({ ...direct, embeddingDim: 1024 }, capabilities),
     "voiceLibrary.transcriptRequired",
@@ -318,7 +332,12 @@ test("a model that lost its voice library cannot strand a node on the old voice"
     backendBlocker(settings, [], [withoutLibrary]),
     "the raw settings are blocked on a voice the model cannot use",
   );
-  const serviced = serviceGenerationSettings(settings, withoutLibrary, [], false);
+  const serviced = serviceGenerationSettings(
+    settings,
+    withoutLibrary,
+    [],
+    false,
+  );
   assert.equal(serviced.voiceSelection, undefined);
   assert.equal(serviced.voiceName, undefined);
   assert.equal(backendBlocker(serviced, [], [withoutLibrary]), null);

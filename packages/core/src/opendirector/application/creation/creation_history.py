@@ -293,12 +293,18 @@ class CreationHistory:
         jobs = {j.id: j for j in snapshot.jobs}
         assets = {a.id: a for a in snapshot.assets}
         kinds = {i.id: i.kind for i in snapshot.canvasItems if i.id in families}
+        primary_kinds = {str(result.jobId): result.asset.kind
+                         for result in snapshot.results if result.role == 'primary'}
         for result in snapshot.results:
             parents = owners.get(result.specId, set()) | {jobs[result.jobId].originItemId}
             asset = assets.get(result.asset.assetId)
             for item_id in parents:
-                if item_id in families and asset is not None and (
-                        result.role == 'primary' or asset.kind == kinds[item_id]):
+                if item_id not in families or asset is None:
+                    continue
+                kind = kinds[item_id]
+                side_version = (result.role != 'primary' and asset.kind == kind
+                                and primary_kinds.get(str(result.jobId)) == kind)
+                if result.role == 'primary' or side_version:
                     families[item_id].add(result.asset.assetId)
         return dict(eventCursor=snapshot.eventCursor, counts={str(key): len(value & assets.keys()) for key, value in families.items()})
 

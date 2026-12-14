@@ -1,6 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composerPopoverPlacement } from "../../../apps/web/src/features/canvas/composerPopoverGeometry.ts";
+import {
+  anchorInViewport,
+  composerPopoverPlacement,
+} from "../../../apps/web/src/features/canvas/composerPopoverGeometry.ts";
+
+test("popovers dismiss once panning carries the trigger off screen", () => {
+  const viewport = { left: 0, top: 0, right: 1200, bottom: 800 };
+  const inside = { left: 500, top: 300, right: 600, bottom: 340 };
+  assert.equal(anchorInViewport(inside, viewport), true);
+  assert.equal(
+    anchorInViewport({ ...inside, top: -20, bottom: 20 }, viewport),
+    true,
+  );
+  assert.equal(
+    anchorInViewport({ ...inside, top: -417, bottom: -389 }, viewport),
+    false,
+  );
+  assert.equal(
+    anchorInViewport({ ...inside, top: 850, bottom: 890 }, viewport),
+    false,
+  );
+  assert.equal(
+    anchorInViewport({ ...inside, left: -200, right: -100 }, viewport),
+    false,
+  );
+  assert.equal(
+    anchorInViewport({ ...inside, left: 1250, right: 1350 }, viewport),
+    false,
+  );
+});
 
 test("composer popovers follow the trigger and choose usable space above or below the card", () => {
   const viewport = { left: 0, top: 0, right: 1200, bottom: 800 };

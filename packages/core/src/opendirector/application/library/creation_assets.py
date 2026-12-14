@@ -272,10 +272,7 @@ class CreationAssets:
         record, validated = self.projects._current_record(None, project_id, path, manifest)
         if not validated:
             record = self.projects._read_history(project_id, path, manifest)[0]
-        try:
-            asset = self._asset(record.snapshot, asset_id)
-        except ContractError:
-            raise ProjectError('素材不在当前工程中。', 404) from None
+        asset = self._display_asset(record.snapshot, asset_id)
         if revision is not None and asset.revision != revision:
             historic = next((item for entry in self.projects._read_history(project_id, path, manifest)
                              for item in entry.snapshot.assets if item.id == asset.id and item.revision == revision), None)
@@ -283,6 +280,16 @@ class CreationAssets:
                 raise ProjectError(f'找不到素材 {asset.id} 的版本 {revision}。', 404,
                                    code='asset_revision_unavailable')
             asset = historic
+        return self._open_verified(project_id, path, asset)
+
+    @classmethod
+    def _display_asset(cls, snapshot, asset_id):
+        try:
+            return cls._asset(snapshot, asset_id)
+        except ContractError:
+            raise ProjectError('素材不在当前工程中。', 404) from None
+
+    def _open_verified(self, project_id, path, asset):
         # A rename can move the project while its immutable history is read.
         # Retry path resolution only if the file has actually moved.
         try:
@@ -415,8 +422,16 @@ class CreationAssets:
 
     def thumbnail(self, project_id, asset_id):
         """A bounded, disposable image or video preview of verified bytes."""
+        return self._thumbnail(*self.open_media(project_id, asset_id))
+
+    def canvas_thumbnail(self, project_id, asset_id):
+        """Display the verified current poster without waiting for ancestor replay."""
+        snapshot, path = self.projects.canvas_read_basis(project_id)
+        asset = self._display_asset(snapshot, asset_id)
+        return self._thumbnail(*self._open_verified(project_id, path, asset))
+
+    def _thumbnail(self, stream, asset):
         from PIL import Image, ImageOps
-        stream, asset = self.open_media(project_id, asset_id)
         with stream:
             if asset.kind not in {'image', 'video'}:
                 raise ProjectError('只有图片和视频素材支持缩略图。', 400, code='invalid_input')

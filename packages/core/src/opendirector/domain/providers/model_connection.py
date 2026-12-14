@@ -11,7 +11,7 @@ def connection_fields(kind, connection_type='api', protocol=None, auth_mode=None
                             else 'vllm_omni' if connection_type == 'self_hosted' else 'volcengine')
     allowed = {'agent': {'openai'}, 'image': {'openai', 'volcengine', 'vllm_omni_segmentation'},
                'video': {'higgsfield_open', 'opendev_magi', 'bigmodel_video', 'happywan_video', 'kling_video', 'minimax_video_v2', 'vllm_omni', 'volcengine', 'vllm_omni_segmentation', 'vllm_omni_depth', 'vllm_omni_bodies', 'comfyui'},
-               'audio': {'openai', 'volcengine', 'vllm_omni_music', 'vllm_omni_score'}, 'vision': {'vllm_omni'}}
+               'audio': {'openai', 'volcengine', 'vllm_omni_music', 'vllm_omni_score', 'vllm_omni_asr'}, 'vision': {'vllm_omni'}}
     auth_mode = auth_mode or ('none' if connection_type == 'self_hosted' else 'bearer')
     proxy_mode = proxy_mode if proxy_mode is not None else 'system'
     if protocol not in allowed.get(kind, set()) or auth_mode not in {'bearer', 'none'} or proxy_mode not in {'system', 'direct'}:
@@ -35,3 +35,13 @@ def model_fields(url: str, model_id: str, api_key: str) -> dict:
     if len(api_key) > 8192 or any(ord(character) < 32 for character in api_key):
         raise ProjectError("API Key 格式无效。")
     return {"url": url, "modelId": model_id, "apiKey": api_key}
+
+
+def connection_key(url: str, api_key: str, auth_mode: str, existing: dict | None, *, require_key=True) -> str:
+    if auth_mode == 'none':
+        return ''
+    if api_key:
+        return api_key
+    if not existing or existing['url'] != url or (require_key and not existing['apiKey']):
+        raise ProjectError('请填写该服务的 API Key；新地址不能复用原地址的密钥。', code='model_key_required')
+    return existing['apiKey']

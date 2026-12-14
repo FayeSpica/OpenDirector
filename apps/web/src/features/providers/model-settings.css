@@ -767,9 +767,54 @@
 .cw-model-availability { padding: 12px 0; font-size: var(--settings-label-size, 13px); }
 .cw-model-option-details > .cw-model-availability { width: 100%; min-width: 0; }
 .cw-model-availability-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cw-model-availability-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.cw-availability-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cw-availability-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border: 1px solid var(--settings-border);
+  border-radius: 999px;
+  background: var(--settings-input);
+  color: var(--settings-text);
+  font-size: var(--settings-caption-size);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.cw-availability-chip .cw-availability-op { color: inherit; }
+.cw-availability-chip[data-availability="available"] {
+  border-color: color-mix(in srgb, var(--settings-positive) 45%, transparent);
+  background: var(--settings-positive-background);
+  color: var(--settings-positive);
+}
+.cw-availability-chip[data-availability="unavailable"] {
+  border-color: color-mix(in srgb, var(--settings-negative) 45%, transparent);
+  background: var(--settings-negative-background);
+  color: var(--settings-negative);
+}
+.cw-availability-chip[data-availability="unknown"] { color: var(--settings-text); }
 .cw-model-availability p, .cw-model-availability small { color: var(--settings-muted); }
-.cw-model-availability ul { display: grid; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
-.cw-model-availability li { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, 3fr); gap: 12px; overflow-wrap: anywhere; }
+.cw-availability-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--settings-muted);
+}
+.cw-availability-state::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cw-availability-state[data-availability="available"] { color: var(--settings-positive); }
+.cw-availability-state[data-availability="unavailable"] {
+  color: var(--settings-negative);
+  font-weight: 500;
+}
+.cw-availability-state[data-availability="unknown"] { color: var(--settings-muted); }
 .cw-model-availability-details { padding: 12px 16px; border-top: 1px solid var(--settings-border); }
 .cw-model-availability-details summary { cursor: pointer; }
 .cw-model-availability [data-availability="unavailable"] { color: var(--cw-danger, #b45336); }
@@ -782,6 +827,7 @@
 .cw-model-input-details small { display: block; }
 .cw-model-input-details summary small { display: inline; margin-inline-start: 8px; }
 
+.cw-model-row-test { margin-inline-start: auto; }
 .cw-local-h3 {
   display: grid;
   gap: 8px;
@@ -980,11 +1026,8 @@
   font-size: var(--settings-caption-size);
 }
 .cw-model-availability.is-compact strong { font-weight: 500; color: var(--settings-muted); }
-.cw-model-availability.is-compact > ul { order: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; }
-.cw-model-availability.is-compact li { display: inline-flex; align-items: center; gap: 4px; grid-template-columns: none; }
-.cw-model-availability.is-compact li > span:first-child { color: var(--settings-muted); }
-.cw-model-availability.is-compact .cw-model-availability-heading { order: 1; justify-content: flex-start; gap: 6px; flex: none; }
-.cw-model-availability.is-compact p { margin: 0; }
+.cw-model-availability.is-compact .cw-model-availability-heading { order: 1; justify-content: flex-start; align-items: flex-start; gap: 2px 6px; flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
+.cw-model-availability.is-compact .cw-model-availability-heading > p { flex: 1 1 100%; min-width: 0; margin: 0; }
+.cw-model-availability.is-compact .cw-model-availability-title { flex: 1 1 100%; }
 .cw-model-availability.is-compact small { flex: none; order: 3; }
 .cw-model-availability.is-compact .cw-model-input-details { order: 4; flex-basis: 100%; margin: 0; }
-.cw-model-availability.is-compact .cw-model-availability-heading .cw-settings-button { min-height: 24px; padding: 0 8px; }

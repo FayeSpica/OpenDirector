@@ -12,7 +12,12 @@ const browser = await chromium.launch({
   ...(process.env.CHROMIUM_PATH
     ? { executablePath: process.env.CHROMIUM_PATH }
     : {}),
-  args: ["--no-sandbox"],
+  args: [
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--disable-software-rasterizer",
+  ],
 });
 const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1500, height: 1000 } });
 // Skip the first-run model setup welcome; it covers the canvas.
@@ -283,7 +288,7 @@ try {
   assert.equal(await dialog.locator(".cw-version-heading").count(), 0);
   const fixedBounds = await dialog.boundingBox();
   assert.equal(fixedBounds.width, 560);
-  assert.equal(fixedBounds.height, 210);
+  assert.equal(fixedBounds.height, 240);
 
   const versionEntry = (assetId) => dialog.locator(
     `.cw-version-entry[data-version-asset-id="${assetId}"]`,
@@ -311,8 +316,12 @@ try {
   }
   const layout = await details
     .evaluate((element) => {
-      const preview = element.children[0].getBoundingClientRect();
-      const composer = element.children[1].getBoundingClientRect();
+      const preview = element
+        .querySelector(".cw-version-media")
+        .getBoundingClientRect();
+      const composer = element
+        .querySelector(".cw-version-composer")
+        .getBoundingClientRect();
       return {
         sideBySide: preview.right <= composer.left,
         aligned: Math.abs(preview.top - composer.top) < 2,
@@ -352,7 +361,7 @@ try {
     " after reference",
   ]);
   assert.equal(await originalVersion.locator(".cw-version-slot-references").count(), 0);
-  const originalOptions = await originalVersion.locator(".cw-version-options").innerText();
+  const originalOptions = await originalVersion.locator(".cw-history-version-options").innerText();
   assert.match(originalOptions, /1 张/);
   assert.match(originalOptions, /自由创作/);
   await details.locator("img").waitFor();
@@ -793,6 +802,14 @@ try {
       });
     }
     await mediaNode.getByRole("button", { name: "历史版本，共 2 个" }).click();
+    const footerBox = await dialog.locator("footer").boundingBox();
+    const applyBox = await dialog.locator(".cw-version-apply").boundingBox();
+    assert.ok(footerBox && applyBox, `${kind} history footer and Apply are visible`);
+    const applyRightGap = footerBox.x + footerBox.width - (applyBox.x + applyBox.width);
+    assert.ok(
+      applyRightGap >= 0 && applyRightGap <= 14,
+      `${kind} history: Apply sits at the footer's right edge (gap ${applyRightGap}px)`,
+    );
     if (kind === "video") {
       const cards = dialog.getByRole("radio");
       await dialog.locator(".cw-video-version-preview img").first().waitFor();
@@ -807,7 +824,7 @@ try {
       assert.equal(await dialog.locator("time").count(), 0);
       assert.equal(await dialog.locator(".cw-version-prompt").count(), 0);
       await dialog.getByRole("button", { name: "显示提示词与生成参数" }).click();
-      await dialog.locator(".cw-version-prompt").waitFor();
+      await dialog.locator(".cw-version-material-note").waitFor();
       await dialog.getByRole("button", { name: "隐藏提示词与生成参数" }).click();
       const exportButton = dialog.getByRole("button", { name: "导出到画布", exact: true });
       const downloadButton = dialog.getByRole("button", { name: "下载", exact: true });
@@ -829,6 +846,12 @@ try {
       await downloadButton.click();
       assert.equal((await download).suggestedFilename(), "history.mp4");
       await cards.last().click();
+      await dialog
+        .locator(".cw-video-version-preview video")
+        .first()
+        .dispatchEvent("dblclick");
+      await page.waitForTimeout(600);
+      assert.equal(await dialog.isVisible(), true);
       await dialog.locator("header").hover();
       assert.equal(await downloadButton.count(), 0);
       assert.equal(await dialog.locator("time").count(), 0);
@@ -852,6 +875,9 @@ try {
       await page.waitForFunction(
         () => document.querySelector(".cw-version-dialog audio")?.readyState >= 1,
       );
+      await dialog.locator("audio").first().dblclick();
+      await page.waitForTimeout(600);
+      assert.equal(await dialog.isVisible(), true);
     }
     await dialog
       .getByRole("button", { name: "应用到当前节点", exact: true })
@@ -865,7 +891,7 @@ try {
       assert.equal(await english.getByRole("radio").last().getAttribute("aria-checked"), "true");
       assert.equal(await english.locator(".cw-version-entry").last().getAttribute("data-current-version"), "true");
       await english.getByRole("button", { name: "Show prompt and settings" }).click();
-      await english.locator(".cw-version-prompt").waitFor();
+      await english.locator(".cw-version-material-note").waitFor();
       await english.getByRole("button", { name: "Close version history" }).click();
       await page.getByRole("button", { name: "中文", exact: true }).click();
       await page.unroute(`**/items/${itemId}/versions`);
@@ -941,7 +967,7 @@ try {
     await dialog.getByRole("button", { name: "应用到当前节点" }).isEnabled(),
     false,
   );
-  assert.equal(await dialog.locator(".cw-version-entry").count(), 0);
+  assert.equal(await dialog.locator(".cw-version-entry").count(), 3);
   await dialog.getByRole("button", { name: "关闭历史版本" }).click();
   await page.evaluate(() => window.restoreHistoryBatch());
   await target.getByRole("button", { name: "历史版本，共 3 个" }).click();

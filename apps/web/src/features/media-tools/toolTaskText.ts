@@ -17,6 +17,7 @@ const CODE: Record<string, MessageKey> = {
   video_compression_preset: "errors.tools.error.compressionPreset",
   video_compression_source: "errors.tools.error.compressionSource",
   tool_concept_translation: "errors.tools.error.conceptTranslation",
+  tool_depth_unreachable: "errors.tools.error.depthUnreachable",
   tool_no_video_match: "errors.tools.error.noVideoMatch",
   tool_structure_reference_duration:
     "errors.tools.error.structureReferenceDuration",
@@ -31,6 +32,7 @@ const CODE: Record<string, MessageKey> = {
 };
 
 const PHASE: Record<string, MessageKey> = {
+  "transcription.running": "localModels.transcribing",
   正在压缩视频: "errors.tools.phase.compressVideo",
   准备素材: "errors.tools.phase.prepare",
   停止处理中: "errors.tools.phase.stopping",
@@ -49,6 +51,7 @@ const PHASE: Record<string, MessageKey> = {
   正在整理视频: "errors.tools.phase.organizeVideo",
   正在合成抠像视频: "errors.tools.phase.matteVideo",
   正在估计每一帧的深度: "errors.tools.phase.depth",
+  正在渲染主体深度: "errors.tools.phase.depth",
   正在渲染结构参考: "errors.tools.phase.structureReference",
   正在跟踪人物: "errors.tools.phase.trackPeople",
   正在估计相机和场景: "errors.tools.phase.camera",
@@ -130,9 +133,9 @@ export function toolTaskPhase(
   t: Translate = defaultTranslate,
 ): string | undefined {
   if (!text) return undefined;
-  if (!CJK.test(text)) return text;
   const exact = PHASE[text];
   if (exact) return t(exact);
+  if (!CJK.test(text)) return text;
   const parts = phaseParts(text);
   if (parts) return t(parts.key, parts.params);
   return t("errors.tools.phase.generic");
