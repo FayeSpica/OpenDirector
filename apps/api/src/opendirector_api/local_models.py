@@ -11,6 +11,10 @@ class DeploymentInput(BaseModel):
 def local_model_routes(service):
     router = APIRouter(prefix='/api/local-models')
 
+    @router.get('/catalog')
+    async def catalog():
+        return service.library()
+
     @router.get('')
     async def status():
         return service.status()

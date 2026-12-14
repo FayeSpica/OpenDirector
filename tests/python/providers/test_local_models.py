@@ -519,3 +519,50 @@ def test_runtime_lock_is_released_across_threads_and_exclusive(tmp_path):
         assert await asyncio.to_thread(second.open) == []
         await second.close()
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('system,arch,h3_supported', [
+    ('Windows', 'AMD64', True), ('Windows', 'ARM64', False),
+    ('Darwin', 'arm64', False), ('Linux', 'x86_64', False),
+])
+def test_library_reports_platform_support_without_starting_deployments(tmp_path, system, arch, h3_supported):
+    from opendirector.local_h3 import catalog
+
+    with application(tmp_path) as (client, service, backend):
+        service.device.update(platform=system, arch=arch, supported=system == 'Darwin')
+        response = client.get('/api/local-models/catalog')
+        assert response.status_code == 200
+        models = response.json()['models']
+        assert len(models) == 5
+        recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
+        h3 = recipes['comfyui-h3-lite']
+        assert h3['platformSupported'] is h3_supported
+        assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
+        assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
+        assert h3['license'] == catalog.LICENSE
+        nano = recipes['moss-tts-nano']
+        assert nano['platformSupported'] is (system == 'Darwin')
+        assert nano['dependencies'] == ['OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano']
+        assert nano['referenceAudio']
+        assert not service.records and not backend.downloads and not backend.launched
+        assert 'args' not in response.text
+        assert 'configKey' not in response.text
+
+
+def test_library_groups_by_model_id_and_rejects_ambiguous_recipes():
+    from dataclasses import replace
+
+    from opendirector.domain.providers.local_catalog import model_library
+    from opendirector.local_h3.catalog import library_recipe
+
+    first = library_recipe(windows=True)
+    second = replace(first, id='other-recipe', engine='other', capabilities=('t2v',))
+    same_name = replace(first, id='third-recipe', model_id='different-model')
+    models = model_library([first, second, same_name])
+    assert len(models) == 2
+    assert [recipe['engine'] for recipe in models[0]['recipes']] == ['comfyui', 'other']
+    assert models[0]['recipes'][1]['capabilities'] == ['t2v']
+    with pytest.raises(ValueError, match='Duplicate recipe ID'):
+        model_library([first, first])
+    with pytest.raises(ValueError, match='Conflicting model metadata'):
+        model_library([first, replace(second, kind='image')])

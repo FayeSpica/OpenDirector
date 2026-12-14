@@ -4,8 +4,10 @@ import secrets
 import time
 from uuid import UUID, uuid4, uuid5
 
+from opendirector.domain.providers.local_catalog import Recipe, model_library
 from opendirector.domain.providers.local_models import BUSY, load_catalog, local_error
 from opendirector.domain.projects import ProjectError, identifier
+from opendirector.local_h3.catalog import library_recipe
 
 
 logger = logging.getLogger(__name__)
@@ -65,6 +67,19 @@ class LocalModels:
         self.revision += 1
         if affects_catalog:
             self.catalog_revision += 1
+
+    def library(self) -> dict[str, object]:
+        windows_x64 = self.device['platform'] == 'Windows' and self.device['arch'].lower() in ('amd64', 'x86_64', 'x64')
+        h3 = library_recipe(windows=windows_x64)
+        omni = [
+            Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
+                   engine='vllm-omni', backend='metal', capabilities=(item['operation'],),
+                   platform_supported=self.device['supported'], download_bytes=item['downloadBytes'],
+                   dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
+                   experimental=item['experimental'], reference_audio=item['referenceAudio'])
+            for item in self.recipes.values()
+        ]
+        return {'models': model_library([h3, *omni])}
 
     def status(self):
         return {'revision': self.revision, 'catalogRevision': self.catalog_revision,

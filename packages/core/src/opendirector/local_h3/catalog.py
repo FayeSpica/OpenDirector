@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from opendirector.domain.providers.local_catalog import Recipe
+
 COMFYUI_VERSION = '0.47.0'
 COMFYUI_COMMIT = '8624999ebff41d7977b60bdb40a8726f36f24aab'
 COMFYUI_MIRRORS = (
@@ -109,16 +111,27 @@ def install_bytes(capabilities=None) -> int:
     return artifact_bytes(artifacts_for(capabilities)) + EXTRA_BYTES
 
 
+MODEL_ID = 'minimax-h3-lite'
+LICENSE = 'GPL-3.0 (ComfyUI) + MiniMax H3 Community License'
+
+
+def library_recipe(*, windows: bool) -> Recipe:
+    return Recipe(id='comfyui-h3-lite', model_id=MODEL_ID, name='MiniMax H3 Lite', kind='video',
+                  engine='comfyui', backend='cuda', capabilities=CAPABILITY_IDS,
+                  platform_supported=windows, download_bytes=artifact_bytes(artifacts_for(CAPABILITY_IDS)),
+                  license=LICENSE)
+
+
 def catalog() -> dict:
     """Descriptor consumed by the settings UI."""
     common = artifact_bytes(COMMON_ARTIFACTS)
     return {
         'models': [{
-            'id': 'minimax-h3-lite',
+            'id': MODEL_ID,
             'tier': 'lite',
             'kind': 'video',
             'version': COMFYUI_VERSION,
-            'license': 'GPL-3.0 (ComfyUI) + MiniMax H3 Community License',
+            'license': LICENSE,
             'capabilities': [{
                 'id': capability.id,
                 'bytes': artifact_bytes(capability.artifacts),
