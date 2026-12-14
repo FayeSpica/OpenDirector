@@ -245,7 +245,10 @@ they do not download models or establish GPU compatibility.
 
 On Windows x64, choose **MOSS-Image-SFT** with **ComfyUI · CUDA** in the local model library.
 OpenDirector checks the NVIDIA GPU and driver before setup and checks PyTorch CUDA access at startup.
-Select **Download and start** to prepare managed ComfyUI and download the BF16 model, text encoder
+Setup selects the diffusion model by GPU memory. A 16 GB or larger card uses BF16.
+A 12 GB card uses INT8. On 6 GB and 8 GB cards, ComfyUI also offloads weights to system memory.
+These low-memory settings are experimental. The **Turbo LoRA** switch controls sampling independently.
+Select **Download and start** to prepare managed ComfyUI and download the selected model, text encoder
 and VAE from Hugging Face. OpenDirector verifies the files and stores them under
 `%LOCALAPPDATA%\OpenDirector\local-moss-sft`, separately from H3. ComfyUI loads the model
 on the first request, so startup alone cannot confirm that enough GPU memory is available.

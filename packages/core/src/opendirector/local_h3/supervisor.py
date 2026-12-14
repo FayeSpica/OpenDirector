@@ -267,7 +267,8 @@ class Supervisor:
         except (httpx.HTTPError, ValueError):
             return False
 
-    def start(self, *, timeout: float = 240.0) -> Running:
+    def start(self, *, timeout: float = 240.0, cuda_uuid: str | None = None,
+              vram_args: tuple[str, ...] | None = None) -> Running:
         if not self.installer.platform_ok:
             raise LocalH3Error('local_h3_platform')
         if not self.installer.status().installed:
@@ -305,12 +306,14 @@ class Supervisor:
         if self.fast_disk:
             args.append('--fast-disk')
         args.extend(low_memory_args())
-        args.extend(low_vram_args())
+        args.extend(low_vram_args() if vram_args is None else vram_args)
         args.extend(os.environ.get(self.extra_args_env, '').split())
         environment = {key: value for key, value in os.environ.items()
                        if key not in {'PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV'}}
         environment.update({'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8',
                             'OPENDIRECTOR_H3_TOKEN': token})
+        if cuda_uuid:
+            environment['CUDA_VISIBLE_DEVICES'] = cuda_uuid
         log = self.log_path.open('ab')
         self._process = subprocess.Popen(args, cwd=str(self.layout.source), env=environment,
                                          stdout=log, stderr=subprocess.STDOUT,

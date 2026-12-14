@@ -1,5 +1,7 @@
 """Windows MOSS deployment using the managed ComfyUI installer and supervisor."""
 import json
+import os
+from functools import cached_property
 from pathlib import Path
 
 import httpx
@@ -15,22 +17,52 @@ from opendirector.local_h3.supervisor import Running, Supervisor
 
 
 class MossInstaller(Installer):
-    all_files = moss.ARTIFACTS
-    capabilities = (catalog.Capability('t2i', moss.ARTIFACTS[:-1]),)
     common = ()
     artifact_url = staticmethod(moss.url)
+
+    @staticmethod
+    def _device() -> local_hardware.NvidiaGpu | None:
+        devices = local_hardware.nvidia_gpus() or ()
+        visible = os.environ.get('CUDA_VISIBLE_DEVICES')
+        if visible is not None:
+            allowed = {entry.strip() for entry in visible.split(',')}
+            devices = tuple(gpu for index, gpu in enumerate(devices)
+                            if str(index) in allowed or gpu.uuid in allowed)
+        return hardware.largest_gpu(tuple(
+            gpu for gpu in devices
+            if gpu.vram_mb > 0 and hardware._driver_major(gpu.driver) >= hardware.MIN_DRIVER_MAJOR
+        ))
+
+    @cached_property
+    def profile(self) -> moss.MemoryProfile:
+        saved = _read_json(self.layout.state).get('memoryProfile')
+        if saved in moss.PROFILES:
+            return moss.MemoryProfile(saved)
+        device = self._device()
+        return moss.MemoryProfile.for_device(device.vram_mb) if device else moss.MemoryProfile.BF16
+
+    @property
+    def all_files(self):
+        return (*moss.ARTIFACTS, moss.INT8)
+
+    @property
+    def capabilities(self):
+        return (catalog.Capability('t2i', self.profile.artifacts[:-1]),)
 
     def model_files(self, capabilities=None, reference=False):
         if capabilities and set(capabilities) == {'accelerated'}:
             return [moss.LORA]
-        return list(self.all_files if capabilities and 'accelerated' in capabilities else self.all_files[:-1])
+        files = self.profile.artifacts
+        return list(files if capabilities and 'accelerated' in capabilities else files[:-1])
 
-    def check_device(self) -> None:
-        if not self.platform_ok or not any(
-            hardware._driver_major(gpu.driver) >= hardware.MIN_DRIVER_MAJOR
-            for gpu in local_hardware.nvidia_gpus() or ()
-        ):
+    def check_device(self) -> local_hardware.NvidiaGpu:
+        device = self._device() if self.platform_ok else None
+        if not device:
             raise local_error('local_moss_cuda')
+        return device
+
+    def select_profile(self) -> None:
+        self.profile = moss.MemoryProfile.for_device(self.check_device().vram_mb)
 
 
 class MossManager(LocalH3Manager):
@@ -40,6 +72,10 @@ class MossManager(LocalH3Manager):
         installer = MossInstaller(root or _base_dir() / 'local-moss-sft')
         supervisor = Supervisor(installer, port=18288, extra_args_env='OPENDIRECTOR_LOCAL_MOSS_ARGS')
         super().__init__(installer=installer, supervisor=supervisor)
+
+    @property
+    def memory_profile(self) -> str:
+        return self.installer.profile.value
 
     @property
     def accelerated(self) -> bool:
@@ -69,13 +105,16 @@ class MossManager(LocalH3Manager):
 
     def start(self, accelerated: bool | None = None) -> Running:
         mode = self.accelerated if accelerated is None else accelerated
-        self.installer.check_device()
+        gpu = self.installer.check_device()
+        profile = self.installer.profile
+        if moss.MemoryProfile.for_device(gpu.vram_mb) != profile:
+            raise local_error('local_model_runtime')
         if not self.installer.status().installed:
             raise local_error('local_model_runtime')
         if self.supervisor.running():
             if mode != self.accelerated:
                 raise local_error('local_model_busy')
-            return self.supervisor.start()
+            return self.supervisor.start(cuda_uuid=gpu.uuid, vram_args=profile.vram_args)
         try:
             self.installer._run([self.layout.python, '-s', '-c',
                                  'import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)'])
@@ -86,10 +125,11 @@ class MossManager(LocalH3Manager):
                 self.installer.ensure_models(capabilities=['accelerated'])
             except (LocalH3Error, OSError, httpx.HTTPError) as error:
                 raise local_error('local_model_download') from error
-        running = self.supervisor.start()
+        running = self.supervisor.start(cuda_uuid=gpu.uuid, vram_args=profile.vram_args)
         try:
             state = _read_json(self.layout.state)
             state['accelerated'] = mode
+            state['memoryProfile'] = profile.value
             temporary = self.layout.state.with_suffix('.tmp')
             temporary.write_text(json.dumps(state), encoding='utf-8')
             temporary.replace(self.layout.state)
@@ -103,4 +143,4 @@ class MossManager(LocalH3Manager):
         if not running:
             raise local_error('local_model_stopped')
         return {'kind': 'image', 'url': f'http://127.0.0.1:{running.port}', 'modelId': moss.MODEL_ID,
-                'localCapabilities': ['t2i', 'accelerated'] if self.accelerated else ['t2i']}
+                'localCapabilities': moss.capabilities(self.accelerated, self.memory_profile)}

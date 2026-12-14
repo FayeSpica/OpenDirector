@@ -8,6 +8,7 @@ import pytest
 from opendirector import local_hardware
 from opendirector.application.providers.local_engines import LocalAction, LocalEngines, MossEngine
 from opendirector.domain.projects import ProjectError
+from opendirector.domain.providers.local_catalog import model_library
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.local_h3 import catalog, moss
 from opendirector.local_h3.errors import LocalH3Error
@@ -16,6 +17,16 @@ from opendirector.local_h3.supervisor import Running
 
 
 pytestmark = pytest.mark.cpu
+
+
+def gpu(mb, uuid='GPU-A', driver='580.0'):
+    return local_hardware.NvidiaGpu(uuid=uuid, name='NVIDIA', driver=driver, vram_mb=mb)
+
+
+@pytest.fixture(autouse=True)
+def mock_gpu(monkeypatch):
+    monkeypatch.delenv('CUDA_VISIBLE_DEVICES', raising=False)
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (gpu(24576),))
 
 
 def engine_for(tmp_path):
@@ -44,7 +55,38 @@ def test_windows_nvidia_gate_precedes_install(tmp_path, monkeypatch):
     assert not engine.manager.root.exists()
 
 
-def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkeypatch):
+@pytest.mark.parametrize(('mb', 'profile'), [
+    (6144, 'int8-lowvram'), (8192, 'int8-lowvram'), (10236, 'int8'),
+    (12288, 'int8'), (16376, 'bf16'), (24576, 'bf16'),
+])
+def test_moss_recipe_probes_once_and_accounts_for_variant(tmp_path, monkeypatch, mb, profile):
+    probes = []
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: probes.append(1) or (gpu(mb),))
+    engine = engine_for(tmp_path)
+    for _ in range(3):
+        recipe = model_library(engine.recipes())[0]['recipes'][0]
+        assert recipe['memoryProfile'] == profile
+        assert recipe['downloadBytes'] == (18_352_401_916 if profile == 'bf16' else 13_601_445_066)
+        assert recipe['adapterBytes'] == moss.LORA.size
+    assert len(probes) == 1
+
+
+def test_moss_device_visibility_and_driver_filter(tmp_path, monkeypatch):
+    installer = MossInstaller(tmp_path)
+    monkeypatch.setattr(MossInstaller, 'platform_ok', True)
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (
+        gpu(6144), gpu(24576, 'GPU-B', '570.2'), gpu(12288, 'GPU-C'),
+    ))
+    assert installer.check_device().uuid == 'GPU-C'
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', 'GPU-A')
+    assert installer.check_device().uuid == 'GPU-A'
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', '-1')
+    with pytest.raises(ProjectError):
+        installer.check_device()
+
+
+@pytest.mark.parametrize(('mb', 'profile'), [(6144, 'int8-lowvram'), (12288, 'int8'), (24576, 'bf16')])
+def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkeypatch, mb, profile):
     engine = engine_for(tmp_path)
     engines = LocalEngines(engine)
     manager = engine.manager
@@ -54,10 +96,11 @@ def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkey
     digest = hashlib.sha256(content).hexdigest()
     files = tuple(catalog.Artifact(item.path, len(content), digest) for item in moss.ARTIFACTS)
     monkeypatch.setattr(moss, 'LORA', files[-1])
-    installer.all_files = files
-    installer.capabilities = (catalog.Capability('t2i', files[:-1]),)
+    monkeypatch.setattr(moss, 'ARTIFACTS', files)
+    monkeypatch.setattr(moss, 'INT8', catalog.Artifact(moss.INT8.path, len(content), digest))
+    files = moss.MemoryProfile(profile).artifacts
     monkeypatch.setattr(MossInstaller, 'platform_ok', True)
-    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (SimpleNamespace(driver='580.0'),))
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (gpu(4096), gpu(mb, 'GPU-B')))
     monkeypatch.setattr('opendirector.local_h3.installer.disk_free_bytes', lambda _: 100 * 1024 ** 3)
 
     def source():
@@ -72,7 +115,10 @@ def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkey
     monkeypatch.setattr(installer, '_run', lambda _: None)
     process = []
 
-    def launch():
+    def launch(*, cuda_uuid, vram_args):
+        assert cuda_uuid == 'GPU-B'
+        assert vram_args == (('--disable-dynamic-vram', '--lowvram', '--disable-smart-memory')
+                             if profile == 'int8-lowvram' else ())
         process.append(Running(11, 18288, 0))
         return process[0]
 
@@ -106,7 +152,13 @@ def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkey
         assert record['accelerated'] is False
         assert len(requests) == len(files) - 1
         config, = engine.connections()
-        assert config['localCapabilities'] == ['t2i']
+        extra = [] if profile == 'bf16' else [profile]
+        assert config['localCapabilities'] == ['t2i', *extra]
+        assert any(path.endswith(files[0].path) for path in requests)
+        assert manager.memory_profile == profile
+        with monkeypatch.context() as patch:
+            patch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
+            assert MossManager(manager.root).memory_profile == profile
         assert engines.job_metadata(config) == {'localEngine': 'comfyui', 'localRecipeId': moss.RECIPE_ID}
         assert command('stop')['state'] == 'stopped'
         assert not MossManager(manager.root).accelerated
@@ -115,7 +167,7 @@ def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkey
         assert MossManager(manager.root).accelerated
         updated, = engine.connections()
         assert updated['id'] == config['id']
-        assert updated['localCapabilities'] == ['t2i', 'accelerated']
+        assert updated['localCapabilities'] == ['t2i', 'accelerated', *extra]
         assert command('remove') is None
         assert not engine.connections()
         assert all((manager.layout.models / item.path).exists() for item in files)

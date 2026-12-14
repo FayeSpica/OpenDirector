@@ -125,7 +125,9 @@ class ComfyLocalGeneration(_ComfyGeneration):
 
 
 def moss_sampling(config):
-    return moss.sampling('accelerated' in config['localCapabilities'])
+    capabilities = config['localCapabilities']
+    profile = next((name for name in moss.PROFILES if name in capabilities), 'bf16')
+    return moss.sampling('accelerated' in capabilities, profile)
 
 
 def moss_sampling_matches(config, parameters):
@@ -158,7 +160,8 @@ class ComfyMossGeneration(_ComfyGeneration):
             client = self.manager.client()
         except LookupError:
             raise local_error('local_model_stopped') from None
-        if client.base_url != config['url'] or self.manager.accelerated != ('accelerated' in config['localCapabilities']):
+        capabilities = moss.capabilities(self.manager.accelerated, self.manager.memory_profile)
+        if client.base_url != config['url'] or capabilities != config['localCapabilities']:
             raise _moss_error('local_moss_mode')
         return client
 
@@ -177,7 +180,8 @@ class ComfyMossGeneration(_ComfyGeneration):
         try:
             if not prompt_id:
                 prepared = await asyncio.to_thread(generation_references, self.store, task, config)
-                graph = moss.workflow(prepared['prompt'], width, height, params['seed'], 'imageAdapterId' in params)
+                graph = moss.workflow(prepared['prompt'], width, height, params['seed'],
+                                      'imageAdapterId' in params, params['memoryProfile'])
                 prompt_id = await client.queue_prompt(graph, task['id'])
                 await submitted(prompt_id)
             entry = await client.wait(prompt_id, poll=self.poll_interval)

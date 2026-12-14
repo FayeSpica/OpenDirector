@@ -377,7 +377,8 @@ class MossEngine(ComfyEngine):
             id=moss.RECIPE_ID, model_id=moss.MODEL_ID, name='MOSS-Image-SFT', kind='image',
             engine='comfyui', backend='cuda', capabilities=('t2i',), acceleration='available',
             actions=('deploy', 'start', 'stop', 'restart', 'remove'), platform_supported=True,
-            requirement='Windows x64 · NVIDIA CUDA', download_bytes=catalog.artifact_bytes(moss.ARTIFACTS),
+            requirement='Windows x64 · NVIDIA CUDA', download_bytes=catalog.artifact_bytes(self.manager.installer.profile.artifacts),
+            memory_profile=self.manager.memory_profile,
             adapter_bytes=moss.LORA.size,
         )]
 
@@ -454,9 +455,9 @@ class MossEngine(ComfyEngine):
                 self.failure = None
                 return
             if command.action == 'deploy':
-                await asyncio.to_thread(self.manager.installer.check_device)
                 if await asyncio.to_thread(self.manager.supervisor.running):
                     raise local_error('local_model_busy')
+                await asyncio.to_thread(self.manager.installer.select_profile)
                 self.failure = None
                 self.install_accelerated = command.accelerated is not False
                 self.worker = threading.Thread(target=self.install, args=(self.install_accelerated,),

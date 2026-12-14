@@ -35,7 +35,7 @@ ENGLISH_BY_CODE = {
 
     'local_moss_generation': 'Local MOSS image generation failed.',
     'local_moss_output': 'ComfyUI did not return the requested PNG image.',
-    'local_moss_mode': 'The MOSS acceleration mode changed. Review the task before retrying.',
+    'local_moss_mode': 'The MOSS memory profile or acceleration mode changed. Review the task before retrying.',
     'local_h3_not_installed': 'The local H3 runtime is not installed. Open Settings, Local model, and install it first.',
     'local_h3_not_running': 'The local H3 runtime is not running. Start it before generating.',
     'local_h3_installing': 'The local H3 runtime is already being installed.',

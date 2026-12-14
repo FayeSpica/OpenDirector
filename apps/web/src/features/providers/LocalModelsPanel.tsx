@@ -505,6 +505,7 @@ export function LocalModelsPanel({
     const deployment = deployments.get(recipe.id);
     const enabled = accelerated(recipe);
     const missing = recipe.acceleration === "missing";
+    const label = t(recipe.engine === "comfyui" ? "localModels.turbo" : "localModels.lora");
     return (
       <label
         className="cw-lora"
@@ -513,7 +514,7 @@ export function LocalModelsPanel({
         <input
           type="checkbox"
           role="switch"
-          aria-label={t("localModels.lora")}
+          aria-label={label}
           checked={enabled ?? false}
           disabled={
             !recipe.platformSupported ||
@@ -529,7 +530,7 @@ export function LocalModelsPanel({
             })
           }
         />
-        {t("localModels.lora")}
+        {label}
         <small>
           {t(
             missing
@@ -544,6 +545,11 @@ export function LocalModelsPanel({
   }
 
   function deviceSummary() {
+    const profileLabels = {
+      bf16: "localModels.profile.bf16",
+      int8: "localModels.profile.int8",
+      "int8-lowvram": "localModels.profile.lowVram",
+    } as const;
     return (
       <dl className="cw-local-facts">
         <div>
@@ -580,6 +586,12 @@ export function LocalModelsPanel({
               <dd>{gib(snapshot!.device.weightsFreeBytes)} GiB</dd>
             </div>
           </>
+        )}
+        {wizard?.memoryProfile && (
+          <div>
+            <dt>{t("localModels.autoProfile")}</dt>
+            <dd>{t(profileLabels[wizard.memoryProfile])}</dd>
+          </div>
         )}
         {wizard && (
           <div>

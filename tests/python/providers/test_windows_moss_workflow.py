@@ -6,7 +6,7 @@ from opendirector.local_h3 import moss
 
 
 def test_moss_weight_sources_pin_revisions_and_use_comfyui_adapter():
-    for artifact in moss.ARTIFACTS:
+    for artifact in (*moss.ARTIFACTS, moss.INT8):
         assert re.fullmatch('[0-9a-f]{64}', artifact.sha256)
         assert re.search(r'/resolve/[0-9a-f]{40}/', moss.url(artifact))
         assert artifact.size > 0
@@ -16,9 +16,11 @@ def test_moss_weight_sources_pin_revisions_and_use_comfyui_adapter():
 
 
 @pytest.mark.parametrize('accelerated', [False, True])
-def test_moss_api_workflow_routes_selected_sampling_to_image(accelerated):
-    nodes = moss.workflow('一只 cat', 1024, 768, 0, accelerated)
-    params = moss.sampling(accelerated)
+@pytest.mark.parametrize('profile', moss.PROFILES)
+def test_moss_api_workflow_routes_selected_sampling_to_image(accelerated, profile):
+    nodes = moss.workflow('一只 cat', 1024, 768, 0, accelerated, profile)
+    params = moss.sampling(accelerated, profile)
+    assert params['memoryProfile'] == profile
 
     def inputs(link, expected):
         key, slot = link
@@ -55,7 +57,8 @@ def test_moss_api_workflow_routes_selected_sampling_to_image(accelerated):
         schedule = inputs(sampler['sigmas'], 'BasicScheduler')
         assert schedule['model'] == model
         assert schedule['steps'] == params['num_inference_steps'] == 50
-    assert inputs(model, 'UNETLoader')['unet_name'] == 'moss_image_sft_bf16.safetensors'
+    suffix = 'bf16' if profile == 'bf16' else 'int8_convrot'
+    assert inputs(model, 'UNETLoader')['unet_name'] == f'moss_image_sft_{suffix}.safetensors'
     encode = inputs(positive, 'CLIPTextEncode')
     assert encode['text'] == '一只 cat'
     assert inputs(encode['clip'], 'CLIPLoader')['type'] == 'moss_image'

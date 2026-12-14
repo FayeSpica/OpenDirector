@@ -23,9 +23,12 @@ pytestmark = pytest.mark.cpu
 URL = 'http://127.0.0.1:18288'
 
 
-def save(configs, accelerated, config_id=None):
+def save(configs, accelerated, config_id=None, profile='bf16'):
+    capabilities = ['t2i', 'accelerated'] if accelerated else ['t2i']
+    if profile != 'bf16':
+        capabilities.append(profile)
     return configs.save('image', URL, MODEL_ID, '', config_id, protocol='comfyui', connection_type='self_hosted',
-                        local_capabilities=['t2i', 'accelerated'] if accelerated else ['t2i'])
+                        local_capabilities=capabilities)
 
 
 def png():
@@ -34,13 +37,14 @@ def png():
     return out.getvalue()
 
 
+@pytest.mark.parametrize('profile', ['bf16', 'int8', 'int8-lowvram'])
 @pytest.mark.parametrize('source', ['ui', 'agent'])
 @pytest.mark.parametrize(('accelerated', 'resume'), [(False, False), (True, False), (True, True)])
-def test_comfy_moss_saves_prompt_identity_and_png_to_project(tmp_path, accelerated, resume, source):
+def test_comfy_moss_saves_prompt_identity_and_png_to_project(tmp_path, accelerated, resume, source, profile):
     project = new_project(tmp_path)
     store, pid, session = project
     configs = ModelConfigs(store.local.repository)
-    config = save(configs, accelerated)
+    config = save(configs, accelerated, profile=profile)
     assert config['inputRules']['allowedKinds'] == ['text']
     assert config['inputRules']['maxImages'] == 0
     manager = CreationGeneration(store, configs)
@@ -69,7 +73,8 @@ def test_comfy_moss_saves_prompt_identity_and_png_to_project(tmp_path, accelerat
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
             adapter = manager.provider.comfy_moss
-            adapter.manager = SimpleNamespace(accelerated=accelerated, client=lambda: ComfyUIClient(URL, client=http))
+            adapter.manager = SimpleNamespace(accelerated=accelerated, memory_profile=profile,
+                                              client=lambda: ComfyUIClient(URL, client=http))
             adapter.poll_interval = 0
             request = command(project, config, prompt='night sky')
             if source == 'agent':
@@ -101,26 +106,43 @@ def test_comfy_moss_saves_prompt_identity_and_png_to_project(tmp_path, accelerat
         expected.extend(['/history/job-1', '/view'])
     assert requests == expected
     graph, = graphs
+    assert job.adapterParameters['memoryProfile'] == profile
+    assert ('bf16' if profile == 'bf16' else 'int8') in graph['20']['inputs']['unet_name']
+    assert ('21' in graph) == accelerated
     assert graph['32']['inputs']['noise_seed'] == job.adapterParameters['seed']
     assert graph['30']['inputs']['text'] == 'night sky'
     assert ('imageAdapterId' in job.adapterParameters) == accelerated
     assert graph['34']['class_type'] == ('ManualSigmas' if accelerated else 'BasicScheduler')
 
 
-def test_moss_rejects_unmanaged_and_image_inputs_and_interrupts_changed_mode(tmp_path):
+@pytest.mark.parametrize('capabilities', [None, ['t2i', 'int4'], ['t2i', 'int8', 'int8-lowvram']])
+def test_moss_rejects_unmanaged_and_invalid_profiles(tmp_path, capabilities):
+    store, _, _ = new_project(tmp_path)
+    configs = ModelConfigs(store.local.repository)
+    with pytest.raises(ProjectError):
+        configs.save('image', URL, MODEL_ID, '', protocol='comfyui', connection_type='self_hosted',
+                     local_capabilities=capabilities)
+
+
+@pytest.mark.parametrize(('accelerated', 'profile'), [(False, 'int8'), (True, 'int8-lowvram')])
+def test_moss_rejects_image_inputs_and_interrupts_changed_mode(tmp_path, accelerated, profile):
     project = new_project(tmp_path)
     store, pid, session = project
     configs = ModelConfigs(store.local.repository)
-    with pytest.raises(ProjectError):
-        configs.save('image', URL, MODEL_ID, '', protocol='comfyui', connection_type='self_hosted')
-    config = save(configs, True)
+    config = save(configs, True, profile='int8')
     manager = CreationGeneration(store, configs)
-    manager.provider.comfy_moss.manager = SimpleNamespace(accelerated=True, client=lambda: ComfyUIClient(URL))
+    adapter = manager.provider.comfy_moss
+    adapter.manager = SimpleNamespace(accelerated=True, memory_profile='int8', client=lambda: ComfyUIClient(URL))
     image = CreationToolAssets(store).import_file(pid, str(uuid4()), 'input.png', png(), session)
     with pytest.raises(ProjectError):
         prepared(manager, project, config, references=[image['id']])
     task, _, _ = prepared(manager, project, config)
-    save(configs, False, config['id'])
+    updated = save(configs, accelerated, config['id'], profile)
+    with pytest.raises(ProjectError) as exc:
+        adapter.validate('image', updated)
+    assert exc.value.code == 'local_moss_mode'
+    adapter.manager.accelerated = accelerated
+    adapter.manager.memory_profile = profile
     asyncio.run(manager.recover(pid, task['id']))
     assert not manager.jobs
     assert store.snapshot(pid).jobs[-1].status == 'interrupted'

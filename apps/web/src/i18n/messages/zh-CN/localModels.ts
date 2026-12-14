@@ -1,5 +1,10 @@
 export const localModels = {
   "localModels.error.cuda": "请检查 Windows x64 上的 NVIDIA 驱动和 CUDA 是否可用。",
+  "localModels.turbo": "Turbo LoRA",
+  "localModels.autoProfile": "按显存自动选择",
+  "localModels.profile.bf16": "BF16",
+  "localModels.profile.int8": "INT8",
+  "localModels.profile.lowVram": "INT8 · 低显存（实验性）",
   "localModels.mossWindows": "仅支持 Windows x64 上的 NVIDIA CUDA 文生图。部署时从 Hugging Face 下载权重，首次开启加速时下载 LoRA。",
   "localModels.filterLora": "支持加速 LoRA",
   "localModels.lora": "加速 LoRA",

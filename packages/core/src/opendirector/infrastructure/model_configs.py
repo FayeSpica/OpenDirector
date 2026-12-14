@@ -18,9 +18,12 @@ from opendirector.domain.providers.model_connection import connection_fields, co
 from opendirector.domain.providers.video_capabilities import check_video_config
 from opendirector.infrastructure.local_projects import child, read_json, write_json
 from opendirector.installation import legacy_state_file
+from opendirector.local_h3 import moss
 
 MODEL_KINDS = ("agent", "image", "video", "audio", "vision")
 LOCAL_CAPABILITIES = ("t2v", "i2v", "flf2v", "r2v")
+MOSS_CAPABILITIES = tuple(moss.capabilities(accelerated, profile)
+                          for profile in moss.PROFILES for accelerated in (False, True))
 
 
 def _header_text(value):
@@ -30,7 +33,7 @@ def _header_text(value):
 def _validate_local_capabilities(item):
     local = item.get('localCapabilities')
     if item['kind'] == 'image' and item['protocol'] == 'comfyui':
-        if item['authMode'] != 'none' or local not in (['t2i'], ['t2i', 'accelerated']):
+        if item['authMode'] != 'none' or local not in MOSS_CAPABILITIES:
             raise local_error('local_model_managed')
     elif 'localCapabilities' in item and (
             item['protocol'] != 'comfyui' or not isinstance(local, list) or not local
