@@ -4,10 +4,8 @@ import secrets
 import time
 from uuid import UUID, uuid4, uuid5
 
-from opendirector.domain.providers.local_catalog import Recipe, model_library
 from opendirector.domain.providers.local_models import BUSY, load_catalog, local_error
 from opendirector.domain.projects import ProjectError, identifier
-from opendirector.local_h3.catalog import library_recipe
 
 
 logger = logging.getLogger(__name__)
@@ -68,19 +66,6 @@ class LocalModels:
         if affects_catalog:
             self.catalog_revision += 1
 
-    def library(self) -> dict[str, object]:
-        windows_x64 = self.device['platform'] == 'Windows' and self.device['arch'].lower() in ('amd64', 'x86_64', 'x64')
-        h3 = library_recipe(windows=windows_x64)
-        omni = [
-            Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
-                   engine='vllm-omni', backend='metal', capabilities=(item['operation'],),
-                   platform_supported=self.device['supported'], download_bytes=item['downloadBytes'],
-                   dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
-                   experimental=item['experimental'], reference_audio=item['referenceAudio'])
-            for item in self.recipes.values()
-        ]
-        return {'models': model_library([h3, *omni])}
-
     def status(self):
         return {'revision': self.revision, 'catalogRevision': self.catalog_revision,
                 'device': {**self.device, **self.backend.disk_space()},
@@ -88,8 +73,11 @@ class LocalModels:
                 'runtime': {'id': self.catalog['runtime']['id'], 'state': self.runtime_state, 'shared': True},
                 'recipes': [{key: item[key] for key in ('id', 'name', 'modelId', 'kind', 'operation',
                             'downloadBytes', 'experimental', 'referenceAudio')} for item in self.recipes.values()],
-                'deployments': [{key: item.get(key) for key in ('id', 'recipeId', 'configId', 'state', 'errorCode',
-                                  'progress', 'installed', 'revision', 'totalBytes')} for item in self.records.values()]}
+                'deployments': self.deployments()}
+
+    def deployments(self) -> list[dict[str, object]]:
+        fields = ('id', 'recipeId', 'configId', 'state', 'errorCode', 'progress', 'installed', 'revision', 'totalBytes')
+        return [{key: item.get(key) for key in fields} for item in self.records.values()]
 
     def record(self, deployment_id):
         value = self.records.get(deployment_id)
