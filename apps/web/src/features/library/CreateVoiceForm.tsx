@@ -28,7 +28,7 @@ export function CreateVoiceForm({
   const prefix = useId();
   const [name, setName] = useState("");
   const [file, setFile] = useState<File>();
-  const [url, setUrl] = useState("");
+  const preview = useRef<HTMLAudioElement>(null);
   const [duration, setDuration] = useState<number>();
   const [refText, setRefText] = useState("");
   const [speakerDescription, setSpeakerDescription] = useState("");
@@ -62,13 +62,11 @@ export function CreateVoiceForm({
   useEffect(() => {
     setDuration(undefined);
     setError("");
-    if (!file || inputIssue) {
-      setUrl("");
-      return;
-    }
+    const player = preview.current;
+    if (!file || inputIssue || !player) return;
     const objectUrl = URL.createObjectURL(file);
     const controller = new AbortController();
-    setUrl(objectUrl);
+    player.src = objectUrl;
     withMediaDuration(
       { id: objectUrl, kind: "audio", title: file.name, src: objectUrl },
       controller.signal,
@@ -84,6 +82,8 @@ export function CreateVoiceForm({
     );
     return () => {
       controller.abort();
+      player.removeAttribute("src");
+      player.load();
       URL.revokeObjectURL(objectUrl);
     };
   }, [file, inputIssue, t]);
@@ -193,7 +193,9 @@ export function CreateVoiceForm({
           </>
         )}
       </p>
-      {url && <audio key={url} src={url} controls preload="metadata" />}
+      {file && !inputIssue && (
+        <audio ref={preview} controls preload="metadata" />
+      )}
       <div className="cw-voice-fields">
         <div>
           <label htmlFor={`${prefix}-name`}>{t("voiceLibrary.name")}</label>

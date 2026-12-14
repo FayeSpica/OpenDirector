@@ -117,17 +117,18 @@ def voice_library_capabilities(config):
 def _scoped(config, provider, capabilities):
     if is_local_breeze(config):
         identity = [provider, str(config.get('id') or config['modelConfigId']), config['localRecipeId']]
-    else:
-        parsed = urlsplit(config['url'])
-        host = parsed.hostname.lower()
-        if ':' in host: host = '[' + host + ']'
-        port = parsed.port
-        if port and (parsed.scheme, port) not in {('https', 443), ('http', 80)}: host += ':' + str(port)
-        endpoint = urlunsplit((parsed.scheme.lower(), host, parsed.path.rstrip('/'), '', ''))
-        account = hashlib.sha256((config.get('apiKey', '') if config.get('authMode') != 'none' else '').encode()).hexdigest()
-        identity = [provider, config.get('providerId') or config.get('id'), endpoint, config.get('authMode', 'none'), account]
+        connection = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
+        return dict(provider=provider, connectionId=connection, autoRecordingId=True, **capabilities)
+    parsed = urlsplit(config['url'])
+    host = parsed.hostname.lower()
+    if ':' in host: host = '[' + host + ']'
+    port = parsed.port
+    if port and (parsed.scheme, port) not in {('https', 443), ('http', 80)}: host += ':' + str(port)
+    endpoint = urlunsplit((parsed.scheme.lower(), host, parsed.path.rstrip('/'), '', ''))
+    account = hashlib.sha256((config.get('apiKey', '') if config.get('authMode') != 'none' else '').encode()).hexdigest()
+    identity = [provider, config.get('providerId') or config.get('id'), endpoint, config.get('authMode', 'none'), account]
     connection = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
-    return dict(provider=provider, connectionId=connection, autoRecordingId=is_local_breeze(config), **capabilities)
+    return dict(provider=provider, connectionId=connection, autoRecordingId=False, **capabilities)
 
 
 def valid_voice_name(value):
