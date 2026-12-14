@@ -1,149 +1,128 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1290" viewBox="0 0 1160 1290">
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1112" viewBox="0 0 1240 1112">
 <title>OpenDirector 模块与依赖</title>
-<rect x="0" y="0" width="1160" height="1290" rx="20" fill="#eef3fc" stroke="none" stroke-width="1.6"/>
-<text x="30" y="44" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#112641">客户端与 API</text>
-<path d="M856 36L912 36" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M920 36l-12 6l0 -12Z" fill="#4363da"/>
-<text x="935" y="43" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#344fcc">运行时调用</text>
-<rect x="30" y="66" width="300" height="94" rx="13" fill="white" stroke="#c8d7ef" stroke-width="1.6"/>
-<text x="180.0" y="103" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">apps/desktop + apps/web</text>
-<text x="180.0" y="135" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">桌面端与浏览器</text>
-<rect x="452" y="66" width="256" height="94" rx="13" fill="white" stroke="#c8d7ef" stroke-width="1.6"/>
-<text x="580.0" y="103" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">apps/api</text>
-<text x="580.0" y="135" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">FastAPI · 本地工程服务</text>
-<rect x="830" y="66" width="300" height="94" rx="13" fill="white" stroke="#c8d7ef" stroke-width="1.6"/>
-<text x="980.0" y="103" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">cli.py</text>
-<text x="980.0" y="135" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">普通终端命令</text>
-<path d="M330 117L444 117" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M452 117l-12 6l0 -12Z" fill="#4363da"/>
-<path d="M830 117L716 117" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M708 117l12 -6l0 12Z" fill="#4363da"/>
-<text x="391" y="104" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#344fcc">HTTP</text>
-<text x="769" y="104" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#344fcc">HTTP</text>
-<path d="M580 160L580 195" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M580 203l6 -12l-12 0Z" fill="#4363da"/>
-<rect x="14" y="203" width="1132" height="665" rx="22" fill="#112641" stroke="none" stroke-width="1.6"/>
-<text x="40" y="247" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="white">Python 核心包</text>
-<text x="241" y="246" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="20" font-weight="400" fill="#c1d6f3">packages/core/src/opendirector/</text>
-<path d="M861 239L912 239" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M920 239l-12 6l0 -12Z" fill="#98b3d6"/>
-<text x="935" y="246" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#d5e6ff">导入依赖</text>
-<rect x="40" y="278" width="340" height="169" rx="14" fill="#e4ecff" stroke="none" stroke-width="1.6"/>
-<text x="210.0" y="316" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#344fcc">agent/</text>
-<text x="210.0" y="347" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">助手运行时</text>
-<text x="210" y="383" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">管理会话与工具调用</text>
-<text x="210" y="419" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#344fcc">tools.py</text>
-<rect x="442" y="278" width="276" height="169" rx="14" fill="#e4ecff" stroke="none" stroke-width="1.6"/>
-<text x="580.0" y="316" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#344fcc">wiring.py</text>
-<text x="580.0" y="347" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">启动装配</text>
-<text x="580" y="383" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">绑定存储接口</text>
-<text x="580" y="411" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">注册命令分发器</text>
-<rect x="780" y="278" width="340" height="169" rx="14" fill="#eee8ff" stroke="none" stroke-width="1.6"/>
-<text x="950.0" y="316" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#6844b3">infrastructure/</text>
-<text x="950.0" y="347" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">工程持久化</text>
-<text x="950" y="383" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#112641">文件、锁与提交日志</text>
-<text x="950" y="419" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#6844b3">creation_projects.py</text>
-<rect x="40" y="502" width="340" height="338" rx="14" fill="#d9f6ef" stroke="none" stroke-width="1.6"/>
-<text x="210.0" y="540" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#007467">application/</text>
-<text x="210.0" y="571" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">共享创作服务</text>
-<text x="60" y="613" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">creation</text>
-<text x="359" y="613" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">画布与生成</text>
-<rect x="60" y="624" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
-<text x="60" y="652" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">library</text>
-<text x="359" y="652" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">素材库</text>
-<rect x="60" y="663" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
-<text x="60" y="691" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">media_tools</text>
-<text x="359" y="691" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">媒体工具</text>
-<rect x="60" y="702" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
-<text x="60" y="730" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">motion</text>
-<text x="359" y="730" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">动效</text>
-<rect x="60" y="741" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
-<text x="60" y="769" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">timeline</text>
-<text x="359" y="769" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">时间线</text>
-<rect x="60" y="780" width="299" height="1" rx="0" fill="#afd9d0" stroke="none" stroke-width="1.6"/>
-<text x="60" y="808" text-anchor="start" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#007467">providers</text>
-<text x="359" y="808" text-anchor="end" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">模型目录</text>
-<rect x="442" y="502" width="276" height="133" rx="14" fill="#e4ecff" stroke="none" stroke-width="1.6"/>
-<text x="580.0" y="540" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#344fcc">ports/</text>
-<text x="580.0" y="571" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">共享接口</text>
-<text x="580" y="605" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">文件访问与命令分发</text>
-<rect x="780" y="502" width="340" height="133" rx="14" fill="#eee8ff" stroke="none" stroke-width="1.6"/>
-<text x="950.0" y="540" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#6844b3">domain/</text>
-<text x="950.0" y="571" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">业务规则</text>
-<text x="950" y="605" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">命令、工程对象与校验</text>
-<rect x="442" y="702" width="276" height="138" rx="14" fill="#d9f6ef" stroke="none" stroke-width="1.6"/>
-<text x="580.0" y="740" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#007467">media/</text>
-<text x="580.0" y="771" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">媒体处理</text>
-<text x="580" y="810" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">文件探测与 FFmpeg</text>
-<rect x="780" y="702" width="340" height="138" rx="14" fill="#d9f6ef" stroke="none" stroke-width="1.6"/>
-<text x="950.0" y="740" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="24" font-weight="700" fill="#007467">integrations/</text>
-<text x="950.0" y="771" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="#112641">模型适配</text>
-<text x="950" y="810" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#112641">模型服务协议</text>
-<path d="M210 447L210 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M210 502l6 -12l-12 0Z" fill="#98b3d6"/>
-<path d="M718 354L772 354" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M780 354l-12 6l0 -12Z" fill="#98b3d6"/>
-<path d="M580 447L580 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M580 502l6 -12l-12 0Z" fill="#98b3d6"/>
-<path d="M950 447L950 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M950 502l6 -12l-12 0Z" fill="#98b3d6"/>
-<path d="M410 566L434 566" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M442 566l-12 6l0 -12Z" fill="#98b3d6"/>
-<path d="M718 566L772 566" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M780 566l-12 6l0 -12Z" fill="#98b3d6"/>
-<path d="M410 766L434 766" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M442 766l-12 6l0 -12Z" fill="#98b3d6"/>
-<path d="M380 623H410M410 566V766" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<circle cx="410" cy="623" r="4" fill="#c0d6f4"/>
-<circle cx="410" cy="656" r="4" fill="#c0d6f4"/>
-<circle cx="410" cy="679" r="4" fill="#c0d6f4"/>
-<path d="M815 447V471H680" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M680 471L680 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M680 502l6 -12l-12 0Z" fill="#98b3d6"/>
-<path d="M472 447V471H339" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M339 471L339 494" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M339 502l6 -12l-12 0Z" fill="#98b3d6"/>
-<path d="M410 656H908" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M908 656L908 643" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M908 635l-6 12l12 0Z" fill="#98b3d6"/>
-<path d="M410 679H990" stroke="#98b3d6" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M990 679L990 694" stroke="#98b3d6" stroke-width="3" stroke-dasharray="none"/><path d="M990 702l6 -12l-12 0Z" fill="#98b3d6"/>
-<path d="M950 840V904H295" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5" fill="none"/>
-<path d="M295 904V933" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M288 929h14l-7 11Z" fill="#4363da"/>
-<path d="M865 904V933" stroke="#4363da" stroke-width="3" stroke-dasharray="7 5"/><path d="M858 929h14l-7 11Z" fill="#4363da"/>
-<circle cx="865" cy="904" r="5" fill="#4363da"/>
-<text x="580" y="929" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#4363da">HTTP · 按配置选择服务</text>
-<rect x="20" y="940" width="550" height="330" rx="18" fill="#dce5ff"/>
-<rect x="20" y="940" width="550" height="66" rx="16" fill="#304fbe"/>
-<rect x="20" y="985" width="550" height="21" rx="0" fill="#304fbe"/>
-<rect x="40" y="955" width="41" height="15" rx="4" fill="white"/>
-<rect x="46" y="960" width="6" height="5" rx="2" fill="#304fbe"/>
-<rect x="58" y="960" width="16" height="5" rx="2" fill="#304fbe"/>
-<rect x="40" y="975" width="41" height="15" rx="4" fill="white"/>
-<rect x="46" y="980" width="6" height="5" rx="2" fill="#304fbe"/>
-<rect x="58" y="980" width="16" height="5" rx="2" fill="#304fbe"/>
-<text x="99" y="983" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">自部署 vLLM-Omni</text>
-<text x="40" y="1038" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#304fbe">可选探测 GET /v1/omni/capabilities</text>
-<rect x="34" y="1052" width="522" height="202" rx="11" fill="white"/>
-<text x="50" y="1079" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">MiniMax-H3-Image</text>
-<text x="264" y="1079" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/images/edits</text>
-<rect x="49" y="1093" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1119" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">MOSS-Image</text>
-<text x="264" y="1119" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/images/generations</text>
-<rect x="49" y="1133" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1159" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">MiniMax-H3</text>
-<text x="264" y="1159" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/videos</text>
-<rect x="49" y="1173" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1189" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" font-weight="700" fill="#304fbe">Breeze-TTS-2 · MOSS-TTS</text>
-<text x="50" y="1208" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" font-weight="700" fill="#304fbe">Qwen3-TTS · YuE2</text>
-<text x="264" y="1199" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">/v1/audio/speech</text>
-<rect x="49" y="1213" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1239" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Vidu S3</text>
-<text x="264" y="1239" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">离线 · 数字人和视频编辑</text>
-<rect x="590" y="940" width="550" height="330" rx="18" fill="#d4f2ea"/>
-<rect x="590" y="940" width="550" height="66" rx="16" fill="#007566"/>
-<rect x="590" y="985" width="550" height="21" rx="0" fill="#007566"/>
-<path d="M618 988a12 12 0 0 1 -1 -24a16 16 0 0 1 31 3a11 11 0 0 1 -1 21Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="669" y="983" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">云端商业 API</text>
-<text x="610" y="1038" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#007566">integrations/ 下的视频适配器</text>
-<rect x="604" y="1052" width="522" height="202" rx="11" fill="white"/>
-<text x="620" y="1079" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Seedance</text>
-<text x="762" y="1079" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">volcengine.py</text>
-<rect x="619" y="1093" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="620" y="1119" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">HappyWan</text>
-<text x="762" y="1119" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">happywan_video.py</text>
-<rect x="619" y="1133" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="620" y="1159" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Kling</text>
-<text x="762" y="1159" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">kling_video.py</text>
-<rect x="619" y="1173" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="620" y="1199" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">MAGI-2</text>
-<text x="762" y="1199" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">opendev_magi.py</text>
-<rect x="619" y="1213" width="492" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="620" y="1239" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">MiniMax-H3</text>
-<text x="762" y="1239" text-anchor="start" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#1b324f">minimax_video.py</text>
+<defs>
+<marker id="m775995" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#775995"/></marker>
+<marker id="m207d6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#207d6b"/></marker>
+<marker id="m2b70a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#2b70a4"/></marker>
+<marker id="mb3621b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#b3621b"/></marker>
+</defs>
+<rect x="0" y="0" width="1240" height="1112" rx="0" fill="white" stroke="none" stroke-width="1.7"/>
+<rect x="12" y="12" width="1216" height="98" rx="12" fill="#f5f0f9" stroke="#a691bb" stroke-width="1.7"/>
+<text x="35" y="54" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="28" font-weight="700" fill="#775995" text-anchor="start">OpenDirector</text>
+<text x="35" y="84" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">调用入口</text>
+<circle cx="262" cy="50" r="17" fill="#775995"/>
+<text x="262" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">1</text>
+<text x="291" y="57" font-family="Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#223341" text-anchor="start">apps/desktop + apps/web</text>
+<text x="291" y="86" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">桌面和浏览器</text>
+<circle cx="598" cy="50" r="17" fill="#775995"/>
+<text x="598" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">2</text>
+<text x="627" y="57" font-family="Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#223341" text-anchor="start">cli.py</text>
+<text x="627" y="86" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">终端命令行</text>
+<circle cx="918" cy="50" r="17" fill="#775995"/>
+<text x="918" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">3</text>
+<text x="947" y="57" font-family="Menlo,Consolas,monospace" font-size="19" font-weight="700" fill="#223341" text-anchor="start">AI 助手</text>
+<text x="947" y="86" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">对话中委托</text>
+<rect x="12" y="163" width="695" height="380" rx="12" fill="#eff7f3" stroke="#98bdaa" stroke-width="1.7"/>
+<text x="33" y="201" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#207d6b" text-anchor="start">(a) 应用服务</text>
+<rect x="732" y="163" width="496" height="380" rx="12" fill="#f0f6fb" stroke="#98b8d0" stroke-width="1.7"/>
+<text x="753" y="201" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#2b70a4" text-anchor="start">(b) 启动装配与持久化</text>
+<path d="M280 110V219" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<path d="M611 110V133H280" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round"/>
+<path d="M1040 110V149H570V219" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<text x="289" y="154" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="700" fill="#775995" text-anchor="start">HTTP</text>
+<rect x="34" y="220" width="263" height="77" rx="9" fill="white" stroke="#207d6b" stroke-width="1.7"/>
+<text x="165.5" y="250" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#207d6b" text-anchor="middle">apps/api</text>
+<text x="165.5" y="278" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">工程服务 · FastAPI</text>
+<rect x="360" y="220" width="325" height="77" rx="9" fill="white" stroke="#207d6b" stroke-width="1.7"/>
+<text x="522.5" y="250" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#207d6b" text-anchor="middle">agent/tools.py</text>
+<text x="522.5" y="278" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">助手工具调用</text>
+<path d="M165 297V333" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<path d="M522 297V333" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<rect x="34" y="334" width="651" height="188" rx="9" fill="white" stroke="#207d6b" stroke-width="1.7"/>
+<text x="54" y="367" font-family="Menlo,Consolas,monospace" font-size="23" font-weight="700" fill="#207d6b" text-anchor="start">application/</text>
+<text x="55" y="409" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">library</text>
+<text x="349" y="409" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#223341" text-anchor="end">素材库</text>
+<text x="371" y="409" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">creation</text>
+<text x="665" y="409" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#223341" text-anchor="end">画布与生成</text>
+<text x="55" y="453" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">media_tools</text>
+<text x="349" y="453" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#223341" text-anchor="end">媒体工具</text>
+<text x="371" y="453" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">motion</text>
+<text x="665" y="453" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#223341" text-anchor="end">动效工作室</text>
+<text x="55" y="497" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">timeline</text>
+<text x="349" y="497" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#223341" text-anchor="end">时间线</text>
+<text x="371" y="497" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">providers</text>
+<text x="665" y="497" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#223341" text-anchor="end">模型目录</text>
+<rect x="755" y="220" width="450" height="77" rx="9" fill="white" stroke="#2b70a4" stroke-width="1.7"/>
+<text x="980.0" y="250" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#2b70a4" text-anchor="middle">wiring.py</text>
+<text x="980.0" y="278" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">注册命令与工程网关</text>
+<path d="M755 258H720V370H686" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M980 297V347" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<rect x="755" y="348" width="450" height="174" rx="9" fill="white" stroke="#2b70a4" stroke-width="1.7"/>
+<text x="980" y="387" font-family="Menlo,Consolas,monospace" font-size="23" font-weight="700" fill="#2b70a4" text-anchor="middle">infrastructure/</text>
+<text x="980" y="423" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="400" fill="#486070" text-anchor="middle">工程文件与编辑历史</text>
+<path d="M796 459v30a47 10 0 0 0 94 0v-30" fill="#e4f0fa" stroke="#2b70a4" stroke-width="2"/><ellipse cx="843" cy="459" rx="47" ry="9" fill="white" stroke="#2b70a4" stroke-width="2"/>
+<text x="843" y="489" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="700" fill="#2b70a4" text-anchor="middle">文件</text>
+<path d="M931 459v30a47 10 0 0 0 94 0v-30" fill="#e4f0fa" stroke="#2b70a4" stroke-width="2"/><ellipse cx="978" cy="459" rx="47" ry="9" fill="white" stroke="#2b70a4" stroke-width="2"/>
+<text x="978" y="489" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="700" fill="#2b70a4" text-anchor="middle">素材</text>
+<path d="M1066 459v30a47 10 0 0 0 94 0v-30" fill="#e4f0fa" stroke="#2b70a4" stroke-width="2"/><ellipse cx="1113" cy="459" rx="47" ry="9" fill="white" stroke="#2b70a4" stroke-width="2"/>
+<text x="1113" y="489" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="700" fill="#2b70a4" text-anchor="middle">历史</text>
+<rect x="12" y="590" width="1216" height="162" rx="12" fill="#f6f3f9" stroke="#ab98be" stroke-width="1.7"/>
+<text x="33" y="628" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#775995" text-anchor="start"></text>
+<text x="620" y="629" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#775995" text-anchor="middle">(c) 共享模块</text>
+<rect x="32" y="651" width="273" height="81" rx="9" fill="white" stroke="#775995" stroke-width="1.7"/>
+<text x="168.5" y="681" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#775995" text-anchor="middle">media/</text>
+<text x="168.5" y="709" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">媒体处理与探测</text>
+<rect x="333" y="651" width="273" height="81" rx="9" fill="white" stroke="#775995" stroke-width="1.7"/>
+<text x="469.5" y="681" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#775995" text-anchor="middle">integrations/</text>
+<text x="469.5" y="709" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">模型适配器</text>
+<rect x="634" y="651" width="273" height="81" rx="9" fill="white" stroke="#775995" stroke-width="1.7"/>
+<text x="770.5" y="681" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#775995" text-anchor="middle">ports/</text>
+<text x="770.5" y="709" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">存储接口</text>
+<rect x="935" y="651" width="273" height="81" rx="9" fill="white" stroke="#775995" stroke-width="1.7"/>
+<text x="1071.5" y="681" font-family="Menlo,Consolas,monospace" font-size="22" font-weight="700" fill="#775995" text-anchor="middle">domain/</text>
+<text x="1071.5" y="709" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="middle">业务规则与校验</text>
+<path d="M168 522V650" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M469 522V650" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M625 522V567H1071" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M770 567V650" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M1071 567V650" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M945 522V567" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="770" cy="567" r="4" fill="#2b70a4"/>
+<circle cx="945" cy="567" r="4" fill="#2b70a4"/>
+<path d="M469 732V778H308V800" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<path d="M469 778H932V800" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<text x="620" y="771" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#775995" text-anchor="middle">HTTP · 按配置选择服务</text>
+<rect x="12" y="801" width="596" height="256" rx="12" fill="#f0f8f4" stroke="#207d6b" stroke-width="1.7"/>
+<text x="33" y="834" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#207d6b" text-anchor="start">自部署 vLLM-Omni</text>
+<text x="33" y="865" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="start">可选探测 GET /v1/omni/capabilities</text>
+<rect x="29" y="880" width="562" height="160" rx="9" fill="white" stroke="#b6d4c9" stroke-width="1.7"/>
+<text x="42" y="903" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">MiniMax-H3-Image</text>
+<text x="280" y="903" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#223341" text-anchor="start">/v1/images/edits</text>
+<text x="42" y="931" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">MOSS-Image</text>
+<text x="280" y="931" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#223341" text-anchor="start">/v1/images/generations</text>
+<text x="42" y="959" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">MiniMax-H3</text>
+<text x="280" y="959" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#223341" text-anchor="start">/v1/videos</text>
+<text x="42" y="985" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" font-weight="700" fill="#207d6b" text-anchor="start">Breeze-TTS-2 · MOSS-TTS</text>
+<text x="42" y="1002" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" font-weight="700" fill="#207d6b" text-anchor="start">Qwen3-TTS · YuE2</text>
+<text x="280" y="990" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#223341" text-anchor="start">/v1/audio/speech</text>
+<text x="42" y="1031" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#207d6b" text-anchor="start">Vidu S3</text>
+<text x="280" y="1031" font-family="Menlo,Consolas,monospace" font-size="17" font-weight="400" fill="#223341" text-anchor="start">离线 · 数字人和视频编辑</text>
+<rect x="632" y="801" width="596" height="256" rx="12" fill="#f1f7fb" stroke="#2b70a4" stroke-width="1.7"/>
+<text x="653" y="834" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#2b70a4" text-anchor="start">云端商业 API</text>
+<text x="653" y="865" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="start">integrations/ 下的视频适配器</text>
+<rect x="649" y="880" width="562" height="160" rx="9" fill="white" stroke="#bdd3e4" stroke-width="1.7"/>
+<text x="662" y="903" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#2b70a4" text-anchor="start">Seedance</text>
+<text x="816" y="903" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#223341" text-anchor="start">volcengine.py</text>
+<text x="662" y="931" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#2b70a4" text-anchor="start">HappyWan</text>
+<text x="816" y="931" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#223341" text-anchor="start">happywan_video.py</text>
+<text x="662" y="959" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#2b70a4" text-anchor="start">Kling</text>
+<text x="816" y="959" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#223341" text-anchor="start">kling_video.py</text>
+<text x="662" y="990" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#2b70a4" text-anchor="start">MAGI-2</text>
+<text x="816" y="990" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#223341" text-anchor="start">opendev_magi.py</text>
+<text x="662" y="1031" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#2b70a4" text-anchor="start">MiniMax-H3</text>
+<text x="816" y="1031" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="400" fill="#223341" text-anchor="start">minimax_video.py</text>
+<path d="M313 1088h53" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<text x="381" y="1095" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#223341" text-anchor="start">运行时调用</text>
+<path d="M688 1088h53" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<text x="756" y="1095" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#223341" text-anchor="start">Python 导入依赖</text>
 </svg>

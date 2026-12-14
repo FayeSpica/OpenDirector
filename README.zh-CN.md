@@ -78,7 +78,7 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 [![桌面与浏览器、AI 助手和命令行共用本地工程服务。服务内有素材库、画布与生成、媒体工具、动效工作室、时间线和模型目录，底部是工程存储、媒体处理和模型适配。模型适配器可连接自部署 vLLM-Omni 或云端商业 API。](docs/guides/assets/modules.zh-CN.svg)](docs/guides/assets/modules.zh-CN.svg)
 
-以图中的灯塔为例，助手用照片生成视频，你在画布上选好版本，再把镜头加入时间线。三个入口共用权限、锁和版本校验。工程文件与编辑历史保存在本机，模型适配器负责连接自部署或托管的模型服务。
+（a）中的六个创作模块共用（c）中的本地服务。按（b）的箭头看，助手用灯塔照片生成视频，你在画布上选好版本，再把镜头加入时间线。三个入口共用权限、锁和版本校验。工程文件与编辑历史保存在本机，模型适配器负责连接自部署或托管的模型服务。
 
 在「设置 → 模型接入」中选择服务，再为镜头选择模型。
 
@@ -100,7 +100,7 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 [![客户端经 HTTP 连接 API。核心包内，Agent 工具调用应用服务，应用服务和持久化模块分别依赖接口与领域规则。integrations 模块通过 HTTP 调用自部署 vLLM-Omni 或云端商业 API。](docs/guides/assets/developer.zh-CN.svg)](docs/guides/assets/developer.zh-CN.svg)
 
-虚线表示运行时调用，实线指向被导入的 Python 模块。图中选取主要依赖，左下角列出 `application/` 的六个业务子包。
+虚线表示运行时调用，实线指向被导入的 Python 模块。（a）列出 `application/` 下的六个业务子包。（b）展示 `wiring.py` 如何装配命令与存储。两侧都依赖（c）中的 `ports/` 和 `domain/`。
 
 `application/` 和 `infrastructure/` 不能互相导入。启动时，[wiring.py](packages/core/src/opendirector/wiring.py) 将存储实现和命令分发器注册到 `ports/`。四条[导入约束](pyproject.toml)由 Import Linter 检查。
 

@@ -78,7 +78,7 @@ The desktop app, browser, and CLI share a local Project Host. Whether you edit o
 
 [![Desktop and web, the AI assistant, and the CLI share a local Host. It groups the library, canvas and generation, media tools, Motion Studio, timeline, and model catalog above project storage, media processing, and model adapters. Model adapters connect to self-hosted vLLM-Omni or commercial cloud APIs.](docs/guides/assets/modules.en.svg)](docs/guides/assets/modules.en.svg)
 
-In the lighthouse example, the assistant turns a photo into a clip. You pick a take on the canvas and add it to the timeline. All three entry points share permission, lock, and version checks. Project files and edit history stay on your machine. Model adapters connect to self-hosted or hosted services.
+The six creative modules in (a) share the local services in (c). Follow the lighthouse example in (b) from a photo in Chat to a clip on the timeline. All three entry points share permission, lock, and version checks. Project files and edit history stay on your machine. Model adapters connect to self-hosted or hosted services.
 
 Choose a service in **Settings → Model connections**, then select a model for the shot.
 
@@ -100,7 +100,7 @@ Attach a lighthouse photo in **Chat** and ask for a slow zoom into the scene. Sw
 
 [![Clients reach the API over HTTP. Agent tools call application services. Application and persistence modules both depend on ports and domain rules. The integrations package calls self-hosted vLLM-Omni or commercial cloud APIs over HTTP.](docs/guides/assets/developer.en.svg)](docs/guides/assets/developer.en.svg)
 
-Dashed arrows show runtime calls. Solid arrows point to imported Python modules. The map shows selected dependencies and lists the six feature packages under `application/` at bottom left.
+Dashed arrows show runtime calls. Solid arrows point to imported Python modules. In (a), six packages under `application/` implement creative features. In (b), `wiring.py` connects commands and storage. Both sides import `ports/` and `domain/` in (c).
 
 `application/` and `infrastructure/` cannot import each other. At startup, [wiring.py](packages/core/src/opendirector/wiring.py) registers the storage gateway and command dispatcher through `ports/`. Import Linter enforces four [dependency contracts](pyproject.toml).
 

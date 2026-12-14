@@ -1,360 +1,503 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1258" viewBox="0 0 1100 1258"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#859ded"/><stop offset="1" stop-color="#ffc1a2"/></linearGradient></defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1054" viewBox="0 0 1240 1054">
 <title>OpenDirector architecture by layer</title>
-<rect x="0" y="0" width="1100" height="1258" fill="#f1f5fb" rx="18" stroke="none" stroke-width="2"/>
-<text x="32" y="46" font-family="Arial, sans-serif" text-anchor="start" font-size="31" font-weight="700" fill="#112641">OpenDirector</text>
-<text x="262" y="45" font-family="Arial, sans-serif" text-anchor="start" font-size="25" font-weight="700" fill="#3455ce">One project, three ways to work</text>
-<rect x="32" y="71" width="332" height="101" fill="white" rx="16" stroke="#d7e1f2" stroke-width="2"/>
-<g transform="translate(50 90)" stroke-linecap="round">
-<rect x="0" y="1" width="91" height="61" fill="#112641" rx="6" stroke="none" stroke-width="2"/>
-<g transform="translate(6 7) scale(0.35)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
-</g>
-<rect x="6" y="53" width="62" height="4" fill="#60e6c1" rx="1" stroke="none" stroke-width="2"/>
-<rect x="72" y="53" width="13" height="4" fill="#aa98ff" rx="1" stroke="none" stroke-width="2"/>
-</g>
-<text x="157" y="114" font-family="Arial, sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="#112641">Desktop &amp; web</text>
-<text x="157" y="145" font-family="Arial, sans-serif" text-anchor="start" font-size="19" font-weight="400" fill="#415772">Edit directly</text>
-<path d="M198 172V198" stroke="#536e8f" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M191 193l7 10 7-10" stroke="#536e8f" stroke-width="3" fill="#536e8f" stroke-linejoin="round"/>
-<rect x="384" y="71" width="332" height="101" fill="white" rx="16" stroke="#d7e1f2" stroke-width="2"/>
-<g transform="translate(402 90)" stroke-linecap="round">
-<rect x="0" y="0" width="77" height="42" fill="#d5e3ff" rx="12" stroke="none" stroke-width="2"/>
-<rect x="12" y="12" width="44" height="4" fill="#3455ce" rx="2" stroke="none" stroke-width="2"/>
-<rect x="12" y="22" width="30" height="4" fill="#3455ce" rx="2" stroke="none" stroke-width="2"/>
-<rect x="35" y="24" width="56" height="34" fill="#3455ce" rx="11" stroke="none" stroke-width="2"/>
-<path d="M72 54l11 10V52Z" stroke="none" stroke-width="0" fill="#3455ce" stroke-linejoin="round"/>
-<circle cx="51" cy="41" r="3" fill="white"/>
-<circle cx="63" cy="41" r="3" fill="white"/>
-<circle cx="75" cy="41" r="3" fill="white"/>
-</g>
-<text x="509" y="114" font-family="Arial, sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="#112641">AI assistant</text>
-<text x="509" y="145" font-family="Arial, sans-serif" text-anchor="start" font-size="19" font-weight="400" fill="#415772">Delegate in chat</text>
-<path d="M550 172V198" stroke="#536e8f" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M543 193l7 10 7-10" stroke="#536e8f" stroke-width="3" fill="#536e8f" stroke-linejoin="round"/>
-<rect x="736" y="71" width="332" height="101" fill="white" rx="16" stroke="#d7e1f2" stroke-width="2"/>
-<g transform="translate(754 90)" stroke-linecap="round">
-<rect x="0" y="1" width="91" height="61" fill="#112641" rx="7" stroke="none" stroke-width="2"/>
-<circle cx="11" cy="11" r="2.5" fill="#ffaf83"/>
-<circle cx="20" cy="11" r="2.5" fill="#60e6c1"/>
-<circle cx="29" cy="11" r="2.5" fill="#9facff"/>
-<path d="M15 26l10 9 -10 9M33 44h17" stroke="#60e6c1" stroke-width="4" fill="none" stroke-linejoin="round"/>
-</g>
-<text x="861" y="114" font-family="Arial, sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="#112641">Command line</text>
-<text x="861" y="145" font-family="Arial, sans-serif" text-anchor="start" font-size="19" font-weight="400" fill="#415772">Automate with CLI</text>
-<path d="M902 172V198" stroke="#536e8f" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M895 193l7 10 7-10" stroke="#536e8f" stroke-width="3" fill="#536e8f" stroke-linejoin="round"/>
-<rect x="20" y="204" width="1060" height="670" fill="#112641" rx="24" stroke="none" stroke-width="2"/>
-<text x="48" y="253" font-family="Arial, sans-serif" text-anchor="start" font-size="31" font-weight="700" fill="white">Local Project Host</text>
-<text x="1049" y="251" font-family="Arial, sans-serif" text-anchor="end" font-size="20" font-weight="400" fill="#b8d3ff">HTTP API   /   Agent tools</text>
-<rect x="44" y="278" width="1012" height="56" fill="#233f62" rx="12" stroke="none" stroke-width="2"/>
-<text x="550" y="314" font-family="Arial, sans-serif" text-anchor="middle" font-size="22" font-weight="700" fill="#60e6c1">Shared commands     •     Permissions, edit locks and version checks</text>
-<text x="47" y="376" font-family="Arial, sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="white">Creative modules</text>
-<path d="M265 368H1054" stroke="#466283" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
-<rect x="44" y="397" width="328" height="125" fill="#203958" rx="15" stroke="none" stroke-width="2"/>
-<g transform="translate(54 414)" stroke-linecap="round">
+<defs>
+<linearGradient xmlns="http://www.w3.org/2000/svg" id="sky" x2="0" y2="1"><stop stop-color="#859ded" /><stop offset="1" stop-color="#ffc1a2" /></linearGradient>
+<marker id="m775995" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#775995"/></marker>
+<marker id="m207d6b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#207d6b"/></marker>
+<marker id="m2b70a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#2b70a4"/></marker>
+<marker id="mb3621b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#b3621b"/></marker>
+</defs>
+<rect x="0" y="0" width="1240" height="1054" rx="0" fill="white" stroke="none" stroke-width="1.7"/>
+<rect x="12" y="12" width="1216" height="98" rx="12" fill="#f5f0f9" stroke="#a691bb" stroke-width="1.7"/>
+<text x="35" y="54" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="28" font-weight="700" fill="#775995" text-anchor="start">OpenDirector</text>
+<text x="35" y="84" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">One project</text>
+<circle cx="262" cy="50" r="17" fill="#775995"/>
+<text x="262" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">1</text>
+<text x="291" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#223341" text-anchor="start">Desktop &amp; web</text>
+<text x="291" y="86" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">Edit directly</text>
+<circle cx="598" cy="50" r="17" fill="#775995"/>
+<text x="598" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">2</text>
+<text x="627" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#223341" text-anchor="start">AI assistant</text>
+<text x="627" y="86" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">Delegate in chat</text>
+<circle cx="918" cy="50" r="17" fill="#775995"/>
+<text x="918" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">3</text>
+<text x="947" y="57" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#223341" text-anchor="start">Command line</text>
+<text x="947" y="86" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="20" font-weight="400" fill="#486070" text-anchor="start">Automate with CLI</text>
+<path d="M278 110V146" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<path d="M620 110V146" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<path d="M971 110V146" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<rect x="12" y="147" width="1216" height="55" rx="9" fill="#fbf9fc" stroke="#aa96be" stroke-width="1.7"/>
+<text x="34" y="182" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#775995" text-anchor="start">Local Project Host</text>
+<text x="1203" y="182" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#223341" text-anchor="end">Shared commands   ·   Permissions, edit locks and version checks</text>
+<path d="M352 202V239" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<path d="M978 202V239" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<rect x="12" y="240" width="685" height="320" rx="12" fill="#eff7f3" stroke="#98bdaa" stroke-width="1.7"/>
+<text x="33" y="278" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#207d6b" text-anchor="start">(a) Creative modules</text>
+<rect x="719" y="240" width="509" height="320" rx="12" fill="#f0f6fb" stroke="#98b8d0" stroke-width="1.7"/>
+<text x="740" y="278" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#2b70a4" text-anchor="start">(b) A lighthouse shot</text>
+<rect x="31" y="296" width="314" height="74" rx="9" fill="white" stroke="#85b5a5" stroke-width="1.7"/>
+<g transform="translate(42 306) scale(0.59)" stroke-linecap="round">
 <g transform="scale(.91)">
-<rect x="10" y="11" width="113" height="65" fill="#97afff" rx="6" stroke="none" stroke-width="2"/>
-<rect x="18" y="19" width="113" height="65" fill="#d2e2ff" rx="6" stroke="none" stroke-width="2"/>
+<rect x="10" y="11" width="113" height="65" fill="#97afff" rx="6" stroke="none" stroke-width="2" />
+<rect x="18" y="19" width="113" height="65" fill="#d2e2ff" rx="6" stroke="none" stroke-width="2" />
 <g transform="translate(28 28) scale(0.55)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
 </g>
 </g>
-<text x="201" y="452" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">Asset library</text>
-<text x="201" y="485" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#c8dcf6">Import &amp; reuse</text>
-<rect x="386" y="397" width="328" height="125" fill="#203958" rx="15" stroke="none" stroke-width="2"/>
-<g transform="translate(396 414)" stroke-linecap="round">
+<text x="132" y="327" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#207d6b" text-anchor="start">Asset library</text>
+<text x="132" y="353" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#486070" text-anchor="start">Import &amp; reuse</text>
+<rect x="364" y="296" width="314" height="74" rx="9" fill="white" stroke="#85b5a5" stroke-width="1.7"/>
+<g transform="translate(375 306) scale(0.59)" stroke-linecap="round">
 <g transform="scale(.91)">
-<path d="M64 34C88 34 64 68 91 68" stroke="#60e6c1" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M64 34C88 34 64 68 91 68" stroke="#60e6c1" stroke-width="3" fill="none" stroke-linejoin="round" />
 <g transform="translate(0 11) scale(0.35)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
 <g transform="translate(83 46) scale(0.35)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
-<circle cx="118" cy="67" r="12" fill="#112641"/>
-<path d="M115 61l9 6 -9 6Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round"/>
-<circle cx="70" cy="34" r="4" fill="#60e6c1"/>
-<circle cx="83" cy="68" r="4" fill="#60e6c1"/>
+<circle cx="118" cy="67" r="12" fill="#112641" />
+<path d="M115 61l9 6 -9 6Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round" />
+<circle cx="70" cy="34" r="4" fill="#60e6c1" />
+<circle cx="83" cy="68" r="4" fill="#60e6c1" />
 </g>
 </g>
-<text x="543" y="452" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">Canvas</text>
-<text x="543" y="485" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#c8dcf6">Generate clips</text>
-<rect x="728" y="397" width="328" height="125" fill="#203958" rx="15" stroke="none" stroke-width="2"/>
-<g transform="translate(738 414)" stroke-linecap="round">
+<text x="465" y="327" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#207d6b" text-anchor="start">Canvas</text>
+<text x="465" y="353" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#486070" text-anchor="start">Generate clips</text>
+<rect x="31" y="381" width="314" height="74" rx="9" fill="white" stroke="#85b5a5" stroke-width="1.7"/>
+<g transform="translate(42 391) scale(0.59)" stroke-linecap="round">
 <g transform="scale(.91)">
 <g transform="translate(9 12) scale(0.63)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
-<rect x="8" y="10" width="10" height="80" fill="#ffd28a" rx="3" stroke="none" stroke-width="2"/>
-<path d="M13 44v12" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<rect x="126" y="10" width="10" height="80" fill="#ffd28a" rx="3" stroke="none" stroke-width="2"/>
-<path d="M131 44v12" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M12 11H132M12 89H132" stroke="#ffd28a" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 4V97" stroke="white" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="8" y="10" width="10" height="80" fill="#ffd28a" rx="3" stroke="none" stroke-width="2" />
+<path d="M13 44v12" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+<rect x="126" y="10" width="10" height="80" fill="#ffd28a" rx="3" stroke="none" stroke-width="2" />
+<path d="M131 44v12" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M12 11H132M12 89H132" stroke="#ffd28a" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 4V97" stroke="white" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
 </g>
-<text x="885" y="452" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">Media tools</text>
-<text x="885" y="485" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#c8dcf6">Trim &amp; compress</text>
-<rect x="44" y="536" width="328" height="125" fill="#203958" rx="15" stroke="none" stroke-width="2"/>
-<g transform="translate(54 553)" stroke-linecap="round">
+<text x="132" y="412" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#207d6b" text-anchor="start">Media tools</text>
+<text x="132" y="438" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#486070" text-anchor="start">Trim &amp; compress</text>
+<rect x="364" y="381" width="314" height="74" rx="9" fill="white" stroke="#85b5a5" stroke-width="1.7"/>
+<g transform="translate(375 391) scale(0.59)" stroke-linecap="round">
 <g transform="scale(.91)">
-<path d="M8 78C43 78 52 22 88 22H139" stroke="#9482ff" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M10 72l6 6 -6 6 -6-6Z" stroke="white" stroke-width="1" fill="#927cff" stroke-linejoin="round"/>
-<path d="M48 49l6 6 -6 6 -6-6Z" stroke="white" stroke-width="1" fill="#927cff" stroke-linejoin="round"/>
-<path d="M128 16l6 6 -6 6 -6-6Z" stroke="white" stroke-width="1" fill="#927cff" stroke-linejoin="round"/>
-<rect x="66" y="15" width="46" height="49" fill="#a995ff" rx="8" stroke="none" stroke-width="2"/>
+<path d="M8 78C43 78 52 22 88 22H139" stroke="#9482ff" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M10 72l6 6 -6 6 -6-6Z" stroke="white" stroke-width="1" fill="#927cff" stroke-linejoin="round" />
+<path d="M48 49l6 6 -6 6 -6-6Z" stroke="white" stroke-width="1" fill="#927cff" stroke-linejoin="round" />
+<path d="M128 16l6 6 -6 6 -6-6Z" stroke="white" stroke-width="1" fill="#927cff" stroke-linejoin="round" />
+<rect x="66" y="15" width="46" height="49" fill="#a995ff" rx="8" stroke="none" stroke-width="2" />
 <text x="89" y="51" font-family="Arial, sans-serif" text-anchor="middle" font-size="36" font-weight="700" fill="#112641">T</text>
 </g>
 </g>
-<text x="201" y="591" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">Motion Studio</text>
-<text x="201" y="624" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#c8dcf6">Edit &amp; render</text>
-<rect x="386" y="536" width="328" height="125" fill="#203958" rx="15" stroke="none" stroke-width="2"/>
-<g transform="translate(396 553)" stroke-linecap="round">
+<text x="465" y="412" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#207d6b" text-anchor="start">Motion Studio</text>
+<text x="465" y="438" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#486070" text-anchor="start">Edit &amp; render</text>
+<rect x="31" y="466" width="314" height="74" rx="9" fill="white" stroke="#85b5a5" stroke-width="1.7"/>
+<g transform="translate(42 476) scale(0.59)" stroke-linecap="round">
 <g transform="scale(.91)">
-<path d="M6 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M19 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M32 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M45 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M58 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M71 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M84 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M97 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M110 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M123 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M136 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M6 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M19 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M32 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M45 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M58 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M71 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M84 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M97 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M110 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M123 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M136 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
 <g transform="translate(4 24) scale(0.22)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
 <g transform="translate(50 24) scale(0.22)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
 <g transform="translate(96 24) scale(0.22)">
-<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2"/>
-<circle cx="55" cy="62" r="19" fill="#ffefa9"/>
-<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round"/>
-<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round"/>
-<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round"/>
-<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round"/>
-<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2"/>
-<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2"/>
-<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round"/>
-<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
-<rect x="4" y="56" width="88" height="12" fill="#60e6c1" rx="3" stroke="none" stroke-width="2"/>
-<rect x="96" y="56" width="43" height="12" fill="#b4a1ff" rx="3" stroke="none" stroke-width="2"/>
-<path d="M6 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M10 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M14 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M18 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M22 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M26 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M30 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M34 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M38 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M42 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M46 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M50 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M54 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M58 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M62 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M66 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M70 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M74 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M78 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M82 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M86 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M90 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M94 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M98 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M102 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M106 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M110 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M114 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M118 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M122 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M126 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M130 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M134 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M61 12V94" stroke="#ffbb72" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<path d="M54 7h14l-7 10Z" stroke="none" stroke-width="0" fill="#ffbb72" stroke-linejoin="round"/>
+<rect x="4" y="56" width="88" height="12" fill="#60e6c1" rx="3" stroke="none" stroke-width="2" />
+<rect x="96" y="56" width="43" height="12" fill="#b4a1ff" rx="3" stroke="none" stroke-width="2" />
+<path d="M6 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M10 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M14 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M18 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M22 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M26 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M30 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M34 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M38 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M42 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M46 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M50 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M54 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M58 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M62 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M66 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M70 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M74 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M78 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M82 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M86 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M90 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M94 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M98 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M102 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M106 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M110 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M114 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M118 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M122 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M126 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M130 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M134 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M61 12V94" stroke="#ffbb72" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M54 7h14l-7 10Z" stroke="none" stroke-width="0" fill="#ffbb72" stroke-linejoin="round" />
 </g>
 </g>
-<text x="543" y="591" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">Timeline</text>
-<text x="543" y="624" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#c8dcf6">Arrange clips</text>
-<rect x="728" y="536" width="328" height="125" fill="#203958" rx="15" stroke="none" stroke-width="2"/>
-<g transform="translate(738 553)" stroke-linecap="round">
+<text x="132" y="497" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#207d6b" text-anchor="start">Timeline</text>
+<text x="132" y="523" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#486070" text-anchor="start">Arrange clips</text>
+<rect x="364" y="466" width="314" height="74" rx="9" fill="white" stroke="#85b5a5" stroke-width="1.7"/>
+<g transform="translate(375 476) scale(0.59)" stroke-linecap="round">
 <g transform="scale(.91)">
-<rect x="5" y="9" width="133" height="23" fill="#405b80" rx="6" stroke="none" stroke-width="2"/>
-<circle cx="19" cy="20" r="5" fill="#60e6c1"/>
-<rect x="34" y="18" width="34" height="5" fill="#bfd7fb" rx="2" stroke="none" stroke-width="2"/>
-<rect x="103" y="14" width="26" height="13" fill="#60e6c1" rx="7" stroke="none" stroke-width="2"/>
-<circle cx="122" cy="20.5" r="4.5" fill="#112641"/>
-<rect x="5" y="39" width="133" height="23" fill="#405b80" rx="6" stroke="none" stroke-width="2"/>
-<circle cx="19" cy="50" r="5" fill="#b3c7ed"/>
-<rect x="34" y="48" width="46" height="5" fill="#bfd7fb" rx="2" stroke="none" stroke-width="2"/>
-<rect x="103" y="44" width="26" height="13" fill="#7790ac" rx="7" stroke="none" stroke-width="2"/>
-<circle cx="110" cy="50.5" r="4.5" fill="#112641"/>
-<rect x="5" y="69" width="133" height="23" fill="#405b80" rx="6" stroke="none" stroke-width="2"/>
-<circle cx="19" cy="80" r="5" fill="#ffc675"/>
-<rect x="34" y="78" width="58" height="5" fill="#bfd7fb" rx="2" stroke="none" stroke-width="2"/>
-<rect x="103" y="74" width="26" height="13" fill="#60e6c1" rx="7" stroke="none" stroke-width="2"/>
-<circle cx="122" cy="80.5" r="4.5" fill="#112641"/>
+<rect x="5" y="9" width="133" height="23" fill="#405b80" rx="6" stroke="none" stroke-width="2" />
+<circle cx="19" cy="20" r="5" fill="#60e6c1" />
+<rect x="34" y="18" width="34" height="5" fill="#bfd7fb" rx="2" stroke="none" stroke-width="2" />
+<rect x="103" y="14" width="26" height="13" fill="#60e6c1" rx="7" stroke="none" stroke-width="2" />
+<circle cx="122" cy="20.5" r="4.5" fill="#112641" />
+<rect x="5" y="39" width="133" height="23" fill="#405b80" rx="6" stroke="none" stroke-width="2" />
+<circle cx="19" cy="50" r="5" fill="#b3c7ed" />
+<rect x="34" y="48" width="46" height="5" fill="#bfd7fb" rx="2" stroke="none" stroke-width="2" />
+<rect x="103" y="44" width="26" height="13" fill="#7790ac" rx="7" stroke="none" stroke-width="2" />
+<circle cx="110" cy="50.5" r="4.5" fill="#112641" />
+<rect x="5" y="69" width="133" height="23" fill="#405b80" rx="6" stroke="none" stroke-width="2" />
+<circle cx="19" cy="80" r="5" fill="#ffc675" />
+<rect x="34" y="78" width="58" height="5" fill="#bfd7fb" rx="2" stroke="none" stroke-width="2" />
+<rect x="103" y="74" width="26" height="13" fill="#60e6c1" rx="7" stroke="none" stroke-width="2" />
+<circle cx="122" cy="80.5" r="4.5" fill="#112641" />
 </g>
 </g>
-<text x="885" y="591" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">Model catalog</text>
-<text x="885" y="624" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#c8dcf6">Check availability</text>
-<text x="47" y="705" font-family="Arial, sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="white">Storage and processing</text>
-<path d="M330 697H1054" stroke="#466283" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
-<rect x="44" y="727" width="328" height="121" fill="#e2eefc" rx="14" stroke="none" stroke-width="2"/>
-<g transform="translate(64 757)" stroke-linecap="round">
-<path d="M1 4h29l9 10h36v42H1Z" stroke="none" stroke-width="0" fill="#456adc" stroke-linejoin="round"/>
-<rect x="10" y="19" width="54" height="28" fill="white" rx="2" stroke="none" stroke-width="2"/>
-<path d="M0 59l7-32h74l-7 32Z" stroke="none" stroke-width="0" fill="#739aff" stroke-linejoin="round"/>
+<text x="465" y="497" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#207d6b" text-anchor="start">Model catalog</text>
+<text x="465" y="523" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="400" fill="#486070" text-anchor="start">Check availability</text>
+<rect x="741" y="296" width="201" height="105" rx="9" fill="white" stroke="#73a6cc" stroke-width="1.7"/>
+<g transform="translate(800 300) scale(0.63)" stroke-linecap="round">
+<g transform="scale(.91)">
+<rect x="10" y="11" width="113" height="65" fill="#97afff" rx="6" stroke="none" stroke-width="2" />
+<rect x="18" y="19" width="113" height="65" fill="#d2e2ff" rx="6" stroke="none" stroke-width="2" />
+<g transform="translate(28 28) scale(0.55)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
 </g>
-<text x="156" y="779" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="#112641">Local project</text>
-<text x="156" y="812" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#415772">Files &amp; edit history</text>
-<rect x="386" y="727" width="328" height="121" fill="#e2eefc" rx="14" stroke="none" stroke-width="2"/>
-<g transform="translate(406 757)" stroke-linecap="round">
-<path d="M6 25.0v10" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M14 19.0v22" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M22 9.0v42" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M30 17.0v26" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M38 2.5v55" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M46 12.0v36" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M54 19.0v22" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M62 10.0v40" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
-<path d="M70 23.0v14" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round"/>
 </g>
-<text x="498" y="779" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="#112641">Media engine</text>
-<text x="498" y="812" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#415772">FFmpeg &amp; ffprobe</text>
-<rect x="728" y="727" width="328" height="121" fill="#e2eefc" rx="14" stroke="none" stroke-width="2"/>
-<g transform="translate(748 757)" stroke-linecap="round">
-<path d="M8 31H30V9H59" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<rect x="53" y="1" width="23" height="16" fill="#3455ce" rx="4" stroke="none" stroke-width="2"/>
-<path d="M8 31H30V31H59" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<rect x="53" y="23" width="23" height="16" fill="#3455ce" rx="4" stroke="none" stroke-width="2"/>
-<path d="M8 31H30V53H59" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<rect x="53" y="45" width="23" height="16" fill="#3455ce" rx="4" stroke="none" stroke-width="2"/>
-<circle cx="9" cy="31" r="9" fill="#098775"/>
 </g>
-<text x="840" y="779" font-family="Arial, sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="#112641">Model adapters</text>
-<text x="840" y="812" font-family="Arial, sans-serif" text-anchor="start" font-size="18" font-weight="400" fill="#415772">Connect to models</text>
-<path d="M892 848V912H280" stroke="#4363da" stroke-width="3" stroke-dasharray="none" fill="none"/>
-<path d="M280 912V941" stroke="#4363da" stroke-width="3" stroke-dasharray="none"/><path d="M273 937h14l-7 11Z" fill="#4363da"/>
-<path d="M820 912V941" stroke="#4363da" stroke-width="3" stroke-dasharray="none"/><path d="M813 937h14l-7 11Z" fill="#4363da"/>
-<circle cx="820" cy="912" r="5" fill="#4363da"/>
-<text x="550" y="937" text-anchor="middle" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#4363da">Choose a model service</text>
-<rect x="20" y="948" width="520" height="290" rx="18" fill="#dce5ff"/>
-<rect x="20" y="948" width="520" height="66" rx="16" fill="#304fbe"/>
-<rect x="20" y="993" width="520" height="21" rx="0" fill="#304fbe"/>
-<rect x="40" y="963" width="41" height="15" rx="4" fill="white"/>
-<rect x="46" y="968" width="6" height="5" rx="2" fill="#304fbe"/>
-<rect x="58" y="968" width="16" height="5" rx="2" fill="#304fbe"/>
-<rect x="40" y="983" width="41" height="15" rx="4" fill="white"/>
-<rect x="46" y="988" width="6" height="5" rx="2" fill="#304fbe"/>
-<rect x="58" y="988" width="16" height="5" rx="2" fill="#304fbe"/>
-<text x="99" y="991" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">Self-hosted vLLM-Omni</text>
-<text x="40" y="1046" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#304fbe">Example models for self-hosting</text>
-<rect x="34" y="1060" width="492" height="162" rx="11" fill="white"/>
-<text x="50" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Images</text>
-<text x="126" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">MiniMax-H3-Image · MOSS-Image</text>
-<rect x="49" y="1101" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Video</text>
-<text x="126" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">MiniMax-H3 · Vidu S3</text>
-<rect x="49" y="1141" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Audio</text>
-<text x="126" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" font-weight="400" fill="#1b324f">Breeze-TTS-2 · MOSS-TTS · Qwen3-TTS · YuE2</text>
-<rect x="49" y="1181" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="50" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#304fbe">Vision</text>
-<text x="126" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">SAM 3 · Video Depth Anything</text>
-<rect x="560" y="948" width="520" height="290" rx="18" fill="#d4f2ea"/>
-<rect x="560" y="948" width="520" height="66" rx="16" fill="#007566"/>
-<rect x="560" y="993" width="520" height="21" rx="0" fill="#007566"/>
-<path d="M588 996a12 12 0 0 1 -1 -24a16 16 0 0 1 31 3a11 11 0 0 1 -1 21Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="639" y="991" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="27" font-weight="700" fill="white">Commercial cloud APIs</text>
-<text x="580" y="1046" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#007566">Connect with provider credentials</text>
-<rect x="574" y="1060" width="492" height="162" rx="11" fill="white"/>
-<text x="590" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Images</text>
-<text x="680" y="1087" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Seedream · MiniMax-H3-Image</text>
-<rect x="589" y="1101" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="590" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Video</text>
-<text x="680" y="1127" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Seedance 2.5 · Kling 4.0</text>
-<rect x="589" y="1141" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="590" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Video</text>
-<text x="680" y="1167" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">HappyWan · MAGI-2 · MiniMax-H3</text>
-<rect x="589" y="1181" width="462" height="1.5" rx="0" fill="#e2eaf3"/>
-<text x="590" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#007566">Audio</text>
-<text x="680" y="1207" text-anchor="start" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#1b324f">Seed Audio 1.5 · MiniMax TTS</text>
+<text x="841" y="386" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#2b70a4" text-anchor="middle">Attach photo</text>
+<rect x="1004" y="296" width="201" height="105" rx="9" fill="white" stroke="#73a6cc" stroke-width="1.7"/>
+<g transform="translate(1063 300) scale(0.63)" stroke-linecap="round">
+<g transform="scale(.91)">
+<path d="M64 34C88 34 64 68 91 68" stroke="#60e6c1" stroke-width="3" fill="none" stroke-linejoin="round" />
+<g transform="translate(0 11) scale(0.35)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+<g transform="translate(83 46) scale(0.35)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+<circle cx="118" cy="67" r="12" fill="#112641" />
+<path d="M115 61l9 6 -9 6Z" stroke="none" stroke-width="0" fill="white" stroke-linejoin="round" />
+<circle cx="70" cy="34" r="4" fill="#60e6c1" />
+<circle cx="83" cy="68" r="4" fill="#60e6c1" />
+</g>
+</g>
+<text x="1104" y="386" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#2b70a4" text-anchor="middle">Generate clip</text>
+<rect x="1004" y="438" width="201" height="105" rx="9" fill="white" stroke="#73a6cc" stroke-width="1.7"/>
+<g transform="translate(1063 442) scale(0.63)" stroke-linecap="round">
+<g transform="scale(.91)">
+<g transform="translate(9 12) scale(0.63)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+<rect x="8" y="10" width="10" height="80" fill="#ffd28a" rx="3" stroke="none" stroke-width="2" />
+<path d="M13 44v12" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+<rect x="126" y="10" width="10" height="80" fill="#ffd28a" rx="3" stroke="none" stroke-width="2" />
+<path d="M131 44v12" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M12 11H132M12 89H132" stroke="#ffd28a" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 4V97" stroke="white" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+</g>
+<text x="1104" y="528" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#2b70a4" text-anchor="middle">Choose a take</text>
+<rect x="741" y="438" width="201" height="105" rx="9" fill="white" stroke="#73a6cc" stroke-width="1.7"/>
+<g transform="translate(800 442) scale(0.63)" stroke-linecap="round">
+<g transform="scale(.91)">
+<path d="M6 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M19 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M32 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M45 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M58 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M71 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M84 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M97 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M110 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M123 10v3" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M136 10v6" stroke="#a6b9d5" stroke-width="2" fill="none" stroke-linejoin="round" />
+<g transform="translate(4 24) scale(0.22)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+<g transform="translate(50 24) scale(0.22)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+<g transform="translate(96 24) scale(0.22)">
+<rect x="0" y="0" width="200" height="120" fill="url(#sky)" rx="8" stroke="none" stroke-width="2" />
+<circle cx="55" cy="62" r="19" fill="#ffefa9" />
+<path d="M0 80L32 72 55 80 95 65 133 80H200V114Q200 120 194 120H6Q0 120 0 114Z" stroke="none" stroke-width="0" fill="#477db9" stroke-linejoin="round" />
+<path d="M0 91H31M52 86H79M36 95H65M10 105H44M69 111H97" stroke="#98dae2" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M76 120L111 93 132 87 167 89 200 75V114Q200 120 194 120Z" stroke="none" stroke-width="0" fill="#193858" stroke-linejoin="round" />
+<path d="M127 91L135 40H151L159 91Z" stroke="none" stroke-width="0" fill="#fffae5" stroke-linejoin="round" />
+<path d="M132 59L154 59 156 73 130 73Z" stroke="none" stroke-width="0" fill="#fa694c" stroke-linejoin="round" />
+<rect x="132" y="30" width="22" height="15" fill="#112641" rx="1" stroke="none" stroke-width="2" />
+<rect x="136" y="33" width="14" height="8" fill="#ffe393" rx="0" stroke="none" stroke-width="2" />
+<path d="M127 30L143 18 159 30Z" stroke="none" stroke-width="0" fill="#dd5039" stroke-linejoin="round" />
+<path d="M84 32q6 -2 10 4q4 -6 10 -4" stroke="#112641" stroke-width="2" fill="none" stroke-linejoin="round" />
+</g>
+<rect x="4" y="56" width="88" height="12" fill="#60e6c1" rx="3" stroke="none" stroke-width="2" />
+<rect x="96" y="56" width="43" height="12" fill="#b4a1ff" rx="3" stroke="none" stroke-width="2" />
+<path d="M6 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M10 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M14 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M18 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M22 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M26 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M30 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M34 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M38 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M42 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M46 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M50 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M54 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M58 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M62 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M66 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M70 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M74 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M78 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M82 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M86 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M90 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M94 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M98 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M102 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M106 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M110 76.0v12" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M114 79.0v6" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M118 79.5v5" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M122 77.0v10" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M126 78.5v7" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M130 74.5v15" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M134 80.0v4" stroke="#88aaff" stroke-width="2" fill="none" stroke-linejoin="round" />
+<path d="M61 12V94" stroke="#ffbb72" stroke-width="3" fill="none" stroke-linejoin="round" />
+<path d="M54 7h14l-7 10Z" stroke="none" stroke-width="0" fill="#ffbb72" stroke-linejoin="round" />
+</g>
+</g>
+<text x="841" y="528" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="21" font-weight="700" fill="#2b70a4" text-anchor="middle">Edit timeline</text>
+<path d="M942 349H1003" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M1104 401V437" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M1004 490H943" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<path d="M352 560V598" stroke="#207d6b" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m207d6b)"/>
+<path d="M978 560V598" stroke="#207d6b" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m207d6b)"/>
+<rect x="12" y="599" width="1216" height="154" rx="12" fill="#f6f3f9" stroke="#ab98be" stroke-width="1.7"/>
+<text x="33" y="637" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" font-weight="700" fill="#775995" text-anchor="start">(c) Shared project services</text>
+<rect x="32" y="654" width="376" height="81" rx="9" fill="white" stroke="#aa98bd" stroke-width="1.7"/>
+<g transform="translate(47 667) scale(0.74)" stroke-linecap="round">
+<path d="M1 4h29l9 10h36v42H1Z" stroke="none" stroke-width="0" fill="#456adc" stroke-linejoin="round" />
+<rect x="10" y="19" width="54" height="28" fill="white" rx="2" stroke="none" stroke-width="2" />
+<path d="M0 59l7-32h74l-7 32Z" stroke="none" stroke-width="0" fill="#739aff" stroke-linejoin="round" />
+</g>
+<text x="147" y="688" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="22" font-weight="700" fill="#775995" text-anchor="start">Local project</text>
+<text x="147" y="716" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="start">Files &amp; edit history</text>
+<rect x="432" y="654" width="376" height="81" rx="9" fill="white" stroke="#aa98bd" stroke-width="1.7"/>
+<g transform="translate(447 667) scale(0.74)" stroke-linecap="round">
+<path d="M6 25.0v10" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M14 19.0v22" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M22 9.0v42" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M30 17.0v26" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M38 2.5v55" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M46 12.0v36" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M54 19.0v22" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M62 10.0v40" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+<path d="M70 23.0v14" stroke="#2a69cc" stroke-width="5" fill="none" stroke-linejoin="round" />
+</g>
+<text x="547" y="688" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="22" font-weight="700" fill="#775995" text-anchor="start">Media engine</text>
+<text x="547" y="716" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="start">FFmpeg &amp; ffprobe</text>
+<rect x="832" y="654" width="376" height="81" rx="9" fill="white" stroke="#aa98bd" stroke-width="1.7"/>
+<g transform="translate(847 667) scale(0.74)" stroke-linecap="round">
+<path d="M8 31H30V9H59" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round" />
+<rect x="53" y="1" width="23" height="16" fill="#3455ce" rx="4" stroke="none" stroke-width="2" />
+<path d="M8 31H30V31H59" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round" />
+<rect x="53" y="23" width="23" height="16" fill="#3455ce" rx="4" stroke="none" stroke-width="2" />
+<path d="M8 31H30V53H59" stroke="#3455ce" stroke-width="3" fill="none" stroke-linejoin="round" />
+<rect x="53" y="45" width="23" height="16" fill="#3455ce" rx="4" stroke="none" stroke-width="2" />
+<circle cx="9" cy="31" r="9" fill="#098775" />
+</g>
+<text x="947" y="688" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="22" font-weight="700" fill="#775995" text-anchor="start">Model adapters</text>
+<text x="947" y="716" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#486070" text-anchor="start">Connect to models</text>
+<path d="M1020 735V779H308V800" stroke="#b3621b" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#mb3621b)"/>
+<path d="M932 779V800" stroke="#b3621b" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#mb3621b)"/>
+<text x="620" y="771" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="18" font-weight="700" fill="#b3621b" text-anchor="middle">Choose a model service</text>
+<rect x="12" y="801" width="596" height="201" rx="12" fill="#f0f8f4" stroke="#207d6b" stroke-width="1.7"/>
+<text x="33" y="834" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#207d6b" text-anchor="start">Self-hosted vLLM-Omni</text>
+<rect x="29" y="849" width="562" height="138" rx="9" fill="white" stroke="#b6d4c9" stroke-width="1.7"/>
+<text x="42" y="875" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#207d6b" text-anchor="start">Images</text>
+<text x="132" y="875" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">MiniMax-H3-Image · MOSS-Image</text>
+<text x="42" y="908" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#207d6b" text-anchor="start">Video</text>
+<text x="132" y="908" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">MiniMax-H3 · Vidu S3</text>
+<text x="42" y="941" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#207d6b" text-anchor="start">Audio</text>
+<text x="132" y="941" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">Breeze-TTS-2 · MOSS-TTS · Qwen3-TTS · YuE2</text>
+<text x="42" y="974" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#207d6b" text-anchor="start">Vision</text>
+<text x="132" y="974" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">SAM 3 · Video Depth Anything</text>
+<rect x="632" y="801" width="596" height="201" rx="12" fill="#f1f7fb" stroke="#2b70a4" stroke-width="1.7"/>
+<text x="653" y="834" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="24" font-weight="700" fill="#2b70a4" text-anchor="start">Commercial cloud APIs</text>
+<rect x="649" y="849" width="562" height="138" rx="9" fill="white" stroke="#bdd3e4" stroke-width="1.7"/>
+<text x="662" y="875" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#2b70a4" text-anchor="start">Images</text>
+<text x="752" y="875" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">Seedream · MiniMax-H3-Image</text>
+<text x="662" y="908" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#2b70a4" text-anchor="start">Video</text>
+<text x="752" y="908" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">Seedance 2.5 · Kling 4.0</text>
+<text x="662" y="941" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#2b70a4" text-anchor="start">Video</text>
+<text x="752" y="941" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">HappyWan · MAGI-2 · MiniMax-H3</text>
+<text x="662" y="974" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#2b70a4" text-anchor="start">Audio</text>
+<text x="752" y="974" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="400" fill="#223341" text-anchor="start">Seed Audio 1.5 · MiniMax TTS</text>
+<path d="M45 1030h53" stroke="#775995" fill="none" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round" marker-end="url(#m775995)"/>
+<text x="113" y="1037" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#223341" text-anchor="start">Command</text>
+<path d="M342 1030h53" stroke="#2b70a4" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m2b70a4)"/>
+<text x="410" y="1037" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#223341" text-anchor="start">Editing step</text>
+<path d="M639 1030h53" stroke="#207d6b" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#m207d6b)"/>
+<text x="707" y="1037" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#223341" text-anchor="start">Use shared services</text>
+<path d="M936 1030h53" stroke="#b3621b" fill="none" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#mb3621b)"/>
+<text x="1004" y="1037" font-family="Arial,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="19" font-weight="700" fill="#223341" text-anchor="start">Model request</text>
 </svg>
