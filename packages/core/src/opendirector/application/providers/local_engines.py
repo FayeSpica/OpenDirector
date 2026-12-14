@@ -158,7 +158,10 @@ class OmniEngine:
         return [
             Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
                    engine='vllm-omni', backend='metal', capabilities=(item['operation'],),
-                   actions=('deploy', 'start', 'stop', 'restart', 'remove'),
+                   setup=item.get('setup', 'standard'),
+                   actions=('deploy', 'start', 'stop', 'restart', 'remove')
+                   if item.get('setup') != 'prepared' or self.service.backend.prepared_available(item)
+                   else ('stop', 'remove'),
                    requirement='macOS 15+ · Apple Silicon · Python 3.12',
                    platform_supported=self.service.device['supported'], download_bytes=item['downloadBytes'],
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),

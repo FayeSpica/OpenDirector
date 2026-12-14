@@ -68,6 +68,10 @@ Connect a self-hosted vLLM-Omni service or use commercial cloud APIs for Seedanc
 
 Deploy [MiniMax H3 Lite locally](https://thinkflowlab.github.io/OpenDirector/en/guides/local-minimax-h3/) from **Settings → Model connections → Local models** on Windows x64 with an NVIDIA GPU and at least 8 GB of VRAM.
 
+On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B**. This experimental recipe uses a trusted, preinstalled Python 3.12 environment. In the local inference directory (default `~/.opendirector/.opendirector/local-inference`), prepare `runtimes/yue2-3b/bin/python` with YuE2-capable vLLM-Omni and vLLM-Metal installed. Copy the Metal `yue2_mps.yaml` to `runtimes/yue2-3b/deploy.yaml`.
+
+Cache `m-a-p/YuE2-3B` and `m-a-p/YuE2-Vae` in the Hugging Face Hub cache using the pinned revisions and required files in the [recipe](packages/core/src/opendirector/domain/local-model-recipes.json). Refresh Local models to enable setup. Stopping or removing the deployment preserves the prepared files.
+
 You and your agent work on the same editable project. Switch between **Chat** and **Canvas**, or let any local agent that can run shell commands use the [`opendirector` CLI](docs/guides/cli.md) to work on that project.
 
 ## Architecture
