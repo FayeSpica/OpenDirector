@@ -97,6 +97,7 @@ export interface ModelConfig {
     | "minimax_video_v2"
     | "happywan_video"
     | "kling_video"
+    | "runninghub"
     | "bigmodel_video"
     | "vllm_omni"
     | "vllm_omni_segmentation"
@@ -715,6 +716,11 @@ export function backendBlocker(
   if (dubbing && !settings.targetLanguage)
     return tNow("generation.issue.audioTaskTarget");
   const references = backendReferences(settings, [...incoming, ...pinned], config);
+  if (
+    config.protocol === "runninghub" &&
+    !settings.firstFrameNodeId && !settings.lastFrameNodeId &&
+    incoming.some((node) => node.data.kind === "image")
+  ) return tNow("generation.runninghub.chooseFrame");
   const connectedVideo = references.some(
     (ref) => ref.node.data.kind === "video",
   );

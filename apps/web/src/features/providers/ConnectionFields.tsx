@@ -17,6 +17,7 @@ const protocolLabels: Record<string, MessageKey> = {
   vllm_omni: "models.protocolOption.videos",
   minimax_video_v2: "models.protocolOption.minimaxVideo",
   happywan_video: "models.protocolOption.happywanVideo",
+  runninghub: "models.protocolOption.runninghub",
   kling_video: "models.protocolOption.klingVideo",
   higgsfield_open: "models.protocolOption.higgsfieldOpen",
   opendev_magi: "models.protocolOption.opendevMagi",
