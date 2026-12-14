@@ -68,6 +68,8 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 在配有 NVIDIA 显卡（至少 8 GB 显存）的 Windows x64 设备上，可以从 **设置 → 模型接入 → 本地模型**[部署 MiniMax H3 轻量版](https://thinkflowlab.github.io/OpenDirector/zh-cn/guides/local-minimax-h3/)。
 
+在 Apple Silicon Mac 上，从**设置 → 模型接入 → 本地模型 → 音频**选择 **YuE2-3B** 生成音乐。此实验配方使用预装环境。启动 OpenDirector 前，将 `OPENDIRECTOR_YUE2_HOME` 设为包含 `bin/python`（已安装 vLLM-Omni）、`metal/vllm_metal`（包含 `pytorch_backend/deploy/yue2_mps.yaml`）、`YuE2-3B` 和 `YuE2-Vae` 的绝对目录。两个模型目录均需包含配置和权重，主模型还需 `qwen.tiktoken`。停止或移除部署会保留这些文件。
+
 你和 Agent 共用一个可编辑的工程。你可以随时切换**对话**和**画布**。任何能运行本机命令的 Agent 都可以调用 [`opendirector` CLI](docs/guides/cli.md)，继续操作这个工程。
 
 ## 架构

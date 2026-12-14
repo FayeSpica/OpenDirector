@@ -140,6 +140,19 @@
         "--max-num-seqs",
         "1"
       ]
+    },
+    {
+      "id": "yue2-3b",
+      "name": "YuE2-3B",
+      "modelId": "m-a-p/YuE2-3B",
+      "kind": "audio",
+      "operation": "music",
+      "setup": "prepared",
+      "downloadBytes": 7791954360,
+      "experimental": true,
+      "referenceAudio": false,
+      "dependencies": [{"modelId": "m-a-p/YuE2-Vae"}],
+      "args": ["--omni"]
     }
   ]
 }

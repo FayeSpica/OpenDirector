@@ -87,6 +87,8 @@ class LocalInferenceBackend:
         self.root = Path(os.environ.get('OPENDIRECTOR_LOCAL_MODELS_ROOT',
                                        Path(repository) / '.opendirector' / 'local-inference'))
         self.runtime = self.root / 'runtime'
+        home = os.environ.get('OPENDIRECTOR_YUE2_HOME')
+        self.prepared_home = Path(home) if home and Path(home).is_absolute() else None
         self.hf_home = Path(os.environ.get('HF_HOME') or
                             Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'huggingface').expanduser().absolute()
         self.cache = Path(os.environ.get('HF_HUB_CACHE') or self.hf_home / 'hub').expanduser().absolute()
@@ -282,10 +284,24 @@ class LocalInferenceBackend:
         except OSError:
             return 'missing'
 
+    def prepared_snapshot(self, recipe):
+        home = self.prepared_home
+        if recipe['id'] != 'yue2-3b' or not home:
+            raise local_error('local_model_runtime')
+        required = ('bin/python', 'metal/vllm_metal/pytorch_backend/deploy/yue2_mps.yaml',
+                    'YuE2-3B/config.json', 'YuE2-3B/qwen.tiktoken', 'YuE2-3B/model.safetensors',
+                    'YuE2-Vae/config.json', 'YuE2-Vae/model.safetensors')
+        if not all((home / name).is_file() for name in required):
+            raise local_error('local_model_runtime')
+        return home / 'YuE2-3B'
+
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
         snapshot = Path(snapshot)
         expected = self.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / snapshot.name
+        prepared = recipe.get('setup') == 'prepared'
+        if prepared:
+            expected = self.prepared_snapshot(recipe)
         if snapshot.resolve() != expected.resolve() or not snapshot.is_dir():
             raise local_error('local_model_download')
         env = self.environment()
@@ -297,7 +313,7 @@ class LocalInferenceBackend:
             index = args.index('--hf-overrides')
             overrides.update(json.loads(args[index + 1]))
             del args[index:index + 2]
-        for dependency in recipe.get('dependencies', []):
+        for dependency in (() if prepared else recipe.get('dependencies', [])):
             path = self.cache / ('models--' + dependency['modelId'].replace('/', '--')) / 'snapshots' / dependency['revision']
             if not path.is_dir():
                 raise local_error('local_model_download')
@@ -309,7 +325,16 @@ class LocalInferenceBackend:
             port = reservation.getsockname()[1]
         image_adapter = None
         entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
-        if recipe['id'] == 'qwen3-asr-0.6b':
+        python = self.python
+        flags = ['-I', '-B']
+        if prepared:
+            home = expected.parent
+            python = home / 'bin/python'
+            flags = ['-P', '-B', '-s']
+            env.update(YUE2_VAE=str(home / 'YuE2-Vae'), PYTHONPATH=str(home / 'metal'),
+                       PATH=str(home / 'bin') + os.pathsep + env.get('PATH', ''), VLLM_NO_USAGE_STATS='1')
+            args.extend(['--deploy-config', str(home / 'metal/vllm_metal/pytorch_backend/deploy/yue2_mps.yaml')])
+        elif recipe['id'] == 'qwen3-asr-0.6b':
             env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
             entrypoint = ['-m', 'vllm.entrypoints.cli.main']
         elif recipe['id'] == 'moss-transcribe-diarize':
@@ -325,12 +350,12 @@ class LocalInferenceBackend:
                 entrypoint = [str(WORKER.parent / 'local_moss_image' / 'serve.py'),
                               str(path.absolute()), adapter['sha256']]
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
-        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
+        arguments = [str(python), *flags, *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
         log_path.chmod(0o600)
-        process = await asyncio.create_subprocess_exec(str(self.python), '-I', '-B', str(WORKER), 'serve', *arguments,
+        process = await asyncio.create_subprocess_exec(str(python), '-I', '-B', str(WORKER), 'serve', *arguments,
             env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=log, start_new_session=True)
         try:
             value = json.loads(await asyncio.wait_for(process.stdout.readline(), 10))

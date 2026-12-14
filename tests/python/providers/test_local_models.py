@@ -599,6 +599,29 @@ def test_controls_keep_local_request_protection_and_reject_untrusted_arguments(t
         assert client.post('/api/local-models', json={'recipeId': 'moss-image-base', 'command': 'arbitrary'}).status_code == 422
 
 
+def test_music_missing_weights_does_not_register_or_break_shared_runtime(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENDIRECTOR_YUE2_HOME', str(tmp_path))
+    with application(tmp_path) as (client, service, backend):
+        response = client.post('/api/local-models', json={'recipeId': 'yue2-3b'})
+        failed = wait_state(client, response.json()['id'], 'failed')
+        assert failed['errorCode'] == 'local_model_runtime'
+        assert not failed['installed'] and not backend.launched and not backend.downloads
+        assert service.runtime_state == 'not_installed'
+        assert client.get('/api/model-configs').json() == []
+
+
+def test_prepared_music_registers_without_shared_runtime_or_download(tmp_path, monkeypatch):
+    with application(tmp_path) as (client, service, backend):
+        monkeypatch.setattr(backend, 'prepared_home', tmp_path)
+        monkeypatch.setattr(backend, 'prepared_snapshot', lambda recipe: tmp_path / 'YuE2-3B')
+        record = deploy(client, 'yue2-3b')
+        config = next(c for c in client.get('/api/model-configs').json() if c['id'] == record['configId'])
+        assert config['protocol'] == 'vllm_omni_music'
+        assert config['inputRules']['profile'] == 'vllm-omni-music'
+        assert config['localDeployment']['operation'] == 'music'
+        assert not backend.prepare_calls and not backend.downloads
+
+
 def test_asr_is_registered_as_transcription_not_speech_generation(tmp_path):
     with application(tmp_path) as (client, _, _):
         moss = deploy(client, 'moss-transcribe-diarize')
@@ -666,13 +689,17 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 6
+        assert len(models) == 7
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
+        music = recipes['yue2-3b']
+        assert music['capabilities'] == ['music']
+        assert music['platformSupported'] is omni_supported
+        assert music['dependencies'] == ['m-a-p/YuE2-Vae']
         qwen = recipes['qwen3-asr-0.6b']
         assert qwen['platformSupported'] is omni_supported
         assert qwen['capabilities'] == ['asr']
