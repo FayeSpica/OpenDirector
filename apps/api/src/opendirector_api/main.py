@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
 
@@ -32,7 +32,7 @@ from opendirector.application.media_tools.creation_tool_assets import CreationTo
 from opendirector.infrastructure.local_projects import LocalProjects, is_transient_sqlite_error
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
-from opendirector.infrastructure.local_inference import LocalInferenceBackend
+from opendirector.infrastructure.cuda_inference import inference_backend
 from opendirector.integrations.chat_completions import ChatCompletions
 from opendirector_api.creation import creation_routes, preview_until_disconnect
 from opendirector_api.agent import agent_routes
@@ -41,6 +41,7 @@ from opendirector_api.library import library_routes
 from opendirector_api.voices import voice_routes
 from opendirector_api.local_h3 import local_h3_routes
 from opendirector.local_h3.manager import LocalH3Manager
+from opendirector_api.lan import LanAccess
 from opendirector_api.local_models import local_model_routes
 from opendirector_api.updates import update_routes
 from opendirector_api.examples import router as example_routes
@@ -65,7 +66,7 @@ def model_options(value: ModelBatchInput):
 
 
 def create_app(store: LocalProjects | None = None, chat_provider=None, generation_provider=None, capability_probe=None,
-               *, local_inference_backend=None, desktop_updates=None) -> FastAPI:
+               *, local_inference_backend=None, desktop_updates=None, lan_access: LanAccess | None = None) -> FastAPI:
     configure_runtime()
     repository = data_root()
     if store is None:
@@ -96,7 +97,8 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
         return (bool(creation_generation.accepting) or bool(creation_tools.accepting)
                 or any(not job.future.done() and job.model_config_id == config_id for job in creation_generation.jobs.values())
                 or any(config_id in ids for ids in creation_tools.model_jobs.values()))
-    local_models = LocalModels(model_configs, local_inference_backend or LocalInferenceBackend(store.repository), busy=local_model_busy)
+    backend = local_inference_backend or inference_backend(store.repository)
+    local_models = LocalModels(model_configs, backend, catalog=getattr(backend, 'catalog', None), busy=local_model_busy)
 
     comfy = ComfyEngine(local_h3, local_models)
     engines = LocalEngines(comfy, OmniEngine(local_models))
@@ -256,8 +258,12 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
+        if lan_access is not None:
+            rejection = lan_access.reject(request)
+            if rejection is not None:
+                return rejection
         if request.url.path.startswith("/api/"):
-            if request.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}:
+            if lan_access is None and request.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}:
                 chinese = "仅允许本机访问项目服务。"
                 return JSONResponse(
                     {
@@ -268,7 +274,7 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                     status_code=403,
                 )
             origin = request.headers.get("origin")
-            if origin and urlparse(origin).hostname not in {"localhost", "127.0.0.1", "::1"}:
+            if lan_access is None and origin and urlparse(origin).hostname not in {"localhost", "127.0.0.1", "::1"}:
                 chinese = "不允许来自其他站点的文件访问。"
                 return JSONResponse(
                     {
@@ -294,7 +300,12 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
                     },
                     status_code=403,
                 )
-        return await call_next(request)
+        response = await call_next(request)
+        if lan_access is not None:
+            response.headers['X-Frame-Options'] = 'DENY'
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
 
     @app.get("/api/health")
     def health():
@@ -461,15 +472,22 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
 
             app.mount("/fonts", _CorsFontStaticFiles(directory=font_root), name="fonts")
 
+        def workspace_page():
+            path = dist / "index.html"
+            if lan_access is None:
+                return FileResponse(path)
+            html = path.read_text(encoding="utf-8")
+            return HTMLResponse(html.replace("<head>", '<head><meta name="opendirector-host" content="lan">', 1))
+
         @app.get("/")
         def index():
-            return FileResponse(dist / "index.html")
+            return workspace_page()
 
         # The canvas restores its project from these client-side addresses.
         @app.get("/projects/{path}")
         @app.get("/ai-canvas/{path:path}")
         @app.get("/ai-tool/{path:path}")
         def canvas_route(path: str):
-            return FileResponse(dist / "index.html")
+            return workspace_page()
 
     return app

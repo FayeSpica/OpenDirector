@@ -295,6 +295,21 @@ OPENDIRECTOR_VISUAL_GATE=all python -m pytest tests/test_agent_visual_gate.py -k
 
 Replace `all` with comma-separated runtime IDs to select a subset. Bundled reads `OPENDIRECTOR_VISUAL_GATE_URL`, `OPENDIRECTOR_VISUAL_GATE_MODEL` and the optional `OPENDIRECTOR_VISUAL_GATE_KEY` from the environment. Other runtimes use their configured native accounts and models, with `OPENDIRECTOR_VISUAL_GATE_<RUNTIME>_MODEL` available as an override. JiuwenSwarm vision models can declare `supports_vision: true` in the native `model_client_config`.
 
+<a id="metal-linux-coverage"></a>
+## Metal 与 Linux 模型覆盖 / Metal and Linux model coverage
+
+默认在同一 PR 内交付新增的 Metal 模型及其 Linux CUDA 实现。按模型 ID、媒体类型、操作和参考音频能力检查单向包含关系。Linux 可以独有模型，配方 ID、权重布局、显存策略和启动参数可以不同。仅在 Linux 显示不可用的 Metal 卡片不算支持。
+
+Ship new Metal models and their Linux CUDA implementations in the same PR by default. Compare model IDs, media kinds, operations and reference audio in one direction. Linux can have additional models and different recipe IDs, storage layouts, memory strategies and launch arguments. A disabled Metal listing on Linux does not count.
+
+```sh
+python -m pytest -q tests/python/providers/test_local_models.py tests/python/providers/test_local_hardware.py
+```
+
+补充与操作对应的请求和输出测试。两端分别记录实际启动、就绪、一次真实请求、可解码媒体或转录结果、停止与重启。记录输入、模型版本和硬件。没有对应硬件时标明验证缺口，模拟启动不能替代真实推理。
+
+Add request and output tests for the operation. On each platform record startup, readiness, a real request, decodable media or transcription, stop and restart. Include the input, model revision and hardware. Disclose unavailable hardware. A mocked launch only checks command construction.
+
 ## 按风险选择验证
 
 能力与提示修改还需检查实际页面和发送内容：共同失败原因只呈现一次，提示说明用户能够采取的操作，调研记录和测试配置不进入产品文案。分别查看中英文页面的正常、未知、过期、暂停和失败状态。按最终请求统计素材，确认超量输入零新增任务、零生成请求；默认参数与服务允许范围、工具来源与模型输入分别核对。

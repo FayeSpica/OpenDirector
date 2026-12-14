@@ -141,6 +141,7 @@ class LocalEngines:
 class OmniEngine:
     def __init__(self, service: LocalModels) -> None:
         self.service = service
+        self.other_platform_recipes = getattr(service.backend, 'other_platform_recipes', ())
 
     @property
     def catalog_revision(self) -> int:
@@ -157,19 +158,20 @@ class OmniEngine:
     def recipes(self) -> list[Recipe]:
         return [
             Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
-                   engine='vllm-omni', backend='metal', capabilities=(item['operation'],),
-                   setup=item.get('setup', 'standard'),
+                   engine='vllm-omni', backend=item.get('backend', 'metal'), capabilities=(item['operation'],),
                    actions=('deploy', 'start', 'stop', 'restart', 'remove')
                    if item.get('setup') != 'prepared' or self.service.backend.prepared_available(item)
                    else ('stop', 'remove'),
-                   requirement='macOS 15+ · Apple Silicon · Python 3.12',
-                   platform_supported=self.service.device['supported'], download_bytes=item['downloadBytes'],
+                   requirement=item.get('requirement', 'macOS 15+ · Apple Silicon · Python 3.12'),
+                   setup=item.get('setup', 'standard'),
+                   platform_supported=item['id'] in self.service.recipes and self.service.device['supported'],
+                   download_bytes=item['downloadBytes'],
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
                    acceleration=self.service.backend.acceleration(
                        item['id'], item['optionalAdapter']['file'], item['optionalAdapter']['bytes']
-                   ) if 'optionalAdapter' in item else None,
+                   ) if 'optionalAdapter' in item and item['id'] in self.service.recipes else None,
                    experimental=item['experimental'], reference_audio=item['referenceAudio'])
-            for item in self.service.recipes.values()
+            for item in (*self.service.recipes.values(), *self.other_platform_recipes)
         ]
 
     async def deployment(self, recipe_id: str) -> dict[str, object] | None:

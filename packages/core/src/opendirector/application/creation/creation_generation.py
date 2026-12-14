@@ -247,6 +247,8 @@ class CreationGeneration(GenerationRuntime):
             if input_rules(config)['profile'] == 'vllm-omni-moss-image':
                 if adapter := config.get('imageAdapter'):
                     params.update(adapter['sampling'], imageAdapterId=adapter['id'])
+                elif config['modelId'] == 'moss-image-sft-8step':
+                    params.update(num_inference_steps=8, guidance_scale=1.0, flow_shift=5.0)
                 else:
                     params.update(num_inference_steps=50, guidance_scale=3.0, flow_shift=5.0)
             if input_rules(config)['profile'] == 'openai-gpt-image' and spec.parameters.quality != 'auto':

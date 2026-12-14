@@ -1,6 +1,7 @@
 """Install the managed ComfyUI runtime and its ModelScope weights."""
 from __future__ import annotations
 
+from functools import cached_property
 import json
 import os
 import platform
@@ -16,7 +17,8 @@ import httpx
 
 from opendirector.local_h3 import catalog, modelscope
 from opendirector.local_h3.errors import LocalH3Error
-from opendirector.local_hardware import disk_free_bytes
+from opendirector.local_model_paths import huggingface_paths
+from opendirector.local_h3.hardware import installation_space
 
 TORCH_VERSION = '2.13.0+cu130'
 TORCHVISION_VERSION = '0.28.0+cu130'
@@ -34,8 +36,15 @@ class Layout:
     def venv(self) -> Path: return self.root / 'runtime' / 'venv'
     @property
     def python(self) -> Path: return self.venv / 'Scripts' / 'python.exe'
-    @property
-    def models(self) -> Path: return self.root / 'models'
+
+    @cached_property
+    def models(self) -> Path:
+        current = self.root / 'models'
+        if current.is_dir() and any(current.iterdir()):
+            return current
+        _, hub = huggingface_paths()
+        return hub
+
     @property
     def outputs(self) -> Path: return self.root / 'outputs'
     @property
@@ -332,12 +341,6 @@ class Installer:
                         (layout.models / artifact.path).unlink(missing_ok=True)
             enabled = remaining
         self._write_enabled(enabled)
-        for folder in ('diffusion_models', 'text_encoders', 'vae', 'loras'):
-            path = layout.models / folder
-            try:
-                path.rmdir()
-            except OSError:
-                pass
         return self.status()
 
     def install(self, *, accept_license: bool, capabilities=None, reference: bool = False,
@@ -347,7 +350,8 @@ class Installer:
         if not accept_license:
             raise LocalH3Error('local_h3_license')
         needed = catalog.artifact_bytes(self.model_files(capabilities, reference)) + catalog.EXTRA_BYTES
-        if disk_free_bytes(self.layout.root) < needed:
+        free, needed = installation_space(self.layout.root, self.layout.models, needed)
+        if free < needed:
             raise LocalH3Error('local_h3_space', needed=f'{needed / 1024 ** 3:.0f}')
         self.layout.ensure()
         state = _read_json(self.layout.state)

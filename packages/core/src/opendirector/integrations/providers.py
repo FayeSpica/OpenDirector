@@ -71,7 +71,7 @@ class GenerationProviders(VolcengineGeneration):
         self.moss_image = MossImages(transport, poll_interval)
         self.bigmodel_image = BigModelImages(transport, poll_interval)
         self.moss_speech = MossSpeech(transport, poll_interval)
-        self.minimax_speech = MinimaxSpeech(transport, poll_interval)
+        self.minimax_speech = MinimaxSpeech(transport, poll_interval, retry_delays)
         self.zhipu_speech = ZhipuSpeech(transport, poll_interval)
 
     def _profile_adapter(self, config):

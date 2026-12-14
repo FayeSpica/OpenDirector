@@ -74,6 +74,8 @@ export interface LocalModelsSnapshot {
     platform: string;
     arch: string;
     memoryBytes: number | null;
+    gpuName?: string;
+    vramBytes?: number;
     runtimeFreeBytes: number;
     weightsFreeBytes: number;
   };

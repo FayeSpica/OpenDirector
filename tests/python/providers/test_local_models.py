@@ -22,6 +22,7 @@ from opendirector.application.providers.local_engines import LocalAction
 from opendirector.domain.providers.local_catalog import Recipe, model_library
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
+from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.integrations.providers import GenerationProviders
@@ -169,9 +170,13 @@ def test_moss_profile_comes_from_running_service_only(tmp_path, moss_recipe):
 
 
 @pytest.mark.parametrize('voice', [None, 'narrator'])
-def test_breeze_deployment_sends_voice_without_inline_reference(tmp_path, voice):
-    with application(tmp_path) as (client, service, _):
-        deployment = deploy(client, 'breeze-tts-2')
+@pytest.mark.parametrize('recipe', ['breeze-tts-2', 'breeze-tts-2-cuda'])
+def test_breeze_deployment_sends_voice_without_inline_reference(tmp_path, voice, recipe):
+    backend = FakeBackend(tmp_path)
+    if recipe == 'breeze-tts-2-cuda':
+        backend.catalog = CudaInferenceBackend.catalog
+    with application(tmp_path, backend) as (client, service, _):
+        deployment = deploy(client, recipe)
         config = service.configs.resolve(deployment['configId'], 'audio', require_running=True)
         rules = client.get('/api/model-configs').json()[0]['inputRules']['voiceLibrary']
         assert rules['requiresTranscript'] and rules['supportsUploadedVoices']
@@ -1263,3 +1268,41 @@ def test_moss_missing_adapter_rejects_acceleration(tmp_path, moss_recipe):
         route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
         assert client.post(route, json={'action': 'deploy', 'accelerated': True}).status_code == 422
         assert not backend.launched
+
+
+def test_cuda_catalog_keeps_metal_visible_without_authorizing_metal(tmp_path, monkeypatch):
+    from opendirector.infrastructure.cuda_inference import MODEL
+    from opendirector import local_hardware
+
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    with application(tmp_path, backend) as (client, service, _):
+        service.device.update(platform='Linux', arch='x86_64', supported=True)
+        models = client.get('/api/local-models/catalog').json()['models']
+        assert client.get('/api/local-models/inventory').json()['models'] == models
+        assert client.get('/api/local-models?library=true').json()['library'] == models
+        metal = [r for model in models for r in model['recipes'] if r['backend'] == 'metal']
+        assert {r['id'] for r in metal} == {item['id'] for item in load_catalog()['models']}
+        assert not any(r['platformSupported'] for r in metal)
+        for model in models:
+            supported = [r for r in model['recipes'] if r['engine'] == 'vllm-omni'
+                         and r['backend'] == 'cuda' and r['platformSupported']]
+            for source in model['recipes']:
+                if source['backend'] != 'metal':
+                    continue
+                assert any(set(source['capabilities']) <= set(target['capabilities'])
+                           and (not source['referenceAudio'] or target['referenceAudio'])
+                           and {'deploy', 'start', 'stop'} <= set(target['actions'])
+                           for target in supported), model['modelId']
+        sft, = [model for model in models if model['modelId'] == MODEL]
+        assert {r['backend']: r['platformSupported'] for r in sft['recipes']} == {'cuda': True, 'metal': False}
+        assert client.post('/api/local-models/recipes/moss-image-base/actions',
+                           json={'action': 'deploy'}).status_code == 409
+        assert client.post('/api/local-models', json={'recipeId': 'moss-image-sft'}).status_code == 409
+        assert not service.records
+
+
+
+@pytest.fixture(autouse=True)
+def isolated_h3_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
