@@ -223,15 +223,17 @@ def test_self_hosted_config_without_a_key_sends_no_authorization(project):
     assert task['status'] == 'succeeded' and len(posts) == 1, (task['error'], task['errorDetails'])
 
 
-@pytest.mark.parametrize('variant, distilled, steps, guidance', [
-    ('SFT', True, 4, 1.0), ('SFT', False, 50, 3.0), ('Base', False, 50, 3.0),
+@pytest.mark.parametrize('variant, adapter_id, steps, guidance', [
+    ('SFT', 'lvladikov-4step-r64', 4, 1.0), ('SFT', None, 50, 3.0),
+    ('Base', 'lvladikov-base-4step-r64', 4, 1.0), ('Base', None, 50, 3.0),
 ])
-def test_moss_sampling_matches_job_and_request(project, variant, distilled, steps, guidance):
+def test_moss_sampling_matches_job_and_request(project, variant, adapter_id, steps, guidance):
     store, value, session, _ = project
     configs = ModelConfigs(store.local.repository)
     config = configs.save('image', ZIMAGE['url'], f'OpenMOSS-Team/MOSS-Image-{variant}', '', connection_type='self_hosted')
-    adapter = load_catalog()['models'][0]['optionalAdapter']
-    configs.running_check = lambda config_id: {'imageAdapter': adapter} if distilled else {}
+    adapters = {item['modelId']: item['optionalAdapter'] for item in load_catalog()['models'] if 'optionalAdapter' in item}
+    adapter = adapters[config['modelId']]
+    configs.running_check = lambda config_id: {'imageAdapter': adapter} if adapter_id else {}
     posts = []
     reply = httpx.Response(200, json={'data': [{'b64_json': base64.b64encode(png()).decode()}]})
 
@@ -250,22 +252,28 @@ def test_moss_sampling_matches_job_and_request(project, variant, distilled, step
     task = asyncio.run(run())
     assert task['status'] == 'succeeded', task['error']
     job = store.snapshot(value['id']).jobs[-1]
-    assert ('imageAdapterId' in job.adapterParameters) == distilled
+    if adapter_id:
+        assert job.adapterParameters['imageAdapterId'] == adapter_id
+    else:
+        assert 'imageAdapterId' not in job.adapterParameters
     assert 'imageAdapterId' not in posts[0]
     assert (job.execution.numInferenceSteps, job.execution.guidanceScale) == (steps, guidance)
     for key, expected in dict(num_inference_steps=steps, guidance_scale=guidance, flow_shift=5.0).items():
         assert posts[0][key] == job.adapterParameters[key] == expected
 
 
-def test_queued_sft_stops_if_adapter_changed(project):
+@pytest.mark.parametrize('variant, replacement', [('SFT', None), ('Base', None), ('SFT', 'Base'), ('Base', 'SFT')])
+def test_queued_moss_stops_if_adapter_changed(project, variant, replacement):
     store, value, session, _ = project
     configs = ModelConfigs(store.local.repository)
-    config = configs.save('image', ZIMAGE['url'], 'OpenMOSS-Team/MOSS-Image-SFT', '', connection_type='self_hosted')
-    adapter = load_catalog()['models'][0]['optionalAdapter']
+    config = configs.save('image', ZIMAGE['url'], f'OpenMOSS-Team/MOSS-Image-{variant}', '', connection_type='self_hosted')
+    adapters = {item['modelId']: item['optionalAdapter'] for item in load_catalog()['models'] if 'optionalAdapter' in item}
+    adapter = adapters[config['modelId']]
     configs.running_check = lambda config_id: {'imageAdapter': adapter}
     manager = CreationGeneration(store, configs)
     task, _, _ = prepared(manager, (store, value['id'], session), config, parameters=dict(aspectRatio='1:1'))
-    configs.running_check = lambda config_id: {}
+    changed = {'imageAdapter': adapters[f'OpenMOSS-Team/MOSS-Image-{replacement}']} if replacement else {}
+    configs.running_check = lambda config_id: changed
     asyncio.run(manager.recover(value['id'], task['id']))
     assert not manager.jobs
     assert store.snapshot(value['id']).jobs[-1].status == 'interrupted'

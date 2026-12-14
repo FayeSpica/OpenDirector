@@ -15,8 +15,7 @@ from vllm_omni.diffusion.models.mossimage.pipeline_mossimage import (
 
 
 __all__ = ['DistilledPipeline', 'get_mossimage_post_process_func', 'get_mossimage_pre_process_func']
-ADAPTER_SHA256 = 'ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767'
-logger = init_logger('vllm.opendirector_sft')
+logger = init_logger('vllm.opendirector_moss_image')
 
 
 def residual(parts, module, args, output):
@@ -26,10 +25,10 @@ def residual(parts, module, args, output):
     return (value, *output[1:]) if isinstance(output, tuple) else value
 
 
-def install_adapter(transformer, path):
+def install_adapter(transformer, path: Path, expected_sha256: str) -> None:
     data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != ADAPTER_SHA256:
-        raise ValueError('MOSS SFT LoRA SHA-256 mismatch')
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise ValueError('MOSS-Image LoRA SHA-256 mismatch')
     state = load(data)
     del data
     pending = []
@@ -50,10 +49,10 @@ def install_adapter(transformer, path):
                 raise ValueError(f'Output mismatch in {index}.{key}')
             pending.append((module, parts))
     if state or len(pending) != 168:
-        raise ValueError('Incomplete MOSS SFT adapter mapping')
+        raise ValueError('Incomplete MOSS-Image adapter mapping')
     for module, parts in pending:
         module.register_forward_hook(partial(residual, parts))
-    logger.info('MOSS SFT rank-64 LoRA active on 252 projections')
+    logger.info('MOSS-Image rank-64 LoRA active on 252 projections')
 
 
 class PromptEncoder(torch.nn.Module):
@@ -73,6 +72,7 @@ class PromptEncoder(torch.nn.Module):
 
 class DistilledPipeline(moss.MOSSImagePipeline):
     adapter_path: Path
+    adapter_sha256: str
 
     def __init__(self, *, od_config, prefix=''):
         load_component = moss.from_pretrained_with_prefetch
@@ -88,11 +88,11 @@ class DistilledPipeline(moss.MOSSImagePipeline):
         finally:
             moss.from_pretrained_with_prefetch = load_component
         if self.device.type != 'mps' or not isinstance(self.text_encoder, PromptEncoder):
-            raise RuntimeError('MOSS SFT LoRA requires the managed Metal pipeline')
+            raise RuntimeError('MOSS-Image LoRA requires the managed Metal pipeline')
 
     def load_weights(self, weights):
         loaded = super().load_weights(weights)
-        install_adapter(self.transformer, self.adapter_path)
+        install_adapter(self.transformer, self.adapter_path, self.adapter_sha256)
         return loaded
 
     def encode_prompt(self, *args, **kwargs):
@@ -100,4 +100,4 @@ class DistilledPipeline(moss.MOSSImagePipeline):
             return super().encode_prompt(*args, **kwargs)
         finally:
             gc.collect()
-            logger.info('MOSS SFT CPU prompt encoder released')
+            logger.info('MOSS-Image CPU prompt encoder released')

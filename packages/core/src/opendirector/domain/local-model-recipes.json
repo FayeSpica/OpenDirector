@@ -27,6 +27,7 @@
         "id": "lvladikov-4step-r64",
         "file": "moss_sft_4step_rank_64_lora.safetensors",
         "bytes": 594633632,
+        "sha256": "ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767",
         "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
       },
       "modelId": "OpenMOSS-Team/MOSS-Image-SFT",
@@ -48,6 +49,13 @@
     {
       "id": "moss-image-base",
       "name": "MOSS-Image-Base",
+      "optionalAdapter": {
+        "id": "lvladikov-base-4step-r64",
+        "file": "moss_base_4step_rank_64_lora.safetensors",
+        "bytes": 594633632,
+        "sha256": "db014c27ca4fe0d63c7bed56d3dcd69a91bae07d83aeb34f5286483272502fe4",
+        "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
+      },
       "modelId": "OpenMOSS-Team/MOSS-Image-Base",
       "kind": "image",
       "operation": "image",
