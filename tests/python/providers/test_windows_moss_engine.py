@@ -25,8 +25,10 @@ def gpu(mb, uuid='GPU-A', driver='580.0'):
 
 
 @pytest.fixture(autouse=True)
-def mock_gpu(monkeypatch):
+def mock_gpu(monkeypatch, tmp_path):
     monkeypatch.delenv('CUDA_VISIBLE_DEVICES', raising=False)
+    monkeypatch.setenv('HF_HOME', str(tmp_path / 'hf'))
+    monkeypatch.delenv('HF_HUB_CACHE', raising=False)
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (gpu(24576),))
 
 
@@ -117,7 +119,7 @@ def test_moss_lifecycle_with_range_download_and_persisted_modes(tmp_path, monkey
     files = moss.MemoryProfile(profile).artifacts
     monkeypatch.setattr(MossInstaller, 'platform_ok', True)
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: (gpu(4096), gpu(mb, 'GPU-B')))
-    monkeypatch.setattr('opendirector.local_h3.installer.disk_free_bytes', lambda _: 100 * 1024 ** 3)
+    monkeypatch.setattr(local_hardware, 'disk_free_bytes', lambda _: 100 * 1024 ** 3)
 
     def source():
         installer.layout.source.mkdir(parents=True, exist_ok=True)
