@@ -533,7 +533,7 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
                   )) : runtimes.map((item) => {
                     if (item.id === "default") return null;
                     const agent = item.modelSource === "settings" ? agents[0] : undefined;
-                    const needsModel = item.status === "ready" && (!languagePicked || !agents.length);
+                    const needsModel = item.status === "ready" && agents.length > 0 && !languagePicked;
                     return <button key={item.id} className="cw-welcome-option"
                       disabled={saving || !canUseCatalog || !item.available || item.status !== "ready"}
                       onClick={() => needsModel ? chooseHarness(item) : void connect(item.label, item.id, agent)}>
