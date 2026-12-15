@@ -1,6 +1,6 @@
 """Project-scoped assistant persistence and native runtime streaming."""
 import asyncio
-from contextlib import aclosing, suppress
+from contextlib import ExitStack, aclosing, contextmanager, suppress
 from dataclasses import dataclass, replace
 import json
 import logging
@@ -253,13 +253,38 @@ class Conversations:
         self._started: dict[str, float] = {}
         self._started_lock = threading.Lock()
 
+    @contextmanager
+    def _conv_scope(self, project_id: UUID, *, needs_snapshot: bool = False):
+        if not needs_snapshot:
+            self.projects._published_manifest(project_id)
+        with ExitStack() as stack:
+            if needs_snapshot:
+                stack.enter_context(self.projects._publication_lock(project_id))
+            stack.enter_context(self.projects._conv_lock(project_id))
+            if needs_snapshot:
+                self.projects._recover_project(project_id)
+            directory, manifest = self.projects._find(None, project_id)
+            yield directory, manifest
+
+    @contextmanager
+    def _lease_write_guard(self, project_id: UUID, directory: Path, session: str | None, *,
+                           browser_only: bool = True, agent_session: str | None = None):
+        if session is None and agent_session is None:
+            yield
+            return
+        with self.projects.local.lease_db_write() as db:
+            if session is not None:
+                self.projects._lease(db, project_id, directory, session, browser_only=browser_only)
+            if agent_session is not None:
+                self.projects.local.start_agent_session(db, project_id, directory, agent_session)
+            yield
+
     def path(self, project_id: UUID, session: str | None = None) -> Path:
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db if session else None, project_id)
-            if session:
+        directory, _ = self.projects._published_manifest(project_id)
+        if session:
+            with self.projects.local.lease_db_read() as db:
                 self.projects._lease(db, project_id, directory, session, browser_only=True)
-            return directory
+        return directory
 
     def update(self, project_id: UUID, session: str | None = None, *, draft: Draft | None = None,
                begin: dict | None = None, finish: dict | None = None, conversation_id: UUID | None = None,
@@ -268,12 +293,14 @@ class Conversations:
                agent_session: str | None = None) -> dict:
         finish_mono, finish_at = (_monotonic(), _utc_now()) if finish is not None else (None, None)
         mutating = draft is not None or begin is not None or finish is not None
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            # Chat reads use the published directory while a project command writes its next commit.
-            directory, manifest = self.projects._find(db if mutating or session else None, project_id)
+        needs_snapshot = (
+            (begin is not None and begin.get('revisionOf') is not None)
+            or (finish is not None and finish_turn_id is not None)
+        )
+        with self._conv_scope(project_id, needs_snapshot=needs_snapshot) as (directory, manifest):
             if session:
-                self.projects._lease(db, project_id, directory, session, browser_only=True)
+                with self.projects.local.lease_db_read() as db:
+                    self.projects._lease(db, project_id, directory, session, browser_only=True)
             folder = child(directory, 'agent-runs')
             file = child(folder, 'conversation.json')
             value = read_json(file) if file.exists() else {'messages': [], **Draft().model_dump()}
@@ -301,11 +328,9 @@ class Conversations:
                     if blocked:
                         raise ProjectError(blocked, 409)
                     begin['inheritedJobs'] = inherited_jobs(value['messages'], str(revision_of),
-                        self.projects.snapshot(project_id).jobs)
+                        self.projects._current(None, project_id, directory, manifest).snapshot.jobs)
                 if before_begin is not None:
                     before_begin()
-                if agent_session is not None:
-                    self.projects.local.start_agent_session(db, project_id, directory, agent_session)
                 value['messages'].append(begin)
                 reply_id = str(uuid5(UUID(begin['id']), 'assistant'))
                 value['messages'].append(_streaming_reply(reply_id, begin))
@@ -316,7 +341,7 @@ class Conversations:
                 # Unlike job results, directly published files can later be deleted.
                 # Keep just their immutable identity with the reply that delivered them.
                 if finish_turn_id is not None:
-                    snapshot = self.projects._current(db, project_id, directory, manifest).snapshot
+                    snapshot = self.projects._current(None, project_id, directory, manifest).snapshot
                     outputs = [{'id': str(asset.id), 'name': asset.name, 'fingerprint': asset.fingerprint}
                                for asset in snapshot.assets if asset.provenance.source == 'agent_written'
                                and asset.provenance.agentRunId == finish_turn_id]
@@ -353,7 +378,7 @@ class Conversations:
             if changed:
                 try:
                     folder.mkdir(exist_ok=True)
-                    durable_json(file, value)
+                    self._save(project_id, directory, value, session, agent_session=agent_session if begin is not None else None)
                 except BaseException:
                     if started is not None:
                         # The finish write failed: the message is still streaming on disk, so keep its start.
@@ -375,10 +400,10 @@ class Conversations:
         up later needs nothing but what the user sent and the settings frozen
         with it.
         """
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db, project_id)
-            self.projects._lease(db, project_id, directory, session, browser_only=True)
+        needs_snapshot = message.get('revisionOf') is not None
+        with self._conv_scope(project_id, needs_snapshot=needs_snapshot) as (directory, manifest):
+            with self.projects.local.lease_db_read() as db:
+                self.projects._lease(db, project_id, directory, session, browser_only=True)
             folder = child(directory, 'agent-runs')
             folder.mkdir(exist_ok=True)
             file = child(folder, 'conversation.json')
@@ -399,13 +424,13 @@ class Conversations:
                 if blocked:
                     raise ProjectError(blocked, 409)
                 message['inheritedJobs'] = inherited_jobs(value['messages'], str(revision_of),
-                    self.projects.snapshot(project_id).jobs)
+                    self.projects._current(None, project_id, directory, manifest).snapshot.jobs)
             if 'queueSeq' in value:
                 value['_queueSeq'] = value.pop('queueSeq')
             value['_queueSeq'] = value.get('_queueSeq', 0) + 1
             queued = {**message, 'status': 'queued', 'queueSeq': value['_queueSeq']}
             value['messages'].append(queued)
-            durable_json(file, value)
+            self._save(project_id, directory, value, session)
         return queued
 
     def dispatch(self, project_id: UUID, session: str | None = None,
@@ -416,11 +441,10 @@ class Conversations:
         never opens between one turn ending and the next beginning; a second run
         cannot slip in ahead of the message that is already waiting.
         """
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db, project_id)
+        with self._conv_scope(project_id) as (directory, _):
             if session:
-                self.projects._lease(db, project_id, directory, session)
+                with self.projects.local.lease_db_read() as db:
+                    self.projects._lease(db, project_id, directory, session)
             folder = child(directory, 'agent-runs')
             folder.mkdir(exist_ok=True)
             file = child(folder, 'conversation.json')
@@ -429,15 +453,13 @@ class Conversations:
             pending = next((item for item in value['messages'] if item.get('status') == 'queued'), None)
             if pending is None:
                 return None
-            if agent_session is not None:
-                self.projects.local.start_agent_session(db, project_id, directory, agent_session)
             index = value['messages'].index(pending)
             pending['status'] = 'complete'
             reply_id = str(uuid5(UUID(pending['id']), 'assistant'))
             value['messages'].insert(index + 1, _streaming_reply(reply_id, pending))
             value.update(draft='', draftContent=None, assets=[], skills=[],
                          revision=value.get('revision', 0) + 1)
-            durable_json(file, value)
+            self._save(project_id, directory, value, session, browser_only=False, agent_session=agent_session)
             # Same boundary as update(begin): the clock starts once the write succeeded, inside the transaction.
             with self._started_lock:
                 self._started[reply_id] = _monotonic()
@@ -446,11 +468,10 @@ class Conversations:
 
     def cancel_queued(self, project_id: UUID, session: str | None = None) -> list[dict]:
         """Mark messages that will not run as cancelled, keeping them readable."""
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db, project_id)
+        with self._conv_scope(project_id) as (directory, _):
             if session:
-                self.projects._lease(db, project_id, directory, session)
+                with self.projects.local.lease_db_read() as db:
+                    self.projects._lease(db, project_id, directory, session)
             file = child(child(directory, 'agent-runs'), 'conversation.json')
             if not file.exists():
                 return []
@@ -460,7 +481,7 @@ class Conversations:
                 return []
             for item in cancelled:
                 item['status'] = 'cancelled'
-            durable_json(file, value)
+            self._save(project_id, directory, value, session, browser_only=False)
         return cancelled
 
     def _load(self, file: Path, project_id: UUID) -> dict:
@@ -472,8 +493,12 @@ class Conversations:
         return next((item for item in [current, *archived]
                      if item['conversationId'] == requested or requested in reused_ids(item)), None)
 
-    def _publish(self, file: Path, current: dict, archived: list) -> None:
-        durable_json(file, {**current, 'archivedConversations': archived})
+    def _save(self, project_id: UUID, directory: Path, value: dict, session: str | None, *,
+              browser_only: bool = True, agent_session: str | None = None) -> None:
+        file = child(child(directory, 'agent-runs'), 'conversation.json')
+        guard = self._lease_write_guard(project_id, directory, session,
+                                        browser_only=browser_only, agent_session=agent_session)
+        durable_json(file, value, publish_guard=guard)
 
     def _cleanup_sessions(self, runs: Path, live: set[str]) -> list[str]:
         """Remove harness sessions of conversations that no longer exist.
@@ -500,19 +525,17 @@ class Conversations:
         return pending
 
     def list(self, project_id: UUID) -> dict:
-        directory = self.path(project_id)
-        file = child(child(directory, 'agent-runs'), 'conversation.json')
-        with self.projects.local.transaction():
+        with self._conv_scope(project_id) as (directory, _):
+            file = child(child(directory, 'agent-runs'), 'conversation.json')
             current = self._load(file, project_id)
             return {'activeId': current['conversationId'],
                     'items': [conversation_summary(item)
                               for item in [current, *current.get('archivedConversations', [])]]}
 
     def delete(self, project_id: UUID, conversation_id: UUID, session: str) -> dict:
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db, project_id)
-            self.projects._lease(db, project_id, directory, session, browser_only=True)
+        with self._conv_scope(project_id) as (directory, _):
+            with self.projects.local.lease_db_read() as db:
+                self.projects._lease(db, project_id, directory, session, browser_only=True)
             runs = child(directory, 'agent-runs')
             file = child(runs, 'conversation.json')
             current = self._load(file, project_id)
@@ -527,7 +550,7 @@ class Conversations:
                 else:
                     current = {'messages': [], **Draft().model_dump(mode='json'),
                                'conversationId': str(uuid4())}
-            self._publish(file, current, remaining)
+            self._save(project_id, directory, {**current, 'archivedConversations': remaining}, session)
         live = {item['conversationId'] for item in [current, *remaining]}
         live.update(alias for item in [current, *remaining] for alias in reused_ids(item))
         pending = self._cleanup_sessions(runs, live)
@@ -535,10 +558,9 @@ class Conversations:
                 'items': [conversation_summary(item) for item in [current, *remaining]]}
 
     def rename(self, project_id: UUID, conversation_id: UUID, title: str | None, session: str) -> dict:
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db, project_id)
-            self.projects._lease(db, project_id, directory, session, browser_only=True)
+        with self._conv_scope(project_id) as (directory, _):
+            with self.projects.local.lease_db_read() as db:
+                self.projects._lease(db, project_id, directory, session, browser_only=True)
             runs = child(directory, 'agent-runs')
             file = child(runs, 'conversation.json')
             current = self._load(file, project_id)
@@ -550,7 +572,7 @@ class Conversations:
                 found['title'] = title.strip()
             else:
                 found.pop('title', None)
-            self._publish(file, current, archived)
+            self._save(project_id, directory, {**current, 'archivedConversations': archived}, session)
         return conversation_summary(found)
 
     def trace(self, project_id: UUID, conversation_id: UUID, running: UUID | None = None) -> dict:
@@ -560,9 +582,8 @@ class Conversations:
         it (``uuid5(user id, 'assistant')``), which is how a turn is persisted when it is accepted.
         A user message without that assistant record was never executed and is not a turn.
         """
-        directory = self.path(project_id)
-        file = child(child(directory, 'agent-runs'), 'conversation.json')
-        with self.projects.local.transaction():
+        with self._conv_scope(project_id) as (directory, _):
+            file = child(child(directory, 'agent-runs'), 'conversation.json')
             current = read_json(file) if file.is_file() else {'messages': []}
         current['conversationId'] = current.get('conversationId') or str(uuid5(project_id, 'assistant'))
         requested = str(conversation_id)
@@ -598,9 +619,8 @@ class Conversations:
 
     def conversation_of(self, project_id: UUID, turn_id: UUID) -> str:
         """Id of the conversation that persisted this executed turn, current or archived."""
-        directory = self.path(project_id)
-        file = child(child(directory, 'agent-runs'), 'conversation.json')
-        with self.projects.local.transaction():
+        with self._conv_scope(project_id) as (directory, _):
+            file = child(child(directory, 'agent-runs'), 'conversation.json')
             current = read_json(file) if file.is_file() else {}
         current['conversationId'] = current.get('conversationId') or str(uuid5(project_id, 'assistant'))
         reply = str(uuid5(turn_id, 'assistant'))
@@ -612,10 +632,9 @@ class Conversations:
         raise ProjectError('该轮用户消息不存在。', 404)
 
     def activate(self, project_id: UUID, conversation_id: UUID, session: str, *, create=False) -> dict:
-        with self.projects.local.transaction() as db:
-            self.projects._recover()
-            directory, _ = self.projects._find(db, project_id)
-            self.projects._lease(db, project_id, directory, session, browser_only=True)
+        with self._conv_scope(project_id) as (directory, _):
+            with self.projects.local.lease_db_read() as db:
+                self.projects._lease(db, project_id, directory, session, browser_only=True)
             folder = child(directory, 'agent-runs')
             folder.mkdir(exist_ok=True)
             file = child(folder, 'conversation.json')
@@ -633,13 +652,13 @@ class Conversations:
                     if requested not in aliases:
                         aliases.append(requested)
                     current['reusedCreateIds'] = aliases
-                    self._publish(file, current, archives)
+                    self._save(project_id, directory, {**current, 'archivedConversations': archives}, session)
                     return with_trace_sources(public_conversation(current), directory)
                 target = {'messages': [], **Draft().model_dump(mode='json'),
                           **{key: current[key] for key in ('runtime', 'runtimeModel', 'harnessModels', 'thinking', 'builtinModelThinking', 'modelSelections') if key in current},
                           'conversationId': requested}
             archives = [item for item in archives if item['conversationId'] != target['conversationId']]
-            self._publish(file, target, [current, *archives])
+            self._save(project_id, directory, {**target, 'archivedConversations': [current, *archives]}, session)
         return with_trace_sources(public_conversation(target), directory)
 
 
@@ -731,8 +750,8 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None) -
 
     @router.get('/traces/{turn_id}/input')
     def trace_input(project_id: UUID, turn_id: UUID):
-        file = child(child(conversations.path(project_id), 'agent-runs'), 'conversation.json')
-        with projects.local.transaction():
+        with conversations._conv_scope(project_id) as (directory, _):
+            file = child(child(directory, 'agent-runs'), 'conversation.json')
             conversation = read_json(file) if file.is_file() else {}
         for item in [conversation, *conversation.get('archivedConversations', [])]:
             for message in item.get('messages', []):

@@ -32,6 +32,7 @@ import { LOCAL_DEMO_MODEL, usableVideoNode } from "../providers/model";
 import { CanvasIcon } from "./CanvasIcon";
 import { TooltipButton } from "./TooltipButton";
 import { ComposerPopover } from "./ComposerPopover";
+import type { ComposerPreviewSpace } from "./composerPopoverGeometry";
 import { DubbingControls } from "./DubbingControls";
 import { SeedVoicePicker, type SeedVoiceOption } from "./SeedVoicePicker";
 import { DurationControl } from "./DurationControl";
@@ -103,12 +104,13 @@ import { composerReferenceVisibility } from "./composerReferenceVisibility.ts";
 
 export interface NodeComposerProps {
   selectedNode: CanvasNode | null;
+  previewSpace?: ComposerPreviewSpace;
   incomingNodes: CanvasNode[];
   /** Pinned assets included in run-before reference checks, not frame-slot limits. */
   pinnedPrecheck?: CanvasNode[];
   /** Images available for the preset preview, including sources hidden on the canvas. */
   presetSources?: readonly CanvasNode[];
-  onUpdate: (data: Partial<CanvasNodeData>) => void;
+  onUpdate: (data: Partial<CanvasNodeData>, previewRatio?: string) => void;
   onRun: () => void;
   lastOptimizedText?: string;
   onPromptOptimized?: (text: string) => void;
@@ -188,6 +190,7 @@ const PRESET_HELP: Record<
 
 export function NodeComposer({
   selectedNode,
+  previewSpace,
   incomingNodes,
   pinnedPrecheck,
   presetSources,
@@ -772,7 +775,10 @@ export function NodeComposer({
       }
       if (title !== selectedNode.data.title) changed.title = title;
     }
-    onUpdate(changed);
+    onUpdate(
+      changed,
+      mode === "video" && patch.aspectRatio ? changed.settings?.aspectRatio : undefined,
+    );
   };
   useEffect(() => {
     if (mode !== "video" || !config) return;
@@ -1938,7 +1944,8 @@ export function NodeComposer({
       {panel === "parameters" && (
         <ComposerPopover
           {...popoverProps}
-          className="cw-parameters-popover"
+          previewSpace={mode === "video" ? previewSpace : undefined}
+          className={`cw-parameters-popover${mode === "video" ? " cw-video-parameters" : ""}`}
           label={t("generation.params.settings")}
         >
           <div className="cw-popover-heading">

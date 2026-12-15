@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from opendirector.agent.native import NativeRuntime
+from opendirector.infrastructure import local_projects
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector_api.main import create_app
@@ -101,12 +102,65 @@ def test_conversation_reads_remain_available_during_canvas_publication(assistant
             assert response.status_code == 200, response.text
             assert response.json() == saved
             assert client.get(path + '/conversations').json()['activeId'] == saved['conversationId']
-            refused = client.put(path + '/draft', json={'draft': 'Concurrent edit'})
-            assert refused.status_code == 409 and refused.json()['code'] == 'storage_busy'
+            draft_saved = client.put(path + '/draft', json={'draft': 'Concurrent edit'})
+            assert draft_saved.status_code == 200 and draft_saved.json()['draft'] == 'Concurrent edit'
         finally:
             resume.set()
         assert publication.result(timeout=5).json()['status'] == 'applied'
+    assert client.get(path).json() == draft_saved.json()
+
+
+def test_http_session_close_serializes_with_draft_save(assistant, monkeypatch):
+    client, path, _ = assistant
+    session = client.headers['X-OpenDirector-Session']
+    saved = client.put(path + '/draft', json={'draft': 'Before close'}).json()
+
+    orig_read_json = agent.read_json
+    released = False
+
+    def close_on_read(file):
+        nonlocal released
+        data = orig_read_json(file)
+        if not released and file.name == 'conversation.json':
+            released = True
+            assert client.delete('/api/creation/sessions/' + session).status_code == 200
+        return data
+
+    monkeypatch.setattr(agent, 'read_json', close_on_read)
+    rejected = client.put(path + '/draft', json={'draft': 'Stale after close'})
+    assert released is True
+    assert rejected.status_code == 409
     assert client.get(path).json() == saved
+
+    monkeypatch.setattr(agent, 'read_json', orig_read_json)
+    project = path.removesuffix('/assistant')
+    assert client.post(project + '/open').status_code == 200
+
+    writing, finish_write = threading.Event(), threading.Event()
+    replace = local_projects._replace_json
+
+    def pause_replace(temporary, path):
+        if path.name == 'conversation.json':
+            writing.set()
+            assert finish_write.wait(10)
+        replace(temporary, path)
+
+    monkeypatch.setattr(local_projects, '_replace_json', pause_replace)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        draft_future = pool.submit(client.put, path + '/draft', json={'draft': 'Committed before close'})
+        try:
+            assert writing.wait(5)
+            close_future = pool.submit(client.delete, '/api/creation/sessions/' + session)
+            with pytest.raises(TimeoutError):
+                close_future.result(timeout=0.15)
+        finally:
+            finish_write.set()
+        draft_response = draft_future.result(timeout=5)
+        close_response = close_future.result(timeout=5)
+
+    assert draft_response.status_code == 200
+    assert close_response.status_code == 200
+    assert client.get(path).json()['draft'] == 'Committed before close'
 
 
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import projectFixture from "../../fixtures/creation-project.json" with { type: "json" };
 import { assetSource } from "../../../apps/web/src/backend/assetSource.ts";
 import type {
   ProjectSnapshot,
@@ -1368,12 +1368,7 @@ test("cancel compares the same execution after confirmed progress conflicts, nev
     "changed-input",
     "recover",
   ] as const) {
-    const snapshot = JSON.parse(
-      readFileSync(
-        new URL("../../fixtures/creation-project.json", import.meta.url),
-        "utf8",
-      ),
-    ) as ProjectSnapshot;
+    const snapshot = structuredClone(projectFixture) as ProjectSnapshot;
     const client = new CreationClient(snapshot.project.id);
     let job = { ...snapshot.jobs[0]!, status: "running" as const };
     client.install({ ...snapshot, jobs: [job] });
@@ -1829,12 +1824,7 @@ test("canvas video and audio import upload the original File and use Host media 
 });
 
 function mediaFixture() {
-  const snapshot = JSON.parse(
-    readFileSync(
-      new URL("../../fixtures/creation-project.json", import.meta.url),
-      "utf8",
-    ),
-  ) as ProjectSnapshot;
+  const snapshot = structuredClone(projectFixture) as ProjectSnapshot;
   const client = new CreationClient(snapshot.project.id);
   client.install(snapshot);
   client.textContent = async () => "fixture text";
@@ -2258,3 +2248,269 @@ test("new grouped UI nodes declare parent coordinates without shifting their pos
     assert.deepEqual(show.payload.item.position, node.position);
   }
 });
+
+test("subscribe requests protocol=2 and routes bootstrap, live frames, and project_deleted", async () => {
+  const original = globalThis.fetch;
+  const snapshot = empty();
+  const nextSnapshot = { ...snapshot, eventCursor: snapshot.eventCursor + 1 };
+  const requests: string[] = [];
+  const editSessions: { mode: "edit" | "preview" }[] = [];
+  const assistantRuns: unknown[] = [];
+  const jobPhases: [string, string | null][] = [];
+  let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let aborted = false;
+  const encoder = new TextEncoder();
+
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url);
+    requests.push(path);
+    if (path.endsWith("/open-canvas"))
+      return Response.json({ snapshot, edges: [] });
+    if (path.includes("/views/")) return new Response(null, { status: 204 });
+    if (path.endsWith("/canvas"))
+      return Response.json({ snapshot: nextSnapshot, edges: [] });
+    if (path.includes("/subscribe")) {
+      options.signal?.addEventListener("abort", () => {
+        aborted = true;
+      });
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            streamController = controller;
+          },
+        }),
+      );
+    }
+    throw new Error(`Unexpected request ${path}`);
+  };
+
+  const client = new CreationClient(snapshot.project.id);
+  client.listenEditSession((state) => editSessions.push(state));
+  client.listenAssistantRuns((runs) => assistantRuns.push(runs));
+  client.listenJobPhase((jobId, phase) => jobPhases.push([jobId, phase]));
+
+  try {
+    await client.open();
+    const subscribeUrl = requests.find((path) => path.includes("/subscribe"));
+    assert.ok(subscribeUrl?.includes("protocol=2"));
+    assert.ok(streamController);
+
+    const push = (frame: Record<string, unknown>) =>
+      streamController!.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
+
+    push({
+      type: "bootstrap",
+      projectId: snapshot.project.id,
+      data: {
+        eventCursor: snapshot.eventCursor,
+        editSession: { mode: "edit" },
+        assistantRuns: { active: ["conv-1"] },
+        jobPhases: { "job-1": "running" },
+      },
+    });
+    push({
+      type: "edit_session",
+      projectId: snapshot.project.id,
+      data: { mode: "preview" },
+    });
+    push({
+      type: "assistant_runs",
+      projectId: snapshot.project.id,
+      data: { active: [] },
+    });
+    push({
+      type: "job_phase",
+      projectId: snapshot.project.id,
+      data: { jobId: "job-1", phase: null },
+    });
+    push({ type: "job_phase", projectId: snapshot.project.id, data: { jobId: "gap", phase: "running" } });
+    push({ type: "bootstrap", projectId: snapshot.project.id, data: { jobPhases: {} } });
+    push({
+      type: "project_event",
+      projectId: snapshot.project.id,
+      data: {
+        cursor: nextSnapshot.eventCursor,
+        commandId: crypto.randomUUID(),
+        projectId: snapshot.project.id,
+        type: "project.renamed",
+      },
+    });
+    push({
+      type: "project_deleted",
+      projectId: snapshot.project.id,
+      data: {},
+    });
+
+    for (let i = 0; i < 40 && !aborted; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    assert.deepEqual(editSessions, [{ mode: "edit" }, { mode: "preview" }]);
+    assert.deepEqual(assistantRuns, [{ active: ["conv-1"] }, { active: [] }]);
+    assert.deepEqual(jobPhases, [
+      ["job-1", "running"],
+      ["job-1", null],
+      ["gap", "running"],
+      ["gap", null],
+    ]);
+    assert.equal(client.snapshot.eventCursor, nextSnapshot.eventCursor);
+    assert.equal(aborted, true);
+  } finally {
+    client.close();
+    globalThis.fetch = original;
+  }
+});
+
+test("subscribe stays backward compatible with bare protocol=1 ProjectEvent lines", async () => {
+  const original = globalThis.fetch;
+  const snapshot = empty();
+  const nextSnapshot = { ...snapshot, eventCursor: snapshot.eventCursor + 1 };
+  const encoder = new TextEncoder();
+
+  globalThis.fetch = async (url) => {
+    const path = String(url);
+    if (path.endsWith("/open-canvas"))
+      return Response.json({ snapshot, edges: [] });
+    if (path.includes("/views/")) return new Response(null, { status: 204 });
+    if (path.endsWith("/canvas"))
+      return Response.json({ snapshot: nextSnapshot, edges: [] });
+    if (path.includes("/subscribe")) {
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                `${JSON.stringify({
+                  cursor: nextSnapshot.eventCursor,
+                  commandId: crypto.randomUUID(),
+                  projectId: snapshot.project.id,
+                  type: "project.renamed",
+                })}\n`,
+              ),
+            );
+          },
+        }),
+      );
+    }
+    throw new Error(`Unexpected request ${path}`);
+  };
+
+  const client = new CreationClient(snapshot.project.id);
+  try {
+    await client.open();
+    for (let i = 0; i < 40 && client.snapshot.eventCursor !== nextSnapshot.eventCursor; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(client.snapshot.eventCursor, nextSnapshot.eventCursor);
+  } finally {
+    client.close();
+    globalThis.fetch = original;
+  }
+});
+
+test("a failed bootstrap refresh closes the stream before subscribing again", async () => {
+  const original = globalThis.fetch;
+  const snapshot = empty();
+  const attempts: AbortSignal[] = [];
+  const cancelled: number[] = [];
+  const activeAtStart: number[] = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url);
+    if (path.endsWith("/open-canvas")) return Response.json({ snapshot, edges: [] });
+    if (path.includes("/views/")) return new Response(null, { status: 204 });
+    if (path.endsWith("/canvas")) return new Response(null, { status: 400 });
+    if (!path.includes("/subscribe")) throw new Error(path);
+    const attempt = attempts.length;
+    activeAtStart.push(attempts.filter((signal) => !signal.aborted).length);
+    attempts.push(options.signal!);
+    options.signal!.addEventListener("abort", () => cancelled.push(attempt));
+    return new Response(new ReadableStream({
+      start(controller) {
+        const frame = { type: "bootstrap", projectId: snapshot.project.id, data: { eventCursor: snapshot.eventCursor + 1 } };
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(frame) + "\n"));
+      },
+    }));
+  };
+  const client = new CreationClient(snapshot.project.id);
+  try {
+    await client.open();
+    for (let i = 0; i < 80 && attempts.length < 2; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(activeAtStart, [0, 0]);
+    assert.equal(cancelled[0], 0);
+    assert.ok(attempts[0].aborted);
+  } finally {
+    client.close();
+    globalThis.fetch = original;
+  }
+});
+
+for (const [type, failedStream] of [
+  ["canvas.applyVersion", false],
+  ["canvas.exportVersion", false],
+  ["canvas.applyVersion", true],
+] as const) {
+  test(`reconnect defers reference checks during ${type} on ${failedStream ? "stream failure" : "bootstrap"}`, async () => {
+    const original = globalThis.fetch;
+    const snapshot = empty();
+    const projectId = snapshot.project.id;
+    const path = `/api/creation/projects/${projectId}`;
+    const commandId = crypto.randomUUID();
+    const ref: Reference = {
+      id: crypto.randomUUID(), projectId, revision: 1, active: true, order: 0,
+      role: "reference", binding: "follow_current", targetSpecId: crypto.randomUUID(),
+      source: { objectType: "canvas_item", id: crypto.randomUUID() },
+    };
+    const next = { ...snapshot, eventCursor: 2, references: [ref] };
+    const reads: string[] = [];
+    let release!: (response: Response) => void;
+    const receipt = new Promise<Response>((resolve) => { release = resolve; });
+    let subscriptions = 0;
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/open-canvas")) return Response.json({ snapshot, edges: [], view: null });
+      if (url.endsWith("/commands")) return receipt;
+      if (url.includes("/subscribe")) {
+        if (++subscriptions === 1) return new Response("");
+        if (failedStream) return new Response(null, { status: 409 });
+        return new Response([
+          { type: "bootstrap", projectId, data: { eventCursor: 2 } },
+          { type: "project_event", projectId, data: { cursor: 2, projectId, commandId } },
+        ].map((frame) => JSON.stringify(frame) + "\n").join(""));
+      }
+      reads.push(url);
+      if (url === path) return Response.json(next);
+      if (url.endsWith("/canvas")) return Response.json({ snapshot: next, edges: [] });
+      return Response.json({ cursor: 2, edges: [{ referenceId: ref.id, state: "used" }] });
+    };
+    const client = new CreationClient(projectId);
+    try {
+      await client.open();
+      client.pauseDisplayReads();
+      const payload = {
+        itemId: ref.source.id,
+        asset: { assetId: crypto.randomUUID(), revision: 1, kind: "image" as const, fingerprint: "image" },
+      };
+      const pending = type === "canvas.applyVersion"
+        ? client.command(type, payload, [], undefined, commandId)
+        : client.command(type, { ...payload, outputId: crypto.randomUUID(), position: {} }, [], undefined, commandId);
+      client.resumeDisplayReads();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(subscriptions, 2);
+      assert.deepEqual(reads, [path]);
+      assert.equal(client.snapshot.eventCursor, 2);
+      assert.equal(client.referenceStates.get(ref.id), "unknown");
+      release(Response.json({ commandId, status: "applied", eventCursor: 2 }));
+      await pending;
+      for (let i = 0; i < 80 && client.referenceStates.get(ref.id) !== "used"; i++)
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      assert.deepEqual(reads, [path, `${path}/reference-evidence?cursor=2`]);
+      assert.equal(client.referenceStates.get(ref.id), "used");
+    } finally {
+      client.close();
+      globalThis.fetch = original;
+    }
+  });
+}
