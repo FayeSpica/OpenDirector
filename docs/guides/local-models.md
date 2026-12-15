@@ -264,7 +264,10 @@ mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
 | `pip`, `torch-cu130` | Windows pip simple index and CUDA wheel index respectively |
 
 Other lists start empty. Frozen sync tries the offline cache first. If uv reports
-a failed URL in `logs/runtime.log`, only the failing family switches. uv checks the
+a failed URL in `logs/runtime.log`, only the failing family switches. A cache miss
+identifying a locked file selects that file as the probe. Otherwise a universal wheel
+is preferred. After all ranked choices fail, up to two unconfirmed mirrors may still
+serve the requested locked file. uv checks the
 locked hashes. Hub snapshot probes check revision metadata and sample a file.
 A CDN redirect can still reach an upstream host. Windows downloads check size and
 SHA-256, and Git checkout uses the pinned commit. These settings do not change

@@ -252,7 +252,7 @@ def test_auto_ranks_verified_wheel_responses_and_keeps_origin_fallback(tmp_path,
         return {a: None, b: .2, c: .1, origin: .15}[url.removesuffix('test.whl')]
 
     monkeypatch.setattr(sources, 'probe', probe)
-    assert asyncio.run(sources.ranked_sources('pypi', [origin + 'test.whl'], policy, {})) == [c, origin, b]
+    assert asyncio.run(sources.ranked_sources('pypi', origin + 'test.whl', policy, {})) == [c, origin, b, a]
 
 
 def test_probe_rejects_redirect_and_html():
@@ -504,3 +504,25 @@ def test_explicit_hub_succeeds_before_any_probe(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, 'ranked_sources', lambda *_: pytest.fail('unexpected probe'))
     route = sources.SourceRoute(tmp_path, 'huggingface', ('org/repo', 'revision'))
     assert asyncio.run(route.next()) == 'https://preferred.example'
+
+
+def test_platform_miss_beats_first_locked_wheel_and_failed_probes_are_bounded(tmp_path, monkeypatch):
+    origin = sources.ORIGINS['pypi']
+    urls = [origin + name for name in ('win_amd64.whl', 'common-py3-none-any.whl', 'macosx_arm64.whl')]
+    assert uv_sources.probe_sample('pypi', urls, b'', {}) == urls[1]
+    miss = b'https://previous.example/packages/macosx_arm64.whl'
+    assert uv_sources.probe_sample('pypi', urls, miss, {'pypi': 'https://previous.example/packages/'}) == urls[2]
+    attempts = []
+
+    async def probe(client, url, timeout):
+        attempts.append(url)
+        return None
+
+    monkeypatch.setattr(sources, 'probe', probe)
+    policy = sources.policy_for(tmp_path)
+    route = sources.SourceRoute(tmp_path, 'pypi', urls[2], policy)
+    assert asyncio.run(route.next()) == origin
+    assert asyncio.run(route.next()) == policy.mirrors['pypi'][0]
+    assert asyncio.run(route.next()) == policy.mirrors['pypi'][1]
+    assert asyncio.run(route.next()) is None
+    assert len(attempts) == 4 and all(url.endswith('macosx_arm64.whl') for url in attempts)

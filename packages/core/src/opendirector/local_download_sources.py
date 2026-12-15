@@ -151,7 +151,7 @@ async def endpoint_probe(client, name, endpoint, sample, timeout):
     return None
 
 
-async def ranked_sources(name, urls, policy, health, exclude=None):
+async def ranked_sources(name, target, policy, health, exclude=None):
     origin = ORIGINS[name]
     candidates = [p for p in policy.mirrors[name] if p not in (origin, exclude) and health.get(p, 0) <= time.time()]
     fallback = [] if origin == exclude else [origin]
@@ -159,7 +159,7 @@ async def ranked_sources(name, urls, policy, health, exclude=None):
         return fallback
     if policy.mode == 'auto':
         candidates.extend(fallback)
-    sample = urls[0][len(origin):] if name in LOCKED else urls
+    sample = target[len(origin):] if name in LOCKED else target
     async with httpx.AsyncClient(follow_redirects=False, limits=httpx.Limits(max_connections=2)) as client:
         async def measure(prefix):
             if name in ('pypi', 'torch-mac'):
@@ -171,6 +171,9 @@ async def ranked_sources(name, urls, policy, health, exclude=None):
     choices = [p for _, p in ranked]
     if origin not in choices:
         choices.extend(fallback)
+    if name in LOCKED:
+        unconfirmed = [p for p in candidates if p not in choices]
+        choices.extend(unconfirmed[:2])
     return choices
 
 

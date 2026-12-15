@@ -29,6 +29,14 @@ def routed_lock(lock, files, routes):
     return re.sub(r'"https://[^"]+"', lambda m: '"' + replacements.get(m[0][1:-1], m[0][1:-1]) + '"', lock)
 
 
+def probe_sample(name, urls, error, cached):
+    prefix = cached.get(name, ORIGINS[name])
+    for url in urls:
+        if (prefix + url[len(ORIGINS[name]):]).encode().lower() in error:
+            return url
+    return next((url for url in urls if url.endswith('-py3-none-any.whl')), urls[0])
+
+
 def write_project(project, temp, lock, files, routes):
     if all(prefix == ORIGINS[name] for name, prefix in routes.items()):
         return project
@@ -63,7 +71,8 @@ async def sync_runtime(root, project, install, *, managed=None):
             error = log_tail(log, offset).lower()
             if b'offline mode' not in error and b'--offline' not in error and b'network connectivity is disabled' not in error:
                 raise
-        choices = {name: SourceRoute(root, name, urls, policy) for name, urls in files.items()}
+        choices = {name: SourceRoute(root, name, probe_sample(name, urls, error, cached), policy)
+                   for name, urls in files.items()}
         if managed and policy.mirrors['python'] and b'managed python download' in error:
             sample = await managed()
             if sample:
