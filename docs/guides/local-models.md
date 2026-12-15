@@ -57,6 +57,21 @@ Open `https://192.168.1.10:18000` from the trusted network. Verify the certifica
 
 Connect an existing vLLM-Omni image service as a self-hosted OpenAI-compatible provider, for example `http://127.0.0.1:8096/v1` on the server. Reserve `moss-image-sft-8step` for a matching deployment. It requests eight steps, guidance 1.0 and flow shift 5.0. Skip manual connection setup for a managed deployment.
 
+### Forward the workspace over SSH
+
+For an SSH client that listens on port 38000, append `--ssh-browser-port 38000` to the server command above. This keeps the HTTPS listener and adds HTTP on the server's `127.0.0.1:18000` in the same process. Without the flag, only HTTPS is available. Both ports must be between 1024 and 65535. Leave the server's loopback port free.
+
+On the client, replace `workspace-host` with your SSH host alias and run:
+
+```sh
+ssh -a -NT -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+  -L 127.0.0.1:38000:127.0.0.1:18000 workspace-host
+```
+
+Open exactly `http://127.0.0.1:38000` and sign in with the same workspace credentials. The browser port must match the flag. SSH encrypts the network hop. Both HTTP endpoints are loopback only. Use trusted machines and confirm the tunnel owns the local port before entering credentials. Never expose either endpoint to the network.
+
+For automatic reconnection on macOS, run the same command as a per-user LaunchAgent with `/usr/bin/ssh`, `-o BatchMode=yes`, `RunAtLoad`, and `KeepAlive` after verifying the host key and noninteractive login. Keep the workspace password out of the agent. Unload the agent before reusing the port.
+
 ## Agent and CLI
 
 Ask the assistant to list local models or start and stop an installed model. Use Settings to accept licenses, install models or remove files. A busy model stays running.

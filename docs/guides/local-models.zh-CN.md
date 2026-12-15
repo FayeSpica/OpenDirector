@@ -60,6 +60,21 @@ python -m opendirector_api.lan --address 192.168.1.10 --port 18000 \
 
 在图片服务中以自部署 OpenAI 兼容方式连接服务器本机的 vLLM-Omni，例如 `http://127.0.0.1:8096/v1`。仅对已配置相应权重的服务使用 `moss-image-sft-8step`，它会发送 8 步、引导系数 1.0 和流偏移 5.0。使用模型库托管部署时，无需另行添加接口服务。
 
+### 通过 SSH 转发工作区
+
+如果 SSH 客户端使用 38000 端口，请在上面的服务端命令末尾添加 `--ssh-browser-port 38000`。同一进程会保留 HTTPS 监听，并在服务器的 `127.0.0.1:18000` 上增加 HTTP 监听。省略该参数时只提供 HTTPS。两个端口号均须在 1024 到 65535 之间，服务器回环端口须空闲。
+
+在客户端将 `workspace-host` 换成 SSH 主机别名后执行：
+
+```sh
+ssh -a -NT -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+  -L 127.0.0.1:38000:127.0.0.1:18000 workspace-host
+```
+
+用浏览器打开 `http://127.0.0.1:38000`，保持地址不变，使用原工作区账号和口令登录。浏览器端口须与参数一致。SSH 加密跨机器的网络传输，两端的 HTTP 仅限回环访问。请使用可信设备，输入凭据前确认本机端口由该隧道占用。不要将任一 HTTP 端口开放到网络。
+
+在 macOS 上如需自动重连，先核对主机密钥并确认 SSH 可免交互登录，再用用户级 LaunchAgent 运行同一命令，指定 `/usr/bin/ssh`，加上 `-o BatchMode=yes`，启用 `RunAtLoad` 和 `KeepAlive`。请勿在配置中保存工作区口令。复用该端口前先卸载此任务。
+
 ## 助手与命令行
 
 可以让助手列出本地模型，或启动和停止已安装的模型。请在设置中确认许可、安装模型或删除文件。有任务在运行的模型无法停止。
