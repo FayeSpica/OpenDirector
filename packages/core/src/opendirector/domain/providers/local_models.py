@@ -1,9 +1,67 @@
 from importlib.resources import files
 import json
+from typing import Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel
 
 from opendirector.domain.projects import ProjectError
+
+
+ProgressEvent = dict[str, str | int | float | None]
+
+
+class RuntimeSpec(TypedDict):
+    id: str
+    python: str
+    uvVersion: str
+    versions: dict[str, str]
+    projectSha256: str
+    lockSha256: str
+
+
+class HubArtifact(TypedDict):
+    modelId: str
+    revision: str
+
+
+class AdapterSpec(HubArtifact):
+    id: str
+    file: str
+    bytes: int
+    sha256: str
+    projectionCount: int
+    sampling: dict[str, int | float]
+
+
+class WeightSpec(HubArtifact):
+    downloadBytes: NotRequired[int]
+    requiredFiles: NotRequired[list[str]]
+    configKey: NotRequired[str]
+    dependencies: NotRequired[list['WeightSpec']]
+    optionalAdapter: NotRequired[AdapterSpec]
+    mergedAdapter: NotRequired[AdapterSpec]
+    mergedBytes: NotRequired[int]
+    sourceRevision: NotRequired[str]
+
+
+class ModelRecipe(WeightSpec):
+    id: str
+    name: str
+    kind: Literal['image', 'audio']
+    operation: str
+    experimental: bool
+    referenceAudio: bool
+    args: list[str]
+    backend: NotRequired[Literal['metal', 'cuda']]
+    setup: NotRequired[str]
+    requirement: NotRequired[str]
+    startupTimeoutSeconds: NotRequired[int]
+
+
+class ModelCatalog(TypedDict):
+    runtime: RuntimeSpec
+    models: list[ModelRecipe]
+    version: NotRequired[int]
 
 
 class CachedWeight(BaseModel):
@@ -44,8 +102,8 @@ def local_error(code, status=409):
     return ProjectError(ERRORS[code][0], status, code=code)
 
 
-def load_catalog():
-    value = json.loads(files('opendirector.domain').joinpath('local-model-recipes.json').read_text())
+def load_catalog() -> ModelCatalog:
+    value: ModelCatalog = json.loads(files('opendirector.domain').joinpath('local-model-recipes.json').read_text())
     assert value['version'] == 1
     assert len({item['id'] for item in value['models']}) == len(value['models'])
     return value

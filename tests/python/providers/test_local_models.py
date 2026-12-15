@@ -17,13 +17,15 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
+from opendirector import local_hardware
 from opendirector.application.library.voice_library import VoiceLibrary
 from opendirector.application.providers.local_engines import LocalAction
 from opendirector.domain.providers.local_catalog import Recipe, model_library
-from opendirector.domain.providers.local_models import load_catalog
+from opendirector.domain.providers.local_models import ModelRecipe, load_catalog
 from opendirector.domain.projects import ProjectError
-from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, MetalInferenceBackend
-from opendirector.infrastructure.local_inference import LocalInferenceBackend
+from opendirector.infrastructure import local_model_worker
+from opendirector.infrastructure.cuda_inference import CUDA_PROJECT, MODEL, CudaInferenceBackend, MetalInferenceBackend
+from opendirector.infrastructure.local_inference import LocalInferenceBackend, Progress
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.integrations.providers import GenerationProviders
 from opendirector.local_h3 import catalog, supervisor
@@ -106,7 +108,7 @@ class FakeBackend(MetalInferenceBackend):
             await asyncio.sleep(.01)
         return str(self.root / 'models' / recipe['id']), recipe['revision']
 
-    async def download_adapter(self, recipe, on_progress):
+    async def download_adapter(self, recipe: ModelRecipe, on_progress: Progress, *, log_id: str | None = None) -> None:
         self.adapter_downloads.append(recipe['id'])
 
     async def launch(self, recipe, snapshot):
@@ -157,7 +159,7 @@ def deploy(client, recipe='moss-image-base'):
 
 
 @pytest.fixture(params=['moss-image-base', 'moss-image-sft'])
-def moss_recipe(request: pytest.FixtureRequest) -> dict[str, object]:
+def moss_recipe(request: pytest.FixtureRequest) -> ModelRecipe:
     return next(recipe for recipe in load_catalog()['models'] if recipe['id'] == request.param)
 
 
@@ -1280,7 +1282,7 @@ def test_moss_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypa
 
 
 @pytest.mark.parametrize('choice', [None, True, False])
-def test_moss_missing_adapter_defaults_on(tmp_path, moss_recipe, choice):
+def test_moss_missing_adapter_defaults_on(tmp_path: Path, moss_recipe: ModelRecipe, choice: bool | None) -> None:
     with application(tmp_path) as (client, _, backend):
         route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
         data = {'action': 'deploy'}
@@ -1298,9 +1300,9 @@ def test_moss_missing_adapter_defaults_on(tmp_path, moss_recipe, choice):
             assert len(backend.downloads) == 1
 
 
-def test_moss_adapter_download_uses_pinned_cache(tmp_path, monkeypatch, moss_recipe):
-    from opendirector.infrastructure import local_model_worker
-
+def test_moss_adapter_download_uses_pinned_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moss_recipe: ModelRecipe,
+) -> None:
     backend = FakeBackend(tmp_path)
     adapter = moss_recipe['optionalAdapter']
     cached = backend.snapshot_directory(adapter) / adapter['file']
@@ -1309,7 +1311,7 @@ def test_moss_adapter_download_uses_pinned_cache(tmp_path, monkeypatch, moss_rec
     manual.symlink_to(tmp_path / 'missing')
     monkeypatch.setenv('HF_HUB_CACHE', str(backend.cache))
 
-    def fetch(*, repo_id, revision, filename):
+    def fetch(*, repo_id: str, revision: str, filename: str) -> str:
         assert (repo_id, revision, filename) == (adapter['modelId'], adapter['revision'], adapter['file'])
         cached.parent.mkdir(parents=True)
         with cached.open('wb') as file:
@@ -1318,7 +1320,7 @@ def test_moss_adapter_download_uses_pinned_cache(tmp_path, monkeypatch, moss_rec
 
     monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(hf_hub_download=fetch))
     assert backend.acceleration(moss_recipe) == 'missing'
-    local_model_worker.download_adapter(adapter)
+    local_model_worker.download_adapter(adapter['modelId'], adapter['revision'], adapter['file'], adapter['bytes'])
     assert backend.acceleration(moss_recipe) == 'available'
     assert manual.is_symlink()
     with application(tmp_path, backend) as (client, service, _):
@@ -1327,8 +1329,10 @@ def test_moss_adapter_download_uses_pinned_cache(tmp_path, monkeypatch, moss_rec
         assert not backend.adapter_downloads
 
 
-def test_moss_adapter_failure_blocks_launch(tmp_path, moss_recipe, monkeypatch):
-    async def fail(recipe, on_progress):
+def test_moss_adapter_failure_blocks_launch(
+    tmp_path: Path, moss_recipe: ModelRecipe, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail(recipe: ModelRecipe, on_progress: Progress) -> None:
         raise RuntimeError('offline')
 
     with application(tmp_path) as (client, _, backend):
@@ -1339,8 +1343,6 @@ def test_moss_adapter_failure_blocks_launch(tmp_path, moss_recipe, monkeypatch):
 
 
 def test_cuda_catalog_keeps_metal_visible_without_authorizing_metal(tmp_path, monkeypatch):
-    from opendirector.infrastructure.cuda_inference import MODEL
-    from opendirector import local_hardware
 
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     backend = CudaInferenceBackend(tmp_path)
@@ -1387,10 +1389,7 @@ def test_memory_endpoint_samples_without_refreshing_catalog(tmp_path, monkeypatc
         assert (service.catalog_revision, service.revision) == before
 
 
-def test_cuda_empty_host_retry_start_and_registration(tmp_path, monkeypatch):
-    from opendirector import local_hardware
-    from opendirector.infrastructure.cuda_inference import CUDA_PROJECT
-
+def test_cuda_empty_host_retry_start_and_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     backend = CudaInferenceBackend(tmp_path)
@@ -1402,7 +1401,8 @@ def test_cuda_empty_host_retry_start_and_registration(tmp_path, monkeypatch):
     downloads = []
     launched = []
 
-    async def run(args, *, log_id, env=None, on_progress=None, **kwargs):
+    async def run(args: list[str | Path], *, log_id: str, env: dict[str, str] | None = None,
+                  on_progress: Progress | None = None, timeout: int | None = None) -> None:
         if 'sync' in args:
             assert '--frozen' in args and args[args.index('--python') + 1] == '3.12' and CUDA_PROJECT in args
             assert env['UV_PYTHON_DOWNLOADS'] == 'automatic'
@@ -1428,7 +1428,8 @@ def test_cuda_empty_host_retry_start_and_registration(tmp_path, monkeypatch):
             on_progress(dict(artifact=recipe['modelId'], snapshot=str(backend.snapshot_directory(recipe).resolve()),
                              revision=recipe['revision']))
 
-    async def spawn(item, args, env, port, token, image_adapter):
+    async def spawn(item: ModelRecipe, args: list[str], env: dict[str, str], port: int,
+                    token: str, image_adapter: None) -> FakeProcess:
         assert env['HF_HUB_OFFLINE'] == '1'
         assert item['modelId'] == recipe['modelId']
         launched.append(item['id'])

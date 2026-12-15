@@ -5,8 +5,8 @@ import secrets
 import time
 from uuid import UUID, uuid4, uuid5
 
-from opendirector.domain.providers.local_models import BUSY, CachedWeight, load_catalog, local_error
 from opendirector.domain.projects import ProjectError, identifier
+from opendirector.domain.providers.local_models import BUSY, CachedWeight, ProgressEvent, load_catalog, local_error
 
 
 logger = logging.getLogger(__name__)
@@ -181,7 +181,7 @@ class LocalModels:
                         self.runtime_state = 'ready'
                 phase_error = 'local_model_download'
 
-                def progress(value):
+                def progress(value: ProgressEvent) -> None:
                     if value.get('errorCode'):
                         record['errorCode'] = value['errorCode']
                     primary = value.get('artifact', recipe['modelId']) == recipe['modelId']

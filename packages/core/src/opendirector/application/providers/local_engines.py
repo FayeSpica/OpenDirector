@@ -158,9 +158,11 @@ class OmniEngine:
     def recipes(self) -> list[Recipe]:
         recipes = []
         for item in (*self.service.recipes.values(), *self.other_platform_recipes):
-            acceleration = None
-            if 'optionalAdapter' in item and item['id'] in self.service.recipes:
+            is_local = item['id'] in self.service.recipes
+            if is_local and 'optionalAdapter' in item:
                 acceleration = self.service.backend.acceleration(item)
+            else:
+                acceleration = None
             adapter_bytes = item['optionalAdapter']['bytes'] if acceleration == 'missing' else 0
             recipes.append(Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
                    engine='vllm-omni', backend=item.get('backend', 'metal'), capabilities=(item['operation'],),
@@ -169,7 +171,7 @@ class OmniEngine:
                    else ('stop', 'remove'),
                    requirement=item.get('requirement', 'macOS 15+ · Apple Silicon · Python 3.12'),
                    setup=item.get('setup', 'standard'),
-                   platform_supported=item['id'] in self.service.recipes and self.service.device['supported'],
+                   platform_supported=is_local and self.service.device['supported'],
                    download_bytes=item['downloadBytes'] + adapter_bytes, adapter_bytes=adapter_bytes,
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
                    acceleration=acceleration,

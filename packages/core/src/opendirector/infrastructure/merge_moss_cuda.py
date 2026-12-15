@@ -13,9 +13,10 @@ import torch
 CATALOG = Path(__file__).resolve().parents[1] / 'domain/local-model-recipes.json'
 
 
-def merge(base: Path, adapter: Path, target: Path, model: str):
+def merge(base: Path, adapter: Path, target: Path, model: str) -> None:
     recipe = next(r for r in json.loads(CATALOG.read_text())['models'] if r['id'] == model)
     digest = recipe['optionalAdapter']['sha256']
+    projections = recipe['optionalAdapter']['projectionCount']
     if base.name != recipe['revision']:
         raise ValueError(f"Expected snapshot directory {recipe['revision']}")
     with adapter.open('rb') as stream:
@@ -28,8 +29,8 @@ def merge(base: Path, adapter: Path, target: Path, model: str):
     index = json.loads((folder / 'diffusion_pytorch_model.safetensors.index.json').read_text())['weight_map']
     torch.backends.cuda.matmul.allow_tf32 = False
     count = 0
-    with TemporaryDirectory(dir=target.parent) as tmp:
-        out = Path(tmp) / 'staged'
+    with TemporaryDirectory(dir=target.parent) as staging:
+        out = Path(staging) / 'staged'
         shutil.copytree(base, out, ignore=lambda path, names: [
             name for name in names if Path(path) == folder and name.endswith('.safetensors')])
         for shard in sorted(set(index.values())):
@@ -57,10 +58,9 @@ def merge(base: Path, adapter: Path, target: Path, model: str):
                 weights[key] = merged.cpu()
                 count += 1
             save_file(weights, out / 'transformer' / shard, metadata={'format': 'pt'})
-            del weights
             print(json.dumps(dict(phase='merging_adapter', artifact=recipe['modelId'],
-                                  completed=count, total=252)), flush=True)
-        if tensors or count != 252:
+                                  completed=count, total=projections)), flush=True)
+        if tensors or count != projections:
             raise ValueError('Incomplete projection mapping')
         size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
         (out / 'ready.json').write_text(json.dumps(dict(payloadBytes=size,

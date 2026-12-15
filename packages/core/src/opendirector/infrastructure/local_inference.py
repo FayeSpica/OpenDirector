@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import KeysView
+from collections.abc import Callable, KeysView
 from contextlib import contextmanager, suppress
 import hashlib
 from importlib.metadata import PackageNotFoundError, version
@@ -11,6 +11,7 @@ import secrets
 import signal
 import socket
 import sys
+from typing import Literal
 
 from filelock import FileLock, Timeout
 import httpx
@@ -21,13 +22,14 @@ from starlette.routing import Route
 import uvicorn
 
 from opendirector import local_hardware
+from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, local_error
 from opendirector.local_model_paths import huggingface_paths
-from opendirector.domain.providers.local_models import ERRORS, local_error
 
 
 WORKER = Path(__file__).with_name('local_model_worker.py')
 RUNTIME_PROJECT = Path(__file__).parents[1] / 'domain' / 'local-omni-runtime'
 GIB = 1024 ** 3
+Progress = Callable[[ProgressEvent], None]
 
 
 class LocalGatewayServer(uvicorn.Server):
@@ -207,13 +209,14 @@ class LocalInferenceBackend:
                         os.killpg(process.pid, signal.SIGKILL)
                     await process.wait()
 
-    async def prepare(self, spec, *, on_progress=lambda value: None):
+    async def prepare(self, spec: RuntimeSpec, *, on_progress: Progress = lambda value: None) -> None:
         if not self.device()['supported']:
             raise local_error('local_model_platform')
-        await self._prepare_runtime(spec, RUNTIME_PROJECT, on_progress,
+        await self.prepare_runtime(spec, RUNTIME_PROJECT, on_progress,
                                     external=os.environ.get('OPENDIRECTOR_OMNI_PYTHON'))
 
-    async def _prepare_runtime(self, spec, project, on_progress, *, external=None, managed_python=False):
+    async def prepare_runtime(self, spec: RuntimeSpec, project: Path, on_progress: Progress, *,
+                              external: str | None = None, managed_python: bool = False) -> None:
         self.python = Path(external) if external else self.runtime / 'bin' / 'python'
         marker = self.runtime / 'manifest.json'
         try:
@@ -295,33 +298,38 @@ class LocalInferenceBackend:
         except (OSError, RuntimeError, TimeoutError) as error:
             raise local_error('local_weights_changed') from error
 
-    async def download(self, recipe, revision, on_progress, *, log_id=None):
+    async def download(self, recipe: ModelRecipe, revision: str | None, on_progress: Progress, *,
+                       log_id: str | None = None) -> tuple[str, str]:
         self.cache.mkdir(parents=True, exist_ok=True)
-        result = {}
-        def progress(value):
+        receipt: ProgressEvent = {}
+
+        def progress(value: ProgressEvent) -> None:
             if value.get('artifact') == recipe['modelId']:
-                result.update(value)
+                receipt.update(value)
             on_progress(value)
+
         await self._run([self.python, '-I', '-B', WORKER, 'download', recipe['modelId'], revision or recipe['revision'] or '',
                          json.dumps(recipe.get('dependencies', []))],
                         log_id=log_id or recipe['id'], on_progress=progress)
-        if not isinstance(result.get('snapshot'), str) or not isinstance(result.get('revision'), str):
+        snapshot, resolved_revision = receipt.get('snapshot'), receipt.get('revision')
+        if not isinstance(snapshot, str) or not isinstance(resolved_revision, str):
             raise local_error('local_model_download')
-        return result['snapshot'], result['revision']
+        return snapshot, resolved_revision
 
-    async def download_adapter(self, recipe, on_progress, *, log_id=None):
-        if self._adapter_path(recipe).exists():
+    async def download_adapter(self, recipe: ModelRecipe, on_progress: Progress, *,
+                               log_id: str | None = None) -> None:
+        if self.adapter_path(recipe).exists():
             raise local_error('local_model_start')
         await self._run([self.python, '-I', '-B', WORKER, 'download-adapter', json.dumps(recipe['optionalAdapter'])],
                         log_id=log_id or recipe['id'], on_progress=on_progress)
 
-    def _adapter_path(self, recipe):
+    def adapter_path(self, recipe: ModelRecipe) -> Path:
         adapter = recipe['optionalAdapter']
         manual = self.root / 'adapters' / recipe['id'] / adapter['file']
         return manual if manual.exists() else self.snapshot_directory(adapter) / adapter['file']
 
-    def acceleration(self, recipe) -> str:
-        path = self._adapter_path(recipe)
+    def acceleration(self, recipe: ModelRecipe) -> Literal['available', 'missing']:
+        path = self.adapter_path(recipe)
         size = recipe['optionalAdapter']['bytes']
         try:
             return 'available' if path.is_file() and path.stat().st_size == size else 'missing'
@@ -396,7 +404,7 @@ class LocalInferenceBackend:
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
         elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
-            path = self._adapter_path(recipe)
+            path = self.adapter_path(recipe)
             if recipe.get('accelerated') or path.exists() or path.is_symlink():
                 if not path.is_file() or path.stat().st_size != adapter['bytes']:
                     with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:
@@ -428,7 +436,8 @@ class LocalInferenceBackend:
             log.close()
             raise
 
-    async def ready(self, process, recipe, *, timeout=None, on_progress=lambda value: None):
+    async def ready(self, process: InferenceProcess, recipe: ModelRecipe, *, timeout: float | None = None,
+                    on_progress: Progress = lambda value: None) -> None:
         if timeout is None:
             timeout = recipe.get('startupTimeoutSeconds', 600)
         on_progress({'phase': 'waiting_service'})

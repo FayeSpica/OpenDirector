@@ -1,7 +1,8 @@
+from collections import deque
+from collections.abc import Callable
 import io
 import json
 import os
-from collections import deque
 from pathlib import Path
 import shutil
 import signal
@@ -9,12 +10,16 @@ import subprocess
 import sys
 import threading
 import time
+from typing import TypeVar
+
+import httpx
 
 
+Metadata = TypeVar('Metadata')
 EMIT_LOCK = threading.Lock()
 
 
-def verify_runtime(expected):
+def verify_runtime(expected: dict[str, str]) -> None:
     from importlib.metadata import distribution, version
 
     for package, required in expected.items():
@@ -85,26 +90,24 @@ class DownloadProgress:
         emit(**self.snapshot())
 
 
-def download_adapter(adapter):
+def download_adapter(model_id: str, revision: str, filename: str, size: int) -> None:
     from huggingface_hub import hf_hub_download
 
     cache = Path(os.environ['HF_HUB_CACHE'])
     cache.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(cache).free < adapter['bytes'] + 1024 ** 3:
+    if shutil.disk_usage(cache).free < size + 1024 ** 3:
         emit(errorCode='local_model_disk')
         raise SystemExit(1)
-    emit(phase='downloading_dependency', artifact=adapter['modelId'], totalBytes=adapter['bytes'], completedBytes=0)
-    path = hf_hub_download(repo_id=adapter['modelId'], revision=adapter['revision'], filename=adapter['file'])
-    if Path(path).stat().st_size != adapter['bytes']:
-        raise ValueError(adapter['file'])
+    emit(phase='downloading_dependency', artifact=model_id, totalBytes=size, completedBytes=0)
+    path = hf_hub_download(repo_id=model_id, revision=revision, filename=filename)
+    if Path(path).stat().st_size != size:
+        raise ValueError(filename)
 
 
-def _model_info(api, repo, revision):
-    import httpx
-
+def fetch_model_info(model_info: Callable[..., Metadata], repo: str, revision: str) -> Metadata:
     for delay in (1, 2, None):
         try:
-            return api.model_info(repo, revision=revision, files_metadata=True)
+            return model_info(repo, revision=revision, files_metadata=True)
         except httpx.HTTPStatusError as exc:
             if delay is None or exc.response.status_code not in (502, 503, 504):
                 raise
@@ -120,8 +123,8 @@ def download(repo, revision, dependencies=()):
 
     emit(artifact=repo, phase='resolving_files')
     api = HfApi()
-    artifacts = [(repo, _model_info(api, repo, revision or 'main'))]
-    artifacts.extend((item['modelId'], _model_info(api, item['modelId'], item['revision']))
+    artifacts = [(repo, fetch_model_info(api.model_info, repo, revision or 'main'))]
+    artifacts.extend((item['modelId'], fetch_model_info(api.model_info, item['modelId'], item['revision']))
                      for item in dependencies)
     sizes = {artifact: (sum(item.size or 0 for item in info.siblings),
                         sum(item.size or 0 for item in info.siblings
@@ -253,7 +256,8 @@ if __name__ == '__main__':
     if sys.argv[1] == 'download':
         download(sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else ())
     elif sys.argv[1] == 'download-adapter':
-        download_adapter(json.loads(sys.argv[2]))
+        adapter = json.loads(sys.argv[2])
+        download_adapter(adapter['modelId'], adapter['revision'], adapter['file'], adapter['bytes'])
     elif sys.argv[1] == 'remove-revision':
         remove_revision(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == 'verify':
