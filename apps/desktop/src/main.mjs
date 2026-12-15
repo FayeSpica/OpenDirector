@@ -10,7 +10,8 @@ import { createUpdates } from './updates.mjs';
 import { Host, ownedURL, proxyRequest } from './host.mjs';
 import { resolveHostEnv } from './environment.mjs';
 import { messages, localeFor } from './locale.mjs';
-import { registerCommand, commandPath } from './command.mjs';
+import { commandPath } from './command.mjs';
+import { showCommandGuide } from './command-guide.mjs';
 import { permissionGranted } from './permissions.mjs';
 
 app.setName('OpenDirector');
@@ -28,6 +29,7 @@ let window;
 let migration;
 let workspace;
 let preferredLegacyProject;
+let managingCommand = false;
 let exporting = false;
 let quitting = false;
 let quitPending = false;
@@ -136,11 +138,15 @@ function checkUpdatesItem() {
   } };
 }
 
+function commandAction() {
+  return { label: text().command, click: manageCommand };
+}
+
 function desktopActions() {
   return [
     checkUpdatesItem(),
     migrationAction(),
-    { label: text().command, click: manageCommand },
+    commandAction(),
     { label: text().data, click: () => shell.openPath(workspace) },
     { label: text().logs, click: () => shell.openPath(logs) },
   ];
@@ -169,7 +175,7 @@ function menu() {
   }
   const about = { role: 'about', label: text().app };
   Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'darwin' ? [
-    { label: text().app, submenu: [about, checkUpdatesItem(), migrationAction(), quit, ...shortcuts.slice(0, -1)] },
+    { label: text().app, submenu: [about, checkUpdatesItem(), migrationAction(), commandAction(), quit, ...shortcuts.slice(0, -1)] },
   ] : [
     { label: text().app, submenu: [about, ...desktopActions(), quit] },
     { label: text().edit, submenu: editing },
@@ -178,21 +184,18 @@ function menu() {
 }
 
 async function manageCommand() {
-  const destination = commandPath(homedir());
-  const { response } = await dialog.showMessageBox(window, { message: text().command, detail: destination,
-    buttons: [text().install, text().remove, text().cancel], cancelId: 2 });
-  if (response === 2) return;
-  if (response === 1) {
-    await dialog.showMessageBox(window, { message: text().commandRemoveHelp, detail: destination });
-    return;
-  }
+  if (managingCommand) return;
+  managingCommand = true;
   try {
-    const launcher = join(runtime, 'bin', process.platform === 'win32' ? 'opendirector.cmd' : 'opendirector');
-    const result = await registerCommand({ destination, launcher });
-    await dialog.showMessageBox(window, { message: text()[result === 'installed' ? 'commandDone' : 'commandAlreadyInstalled'], detail: destination });
-  } catch (error) {
-    await dialog.showMessageBox(window, { type: 'error', message: text().failed,
-      detail: error.message === 'command_collision' ? [text().collision, destination].join('\n') : error.message });
+    await showCommandGuide({
+      show: options => dialog.showMessageBox(window, options),
+      text: text(),
+      destination: commandPath(homedir()),
+      launcher: join(runtime, 'bin', process.platform === 'win32' ? 'opendirector.cmd' : 'opendirector'),
+      log,
+    });
+  } finally {
+    managingCommand = false;
   }
 }
 
