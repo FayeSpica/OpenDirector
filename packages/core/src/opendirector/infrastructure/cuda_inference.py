@@ -24,6 +24,8 @@ IMAGES = {
 def build_cuda_recipe(source):
     recipe = dict(source, backend='cuda', setup='cuda',
                   requirement='Linux x86_64 · NVIDIA CUDA · 24 GiB')
+    if source['id'] == 'breeze-tts-2':
+        recipe['startupTimeoutSeconds'] = 1800
     if source['id'] in IMAGES:
         revision = source['optionalAdapter']['revision']
         size = IMAGES[source['id']]

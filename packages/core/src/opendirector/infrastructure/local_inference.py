@@ -428,7 +428,9 @@ class LocalInferenceBackend:
             log.close()
             raise
 
-    async def ready(self, process, recipe, *, timeout=600, on_progress=lambda value: None):
+    async def ready(self, process, recipe, *, timeout=None, on_progress=lambda value: None):
+        if timeout is None:
+            timeout = recipe.get('startupTimeoutSeconds', 600)
         on_progress({'phase': 'waiting_service'})
         async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
             async with asyncio.timeout(timeout):

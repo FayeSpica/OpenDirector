@@ -150,3 +150,23 @@ def test_cuda_verification_rejects_unusable_driver(monkeypatch):
     monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)))
     with pytest.raises(RuntimeError, match='CUDA'):
         local_model_worker.verify_runtime({'vllm': '1', 'torch': '1'})
+
+
+@pytest.mark.parametrize(('recipe_id', 'override', 'seconds'), [
+    ('breeze-tts-2-cuda', None, 1800),
+    ('breeze-tts-2-cuda', 5, 5),
+    ('breeze-tts-2', None, 600),
+    ('moss-image-sft-cuda-4step', None, 600),
+])
+def test_cold_breeze_cuda_warmup_budget(monkeypatch, recipe_id, override, seconds):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from opendirector.infrastructure.cuda_inference import CATALOG
+
+    recipe = next(x for x in CATALOG['models'] + load_catalog()['models'] if x['id'] == recipe_id)
+    deadline = Mock(wraps=asyncio.timeout)
+    monkeypatch.setattr(asyncio, 'timeout', deadline)
+    options = {} if override is None else {'timeout': override}
+    with pytest.raises(ProjectError):
+        asyncio.run(local_inference.LocalInferenceBackend.ready(None, SimpleNamespace(alive=False), recipe, **options))
+    deadline.assert_called_once_with(seconds)
