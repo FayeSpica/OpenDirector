@@ -16,36 +16,19 @@
 
 **权重管理**展示模型目录中已缓存的版本及其依赖。展开目录可复制路径，点击引用模型名可进入部署管理。删除版本前先移除引用它的部署，并确认其他应用无需使用这份缓存。多个版本共用文件时，实际释放空间可能小于显示大小。
 
-模型库会检查推理主机。在 Linux x86_64 上，启动 OpenDirector 前将 `OPENDIRECTOR_CUDA_BUNDLE` 指向受信任的只读运行环境目录。该目录提供 `env/`（Python 3.12、CUDA PyTorch、vLLM 0.35.0、vLLM-Omni 0.35.0rc1）和 `sampling-4.yaml`。单卡显存至少 24 GiB，启动图片模型需 16 GiB 空闲显存，音频模型需 8 GiB。选择**部署模型 → 校验并启动**。推理服务仅监听本机。停止后释放显存，移除部署保留预置文件。
-
-服务账户从 `$HF_HOME/hub` 读取权重，显式指定的 `HF_HUB_CACHE` 优先。未配置时使用 `$XDG_CACHE_HOME/huggingface/hub` 或 `~/.cache/huggingface/hub`。将含 `ready.json` 的合并权重目录 `moss-image-sft-4step/` 和 `moss-image-base-4step/` 放在该缓存下。两款模型均默认开启 DLO 分层卸载。
-
-音频模型包含 Breeze-TTS-2（使用 CUDA 运行环境自带的部署配置）、MOSS-TTS-Nano（需 MOSS-Audio-Tokenizer-Nano）、MOSS-Transcribe-Diarize（带说话人和时间戳）、Qwen3-ASR-0.6B（纯文本）和 YuE2-3B（音乐生成，需 YuE2-Vae）。YuE2 使用 CUDA 运行环境自带的部署配置和指定版本的解码器快照。将[模型目录](../../packages/core/src/opendirector/domain/local-model-recipes.json)中指定版本的完整快照连同依赖放入同一缓存目录，沿用 `models--组织--模型/snapshots/版本号/` 结构。请确保服务账户可读，软链接指向的文件也需可读。单卡建议轮流启动模型。
-
 在 Windows x64 上打开 **MiniMax H3 Lite**，选择视频模式，检查设备并确认许可后下载。服务启动后，工作流会在执行时加载权重。详见[本地 H3](../development/local-h3-runtime.zh-CN.md)。
 
-### CUDA 四步权重准备
+## 在 Linux 上部署 GPU 模型
 
-Base 使用原始快照 `BASE`（85975793d8b3d432f1b6e27f352abaa4c2a4c0d3）和下方对应的 `BASE_LORA`。快照目录名应为版本号。每个模型单独预留空间。
-在源码仓库中执行一次。将 `SFT` 指向原始 MOSS-Image-SFT 快照 `f972bd4b4b9e3852133cc5da954d87bc32cd8fb9`，将 `LORA` 指向下文 Apple Silicon 使用的 rank-64 文件。工具校验 LoRA 的 SHA-256，将 252 个投影合并到独立目录。请勿叠加到八步权重上。预留约 26 GiB 磁盘。
+打开**设置 → 模型接入 → 本地模型**，在**推理引擎**中选择 **vLLM-Omni · CUDA → 查看模型**。其他平台也可浏览这些模型。运行模型需要 Linux x86_64 主机、glibc 2.31 或更高版本、兼容 CUDA 13 的 NVIDIA 驱动和至少 24 GiB 显存的单张显卡。启动图片模型需 16 GiB 空闲显存，音频模型需 8 GiB。
 
-```sh
-bundle="${OPENDIRECTOR_CUDA_BUNDLE:?}"
-hf_home="${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}"
-hub="${HF_HUB_CACHE:-$hf_home/hub}"
-mkdir -p "$hub"
-"$bundle/env/bin/python" tools/prepare_moss_cuda.py --model moss-image-base "$BASE" "$BASE_LORA" "$hub/moss-image-base-4step"
-"$bundle/env/bin/python" tools/prepare_moss_cuda.py "$SFT" "$LORA" "$hub/moss-image-sft-4step"
-cat > "$bundle/sampling-4.yaml" <<'YAML'
-stages:
-  - stage_id: 0
-    default_sampling_params:
-      num_inference_steps: 4
-      guidance_scale: 1.0
-      extra_args:
-        flow_shift: 5.0
-YAML
-```
+下载器复用推理用户的 Hugging Face 缓存。主机已配置可信镜像时，CUDA 下载器会继承可选的 `HF_ENDPOINT`。使用第三方镜像时，下载器不会自动发送缓存中的 Hugging Face 登录令牌。已有 CUDA 权重通过完整性检查后，应用可直接复用，无需访问模型源。
+
+1. 点击**部署模型**，检查推理环境和模型权重所在磁盘的可用空间。MOSS-Image-SFT 和 MOSS-Image-Base 需要同时存放原始权重和合并 4 步 LoRA 后的副本。
+2. 点击**下载并启动**。首次部署时，OpenDirector 自动安装独立的 CUDA 推理环境，供这些模型共享。应用从 Hugging Face 下载指定版本的模型和依赖，生成推理配置，并为 MOSS-Image 自动合并 LoRA。音频模型也会按需下载 MOSS 音频分词器、YuE2 解码器等文件。
+3. 在**部署管理**中查看进度。关闭设置后部署仍会继续。模型服务通过就绪检查后，模型会自动加入选择列表。若部署失败，请根据提示和日志排查后重试，应用会复用已有的可用文件。
+
+停止空闲模型可释放显存。移除部署会保留已下载的权重。推理服务仅监听主机的回环地址。
 
 ## Linux 单用户局域网验证
 
@@ -282,7 +265,9 @@ Host 管理带鉴权的回环网关和模型监督进程。网关在转发前检
 
 ## 在 Apple Silicon 上启用 MOSS-Image 四步生成
 
-下载与模型匹配的文件。在设置中找到本地推理环境目录，在其中创建下表对应的子目录。
+「加速 LoRA」默认开启，即使尚未下载权重。部署或启动时会按需下载对应文件到 Hugging Face 缓存。关闭开关可跳过这项下载。
+
+如需手动安装，请下载与模型匹配的文件。在设置中找到本地推理环境目录，在其中创建下表对应的子目录。
 将文件放入该目录，也可以在该目录创建指向 Hugging Face 缓存文件的符号链接。
 
 | 模型 | Rank-64 LoRA | 子目录 |
@@ -290,7 +275,7 @@ Host 管理带鉴权的回环网关和模型监督进程。网关在转发前检
 | MOSS-Image-Base | [moss_base_4step_rank_64_lora.safetensors](https://huggingface.co/lvladikov/MOSS-Base-Distill-4step-LoRA/resolve/a46e7c37af41c46a28bb19cc982de7edca2290d8/moss_base_4step_rank_64_lora.safetensors) | `adapters/moss-image-base/` |
 | MOSS-Image-SFT | [moss_sft_4step_rank_64_lora.safetensors](https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora.safetensors) | `adapters/moss-image-sft/` |
 
-刷新模型库，勾选「支持加速 LoRA」。文件就绪后，「加速 LoRA」默认开启。文件缺失时开关不可用。
+刷新模型库，勾选「支持加速 LoRA」。
 切换前先停止模型。每个部署会分别记住启动时的选择。关闭后使用 50 步。远程服务保留默认参数。
 
 推理进程会在加载前校验 SHA-256。文件错配或损坏会阻止加速启动。可在日志中确认已启用 252 个投影。

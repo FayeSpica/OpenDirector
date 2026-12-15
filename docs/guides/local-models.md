@@ -16,33 +16,19 @@ Cards and list rows use the publisher avatar bundled with the app. If no avatar 
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
 
-The library checks the machine that runs inference. On Linux x86_64, set `OPENDIRECTOR_CUDA_BUNDLE` to a trusted, read-only bundle before starting OpenDirector. This enables the offline MOSS-Image-SFT and MOSS-Image-Base four-step recipes with distributed layerwise offload (DLO) enabled by default. The bundle contains a Python 3.12 environment in `env/` with CUDA PyTorch, vLLM 0.35.0 and vLLM-Omni 0.35.0rc1, and a matching `sampling-4.yaml`. Store the merged `moss-image-sft-4step/` and `moss-image-base-4step/` weights with `ready.json` in the service account’s Hugging Face cache. Use `$HF_HOME/hub` unless `HF_HUB_CACHE` overrides it. The default is `$XDG_CACHE_HOME/huggingface/hub` or `~/.cache/huggingface/hub`. The host needs a GPU with at least 24 GiB. Launch requires 16 GiB free for images or 8 GiB for audio. In Local models, select **Set up model → Verify and start**. The managed service listens on loopback. Stopping it releases GPU memory. Removing the deployment preserves the staged files.
-
-Audio recipes include Breeze-TTS-2 (uses the CUDA runtime’s bundled profile), MOSS-TTS-Nano (requires MOSS-Audio-Tokenizer-Nano), MOSS-Transcribe-Diarize (speakers and timestamps), Qwen3-ASR-0.6B (plain text) and YuE2-3B (music, requires YuE2-Vae). YuE2 uses the CUDA runtime’s bundled deployment configuration and the pinned decoder snapshot. Stage complete snapshots and dependencies pinned in the [catalog](../../packages/core/src/opendirector/domain/local-model-recipes.json) under `models--org--model/snapshots/revision/` in the same cache. The service account needs read access including symlink targets. On one GPU, start one model at a time.
-
 On Windows x64, open **MiniMax H3 Lite** to select video modes, review the hardware check, and accept the license before downloading. The service can run before a workflow loads the weights. See [Local H3](../development/local-h3-runtime.md).
 
-### Preparing four-step CUDA weights
+## Linux GPU setup
 
-Run once from the checkout. Set `SFT` to the original MOSS-Image-SFT snapshot `f972bd4b4b9e3852133cc5da954d87bc32cd8fb9` and `LORA` to the Apple Silicon rank-64 adapter below. The tool verifies the adapter SHA-256 and merges 252 projections into a separate directory. Do not stack adapters on eight-step weights. Allow about 26 GiB of disk space. For Base, use snapshot `BASE` (85975793d8b3d432f1b6e27f352abaa4c2a4c0d3) and the matching `BASE_LORA` below. Name each snapshot directory after its revision and reserve space for each model.
+Open **Settings → Model connections → Local models**. Under **Engines**, choose **vLLM-Omni · CUDA → View models**. Other platforms can browse these models. To run one, the inference host needs Linux x86_64 with glibc 2.31 or newer, a CUDA 13 compatible NVIDIA driver and a GPU with at least 24 GiB of memory. Keep 16 GiB free for image generation or 8 GiB for audio.
 
-```sh
-bundle="${OPENDIRECTOR_CUDA_BUNDLE:?}"
-hf_home="${HF_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/huggingface}"
-hub="${HF_HUB_CACHE:-$hf_home/hub}"
-mkdir -p "$hub"
-"$bundle/env/bin/python" tools/prepare_moss_cuda.py "$SFT" "$LORA" "$hub/moss-image-sft-4step"
-"$bundle/env/bin/python" tools/prepare_moss_cuda.py --model moss-image-base "$BASE" "$BASE_LORA" "$hub/moss-image-base-4step"
-cat > "$bundle/sampling-4.yaml" <<'YAML'
-stages:
-  - stage_id: 0
-    default_sampling_params:
-      num_inference_steps: 4
-      guidance_scale: 1.0
-      extra_args:
-        flow_shift: 5.0
-YAML
-```
+The downloader uses the inference user’s Hugging Face cache. If the host already uses a trusted mirror, the CUDA downloader respects its optional `HF_ENDPOINT`. The downloader does not automatically send cached Hugging Face credentials to third-party mirrors. Complete, validated CUDA weights are reused without contacting the Hub.
+
+1. Select **Set up model**. Check the free space for both the runtime and the weights. MOSS-Image-SFT and MOSS-Image-Base need room for both the original weights and a separate copy with the four-step LoRA merged in.
+2. Select **Download and start**. On first use, OpenDirector installs an isolated CUDA environment shared by these models. It downloads the pinned model and its dependencies from Hugging Face, prepares the inference configuration and merges the LoRA for MOSS-Image. Audio models also fetch their required files automatically, including the MOSS audio tokenizer and YuE2 decoder where needed.
+3. Watch progress in **Deployments**. Setup continues after you close Settings. OpenDirector checks the local service before the model appears in the picker. If setup fails, check the message and logs, fix the issue and retry. Setup reuses available files.
+
+Stop idle models to release GPU memory. Removing the deployment keeps the downloaded weights. The inference service listens only on the host's loopback address.
 
 ## Single-owner LAN preview on Linux
 
@@ -346,7 +332,10 @@ an image with it. This recipe accepts text only. Removing the deployment keeps t
 
 ## Enable four-step MOSS-Image generation on Apple Silicon
 
-Download the file for your model. Under the local inference directory shown in Settings,
+**Turbo LoRA** defaults to on even before the adapter is downloaded. When you deploy or start the model,
+OpenDirector downloads the matching file to the Hugging Face cache if needed. Turn it off to skip this download.
+
+For manual installation, download the file for your model. Under the local inference directory shown in Settings,
 create the matching folder. Place the file there or link it from your Hugging Face cache.
 
 | Model | Rank-64 LoRA | Folder |
@@ -355,7 +344,6 @@ create the matching folder. Place the file there or link it from your Hugging Fa
 | MOSS-Image-SFT | [moss_sft_4step_rank_64_lora.safetensors](https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora.safetensors) | `adapters/moss-image-sft/` |
 
 Refresh the model library and select **Supports LoRA acceleration**.
-**Turbo LoRA** defaults to on when the file is present. A missing file disables the switch.
 Stop the model before changing the switch. Each deployment remembers your choice at startup.
 Turn it off to use 50 steps. Remote services keep their defaults.
 

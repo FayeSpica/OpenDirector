@@ -210,7 +210,10 @@ class LocalInferenceBackend:
     async def prepare(self, spec, *, on_progress=lambda value: None):
         if not self.device()['supported']:
             raise local_error('local_model_platform')
-        external = os.environ.get('OPENDIRECTOR_OMNI_PYTHON')
+        await self._prepare_runtime(spec, RUNTIME_PROJECT, on_progress,
+                                    external=os.environ.get('OPENDIRECTOR_OMNI_PYTHON'))
+
+    async def _prepare_runtime(self, spec, project, on_progress, *, external=None, managed_python=False):
         self.python = Path(external) if external else self.runtime / 'bin' / 'python'
         marker = self.runtime / 'manifest.json'
         try:
@@ -224,22 +227,28 @@ class LocalInferenceBackend:
             except PackageNotFoundError:
                 raise local_error('local_model_runtime') from None
             for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
-                if hashlib.sha256((RUNTIME_PROJECT / filename).read_bytes()).hexdigest() != spec[field]:
+                if hashlib.sha256((project / filename).read_bytes()).hexdigest() != spec[field]:
                     raise local_error('local_model_runtime')
-            if not prepared and self.disk_space()['runtimeFreeBytes'] < 6 * GIB:
+            if not prepared and self.disk_space()['runtimeFreeBytes'] < (20 if managed_python else 6) * GIB:
                 raise local_error('local_model_disk')
             install_env = self.environment()
             install_env.update(UV_PROJECT_ENVIRONMENT=str(self.runtime),
-                UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_PYTHON_DOWNLOADS='never',
-                UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
+                UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
+            if managed_python:
+                install_env.update(UV_PYTHON_INSTALL_DIR=str(self.root / 'python'), UV_PYTHON_DOWNLOADS='automatic')
+                interpreter = ['--python', spec['python']]
+            else:
+                install_env['UV_PYTHON_DOWNLOADS'] = 'never'
+                interpreter = ['--python', getattr(sys, '_base_executable', sys.executable), '--no-managed-python']
             on_progress({'phase': 'installing_dependencies'})
+            marker.unlink(missing_ok=True)
             await self._run([sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
-                '--no-editable', '--project', RUNTIME_PROJECT, '--python',
-                getattr(sys, '_base_executable', sys.executable),
-                '--no-managed-python'], log_id='runtime', timeout=3600, env=install_env)
+                             '--no-editable', '--project', project, *interpreter],
+                            log_id='runtime', timeout=3600, env=install_env)
         on_progress({'phase': 'checking_environment'})
         try:
-            await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])], log_id='runtime', timeout=30)
+            await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])],
+                            log_id='runtime', timeout=90 if managed_python else 30)
         except Exception:
             if not external:
                 marker.unlink(missing_ok=True)
@@ -286,7 +295,7 @@ class LocalInferenceBackend:
         except (OSError, RuntimeError, TimeoutError) as error:
             raise local_error('local_weights_changed') from error
 
-    async def download(self, recipe, revision, on_progress):
+    async def download(self, recipe, revision, on_progress, *, log_id=None):
         self.cache.mkdir(parents=True, exist_ok=True)
         result = {}
         def progress(value):
@@ -295,13 +304,25 @@ class LocalInferenceBackend:
             on_progress(value)
         await self._run([self.python, '-I', '-B', WORKER, 'download', recipe['modelId'], revision or recipe['revision'] or '',
                          json.dumps(recipe.get('dependencies', []))],
-                        log_id=recipe['id'], on_progress=progress)
+                        log_id=log_id or recipe['id'], on_progress=progress)
         if not isinstance(result.get('snapshot'), str) or not isinstance(result.get('revision'), str):
             raise local_error('local_model_download')
         return result['snapshot'], result['revision']
 
-    def acceleration(self, recipe_id: str, filename: str, size: int) -> str:
-        path = self.root / 'adapters' / recipe_id / filename
+    async def download_adapter(self, recipe, on_progress, *, log_id=None):
+        if self._adapter_path(recipe).exists():
+            raise local_error('local_model_start')
+        await self._run([self.python, '-I', '-B', WORKER, 'download-adapter', json.dumps(recipe['optionalAdapter'])],
+                        log_id=log_id or recipe['id'], on_progress=on_progress)
+
+    def _adapter_path(self, recipe):
+        adapter = recipe['optionalAdapter']
+        manual = self.root / 'adapters' / recipe['id'] / adapter['file']
+        return manual if manual.exists() else self.snapshot_directory(adapter) / adapter['file']
+
+    def acceleration(self, recipe) -> str:
+        path = self._adapter_path(recipe)
+        size = recipe['optionalAdapter']['bytes']
         try:
             return 'available' if path.is_file() and path.stat().st_size == size else 'missing'
         except OSError:
@@ -375,7 +396,7 @@ class LocalInferenceBackend:
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
         elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
-            path = self.root / 'adapters' / recipe['id'] / adapter['file']
+            path = self._adapter_path(recipe)
             if recipe.get('accelerated') or path.exists() or path.is_symlink():
                 if not path.is_file() or path.stat().st_size != adapter['bytes']:
                     with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:

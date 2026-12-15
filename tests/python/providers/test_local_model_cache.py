@@ -312,7 +312,7 @@ def test_moss_worker_checks_adapter_bytes_before_deserializing(tmp_path: Path, m
 
 
 @pytest.mark.parametrize('override', [False, True])
-def test_cuda_bundle_does_not_override_hf_cache(tmp_path, monkeypatch, override):
+def test_managed_cuda_does_not_override_hf_cache(tmp_path, monkeypatch, override):
     from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
 
     monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
@@ -321,9 +321,13 @@ def test_cuda_bundle_does_not_override_hf_cache(tmp_path, monkeypatch, override)
     cache = tmp_path / 'shared' if override else home / 'hub'
     if override:
         monkeypatch.setenv('HF_HUB_CACHE', str(cache))
-    backend = CudaInferenceBackend(tmp_path / 'workspace', tmp_path)
+    monkeypatch.setenv('HF_ENDPOINT', 'https://mirror.example.test')
+    monkeypatch.setenv('VLLM_API_KEY', 'not-for-downloads')
+    backend = CudaInferenceBackend(tmp_path / 'workspace')
+    assert backend.environment()['HF_ENDPOINT'] == 'https://mirror.example.test'
+    assert 'VLLM_API_KEY' not in backend.environment()
     assert backend.cache == cache
-    assert backend.runtime == tmp_path / 'env'
+    assert backend.runtime.is_relative_to(backend.root)
     assert backend.environment()['HF_HOME'] == str(home)
     assert backend.environment()['HF_HUB_CACHE'] == str(cache)
     assert backend.environment()['HF_MODULES_CACHE'] == str(backend.root / 'cache/hf-modules')
@@ -356,7 +360,7 @@ def test_all_engines_share_user_cache_and_h3_removes_only_its_files(tmp_path, mo
         if key:
             monkeypatch.setenv(key, str(path))
         assert local_inference.LocalInferenceBackend(tmp_path).cache == hub
-        assert CudaInferenceBackend(tmp_path, tmp_path).cache == hub
+        assert CudaInferenceBackend(tmp_path).cache == hub
         installer = Installer(tmp_path / 'runtime')
         assert installer.layout.models == hub
         weight = hub / catalog.FRAME_MODEL.path
@@ -377,3 +381,129 @@ def test_all_engines_share_user_cache_and_h3_removes_only_its_files(tmp_path, mo
     existing.mkdir()
     (existing / 'weights.part').touch()
     assert Installer(tmp_path / 'runtime').layout.models == existing
+
+
+@pytest.mark.parametrize('model', ['moss-image-sft', 'moss-image-base'])
+def test_cuda_managed_merge_retries_without_replacing_cache(tmp_path, monkeypatch, model):
+    from opendirector.infrastructure import cuda_weights
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, build_cuda_recipe
+
+    monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path)
+    source = next(r for r in load_catalog()['models'] if r['id'] == model)
+    source['downloadBytes'] = 2
+    adapter = source['optionalAdapter']
+    adapter['bytes'] = 3
+    recipe = build_cuda_recipe(source)
+    monkeypatch.setattr(cuda_weights, 'load_catalog', lambda: {'models': [source]})
+    monkeypatch.setattr(backend, 'check_gpu_memory', lambda: None)
+    monkeypatch.setattr(local_inference.local_hardware, 'disk_free_bytes', lambda _: 1024 ** 3)
+    target = backend.snapshot_directory(recipe)
+    raw = backend.snapshot_directory(source)
+    lora = backend.snapshot_directory(adapter) / adapter['file']
+    attempts = []
+
+    async def worker(args, *, log_id, on_progress):
+        if args[4] == 'download':
+            assert args[5:7] == [source['modelId'], source['revision']]
+            raw.mkdir(parents=True)
+            (raw / 'model_index.json').write_text('{}')
+            on_progress(dict(artifact=source['modelId'], snapshot=str(raw.resolve()), revision=source['revision']))
+        elif args[4] == 'download-adapter':
+            assert json.loads(args[5]) == adapter
+            lora.parent.mkdir(parents=True)
+            lora.write_bytes(b'abc')
+        else:
+            assert Path(args[3]).is_file()
+            assert args[4:8] == ['--model', model, raw, lora]
+            out = args[-1]
+            attempts.append(out)
+            folder = out / 'transformer'
+            folder.mkdir(parents=True)
+            if len(attempts) == 1:
+                raise asyncio.CancelledError
+            (folder / 'test.safetensors').write_bytes(b'generated')
+            (folder / 'diffusion_pytorch_model.safetensors.index.json').write_text(
+                json.dumps({'weight_map': {'test': 'test.safetensors'}}))
+            (out / 'model_index.json').write_text('{}')
+            size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
+            (out / 'ready.json').write_text(json.dumps(dict(
+                payloadBytes=size, source=source['revision'], lora=adapter['revision'],
+                sha256=adapter['sha256'], modules=252)))
+
+    monkeypatch.setattr(backend, '_run', worker)
+    events = []
+    with pytest.raises(ProjectError) as error:
+        asyncio.run(backend.download(recipe, None, events.append))
+    assert error.value.code == 'local_model_disk' and not raw.exists()
+    monkeypatch.setattr(local_inference.local_hardware, 'disk_free_bytes', lambda _: 70 << 30)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(backend.download(recipe, None, events.append))
+    assert not attempts[0].exists() and not target.exists()
+    assert lora.read_bytes() == b'abc'
+    first_revision = next(e['revision'] for e in events if 'revision' in e)
+    assert first_revision == adapter['revision']
+    assert asyncio.run(backend.download(recipe, first_revision, events.append)) == (str(target), first_revision)
+    assert any(e.get('phase') == 'merging_adapter' for e in events)
+    assert events[-1]['phase'] == 'finalizing_download'
+    assert asyncio.run(backend.download(recipe, first_revision, events.append)) == (str(target), first_revision)
+    assert len(attempts) == 2
+    shard = target / 'transformer/test.safetensors'
+    shard.write_bytes(b'other')
+    with pytest.raises(ProjectError) as error:
+        asyncio.run(backend.download(recipe, first_revision, events.append))
+    assert error.value.code == 'local_cuda_weights'
+    assert shard.read_bytes() == b'other'
+    assert (raw / 'model_index.json').read_text() == '{}'
+
+
+def test_cuda_download_resolves_missing_yue_decoder(tmp_path, monkeypatch):
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
+
+    monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path)
+    recipe = next(r for r in backend.catalog['models'] if r['operation'] == 'music')
+    decoder, = recipe['dependencies']
+    snapshot = backend.snapshot_directory(recipe)
+    snapshot.mkdir(parents=True)
+    for name in recipe['requiredFiles']:
+        (snapshot / name).write_bytes(b'fixture')
+
+    async def fetch(args, *, log_id, on_progress):
+        assert args[4:7] == ['download', 'm-a-p/YuE2-3B', recipe['revision']]
+        assert json.loads(args[7]) == [decoder]
+        cache = backend.snapshot_directory(decoder)
+        cache.mkdir(parents=True)
+        for name in decoder['requiredFiles']:
+            (cache / name).write_bytes(b'fixture')
+        on_progress(dict(artifact=recipe['modelId'], snapshot=str(snapshot.resolve()), revision=recipe['revision']))
+
+    monkeypatch.setattr(backend, '_run', fetch)
+    for _ in range(2):
+        assert asyncio.run(backend.download(recipe, None, lambda _: None)) == (str(snapshot), recipe['revision'])
+
+
+@pytest.mark.parametrize('code,attempts', [(502, 3), (403, 1), (404, 1)])
+def test_hub_metadata_retries_only_transient_failures(monkeypatch, code, attempts):
+    import httpx
+
+    request = httpx.Request('GET', 'https://mirror.example.test')
+    error = httpx.HTTPStatusError('unavailable', request=request, response=httpx.Response(code))
+    api = Mock()
+    api.model_info.side_effect = error
+    sleep = Mock()
+    monkeypatch.setattr(local_model_worker.time, 'sleep', sleep)
+    with pytest.raises(httpx.HTTPStatusError):
+        local_model_worker._model_info(api, 'org/model', 'pinned')
+    assert api.model_info.call_count == attempts
+    assert sleep.call_count == attempts - 1
+    api.model_info.assert_called_with('org/model', revision='pinned', files_metadata=True)
+
+
+def test_hub_metadata_recovers_after_timeout(monkeypatch):
+    import httpx
+
+    api = Mock()
+    api.model_info.side_effect = [httpx.ReadTimeout('timeout'), 'result']
+    monkeypatch.setattr(local_model_worker.time, 'sleep', Mock())
+    assert local_model_worker._model_info(api, 'org/model', 'pinned') == 'result'

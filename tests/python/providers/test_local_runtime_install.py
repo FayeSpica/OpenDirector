@@ -125,3 +125,28 @@ def test_native_metal_abi_is_checked_before_readiness(tmp_path, monkeypatch, pac
     else:
         with pytest.raises(RuntimeError, match='native (MPS|MLX) extension'):
             local_model_worker.verify_runtime(expected)
+
+
+def test_cuda_lock_matches_packaged_manifest():
+    from opendirector.infrastructure.cuda_inference import CATALOG, CUDA_PROJECT
+
+    spec = CATALOG['runtime']
+    for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
+        assert hashlib.sha256((CUDA_PROJECT / filename).read_bytes()).hexdigest() == spec[field]
+    lock = tomllib.loads((CUDA_PROJECT / 'uv.lock').read_text())
+    versions = {item['name']: item['version'] for item in lock['package']}
+    assert 'vllm-metal' not in versions
+    assert {'vllm', 'vllm-omni', 'torch', 'huggingface-hub'} <= spec['versions'].keys()
+    for package, required in spec['versions'].items():
+        assert versions[package] == required
+
+
+def test_cuda_verification_rejects_unusable_driver(monkeypatch):
+    import importlib.metadata
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(importlib.metadata, 'version', lambda name: '1')
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)))
+    with pytest.raises(RuntimeError, match='CUDA'):
+        local_model_worker.verify_runtime({'vllm': '1', 'torch': '1'})

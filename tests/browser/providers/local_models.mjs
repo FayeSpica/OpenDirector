@@ -84,6 +84,51 @@ async function checkTranscription(page, projectId, zh) {
     assert.equal((await fetch(models + "/" + id, { method: "DELETE", headers })).status, 204);
 }
 
+async function checkCudaSetup(page, dialog, locale, zh) {
+  const snapshotUrl = "**/api/local-models?library=true";
+  const recipeId = "moss-image-sft-cuda-4step";
+  const actionUrl = "**/api/local-models/recipes/" + recipeId + "/actions";
+  let submitted;
+  await page.route(snapshotUrl, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    Object.assign(json.device, { supported: true, gpuName: "Fixture GPU", vramBytes: 24 * 2 ** 30, weightsFreeBytes: 100 * 2 ** 30 });
+    for (const model of json.library) {
+      for (const recipe of model.recipes)
+        recipe.platformSupported = recipe.engine === "vllm-omni" && recipe.backend === "cuda";
+    }
+    if (submitted) json.deployments.push({
+      id: "fixture-cuda", recipeId, state: "downloading", installed: false,
+      progress: { phase: "merging_adapter", completed: 126, total: 252 },
+    });
+    await route.fulfill({ response, json });
+  });
+  await page.route(actionUrl, (route) => {
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ json: {} });
+  });
+  await page.locator(".cw-library-reload").click();
+  await dialog.getByText("Fixture GPU", { exact: true }).waitFor();
+  const image = page.locator(".cw-local-card").filter({ hasText: "MOSS-Image-SFT" });
+  await image.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
+  const turbo = dialog.getByRole("switch");
+  assert.ok(await turbo.isChecked() && await turbo.isDisabled());
+  await dialog.getByText(zh ? /独立的模型副本/ : /a separate copy/).waitFor();
+  await dialog.getByText(zh ? "下载模型权重" : "Download model weights", { exact: true }).waitFor();
+  if (evidence) await dialog.screenshot({ path: evidence + "/cuda-setup-" + locale + ".png" });
+  await dialog.getByRole("button", { name: zh ? "下载并启动" : "Download and start", exact: true }).click();
+  await dialog.getByText(zh ? "正在合并 LoRA 权重" : "Merging LoRA weights", { exact: true }).waitFor();
+  await dialog.getByText("126 / 252", { exact: true }).waitFor();
+  assert.equal(await dialog.locator("progress").evaluate((bar) => bar.position), 0.5);
+  await dialog.locator(".cw-local-wizard-actions button:enabled").waitFor();
+  assert.deepEqual(submitted, { action: "deploy" });
+  assert.equal(await dialog.locator(".cw-local-transfer").count(), 0);
+  if (evidence) await dialog.screenshot({ path: evidence + "/cuda-merge-" + locale + ".png" });
+  await dialog.locator(".cw-local-back").click();
+  await page.unroute(snapshotUrl);
+  await page.unroute(actionUrl);
+}
+
 async function checkScrolling(page, section) {
   const region = page.locator(".cw-omni-models");
   for (const viewport of [
@@ -262,13 +307,20 @@ try {
       const reload = page.locator(".cw-library-reload");
       await fetch(base + "/api/local-model-test/adapter/false", { method: "POST", headers });
       await reload.click();
-      await sft.locator('.cw-lora input:disabled').waitFor();
+      await sft.getByText("4 步 · 启动时下载").waitFor();
+      assert.ok(await sftTurbo.isEnabled());
+      assert.ok(await sftTurbo.isChecked());
       assert.ok(await baseTurbo.isChecked());
       await filter.check();
       await sft.getByRole("button", { name: "部署模型", exact: true }).click();
+      const missingTurbo = dialog.getByRole("switch", switchName);
+      assert.ok(await missingTurbo.isChecked());
+      await missingTurbo.uncheck();
+      await dialog.getByText("50 步", { exact: true }).waitFor();
+      await missingTurbo.check();
       const submitted = page.waitForRequest(r => r.url().endsWith("/moss-image-sft/actions"));
       await dialog.getByRole("button", {name:"下载并启动",exact:true}).click();
-      assert.equal((await submitted).postDataJSON().accelerated, undefined);
+      assert.equal((await submitted).postDataJSON().accelerated, true);
       await dialog.getByRole("button", {name:"完成",exact:true}).click();
       await sft.getByRole("button", {name:"停止模型",exact:true}).click();
       await sft.getByRole("button", {name:"启动模型",exact:true}).waitFor();
@@ -344,6 +396,7 @@ try {
     assert.equal(await page.locator(".cw-local-card").count(), 8);
     assert.equal(await page.locator(".cw-local-actions button:enabled").count(), 0);
     if (evidence) await page.screenshot({ path: evidence + "/linux-" + locale + ".png" });
+    await checkCudaSetup(page, dialog, locale, zh);
     await fetch(base + "/api/local-model-test/windows?low=true", { method: "POST", headers });
     await reload.click();
     const windowsMoss = cards.filter({ hasText: "MOSS-Image-SFT" });
@@ -433,6 +486,10 @@ try {
     await waitState(nano.id,"stopped");
     await tabs.getByRole("button").nth(2).click();
     await page.getByText("ComfyUI · CUDA", {exact:true}).waitFor();
+    const cuda = page.locator(".cw-engine-list article").filter({ hasText: "vLLM-Omni · CUDA" });
+    await cuda.locator('[data-supported="false"]').waitFor();
+    assert.match(await cuda.innerText(), /Linux x86_64/);
+    assert.equal(await cuda.locator("li").count(), 7);
     if (evidence) await page.screenshot({path: evidence + "/engines-" + locale + ".png"});
     await tabs.getByRole("button").nth(3).click();
     await page.locator(".cw-local-storage[open]").waitFor();

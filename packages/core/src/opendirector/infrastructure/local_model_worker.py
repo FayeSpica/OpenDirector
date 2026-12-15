@@ -20,6 +20,11 @@ def verify_runtime(expected):
     for package, required in expected.items():
         if version(package) != required:
             raise RuntimeError('Runtime version mismatch: ' + package)
+    if 'vllm' in expected and 'vllm-metal' not in expected:
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError('CUDA is not available to PyTorch')
+        return
     metal = distribution('vllm-metal')
     for package, relative, label in [
         ('torch', 'vllm_metal/pytorch_backend/_mps_ops.torch-version', 'MPS'),
@@ -80,14 +85,43 @@ class DownloadProgress:
         emit(**self.snapshot())
 
 
+def download_adapter(adapter):
+    from huggingface_hub import hf_hub_download
+
+    cache = Path(os.environ['HF_HUB_CACHE'])
+    cache.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(cache).free < adapter['bytes'] + 1024 ** 3:
+        emit(errorCode='local_model_disk')
+        raise SystemExit(1)
+    emit(phase='downloading_dependency', artifact=adapter['modelId'], totalBytes=adapter['bytes'], completedBytes=0)
+    path = hf_hub_download(repo_id=adapter['modelId'], revision=adapter['revision'], filename=adapter['file'])
+    if Path(path).stat().st_size != adapter['bytes']:
+        raise ValueError(adapter['file'])
+
+
+def _model_info(api, repo, revision):
+    import httpx
+
+    for delay in (1, 2, None):
+        try:
+            return api.model_info(repo, revision=revision, files_metadata=True)
+        except httpx.HTTPStatusError as exc:
+            if delay is None or exc.response.status_code not in (502, 503, 504):
+                raise
+        except httpx.TransportError:
+            if delay is None:
+                raise
+        time.sleep(delay)
+
+
 def download(repo, revision, dependencies=()):
     from huggingface_hub import HfApi, snapshot_download, try_to_load_from_cache
     from tqdm.auto import tqdm
 
     emit(artifact=repo, phase='resolving_files')
     api = HfApi()
-    artifacts = [(repo, api.model_info(repo, revision=revision or 'main', files_metadata=True))]
-    artifacts.extend((item['modelId'], api.model_info(item['modelId'], revision=item['revision'], files_metadata=True))
+    artifacts = [(repo, _model_info(api, repo, revision or 'main'))]
+    artifacts.extend((item['modelId'], _model_info(api, item['modelId'], item['revision']))
                      for item in dependencies)
     sizes = {artifact: (sum(item.size or 0 for item in info.siblings),
                         sum(item.size or 0 for item in info.siblings
@@ -218,6 +252,8 @@ def remove_revision(model_id: str, revision: str) -> None:
 if __name__ == '__main__':
     if sys.argv[1] == 'download':
         download(sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else ())
+    elif sys.argv[1] == 'download-adapter':
+        download_adapter(json.loads(sys.argv[2]))
     elif sys.argv[1] == 'remove-revision':
         remove_revision(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == 'verify':
