@@ -13,6 +13,7 @@ from opendirector import local_hardware
 from opendirector.domain.providers.local_models import (
     ModelCatalog, ModelRecipe, ProgressEvent, RuntimeSpec, WeightSpec, load_catalog, local_error,
 )
+from opendirector.local_download_sources import ORIGINS
 from opendirector.infrastructure.local_inference import GIB, LocalInferenceBackend, Progress, _atomic_json
 
 CUDA_PROJECT = Path(__file__).parents[1] / 'domain' / 'local-cuda-runtime'
@@ -113,10 +114,10 @@ class CudaInferenceBackend(LocalInferenceBackend):
         env = {key: os.environ[key] for key in ('PATH', 'HOME', 'LANG', 'LD_LIBRARY_PATH', 'TMPDIR')
                if key in os.environ}
         for key in ('HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE',
-                    'HF_ENDPOINT', 'HF_HUB_DISABLE_IMPLICIT_TOKEN'):
+                    'HF_ENDPOINT', 'HF_HUB_DISABLE_IMPLICIT_TOKEN', 'HF_HUB_OFFLINE'):
             if key in os.environ:
                 env[key] = os.environ[key]
-        if env.get('HF_ENDPOINT', 'https://huggingface.co').rstrip('/') != 'https://huggingface.co':
+        if env.get('HF_ENDPOINT', ORIGINS['huggingface']).rstrip('/') != ORIGINS['huggingface']:
             env['HF_HUB_DISABLE_IMPLICIT_TOKEN'] = '1'
         env.update(PATH=f"{self.runtime}/bin:{os.defpath}:{env.get('PATH', '')}",
                    HF_HOME=str(self.hf_home), HF_HUB_CACHE=str(self.cache),

@@ -23,6 +23,7 @@ import uvicorn
 
 from opendirector import local_hardware
 from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, local_error
+from opendirector.local_download_sources import ORIGINS, SourceRoute, config_root
 from opendirector.infrastructure.download_sources import sync_runtime
 from opendirector.local_model_paths import huggingface_paths
 
@@ -88,8 +89,7 @@ class InferenceProcess:
 
 class LocalInferenceBackend:
     def __init__(self, repository):
-        self.root = Path(os.environ.get('OPENDIRECTOR_LOCAL_MODELS_ROOT',
-                                       Path(repository) / '.opendirector' / 'local-inference'))
+        self.root = config_root(repository)
         self.runtime = self.root / 'runtime'
         self.hf_home, self.cache = huggingface_paths()
         self.state_file = self.root / 'local-models.json'
@@ -247,15 +247,31 @@ class LocalInferenceBackend:
             on_progress({'phase': 'installing_dependencies'})
             marker.unlink(missing_ok=True)
 
-            async def install(directory, offline):
+            async def interpreter_sample():
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable, '-I', '-B', '-m', 'uv', 'python', 'list', spec['python'],
+                    '--only-downloads', '--output-format', 'json', stdout=asyncio.subprocess.PIPE, env=install_env)
+                output, _ = await process.communicate()
+                prefix = ORIGINS['python']
+                if not process.returncode:
+                    for item in json.loads(output):
+                        url = item.get('url') or ''
+                        if url.startswith(prefix + '/'):
+                            return url[len(prefix):]
+                return None
+
+            async def install(directory, offline, python_source=None):
                 args = [sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
                         '--no-editable', '--project', directory, *interpreter]
                 if offline:
                     args.append('--offline')
-                await self._run(args, log_id='runtime', timeout=3600, env=install_env)
+                env = install_env.copy()
+                if python_source:
+                    env['UV_PYTHON_INSTALL_MIRROR'] = python_source
+                await self._run(args, log_id='runtime', timeout=3600, env=env)
 
             async with asyncio.timeout(3600):
-                await sync_runtime(self.root, project, install, _atomic_json)
+                await sync_runtime(self.root, project, install, managed=interpreter_sample if managed_python else None)
         on_progress({'phase': 'checking_environment'})
         try:
             await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])],
@@ -306,6 +322,38 @@ class LocalInferenceBackend:
         except (OSError, RuntimeError, TimeoutError) as error:
             raise local_error('local_weights_changed') from error
 
+    async def _hub_download(self, args, sample, log_id, on_progress):
+        route = SourceRoute(self.root, 'huggingface', sample)
+        endpoint = await route.next()
+        while endpoint:
+            env = self.environment()
+            env['HF_ENDPOINT'] = endpoint
+            if endpoint != ORIGINS['huggingface']:
+                env['HF_HUB_DISABLE_IMPLICIT_TOKEN'] = '1'
+                for key in ('HF_TOKEN', 'HUGGING_FACE_HUB_TOKEN', 'HF_TOKEN_PATH'):
+                    env.pop(key, None)
+            retry = False
+            missing = False
+
+            def progress(value):
+                nonlocal retry, missing
+                if 'sourceFailure' in value:
+                    retry = True
+                    missing = value['sourceFailure'] == 404
+                else:
+                    on_progress(value)
+
+            try:
+                await self._run([self.python, '-I', '-B', WORKER, *args], env=env,
+                                log_id=log_id, on_progress=progress)
+                return
+            except RuntimeError:
+                if not retry:
+                    raise
+                endpoint = await route.next(missing=missing)
+                if not endpoint:
+                    raise
+
     async def download(self, recipe: ModelRecipe, revision: str | None, on_progress: Progress, *,
                        log_id: str | None = None) -> tuple[str, str]:
         self.cache.mkdir(parents=True, exist_ok=True)
@@ -316,9 +364,9 @@ class LocalInferenceBackend:
                 receipt.update(value)
             on_progress(value)
 
-        await self._run([self.python, '-I', '-B', WORKER, 'download', recipe['modelId'], revision or recipe['revision'] or '',
-                         json.dumps(recipe.get('dependencies', []))],
-                        log_id=log_id or recipe['id'], on_progress=progress)
+        pinned = revision or recipe['revision'] or ''
+        await self._hub_download(['download', recipe['modelId'], pinned, json.dumps(recipe.get('dependencies', []))],
+                                 (recipe['modelId'], pinned), log_id or recipe['id'], progress)
         snapshot, resolved_revision = receipt.get('snapshot'), receipt.get('revision')
         if not isinstance(snapshot, str) or not isinstance(resolved_revision, str):
             raise local_error('local_model_download')
@@ -328,8 +376,9 @@ class LocalInferenceBackend:
                                log_id: str | None = None) -> None:
         if self.adapter_path(recipe).exists():
             raise local_error('local_model_start')
-        await self._run([self.python, '-I', '-B', WORKER, 'download-adapter', json.dumps(recipe['optionalAdapter'])],
-                        log_id=log_id or recipe['id'], on_progress=on_progress)
+        adapter = recipe['optionalAdapter']
+        sample = f"/{adapter['modelId']}/resolve/{adapter['revision']}/{adapter['file']}"
+        await self._hub_download(['download-adapter', json.dumps(adapter)], sample, log_id or recipe['id'], on_progress)
 
     def adapter_path(self, recipe: ModelRecipe) -> Path:
         adapter = recipe['optionalAdapter']

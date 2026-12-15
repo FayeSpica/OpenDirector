@@ -12,7 +12,8 @@ import pytest
 
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
-from opendirector.infrastructure import local_inference, local_model_worker
+from opendirector import local_download_sources as sources
+from opendirector.infrastructure import download_sources as uv_sources, local_inference, local_model_worker
 from opendirector.infrastructure.cuda_inference import CATALOG, CUDA_PROJECT
 
 
@@ -169,7 +170,6 @@ def test_cold_breeze_cuda_warmup_budget(
 
 
 def test_cache_miss_routes_frozen_downloads_and_recovers_one_source(tmp_path, monkeypatch):
-    from opendirector.infrastructure import download_sources as sources
 
     backend = backend_at(tmp_path, monkeypatch)
     (tmp_path / 'logs').mkdir()
@@ -222,7 +222,6 @@ def test_cache_miss_routes_frozen_downloads_and_recovers_one_source(tmp_path, mo
     '[sources.pypi]\nmirrors=["https://mirror.test/../"]',
 ])
 def test_official_or_invalid_config_never_probes(tmp_path, monkeypatch, config):
-    from opendirector.infrastructure import download_sources as sources
 
     (tmp_path / 'download-sources.toml').write_text(config)
     (tmp_path / 'logs').mkdir()
@@ -237,13 +236,12 @@ def test_official_or_invalid_config_never_probes(tmp_path, monkeypatch, config):
             raise RuntimeError
 
     monkeypatch.setattr(sources, 'probe', lambda *_: pytest.fail('unexpected probe'))
-    asyncio.run(sources.sync_runtime(tmp_path, CUDA_PROJECT, run, local_inference._atomic_json))
+    asyncio.run(uv_sources.sync_runtime(tmp_path, CUDA_PROJECT, run))
     assert calls == [True, False]
     assert 'secret' not in (tmp_path / 'logs/runtime.log').read_text()
 
 
 def test_auto_ranks_verified_wheel_responses_and_keeps_origin_fallback(tmp_path, monkeypatch):
-    from opendirector.infrastructure import download_sources as sources
 
     policy = sources.policy_for(tmp_path)
     origin = sources.ORIGINS['pypi']
@@ -259,7 +257,6 @@ def test_auto_ranks_verified_wheel_responses_and_keeps_origin_fallback(tmp_path,
 
 def test_probe_rejects_redirect_and_html():
     import httpx
-    from opendirector.infrastructure import download_sources as sources
 
     def respond(request):
         assert request.headers['Range'] == 'bytes=0-3'
@@ -278,7 +275,6 @@ def test_probe_rejects_redirect_and_html():
 
 
 def test_torch_route_reused_offline_only_when_configured(tmp_path, monkeypatch):
-    from opendirector.infrastructure import download_sources as sources
 
     project = local_inference.RUNTIME_PROJECT
     mirror = sources.policy_for(tmp_path).mirrors['torch-mac'][0]
@@ -290,6 +286,221 @@ def test_torch_route_reused_offline_only_when_configured(tmp_path, monkeypatch):
         seen.append(mirror in (directory / 'uv.lock').read_text())
 
     for last in [mirror, 'https://not-configured.test/']:
-        sources.record_health(local_inference._atomic_json, path, {}, last)
-        asyncio.run(sources.sync_runtime(tmp_path, project, run, local_inference._atomic_json))
+        sources.record_health(path, {}, {"torch-mac": last})
+        asyncio.run(uv_sources.sync_runtime(tmp_path, project, run))
     assert seen == [True, False]
+
+
+def test_github_archives_and_wheels_preserve_locked_hashes():
+
+    content = (local_inference.RUNTIME_PROJECT / 'uv.lock').read_text()
+    files = uv_sources.locked_files(content)
+    assert len(files['github']) == 4
+    assert sum(url.endswith('.zip') for url in files['github']) == 2
+    prefix = 'https://proxy.example/github/'
+    routed = uv_sources.routed_lock(content, files, {'github': prefix})
+    assert all(url not in routed for url in files['github'])
+    assert 'https://github.com/triton-lang/' in routed
+    assert routed.replace(prefix, 'https://github.com/') == content
+
+
+@pytest.mark.parametrize('adapter', [True, False])
+def test_explicit_hub_first_then_toml_then_official(tmp_path, monkeypatch, adapter):
+    monkeypatch.delenv('HF_HUB_OFFLINE', raising=False)
+    backend = backend_at(tmp_path, monkeypatch)
+    backend.python = Path(sys.executable)
+    monkeypatch.setenv('HF_ENDPOINT', 'https://preferred.test/')
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
+    monkeypatch.setenv('HF_TOKEN', 'fixture')
+    monkeypatch.setenv('HF_HUB_DISABLE_IMPLICIT_TOKEN', '0')
+    monkeypatch.setattr(backend, 'cache', tmp_path / 'cache')
+    (tmp_path / 'download-sources.toml').write_text(
+        '[policy]\nmode="custom"\n[sources.huggingface]\nmirrors=["https://preferred.test","https://backup.test/"]')
+    calls = []
+    recipe = load_catalog()['models'][0]
+
+    async def probe(client, name, endpoint, sample, timeout):
+        assert calls == ['https://preferred.test']
+        assert name == 'huggingface' and endpoint == 'https://backup.test'
+        assert isinstance(sample, str if adapter else tuple)
+        return .1
+
+    async def worker(args, *, env, on_progress, log_id):
+        endpoint = env['HF_ENDPOINT']
+        calls.append(endpoint)
+        if endpoint != 'https://huggingface.co':
+            assert env['HF_HUB_DISABLE_IMPLICIT_TOKEN'] == '1' and 'HF_TOKEN' not in env
+            on_progress({'sourceFailure': 503})
+            raise RuntimeError
+        assert env['HF_TOKEN'] == 'fixture'
+        if not adapter:
+            on_progress(dict(artifact=recipe['modelId'], snapshot='snapshot', revision=recipe['revision']))
+
+    monkeypatch.setattr(sources, 'endpoint_probe', probe)
+    monkeypatch.setattr(backend, '_run', worker)
+    events = []
+    if adapter:
+        asyncio.run(backend.download_adapter(recipe, events.append))
+    else:
+        assert asyncio.run(backend.download(recipe, None, events.append)) == ('snapshot', recipe['revision'])
+    assert not any('sourceFailure' in event for event in events)
+    assert calls == ['https://preferred.test', 'https://backup.test', 'https://huggingface.co']
+    assert list(sources.read_health(tmp_path / 'source-health.json')[0]) == ['https://backup.test']
+
+
+def test_hub_local_failure_does_not_trigger_fallback(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
+    backend = backend_at(tmp_path, monkeypatch)
+    backend.python = Path(sys.executable)
+    monkeypatch.setenv('HF_ENDPOINT', 'https://preferred.test')
+    calls = []
+
+    async def worker(args, *, env, on_progress, log_id):
+        calls.append(env['HF_ENDPOINT'])
+        on_progress({'errorCode': 'local_model_disk'})
+        raise RuntimeError
+
+    monkeypatch.setattr(backend, '_run', worker)
+    with pytest.raises(RuntimeError):
+        asyncio.run(backend.download_adapter(load_catalog()['models'][0], lambda _: None))
+    assert calls == ['https://preferred.test']
+
+
+def test_hub_probe_checks_revision_and_payload():
+    import httpx
+
+    paths = []
+
+    def respond(request):
+        paths.append(request.url.path)
+        assert 'authorization' not in request.headers
+        if request.url.path.startswith('/api/'):
+            return httpx.Response(200, json={'sha': 'pin', 'siblings': [{'rfilename': 'model.safetensors'}]})
+        assert request.headers['range'] == 'bytes=0-3'
+        return httpx.Response(206, content=b'data')
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            for rev in ('wrong', 'pin'):
+                tested = await sources.endpoint_probe(client, 'huggingface', 'https://hub.example', ('org/id', rev), 1)
+                assert (tested is not None) == (rev == 'pin')
+
+    asyncio.run(check())
+    assert paths == ['/api/models/org/id/revision/wrong', '/api/models/org/id/revision/pin',
+                     '/org/id/resolve/pin/model.safetensors']
+
+
+def test_worker_refuses_mismatched_model_commit(monkeypatch):
+    messages = []
+    monkeypatch.setattr(local_model_worker, 'emit', lambda **value: messages.append(value))
+    hub = SimpleNamespace(HfApi=lambda: SimpleNamespace(model_info=lambda *args, **kwargs: SimpleNamespace(sha='b' * 40)),
+                          snapshot_download=None, try_to_load_from_cache=None)
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', hub)
+    monkeypatch.setitem(sys.modules, 'tqdm.auto', SimpleNamespace(tqdm=object))
+    with pytest.raises(ValueError, match='revision'):
+        local_model_worker.hub_command(['download', 'org/model', 'a' * 40, '[]'])
+    assert messages[-1] == {'sourceFailure': 0}
+
+
+@pytest.mark.parametrize('family', ['modelscope', 'huggingface'])
+def test_windows_shared_routes_fallback_and_reuse(tmp_path, monkeypatch, family):
+    from opendirector.local_h3 import catalog, modelscope
+    from opendirector.local_h3.errors import LocalH3Error
+    from opendirector.local_h3.installer import Installer
+    from opendirector.local_h3.moss_runtime import MossInstaller
+
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
+    monkeypatch.setenv('HF_ENDPOINT', 'https://explicit.test')
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
+    (tmp_path / 'download-sources.toml').write_text(
+        '[policy]\nmode="custom"\n[sources.modelscope]\nmirrors=["https://backup.test"]')
+    installer = (MossInstaller if family == 'huggingface' else Installer)(tmp_path / 'windows')
+    item = catalog.Artifact('model.bin', 3, hashlib.sha256(b'abc').hexdigest())
+    monkeypatch.setattr(installer, 'model_files', lambda *args: [item])
+    requests = []
+
+    async def probe(*args):
+        return .1
+
+    def transfer(client, url, destination, **kwargs):
+        requests.append(url)
+        if len(requests) == 1:
+            raise LocalH3Error('local_h3_download', path=item.path)
+        destination.write_bytes(b'abc')
+        return 'downloaded'
+
+    monkeypatch.setattr(sources, 'endpoint_probe', probe)
+    monkeypatch.setattr(modelscope, 'download', transfer)
+    assert installer.ensure_models()[item.path] == 'downloaded'
+    assert installer.ensure_models()[item.path] == 'reused'
+    first = 'https://explicit.test' if family == 'huggingface' else 'https://backup.test'
+    assert requests == [installer.artifact_url(item).replace(sources.ORIGINS[family], first), installer.artifact_url(item)]
+
+
+def test_comfyui_and_pip_route_through_same_config(tmp_path, monkeypatch):
+    from opendirector.local_h3 import catalog
+    from opendirector.local_h3.errors import LocalH3Error
+    from opendirector.local_h3.installer import Installer
+
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
+    (tmp_path / 'download-sources.toml').write_text(
+        '[policy]\nmode="custom"\n[sources.comfyui]\nmirrors=["https://git.test/project.git"]'
+        '\n[sources.pip]\nmirrors=["https://packages.test/simple"]')
+    installer = Installer(tmp_path / 'windows')
+    commands = []
+
+    async def probe(*args):
+        return .1
+
+    def run(args):
+        commands.append(args)
+        if 'https://git.test/project.git' in args:
+            raise LocalH3Error('local_h3_python', detail='fixture')
+
+    monkeypatch.setattr(sources, 'endpoint_probe', probe)
+    monkeypatch.setattr(installer, '_run', run)
+    installer.ensure_source()
+    installer._pip('pip', 'pip')
+    assert [args[-2] for args in commands if 'clone' in args] == ['https://git.test/project.git', sources.ORIGINS['comfyui']]
+    assert commands[-2][-1] == catalog.COMFYUI_COMMIT
+    assert commands[-1][-2] == 'https://packages.test/simple'
+
+
+def test_managed_python_fallback_uses_uv_release_path(tmp_path, monkeypatch):
+
+    (tmp_path / 'logs').mkdir()
+    log = tmp_path / 'logs/runtime.log'
+    (tmp_path / 'download-sources.toml').write_text(
+        '[policy]\nmode="custom"\n[sources.python]\nmirrors=["https://cpython.example/download"]')
+    attempts = []
+
+    async def sample():
+        return '/release/python.tar.gz'
+
+    async def probe(client, name, endpoint, path, timeout):
+        assert name == 'python' and path == '/release/python.tar.gz'
+        return .1
+
+    async def install(project, offline, python_source=None):
+        assert project == CUDA_PROJECT
+        attempts.append(python_source)
+        if offline:
+            log.write_text('A managed Python download is available but uv is set to offline mode')
+            raise RuntimeError
+        if python_source != sources.ORIGINS['python']:
+            with log.open('a') as output:
+                output.write(python_source + '/release/python.tar.gz')
+            raise RuntimeError
+
+    monkeypatch.setattr(sources, 'endpoint_probe', probe)
+    asyncio.run(uv_sources.sync_runtime(tmp_path, CUDA_PROJECT, install, managed=sample))
+    assert attempts == [None, 'https://cpython.example/download', sources.ORIGINS['python']]
+
+
+def test_explicit_hub_succeeds_before_any_probe(tmp_path, monkeypatch):
+
+    monkeypatch.setenv('HF_ENDPOINT', 'https://preferred.example')
+    (tmp_path / 'download-sources.toml').write_text('[sources.huggingface]\nmirrors=["https://mirror.example"]')
+    monkeypatch.setattr(sources, 'ranked_sources', lambda *_: pytest.fail('unexpected probe'))
+    route = sources.SourceRoute(tmp_path, 'huggingface', ('org/repo', 'revision'))
+    assert asyncio.run(route.next()) == 'https://preferred.example'

@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 
+from opendirector.local_download_sources import ORIGINS
 from opendirector.local_h3.catalog import Artifact
 
 MODEL_ID = 'OpenMOSS-Team/MOSS-Image-SFT'
@@ -59,10 +60,11 @@ def capabilities(accelerated: bool, memory_profile: str) -> list[str]:
 
 
 def url(artifact: Artifact) -> str:
+    endpoint = ORIGINS['huggingface']
     if artifact == LORA:
-        return ('https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/'
+        return (f'{endpoint}/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/'
                 f'a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/{artifact.filename}')
-    return f'https://huggingface.co/Comfy-Org/MOSS-Image/resolve/{REVISION}/{artifact.path}'
+    return f'{endpoint}/Comfy-Org/MOSS-Image/resolve/{REVISION}/{artifact.path}'
 
 
 def sampling(accelerated: bool, memory_profile: str = 'bf16') -> dict:

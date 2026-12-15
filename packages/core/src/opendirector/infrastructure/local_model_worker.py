@@ -107,7 +107,10 @@ def download_adapter(model_id: str, revision: str, filename: str, size: int) -> 
 def fetch_model_info(model_info: Callable[..., Metadata], repo: str, revision: str) -> Metadata:
     for delay in (1, 2, None):
         try:
-            return model_info(repo, revision=revision, files_metadata=True)
+            info = model_info(repo, revision=revision, files_metadata=True)
+            if len(revision) == 40 and getattr(info, 'sha', None) != revision:
+                raise ValueError('Model revision mismatch')
+            return info
         except httpx.HTTPStatusError as exc:
             if delay is None or exc.response.status_code not in (502, 503, 504):
                 raise
@@ -169,6 +172,10 @@ def download(repo, revision, dependencies=()):
                         self.last_report = time.monotonic()
 
             path = snapshot_download(artifact, revision=info.sha, max_workers=2, tqdm_class=Progress)
+            if not info.siblings or any(not (Path(path) / item.rfilename).is_file() or
+                   (item.size is not None and (Path(path) / item.rfilename).stat().st_size != item.size)
+                   for item in info.siblings):
+                raise ValueError('Incomplete model snapshot')
             tracker.finish(artifact)
             if index == 0:
                 primary_snapshot = str(Path(path).resolve())
@@ -252,12 +259,25 @@ def remove_revision(model_id: str, revision: str) -> None:
         raise OSError(revision)
 
 
+def hub_command(args):
+    try:
+        if args[0] == 'download':
+            download(args[1], args[2], json.loads(args[3]) if len(args) > 3 else ())
+        else:
+            adapter = json.loads(args[1])
+            download_adapter(adapter['modelId'], adapter['revision'], adapter['file'], adapter['bytes'])
+    except Exception as error:
+        status = getattr(getattr(error, 'response', None), 'status_code', None)
+        if (isinstance(error, (ValueError, httpx.HTTPError, ConnectionError, TimeoutError))
+                or (isinstance(error, RuntimeError) and 'CAS service error' in str(error))
+                or type(error).__module__.startswith(('huggingface_hub.', 'httpx2.', 'httpcore.'))):
+            emit(sourceFailure=status or 0)
+        raise
+
+
 if __name__ == '__main__':
-    if sys.argv[1] == 'download':
-        download(sys.argv[2], sys.argv[3], json.loads(sys.argv[4]) if len(sys.argv) > 4 else ())
-    elif sys.argv[1] == 'download-adapter':
-        adapter = json.loads(sys.argv[2])
-        download_adapter(adapter['modelId'], adapter['revision'], adapter['file'], adapter['bytes'])
+    if sys.argv[1] in ('download', 'download-adapter'):
+        hub_command(sys.argv[1:])
     elif sys.argv[1] == 'remove-revision':
         remove_revision(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == 'verify':

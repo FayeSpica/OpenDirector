@@ -13,15 +13,8 @@ from opendirector.domain.providers.local_catalog import Recipe
 
 COMFYUI_VERSION = '0.47.0'
 COMFYUI_COMMIT = '8624999ebff41d7977b60bdb40a8726f36f24aab'
-COMFYUI_MIRRORS = (
-    'https://gitcode.com/gh_mirrors/co/ComfyUI.git',
-    'https://gitee.com/mirrors/ComfyUI.git',
-    'https://github.com/comfyanonymous/ComfyUI.git',
-)
-
 MODELSCOPE_REPO = 'Comfy-Org/minimax-H3'
 MODELSCOPE_REVISION = 'master'
-MODELSCOPE_ENDPOINT = 'https://modelscope.cn'
 
 
 @dataclass(frozen=True)

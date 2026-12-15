@@ -216,45 +216,59 @@ Omni runtime inside the desktop installer. A release that claims issue #706's
 bundled-runtime acceptance also needs packaged-runtime delivery and clean-device
 inference evidence.
 
-## Runtime download sources
-
-Managed Omni and CUDA installations first try a frozen offline sync. On a cache miss,
-the default `auto` mode times a four-byte wheel request per source against the original
-host and configured mirrors. This shares the requested package path and your IP with
-those hosts. The bundled PyPI mirrors are Tsinghua, USTC and Alibaba Cloud. The macOS
-PyTorch nightly mirror is Alibaba Cloud. To disable mirror requests, set
-`mode = "official-only"` under `[policy]` before installing.
+## Local model download sources
 
 Create `download-sources.toml` in the local inference directory above and restart
-OpenDirector. Omit any section to retain its defaults. This example tries responsive
-mirrors before the original host.
+OpenDirector. All local model installers share it, including Windows H3 and MOSS.
+The example opts into a third-party Hugging Face endpoint and replaces the PyPI
+mirror list. Only add sources you trust with your IP and requested package or model
+paths. Some models execute repository code. A matching revision alone cannot
+authenticate a mirror's files.
 
 ```toml
 [policy]
-mode = "prefer-mirrors"
+mode = "auto"
 probe_timeout_ms = 3000
 cooldown_seconds = 600
 
+[sources.huggingface]
+mirrors = ["https://hf-mirror.com"]
+
 [sources.pypi]
 mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
-
-[sources.torch-mac]
-mirrors = ["https://mirrors.aliyun.com/pytorch-wheels/nightly/cpu/"]
 ```
 
-Use `custom` to restrict mirror probes to your own lists, with the original host as
-fallback. Each list replaces the corresponding defaults. Use up to eight trusted HTTPS
-file prefixes ending in `/`, without credentials, queries or fragments. A PyPI mirror
-must serve the package paths under `/packages/`. Probe timeouts accept 100–15000 ms
-and cooldowns 0–86400 seconds. Invalid settings use original sources and log a warning.
+- `auto` ranks responsive mirrors and the original by sample response time.
+  `prefer-mirrors` tries mirrors first. `custom` only adds your own lists to the originals.
+  `official-only` disables TOML mirrors. Invalid TOML settings use the original sources.
+- A nonempty process `HF_ENDPOINT` always gets the first attempt, even in
+  `official-only`. No alternative is probed before that attempt. On transfer failure,
+  remaining configured sources compete under the selected policy. Unset the variable
+  to give TOML full control. Hub workers disable implicit login on nonofficial endpoints.
+  An explicit endpoint is a preference, not an outbound network restriction.
+- Each list replaces one built-in list. Use up to eight HTTPS URLs without credentials,
+  queries or fragments. Official addresses are fixed in the bundled TOML. Probe timeout
+  accepts 100–15000 ms and cooldown accepts 0–86400 seconds. Each request tries each
+  selected endpoint at most once after client retries. See `source-health.json` for
+  mirror cooldowns and previous frozen package routes.
 
-Probes reject redirects. A successful probe covers one sample per family.
-uv verifies the locked hashes during installation. If uv reports a download failure
-with the selected URL, the installer retries that family on the next candidate.
-See `logs/runtime.log` for selected hosts and `source-health.json` for cooldowns
-and the last macOS PyTorch route. A 404 does not put the whole mirror on cooldown.
-These settings do not route model weights, GitHub archives, Python interpreters,
-H3 installations or application updates.
+| Source key | Mirror format |
+| --- | --- |
+| `pypi` | Package file prefix ending in `/packages/`. Defaults to Tsinghua, USTC and Alibaba Cloud |
+| `torch-mac` | PyTorch nightly CPU wheel prefix. Defaults to Alibaba Cloud |
+| `github` | Prefix replacing the GitHub host for hashed wheels and archives |
+| `python` | uv managed CPython release download prefix for CUDA |
+| `huggingface` | Hub API and resolve endpoint for snapshots, dependencies, adapters and Windows MOSS |
+| `modelscope` | ModelScope base URL for H3 files |
+| `comfyui` | Full Git clone URL. Defaults to GitCode and Gitee |
+| `pip`, `torch-cu130` | Windows pip simple index and CUDA wheel index respectively |
+
+Other lists start empty. Frozen sync tries the offline cache first. If uv reports
+a failed URL in `logs/runtime.log`, only the failing family switches. uv checks the
+locked hashes. Hub snapshot probes check revision metadata and sample a file.
+A CDN redirect can still reach an upstream host. Windows downloads check size and
+SHA-256, and Git checkout uses the pinned commit. These settings do not change
+desktop update links or remote generation services.
 
 ## Development and configuration
 

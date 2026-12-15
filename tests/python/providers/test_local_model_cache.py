@@ -404,7 +404,7 @@ def test_cuda_managed_merge_retries_without_replacing_cache(
     lora = backend.snapshot_directory(adapter) / adapter['file']
     attempts = []
 
-    async def worker(args: list[str | Path], *, log_id: str, on_progress: Progress) -> None:
+    async def worker(args: list[str | Path], *, log_id: str, on_progress: Progress, env=None) -> None:
         if args[4] == 'download':
             assert args[5:7] == [source['modelId'], source['revision']]
             raw.mkdir(parents=True)
@@ -468,7 +468,7 @@ def test_cuda_download_resolves_missing_yue_decoder(tmp_path: Path, monkeypatch:
     for name in recipe['requiredFiles']:
         (snapshot / name).write_bytes(b'fixture')
 
-    async def fetch(args: list[str | Path], *, log_id: str, on_progress: Progress) -> None:
+    async def fetch(args: list[str | Path], *, log_id: str, on_progress: Progress, env=None) -> None:
         assert args[4:7] == ['download', 'm-a-p/YuE2-3B', recipe['revision']]
         assert json.loads(args[7]) == [decoder]
         cache = backend.snapshot_directory(decoder)

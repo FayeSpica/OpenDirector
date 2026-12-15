@@ -21,7 +21,7 @@ from typing import Callable, Iterable
 
 import httpx
 
-from opendirector.local_h3.catalog import MODELSCOPE_ENDPOINT
+from opendirector.local_download_sources import ORIGINS
 from opendirector.local_h3.errors import LocalH3Error
 
 CHUNK_BYTES = 32 * 1024 ** 2
@@ -37,7 +37,7 @@ class RemoteFile:
 
 
 def list_files(client: httpx.Client, repo: str, revision: str, root: str = '',
-               endpoint: str = MODELSCOPE_ENDPOINT) -> list[RemoteFile]:
+               endpoint: str = ORIGINS['modelscope']) -> list[RemoteFile]:
     response = client.get(f'{endpoint}/api/v1/models/{repo}/repo/files',
                           params={'Revision': revision, 'Root': root})
     response.raise_for_status()
@@ -51,7 +51,7 @@ def list_files(client: httpx.Client, repo: str, revision: str, root: str = '',
     return files
 
 
-def resolve_url(repo: str, revision: str, path: str, endpoint: str = MODELSCOPE_ENDPOINT) -> str:
+def resolve_url(repo: str, revision: str, path: str, endpoint: str = ORIGINS['modelscope']) -> str:
     return f'{endpoint}/models/{repo}/resolve/{revision}/{path}'
 
 
@@ -139,7 +139,7 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
         return 'reused'
     destination.parent.mkdir(parents=True, exist_ok=True)
     part = destination.with_name(destination.name + '.part')
-    final_url = url if httpx.URL(url).host == 'huggingface.co' else _range_target(client, url, size)
+    final_url = url if url.startswith(ORIGINS['huggingface'] + '/') else _range_target(client, url, size)
     done = _load_meta(part, size, sha256)
     if not part.is_file() or part.stat().st_size != size:
         done = []

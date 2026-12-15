@@ -184,40 +184,53 @@ Hugging Face 缓存：`$HF_HOME/hub`；未设置 `HF_HOME` 时使用
 当前实现按需准备运行时，尚未把 Omni 环境打入桌面安装包。若发行版本要宣称满足
 issue #706 的内置运行时验收，还需要补打包交付和干净设备的真实推理证据。
 
-## 推理环境下载源
+## 本地模型下载源
 
-托管的 Omni 和 CUDA 环境会先按锁文件离线同步。缓存缺失时，默认的 `auto` 模式会
-向官方源和候选镜像请求一个 wheel 文件的前四个字节，按响应时间选源。这些站点
-可以看到请求的包路径和你的 IP。PyPI 内置清华、中科大、阿里云镜像，macOS 的
-PyTorch 夜间版使用阿里云镜像。若只允许访问官方源，请在安装前将 `[policy]` 下的
-`mode` 设为 `"official-only"`。
-
-在上面的本地推理目录创建 `download-sources.toml`，然后重启 OpenDirector。
-省略的部分沿用默认设置。下面的示例会优先尝试可用的镜像，失败后回退到官方源。
+在上面的本地推理目录创建 `download-sources.toml`，重启 OpenDirector。
+所有本地模型安装器共用这份文件，包括 Windows H3 与 MOSS。示例启用一个第三方
+Hugging Face 镜像并替换 PyPI 镜像列表。候选站点可以看到你的 IP 和请求的包或
+模型路径。部分模型会执行仓库代码，仅核对版本号无法证明镜像文件可信，请只添加可信来源。
 
 ```toml
 [policy]
-mode = "prefer-mirrors"
+mode = "auto"
 probe_timeout_ms = 3000
 cooldown_seconds = 600
 
+[sources.huggingface]
+mirrors = ["https://hf-mirror.com"]
+
 [sources.pypi]
 mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
-
-[sources.torch-mac]
-mirrors = ["https://mirrors.aliyun.com/pytorch-wheels/nightly/cpu/"]
 ```
 
-选择 `custom` 可仅探测自己列出的镜像，仍保留官方源作为后备。每个列表会替换
-相应默认列表。每类最多设置八个可信的 HTTPS 文件前缀，以 `/` 结尾，不能包含
-凭据、查询参数或片段。PyPI 镜像需要支持 `/packages/` 下的文件路径。探测超时
-范围为 100–15000 毫秒，冷却时间为 0–86400 秒。配置无效时使用原始地址并记录警告。
+- `auto` 按样本响应时间对可用镜像和官方源排序。`prefer-mirrors` 优先镜像。
+  `custom` 只使用自定义列表与官方源。`official-only` 禁用 TOML 镜像。
+  配置无效时使用原始来源。
+- 进程中显式设置的非空 `HF_ENDPOINT` 始终优先，包括 `official-only` 模式。
+  先请求该端点，传输失败后才按策略探测其他来源。取消该变量后完全按 TOML 选源。
+  访问非官方端点时，Hub 下载进程禁用隐式登录。显式端点仅表示偏好，仍会回退到其他站点。
+- 每个列表替换一类内置镜像，最多八个 HTTPS 地址，不含凭据、查询参数或片段。
+  官方地址由内置 TOML 固定。探测超时范围为 100–15000 毫秒，冷却时间为 0–86400 秒。
+  客户端内部重试结束后，同一次选源不再重复选择已失败端点。
+  `source-health.json` 保存镜像冷却记录与上次锁定依赖安装来源。
 
-探测不跟随重定向，每类源只抽测一个文件。安装时 uv 按锁文件校验哈希。
-如果 uv 报告的下载错误包含当前源的地址，安装器会为这一类依赖切换到下一个候选源。
-可在 `logs/runtime.log` 查看选中的主机，在 `source-health.json` 查看冷却记录及
-上次成功的 macOS PyTorch 来源。单个文件返回 404 不会让整个镜像进入冷却。
-这些设置不影响模型权重、GitHub 归档、Python 解释器、H3 安装或应用更新。
+| 配置键 | 镜像格式 |
+| --- | --- |
+| `pypi` | 以 `/packages/` 结尾的包文件前缀，默认清华、中科大、阿里云 |
+| `torch-mac` | PyTorch 夜间版 CPU wheel 前缀，默认阿里云 |
+| `github` | 替换 GitHub 主机的文件前缀，用于有哈希的 wheel 与归档 |
+| `python` | CUDA 环境的 uv 托管 CPython 发行文件下载前缀 |
+| `huggingface` | 支持 Hub API 和 resolve 的端点，覆盖快照、附属模型、适配器和 Windows MOSS |
+| `modelscope` | 下载 H3 权重的 ModelScope 站点根地址 |
+| `comfyui` | 完整 Git 克隆地址，默认 GitCode、Gitee |
+| `pip`、`torch-cu130` | Windows pip 软件包索引和 CUDA wheel 索引 |
+
+其他镜像列表默认留空。同步锁定依赖时先尝试离线缓存。uv 在 `logs/runtime.log`
+中报告失败的下载地址后，仅切换对应类别，仍校验锁文件中的哈希。
+Hub 快照探测会核对版本元数据并抽测文件。CDN 重定向仍可能访问上游。
+Windows 权重下载校验大小和 SHA-256，Git 检出固定提交。
+这些配置不改变桌面更新链接或远程生成服务。
 
 ## 开发与配置
 

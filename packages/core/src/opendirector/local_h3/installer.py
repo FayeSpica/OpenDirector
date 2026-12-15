@@ -1,6 +1,7 @@
 """Install the managed ComfyUI runtime and its ModelScope weights."""
 from __future__ import annotations
 
+import asyncio
 from functools import cached_property
 import json
 import os
@@ -15,6 +16,7 @@ from typing import Callable
 
 import httpx
 
+from opendirector.local_download_sources import ORIGINS, SourceRoute, config_root, hub_offline
 from opendirector.local_h3 import catalog, modelscope
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_model_paths import huggingface_paths
@@ -23,7 +25,6 @@ from opendirector.local_h3.hardware import installation_space
 TORCH_VERSION = '2.13.0+cu130'
 TORCHVISION_VERSION = '0.28.0+cu130'
 TORCHAUDIO_VERSION = '2.11.0+cu130'
-TORCH_INDEX = 'https://download.pytorch.org/whl/cu130'
 
 
 @dataclass
@@ -162,24 +163,42 @@ class Installer:
             raise LocalH3Error('local_h3_python', detail=detail[-1] if detail else f'exit {process.returncode}')
         return process
 
+    def _from_sources(self, name, sample, transfer):
+        route = SourceRoute(config_root(), name, sample)
+        endpoint = asyncio.run(route.next())
+        while endpoint:
+            try:
+                return transfer(endpoint)
+            except (LocalH3Error, httpx.HTTPError) as error:
+                missing = getattr(getattr(error, 'response', None), 'status_code', None) == 404
+                endpoint = asyncio.run(route.next(missing=missing))
+                if not endpoint:
+                    raise
+
     def ensure_source(self) -> str:
         source = self.layout.source
         if (source / 'main.py').is_file():
             return self._version()
         source.parent.mkdir(parents=True, exist_ok=True)
-        errors = []
-        for mirror in catalog.COMFYUI_MIRRORS:
+
+        def checkout(mirror):
             if source.exists():
                 shutil.rmtree(source, ignore_errors=True)
             try:
                 self._run(['git', '-c', 'http.sslBackend=openssl', '-c', 'http.version=HTTP/1.1',
-                           'clone', '--depth', '1', mirror, source])
+                           'clone', '--no-checkout', '--depth', '1', mirror, source])
                 self._run(['git', '-C', source, 'fetch', '--depth', '1', 'origin', catalog.COMFYUI_COMMIT])
                 self._run(['git', '-C', source, 'checkout', '--detach', catalog.COMFYUI_COMMIT])
                 return self._version()
             except (LocalH3Error, OSError) as error:
-                errors.append(f'{mirror}: {error}')
-        raise LocalH3Error('local_h3_source', detail=errors[-1] if errors else 'no mirror reachable')
+                raise LocalH3Error('local_h3_source', detail=str(error)) from error
+
+        return self._from_sources('comfyui', '/info/refs?service=git-upload-pack', checkout)
+
+    def _pip(self, name, *args):
+        sample = '/torch/' if name == 'torch-cu130' else '/pip/'
+        self._from_sources(name, sample, lambda index: self._run(
+            [self.layout.python, '-m', 'pip', 'install', '--index-url', index, *args]))
 
     def _version(self) -> str:
         path = self.layout.source / 'comfyui_version.py'
@@ -205,21 +224,21 @@ class Installer:
         layout = self.layout
         if not layout.python.is_file():
             self._run([self.python, '-m', 'venv', layout.venv])
-            self._run([layout.python, '-m', 'pip', 'install', '--upgrade', 'pip'])
+            self._pip('pip', '--upgrade', 'pip')
         if not (layout.venv / 'torch-installed.txt').is_file():
             if self._imports('torch'):
                 (layout.venv / 'torch-installed.txt').write_text('preinstalled', encoding='utf-8')
             else:
-                self._run([layout.python, '-m', 'pip', 'install', '--no-cache-dir', '--index-url', TORCH_INDEX,
+                self._pip('torch-cu130', '--no-cache-dir',
                            f'torch=={TORCH_VERSION}', f'torchvision=={TORCHVISION_VERSION}',
-                           f'torchaudio=={TORCHAUDIO_VERSION}'])
+                           f'torchaudio=={TORCHAUDIO_VERSION}')
                 (layout.venv / 'torch-installed.txt').write_text(TORCH_VERSION, encoding='utf-8')
         if not (layout.venv / 'requirements-installed.txt').is_file():
             requirements = layout.source / 'requirements.txt'
             filtered = layout.venv / 'requirements-no-torch.txt'
             filtered.write_text(requirements_without_torch(requirements.read_text(encoding='utf-8')),
                                 encoding='utf-8')
-            self._run([layout.python, '-m', 'pip', 'install', '--no-cache-dir', '-r', filtered])
+            self._pip('pip', '--no-cache-dir', '-r', filtered)
             (layout.venv / 'requirements-installed.txt').write_text(requirements.read_text(encoding='utf-8'), encoding='utf-8')
 
     def _client_or_new(self) -> tuple[httpx.Client, bool]:
@@ -266,9 +285,21 @@ class Installer:
                     if progress:
                         progress(name, base + done, total)
 
-                results[artifact.path] = modelscope.download(
-                    client, url, layout.models / artifact.path, size=artifact.size, sha256=artifact.sha256,
-                    progress=report)
+                destination = layout.models / artifact.path
+                if modelscope.verify(destination, artifact.size, artifact.sha256):
+                    report(artifact.size, artifact.size)
+                    results[artifact.path] = 'reused'
+                else:
+                    name = 'huggingface' if url.startswith(ORIGINS['huggingface'] + '/') else 'modelscope'
+                    if name == 'huggingface' and hub_offline():
+                        raise LocalH3Error('local_h3_download', path=artifact.path)
+                    suffix = url.removeprefix(ORIGINS[name])
+
+                    def transfer(endpoint):
+                        return modelscope.download(client, endpoint + suffix, destination,
+                                                   size=artifact.size, sha256=artifact.sha256, progress=report)
+
+                    results[artifact.path] = self._from_sources(name, suffix, transfer)
                 finished += artifact.size
             if progress:
                 progress('', total, total)
