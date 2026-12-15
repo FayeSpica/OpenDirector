@@ -263,6 +263,14 @@
       "note": "First launch: workspace mode, assistant prerequisite, task-specific model setup and direct access to examples."
     },
     {
+      "file": "canvas/first_run_harness_without_model.mjs",
+      "previewSafe": true,
+      "lanes": [
+        "gate"
+      ],
+      "note": "First launch: a ready CLI harness starts without an OpenDirector language model when no text model is configured."
+    },
+    {
       "file": "node_media_upload.mjs",
       "lanes": ["gate"],
       "note": "Media uploaded into an existing node is saved as an asset instead of a page-local preview that disappears on refresh."
