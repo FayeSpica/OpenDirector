@@ -1,7 +1,7 @@
 import asyncio
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from opendirector.application.providers.local_engines import DeploymentControl, LocalAction, LocalEngines, MossEngine
@@ -68,6 +68,14 @@ def local_model_routes(service: LocalModels, engines: LocalEngines, windows: Mos
     @router.get('/catalog')
     async def catalog() -> dict[str, object]:
         return engines.library()
+
+    @router.get('/recipes/{recipe_id}/logs')
+    async def logs(recipe_id: str, response: Response, attempt: str = Query('', max_length=32),
+                   previous: str = Query('', max_length=32),
+                   cursor: str = Query('', pattern=r'^(?:[0-9]{1,18},){0,9}[0-9]{0,18}$')):
+        response.headers['Cache-Control'] = 'no-store'
+        offsets = [int(value) for value in cursor.split(',') if value]
+        return await engines.logs(recipe_id, attempt, offsets, previous)
 
     @router.get('/recipes/{recipe_id}')
     async def deployment(recipe_id: str) -> dict[str, object]:

@@ -19,6 +19,28 @@ Metadata = TypeVar('Metadata')
 EMIT_LOCK = threading.Lock()
 
 
+def install_metal_extensions():
+    """Install the versioned MPS adapter only into the pinned, managed wheel."""
+    import hashlib
+    import sysconfig
+
+    backend = Path(sysconfig.get_path('purelib')) / 'vllm_metal/pytorch_backend'
+    runner = backend / 'omni.py'
+    original = runner.read_bytes()
+    anchor = b'        super().__init__(config)'
+    hook = b'        from vllm_metal.pytorch_backend.models import yue2\n        yue2.install(config.model_config)\n'
+    base = original.replace(hook, b'')
+    if hashlib.sha256(base).hexdigest() != '3ce97e396b9e38ceca7bb95ee5b201088be8ff65b00927c45565886816007dc6':
+        raise RuntimeError('Unsupported Metal runner build')
+    adapter = Path(__file__).with_name('metal_yue2.py').read_bytes()
+    for target, data in [(backend / 'models/yue2.py', adapter), (runner, base.replace(anchor, hook + anchor, 1))]:
+        compile(data, str(target), 'exec')
+        if not target.exists() or target.read_bytes() != data:
+            tmp = target.with_suffix('.py.new')
+            tmp.write_bytes(data)
+            os.replace(tmp, target)
+
+
 def verify_runtime(expected: dict[str, str]) -> None:
     from importlib.metadata import distribution, version
 
@@ -281,7 +303,10 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'remove-revision':
         remove_revision(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == 'verify':
-        verify_runtime(json.loads(sys.argv[2]))
+        expected = json.loads(sys.argv[2])
+        verify_runtime(expected)
+        if 'vllm-metal' in expected:
+            install_metal_extensions()
     elif sys.argv[1] == 'serve':
         raise SystemExit(serve(sys.argv[2:]))
     elif sys.argv[1] == 'run':

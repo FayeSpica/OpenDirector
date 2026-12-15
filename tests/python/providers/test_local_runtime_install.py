@@ -526,3 +526,34 @@ def test_platform_miss_beats_first_locked_wheel_and_failed_probes_are_bounded(tm
     assert asyncio.run(route.next()) == policy.mirrors['pypi'][1]
     assert asyncio.run(route.next()) is None
     assert len(attempts) == 4 and all(url.endswith('macosx_arm64.whl') for url in attempts)
+
+
+def test_shared_worker_missing_httpx_requires_targeted_repair(tmp_path, monkeypatch):
+    backend = backend_at(tmp_path, monkeypatch)
+    backend.python.parent.mkdir(parents=True)
+    backend.python.touch(mode=0o700)
+    (backend.runtime / 'manifest.json').write_text(json.dumps(backend.spec))
+    for name in backend.spec['versions']:
+        path = backend.site_packages / name.replace('-', '_') / '__init__.py'
+        path.parent.mkdir(parents=True)
+        path.touch()
+    metal = backend.site_packages / 'vllm_metal/pytorch_backend'
+    (metal / 'models').mkdir(parents=True)
+    (metal / 'models/yue2.py').write_bytes(local_inference.WORKER.with_name('metal_yue2.py').read_bytes())
+    (metal / 'omni.py').touch()
+    (backend.site_packages / 'mlx/core.cpython-312-darwin.so').touch()
+    assert backend.runtime_intact()
+    package = backend.site_packages / 'httpx/__init__.py'
+    package.unlink()
+    assert not backend.runtime_intact()
+    calls = []
+
+    async def run(args, **options):
+        calls.append(args)
+        if 'sync' in args:
+            assert args[-3:] == ['--reinstall-package', 'httpx', '--offline']
+            package.touch()
+
+    monkeypatch.setattr(backend, '_run', run)
+    asyncio.run(backend.prepare(backend.spec))
+    assert 'verify' in calls[-1] and backend.runtime_intact()

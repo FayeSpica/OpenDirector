@@ -3,6 +3,7 @@ name = "opendirector-local-omni-runtime"
 version = "1.0.0"
 requires-python = "==3.12.*"
 dependencies = [
+    "httpx==0.29.0",
     "vllm==0.35.0+cpu",
     "vllm-metal==0.35.0",
     "vllm-omni==0.35.0.dev0+gbd7b9d8.cpu",

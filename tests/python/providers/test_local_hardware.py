@@ -123,7 +123,7 @@ def test_linux_cuda_uses_selected_gpu_and_managed_runtime(tmp_path: Path, monkey
         local_hardware.NvidiaGpu(uuid='A', name='Small', vram_mb=8192, driver='580'),
         local_hardware.NvidiaGpu(uuid='B', name='3090', vram_mb=24576, driver='610')))
     backend = inference_backend(tmp_path)
-    assert backend.runtime == backend.root / 'runtimes/cuda'
+    assert backend.runtime == backend.root / backend.catalog['runtime']['id']
     device = backend.device()
     assert device['supported'] and device['gpuName'] == '3090' and device['vramBytes'] == 24 << 30
     assert backend.environment()['CUDA_VISIBLE_DEVICES'] == 'B'
@@ -194,8 +194,12 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
         backend.snapshot_directory(dep).mkdir(parents=True)
     snapshot = backend.snapshot_directory(recipe)
     snapshot.mkdir(parents=True)
+    for item in (recipe, *recipe.get('dependencies', [])):
+        for name in item.get('requiredFiles', []):
+            (backend.snapshot_directory(item) / name).write_bytes(b'fixture')
     asyncio.run(backend.launch(recipe, str(snapshot)))
     _, args, env, _, token, *_ = spawn.await_args.args
+    assert args[0] == str(backend.runtime / 'bin/python')
     assert args[args.index('--served-model-name') + 1] == source['modelId']
     assert env['VLLM_API_KEY'] == token and 'VLLM_METAL_BACKEND' not in env
     if source['kind'] == 'image':
@@ -306,3 +310,24 @@ def test_cuda_mirror_does_not_inherit_hub_login(tmp_path: Path, monkeypatch: pyt
     assert 'HF_TOKEN' not in env
     monkeypatch.setenv('HF_ENDPOINT', 'https://huggingface.co/')
     assert backend.environment()['HF_HUB_DISABLE_IMPLICIT_TOKEN'] == '0'
+
+
+@pytest.mark.parametrize('recipe', load_catalog()['models'], ids=lambda item: item['id'])
+def test_metal_uses_managed_interpreter_for_every_recipe(tmp_path, monkeypatch, recipe):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setenv('OPENDIRECTOR_OMNI_PYTHON', '/external/bin/python')
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    backend = LocalInferenceBackend(tmp_path)
+    spawn = AsyncMock()
+    monkeypatch.setattr(backend, 'spawn_worker', spawn)
+    for artifact in (recipe, *recipe.get('dependencies', [])):
+        folder = backend.snapshot_directory(artifact)
+        folder.mkdir(parents=True)
+        for name in artifact.get('requiredFiles', []):
+            (folder / name).write_bytes(b'fixture')
+    asyncio.run(backend.launch({**recipe, 'accelerated': False}, backend.snapshot_directory(recipe)))
+    _, args, env, *_ = spawn.await_args.args
+    assert args[0] == str(backend.root / load_catalog()['runtime']['id'] / 'bin/python')
+    assert 'PYTHONPATH' not in env and 'VIRTUAL_ENV' not in env

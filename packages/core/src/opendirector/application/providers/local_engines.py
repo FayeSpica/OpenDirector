@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .deployment_logs import DeploymentLogs
 from opendirector.application.providers.local_models import LocalModels
 from opendirector.domain.providers.local_catalog import ActionName, Recipe, model_library
 from opendirector.domain.providers.local_models import CachedWeight, local_error
@@ -107,6 +108,13 @@ class LocalEngines:
         deployment = result['deployment']
         return {'deployment': self.public_record(deployment) if deployment else None}
 
+    async def logs(self, recipe_id, attempt, cursors, previous):
+        engine, recipe = self.resolve(recipe_id)
+        if not recipe.platform_supported:
+            raise local_error('local_model_recipe', 404)
+        source = DeploymentLogs(engine.directories()['logs'], recipe.id, comfy=recipe.engine == 'comfyui')
+        return await asyncio.to_thread(source.read, attempt, cursors, previous)
+
     def resolve(self, recipe_id: str) -> tuple[Engine, Recipe]:
         matches = [(engine, recipe) for engine in self.engines for recipe in engine.recipes()
                    if recipe.id == recipe_id]
@@ -166,9 +174,7 @@ class OmniEngine:
             adapter_bytes = item['optionalAdapter']['bytes'] if acceleration == 'missing' else 0
             recipes.append(Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
                    engine='vllm-omni', backend=item.get('backend', 'metal'), capabilities=(item['operation'],),
-                   actions=('deploy', 'start', 'stop', 'restart', 'remove')
-                   if item.get('setup') != 'prepared' or self.service.backend.prepared_available(item)
-                   else ('stop', 'remove'),
+                   actions=('deploy', 'start', 'stop', 'restart', 'remove'),
                    requirement=item.get('requirement', 'macOS 15+ · Apple Silicon · Python 3.12'),
                    setup=item.get('setup', 'standard'),
                    platform_supported=is_local and self.service.device['supported'],
@@ -208,6 +214,7 @@ class ComfyEngine:
 
     def __init__(self, manager: LocalH3Manager, host: LocalModels) -> None:
         self.manager = manager
+        self.logs = DeploymentLogs(manager.layout.logs, getattr(self, 'directory_key', 'comfyui-h3-lite'), comfy=True)
         self.catalog_revision = 0
         self.device = host.device
         self.configs = host.configs
@@ -279,11 +286,14 @@ class ComfyEngine:
         self.failure = None
 
         def run() -> None:
+            self.logs.mark('download', begin=True)
             try:
                 self.manager.installer.install(accept_license=True, capabilities=capabilities or None)
                 self.register_connection(None, True)
+                self.logs.mark('stopped')
             except Exception as error:
                 logger.exception('H3 installation or registration failed')
+                self.logs.mark('failed', error='local_model_download')
                 self.failure = str(error)
 
         self.worker = threading.Thread(target=run, name='local-h3-install', daemon=True)
@@ -321,11 +331,18 @@ class ComfyEngine:
                     if command.action == 'restart':
                         await asyncio.to_thread(self.manager.stop)
                         self.catalog_revision += 1
-                    running = await asyncio.to_thread(self.manager.start)
-                    await self.connect(None, False)
+                    self.logs.mark('start', begin=True)
+                    try:
+                        running = await asyncio.to_thread(self.manager.start)
+                        await self.connect(None, False)
+                    except Exception:
+                        self.logs.mark('failed', error='local_model_start')
+                        raise
+                    self.logs.mark('service')
                     return {'pid': running.pid, 'port': running.port}
                 if command.action == 'stop':
                     stopped = await asyncio.to_thread(self.manager.stop)
+                    self.logs.mark('stopped')
                     self.catalog_revision += 1
                     return {'stopped': stopped}
                 if command.action != 'remove' or not (capabilities or command.models or command.framework):
@@ -424,9 +441,11 @@ class MossEngine(ComfyEngine):
         return record
 
     def install(self, accelerated: bool) -> None:
+        self.logs.mark('download', begin=True)
         try:
             capabilities = ['t2i', 'accelerated'] if accelerated else ['t2i']
             self.manager.installer.install(accept_license=True, capabilities=capabilities)
+            self.logs.mark('start')
             self.start_and_connect(accelerated)
         except Exception as error:
             logger.exception('MOSS installation or startup failed')
@@ -436,9 +455,12 @@ class MossEngine(ComfyEngine):
                 self.failure = {'local_h3_space': 'local_model_disk', 'local_h3_source': 'local_model_runtime',
                                 'local_h3_python': 'local_model_runtime'}.get(getattr(error, 'code', None), 'local_model_download')
 
+            self.logs.mark('failed', error=self.failure)
+
     def start_and_connect(self, accelerated: bool | None) -> None:
         try:
             self.manager.start(accelerated)
+            self.logs.mark('service')
             try:
                 self.register_connection(None, False)
             except Exception:
@@ -478,4 +500,9 @@ class MossEngine(ComfyEngine):
                 return
             if command.action == 'restart':
                 await asyncio.to_thread(self.manager.stop)
-            await asyncio.to_thread(self.start_and_connect, command.accelerated)
+            self.logs.mark('start', begin=True)
+            try:
+                await asyncio.to_thread(self.start_and_connect, command.accelerated)
+            except Exception:
+                self.logs.mark('failed', error='local_model_start')
+                raise

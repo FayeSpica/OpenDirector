@@ -12,11 +12,19 @@ Select a model name marked ↗ in the library or its full repository ID under **
 
 Cards and list rows use the publisher avatar bundled with the app. If no avatar is available, the media icon remains visible. Search for `MiniMaxAI/MiniMax-H3` to find MiniMax H3 Lite. The setup dialog links to MiniMax’s official model page. The Lite installer still downloads the quantized Comfy-Org files from ModelScope.
 
-**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or copy its log path. Removing a managed Apple Silicon deployment keeps its weights. **Engines** shows platform requirements and models.
+**Deployments** lists installed and in-progress setups. Start, stop or restart an idle model, or open **Logs**. Removing a managed Apple Silicon deployment keeps its weights. **Engines** shows platform requirements and models.
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
 
 On Windows x64, open **MiniMax H3 Lite** to select video modes, review the hardware check, and accept the license before downloading. The service can run before a workflow loads the weights. See [Local H3](../development/local-h3-runtime.md).
+
+## Deployment and service logs
+
+Open **Installation details** during setup or **Logs** in **Deployments**. After the service starts, open **Service logs**. Scroll up to pause automatic scrolling. Select **Jump to latest** to resume.
+
+Select the search icon to find text or the copy icon to copy the visible log. Select **Expand** to review earlier attempts, filter by stage or severity, or download the log. If setup fails, **Technical details** opens automatically. Review the suggested fix before retrying. A shared runtime file may include errors from other models.
+
+The latest 30 attempts per recipe have stage boundaries. Older unindexed files are available separately. Each stage shows recent output up to 64 KiB, 800 lines and 4096 characters per line. Copy and download use the filtered view. **Copy diagnostics** includes the device, engine, attempt and last 80 unfiltered displayed lines. Review the content before sharing, even after automatic credential masking.
 
 ## Linux GPU setup
 
@@ -146,9 +154,7 @@ settings apply only to MOSS-Transcribe-Diarize.
 
 ### YuE2-3B music generation (experimental)
 
-On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B**. This experimental recipe uses a trusted, preinstalled Python 3.12 environment. In the local inference directory (default `~/.opendirector/.opendirector/local-inference`), prepare `runtimes/yue2-3b/bin/python` with YuE2-capable vLLM-Omni and vLLM-Metal installed. Copy the Metal `yue2_mps.yaml` to `runtimes/yue2-3b/deploy.yaml`.
-
-Cache `m-a-p/YuE2-3B` and `m-a-p/YuE2-Vae` in the Hugging Face Hub cache using the pinned revisions and required files in the [recipe](../../packages/core/src/opendirector/domain/local-model-recipes.json). Refresh Local models to enable setup. Stopping or removing the deployment preserves the prepared files.
+On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B** and select **Download and start**. OpenDirector uses the shared Metal environment and downloads the pinned model and decoder if missing from the cache. Stopping or removing a deployment keeps the weights.
 
 ## Compatibility and diagnostics
 
@@ -282,10 +288,7 @@ submits recipe IDs; it cannot submit shell commands or arbitrary launch argument
 the existing `.opendirector/models.json` stores consumer connections. Never
 persist a PID or a port as proof of readiness.
 
-`OPENDIRECTOR_LOCAL_MODELS_ROOT` overrides the managed directory. For development
-only, `OPENDIRECTOR_OMNI_PYTHON` can point at an already prepared inference Python.
-Its core package versions must match the shared runtime manifest; the application
-does not install into or change this external environment.
+Use `OPENDIRECTOR_LOCAL_MODELS_ROOT` to override the managed directory. All vLLM-Omni models on a platform share one versioned environment. Upgrades use a separate directory and preserve the previous version and cached weights. If dependencies are missing, stop the models using that environment and start again to repair it.
 
 The application ships uv 0.11.16. Deployment uses `uv sync --frozen` with the
 packaged `domain/local-omni-runtime/pyproject.toml` and `uv.lock`; users do not

@@ -84,6 +84,12 @@ class FakeBackend(MetalInferenceBackend):
     def disk_space(self):
         return {'runtimeFreeBytes': 80 * 1024 ** 3, 'weightsFreeBytes': 40 * 1024 ** 3}
 
+    def runtime_intact(self):
+        return (self.root / 'fake-runtime.json').exists()
+
+    def weights_available(self, recipe):
+        return not recipe.get('requiredFiles') or super().weights_available(recipe)
+
     async def prepare(self, spec, *, on_progress=lambda value: None):
         self.prepare_calls += 1
         self.preparing += 1
@@ -715,24 +721,24 @@ def test_controls_keep_local_request_protection_and_reject_untrusted_arguments(t
 def test_music_missing_weights_does_not_register_or_break_shared_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     with application(tmp_path) as (client, service, backend):
+        async def failed_download(*args):
+            raise RuntimeError('offline')
+
+        monkeypatch.setattr(backend, 'download', failed_download)
         response = client.post('/api/local-models', json={'recipeId': 'yue2-3b'})
         failed = wait_state(client, response.json()['id'], 'failed')
-        assert failed['errorCode'] == 'local_model_runtime'
-        assert not failed['installed'] and not backend.launched and not backend.downloads
-        assert service.runtime_state == 'not_installed'
+        assert failed['errorCode'] == 'local_model_download'
+        assert not failed['installed'] and not backend.launched
+        assert service.runtime_state == 'ready'
         assert client.get('/api/model-configs').json() == []
 
 
 def prepare_music_files(backend, recipe):
-    runtime = backend.root / 'runtimes' / recipe['id']
-    (runtime / 'bin').mkdir(parents=True)
-    (runtime / 'bin/python').touch(mode=0o700)
-    (runtime / 'deploy.yaml').touch()
     for artifact in (recipe, *recipe['dependencies']):
         folder = backend.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
         folder.mkdir(parents=True)
         for name in artifact['requiredFiles']:
-            (folder / name).touch()
+            (folder / name).write_bytes(b'fixture')
 
 
 def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch):
@@ -745,14 +751,14 @@ def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch
     backend.python = tmp_path / 'shared/bin/python'
     prepare_music_files(backend, music)
     dependency = backend.snapshot_directory(music['dependencies'][0])
-    tokenizer = backend.prepared_snapshot(music) / 'qwen.tiktoken'
+    tokenizer = backend.snapshot_directory(music) / 'qwen.tiktoken'
     tokenizer.unlink()
-    assert not backend.prepared_available(music)
-    tokenizer.touch()
+    assert not backend.weights_available(music)
+    tokenizer.write_bytes(b'fixture')
     weights = dependency / 'model.safetensors'
     weights.unlink()
-    assert not backend.prepared_available(music)
-    weights.touch()
+    assert not backend.weights_available(music)
+    weights.write_bytes(b'fixture')
     calls = []
 
     async def capture(*args, env, **kwargs):
@@ -766,14 +772,13 @@ def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch
     try:
         asr_path = backend.snapshot_directory(asr)
         asr_path.mkdir(parents=True)
-        for recipe, path in [(music, backend.prepared_snapshot(music)), (asr, asr_path)]:
+        for recipe, path in [(music, backend.snapshot_directory(music)), (asr, asr_path)]:
             process = asyncio.run(backend.launch(recipe, path))
             process.log.close()
         (args, env), (other, other_env) = calls
         assert "TORCHDYNAMO_DISABLE" not in env and "TORCHDYNAMO_DISABLE" not in other_env
-        runtime = backend.root / 'runtimes/yue2-3b'
-        assert args[0] == str(runtime / 'bin/python')
-        assert args[args.index('--deploy-config') + 1] == str(runtime / 'deploy.yaml')
+        assert args[0] == str(backend.python)
+        assert Path(args[args.index('--deploy-config') + 1]).name == 'yue2_mps.yaml'
         assert json.loads(args[args.index('--hf-overrides') + 1]) == {'yue2_vae_path': str(dependency)}
         assert str(dependency) not in env.values() and 'PYTHONPATH' not in env
         assert other[0] == str(backend.python) and '--deploy-config' not in other and '--hf-overrides' not in other
@@ -782,18 +787,19 @@ def test_music_launch_is_scoped_to_recipe_and_pinned_cache(tmp_path, monkeypatch
         asyncio.run(backend.close())
 
 
-def test_prepared_music_registers_without_shared_runtime_or_download(tmp_path, monkeypatch):
+def test_music_and_asr_share_one_install(tmp_path, monkeypatch):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
     with application(tmp_path) as (client, service, backend):
         recipe = service.recipes['yue2-3b']
         prepare_music_files(backend, recipe)
-        assert backend.prepared_available(recipe)
+        assert backend.weights_available(recipe)
         record = deploy(client, 'yue2-3b')
         config = next(c for c in client.get('/api/model-configs').json() if c['id'] == record['configId'])
         assert config['protocol'] == 'vllm_omni_music'
         assert config['inputRules']['profile'] == 'vllm-omni-music'
         assert config['localDeployment']['operation'] == 'music'
-        assert not backend.prepare_calls and not backend.downloads
+        deploy(client, 'qwen3-asr-0.6b')
+        assert backend.prepare_calls == backend.installs == 1
 
 
 def test_asr_is_registered_as_transcription_not_speech_generation(tmp_path):
@@ -1148,6 +1154,9 @@ def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.Monkey
         assert len(weights) == 2 and all(w['bytes'] == 7 and not w['inUse'] for w in weights)
         assert all(not item['cleanupAvailable'] for item in weights)
         monkeypatch.setenv('OPENDIRECTOR_OMNI_PYTHON', sys.executable)
+        assert not any(item['cleanupAvailable'] for item in client.get(url).json())
+        backend.python.parent.mkdir(parents=True)
+        backend.python.symlink_to(sys.executable)
         assert all(item['cleanupAvailable'] for item in client.get(url).json())
         service.device['supported'] = False
         assert all(not item['cleanupAvailable'] for item in client.get(url).json())
@@ -1412,7 +1421,12 @@ def test_cuda_empty_host_retry_start_and_registration(tmp_path: Path, monkeypatc
             if len(attempts) == 1:
                 raise RuntimeError('interrupted install')
             backend.python.parent.mkdir(parents=True)
-            backend.python.touch()
+            backend.python.touch(mode=0o700)
+            (backend.runtime / 'bin/vllm').touch()
+            for name in backend.missing_packages():
+                package = backend.runtime / 'lib/python3.12/site-packages' / name.replace('-', '_')
+                package.mkdir(parents=True)
+                (package / '__init__.py').touch()
         elif 'verify' in args:
             assert args[0] == backend.python
         else:
@@ -1454,3 +1468,77 @@ def test_cuda_empty_host_retry_start_and_registration(tmp_path: Path, monkeypatc
         assert client.post(route, json={'action': 'start', 'deploymentId': key}).is_success
         wait_state(client, key, 'ready')
         assert len(attempts) == 2 and downloads == [recipe['id']] and launched == [recipe['id']] * 2
+
+
+def test_deployment_log_attempts(tmp_path):
+    with application(tmp_path) as (client, service, backend):
+        recipe = 'moss-tts-nano'
+        endpoint = f'/api/local-models/recipes/{recipe}/logs'
+        assert client.get(endpoint).json()['parts'] == []
+        assert client.get('/api/local-models/recipes/unknown/logs').status_code == 404
+        assert client.get(endpoint, params={'cursor': '-1'}).status_code == 422
+        backend.hold_prepare.clear()
+        deployment = client.post('/api/local-models', json={'recipeId': recipe}).json()
+        for _ in range(100):
+            if backend.preparing:
+                break
+            time.sleep(.01)
+        assert backend.preparing
+        runtime = backend.root / 'logs' / 'runtime.log'
+        runtime.write_text('INFO setup\nAuthorization: Bearer private-value\n')
+        response = client.get(endpoint)
+        assert response.headers['cache-control'] == 'no-store'
+        assert 'private-value' not in response.text
+        data = response.json()
+        assert data['parts'][-1]['rows'] == [['info', 'INFO setup'], ['info', '[REDACTED]']]
+        offsets = ','.join(str(p['cursor']) for p in data['parts'])
+        with runtime.open('a') as f:
+            f.write('WARNING slow connection\n')
+        delta = client.get(endpoint, params={'cursor': offsets}).json()['parts'][-1]
+        assert delta['append'] and delta['rows'] == [['warn', 'WARNING slow connection']]
+        backend.fail_ready = True
+        backend.hold_prepare.set()
+        wait_state(client, deployment['id'], 'failed')
+        first = client.get(endpoint).json()
+        assert first['options'][0]['error'] == 'local_model_start'
+        backend.fail_ready = False
+        client.post('/api/local-models', json={'recipeId': recipe})
+        wait_state(client, deployment['id'], 'ready')
+        (runtime.parent / (recipe + '.log')).write_text('INFO serving\n')
+        latest = client.get(endpoint).json()
+        assert latest['selected'] != first['selected']
+        assert latest['parts'][-1]['phase'] == 'service'
+        assert latest['parts'][-1]['rows'] == [['info', 'INFO serving']]
+        previous = client.get(endpoint, params={'attempt': first['selected']})
+        assert 'serving' not in previous.text and 'INFO setup' in previous.text
+
+
+def test_deployment_log_bounds_and_privacy(tmp_path):
+    from opendirector.application.providers.deployment_logs import DeploymentLogs
+    logs = DeploymentLogs(tmp_path, 'test')
+    path = tmp_path / 'runtime.log'
+    path.write_text('API_KEY=' + 'x' * 70000 + '\n'
+                    'https://user:password@host/file?signature=token\n'
+                    'https://host/download?key=value\n'
+                    'Authorization: Bearer private-value\n'
+                    'No module named uv\n', encoding='utf-8')
+    part = logs.read()['parts'][0]
+    assert part['truncated']
+    assert part['rows'][-1] == ['error', 'No module named uv']
+    assert 'xxx' not in str(part) and 'key=value' not in str(part)
+    assert 'private-value' not in str(logs.read('shared', [path.read_bytes().index(b'private-value')]))
+    (tmp_path / 'test.log').symlink_to(path)
+    assert logs.read()['unavailable']
+
+
+def test_shared_runtime_repair_waits_for_active_model_then_retries(tmp_path):
+    with application(tmp_path) as (client, service, backend):
+        first = deploy(client, 'moss-tts-nano')
+        (backend.root / 'fake-runtime.json').unlink()
+        second = client.post('/api/local-models', json={'recipeId': 'yue2-3b'}).json()
+        failed = wait_state(client, second['id'], 'failed')
+        assert failed['errorCode'] == 'local_runtime_in_use'
+        assert backend.prepare_calls == 1 and service.processes[first['id']].alive
+        assert client.post(f"/api/local-models/{first['id']}/stop").status_code == 204
+        assert deploy(client, 'yue2-3b')['id'] == second['id']
+        assert backend.prepare_calls == 2 and service.runtime_state == 'ready'

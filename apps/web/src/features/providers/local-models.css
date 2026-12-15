@@ -169,12 +169,11 @@
   align-self: flex-start;
 }
 .cw-local-wizard-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  padding: 14px 0;
-  border-top: 1px solid var(--settings-border);
-  background: var(--settings-surface);
+  flex: none;
+  padding-bottom: 8px;
+}
+.cw-local-wizard-actions:empty {
+  display: none;
 }
 .cw-local-facts {
   display: grid;
@@ -216,9 +215,8 @@
 .cw-omni-progress {
   display: grid;
   gap: 10px;
-  padding: 16px;
-  border-radius: 10px;
-  background: #8881;
+  padding-top: 16px;
+  border-top: 1px solid var(--settings-border);
   font-size: 13px;
 }
 .cw-local-operation {

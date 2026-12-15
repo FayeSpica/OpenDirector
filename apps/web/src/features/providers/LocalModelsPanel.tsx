@@ -1,3 +1,4 @@
+import { DeploymentLogs } from "./DeploymentLogs";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../../backend/api.ts";
 import {
@@ -94,6 +95,7 @@ function MemoryFacts({ device }: { device: LocalModelsSnapshot["device"] }) {
 const errorKeys: Record<string, MessageKey> = {
   local_moss_cuda: "localModels.error.cuda",
   local_model_platform: "localModels.error.platform",
+  local_runtime_in_use: "localModels.error.runtimeInUse",
   local_model_busy: "localModels.error.busy",
   local_model_disk: "localModels.error.disk",
   local_model_runtime: "localModels.error.runtime",
@@ -473,7 +475,6 @@ export function LocalModelsPanel({
     "library" | "deployments" | "engines" | "weightManager"
   >("library");
   const [query, setQuery] = useState("");
-  const [logId, setLogId] = useState<string | null>(null);
   const [list, setList] = useState(false);
   const [onlyLora, setOnlyLora] = useState(false);
   const [acceleration, setAcceleration] = useState<Record<string, boolean>>({});
@@ -717,7 +718,6 @@ export function LocalModelsPanel({
               aria-pressed={view === tab}
               onClick={() => {
                 setRemoving(null);
-                setLogId(null);
                 setView(tab);
               }}
             >
@@ -798,7 +798,7 @@ export function LocalModelsPanel({
           <header className="cw-local-heading">
             <div>
               <h3>{t("localModels.deployTitle", { name: wizard.name })}</h3>
-              <p>{t(wizard.setup === "prepared" ? "localModels.preparedHint" : "localModels.wizardHint")}</p>
+              <p>{t("localModels.wizardHint")}</p>
             </div>
             {loraSwitch(wizard)}
           </header>
@@ -828,25 +828,24 @@ export function LocalModelsPanel({
               {t("localModels.dependency")} · {wizard.dependencies.join(", ")}
             </p>
           )}
-          {wizard.experimental && wizard.setup === "standard" && (
-            <p className="cw-local-note">{t("localModels.experimentalHint")}</p>
-          )}
           {wizard.referenceAudio && (
             <p className="cw-local-note">{t("localModels.voiceHint")}</p>
           )}
-          <ol className="cw-omni-steps">
+          {!target && <ol className="cw-omni-steps">
             {[
-              wizard.setup === "prepared" ? "localModels.phase.checkingEnvironment" : "localModels.step.environment",
-              wizard.setup === "prepared" ? "localModels.checkWeights" : "localModels.step.download",
+              "localModels.step.environment",
+              "localModels.step.download",
               "localModels.step.start",
               "localModels.step.register",
             ].map((key) => (
               <li key={key}>{t(key as MessageKey)}</li>
             ))}
-          </ol>
+          </ol>}
           {target && (
             <div className="cw-omni-progress">
-              <strong role="status">{t(localStateKey(target))}</strong>
+              {(!targetBusy || (target.progress?.phase && phaseKeys[target.progress.phase])) && (
+                <strong role="status">{t(target.state === "failed" ? "localLogs.setupFailed" : localStateKey(target))}</strong>
+              )}
               <LocalDeploymentProgress deployment={target} />
               {target.errorCode && (
                 <p>
@@ -865,6 +864,10 @@ export function LocalModelsPanel({
                 </p>
               )}
             </div>
+          )}
+          {wizard.platformSupported && (
+            <DeploymentLogs wizard key={wizard.id} recipe={wizard.id} engine={engineName(wizard)}
+              device={snapshot.device} deployment={target} />
           )}
           <div className="cw-local-actions cw-local-wizard-actions">
             {targetBusy && wizard.engine === "comfyui" ? null : targetBusy ? (
@@ -910,7 +913,7 @@ export function LocalModelsPanel({
                 }
               >
                 {t(
-                  target?.installed || wizard.setup === "prepared"
+                  target?.state === "failed" ? "localLogs.retry" : target?.installed
                     ? "localModels.start"
                     : "localModels.deploy",
                 )}
@@ -1077,9 +1080,6 @@ export function LocalModelsPanel({
                     )}
                   </div>
                   {!managing && !list && loraSwitch(recipe)}
-                  {recipe.setup === "prepared" && !recipe.actions.includes("deploy") && (
-                    <p className="cw-local-note">{t("localModels.preparedMissing")}</p>
-                  )}
                   <div className="cw-local-card-status" role="status">
                     <span data-ready={deployment?.state === "ready"}>
                       {deployment
@@ -1181,17 +1181,6 @@ export function LocalModelsPanel({
                           {t("localModels.restart")}
                         </button>
                       )}
-                    {managing && logDirectory && (
-                      <button
-                        className="cw-settings-button cw-settings-button-quiet"
-                        aria-expanded={logId === recipe.id}
-                        onClick={() =>
-                          setLogId(logId === recipe.id ? null : recipe.id)
-                        }
-                      >
-                        {t("localModels.logs")}
-                      </button>
-                    )}
                     {deployment && (
                       <button
                         className="cw-settings-button cw-settings-button-quiet"
@@ -1216,16 +1205,9 @@ export function LocalModelsPanel({
                         </button>
                       )}
                   </div>
-                  {managing && logId === recipe.id && logDirectory && (
-                    <StoragePath
-                      label={t("localModels.logFile")}
-                      path={
-                        logDirectory +
-                        (recipe.engine === "comfyui"
-                          ? "\\comfyui.log"
-                          : "/" + recipe.id + ".log")
-                      }
-                    />
+                  {managing && logDirectory && (
+                    <DeploymentLogs key={recipe.id} recipe={recipe.id} engine={engineName(recipe)}
+                      device={snapshot.device} deployment={deployment} />
                   )}
                   {removing === deployment?.id && (
                     <div className="cw-local-remove" role="alert">

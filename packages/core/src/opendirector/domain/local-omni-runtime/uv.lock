@@ -1563,6 +1563,7 @@ version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "diffusers", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
+    { name = "httpx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "huggingface-hub", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "torch", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "torchaudio", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -1576,6 +1577,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "diffusers", specifier = "==0.42.1" },
+    { name = "httpx", specifier = "==0.29.0" },
     { name = "huggingface-hub", specifier = "==2.4.0" },
     { name = "torch", url = "https://download-r2.pytorch.org/whl/nightly/cpu/torch-2.16.0.dev20261130-cp312-cp312-macosx_14_0_arm64.whl" },
     { name = "torchaudio", url = "https://download-r2.pytorch.org/whl/nightly/cpu/torchaudio-2.11.0.dev20261130-py3-none-macosx_14_0_arm64.whl" },

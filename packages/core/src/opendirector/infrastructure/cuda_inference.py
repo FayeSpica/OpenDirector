@@ -30,6 +30,7 @@ IMAGES = {
 
 def build_cuda_recipe(source: ModelRecipe) -> ModelRecipe:
     recipe = source.copy()
+    recipe.pop('metalDeploy', None)
     recipe.update(backend='cuda', setup='cuda', requirement='Linux x86_64 · NVIDIA CUDA · 24 GiB')
     if source['id'] == 'breeze-tts-2':
         recipe['startupTimeoutSeconds'] = BREEZE_COLD_START_SECONDS
@@ -75,9 +76,7 @@ class CudaInferenceBackend(LocalInferenceBackend):
 
     def __init__(self, repository: Path) -> None:
         super().__init__(repository)
-        self.runtime = self.root / 'runtimes' / 'cuda'
         self.sampling_config = self.runtime / 'sampling-4.yaml'
-        self.python = self.runtime / 'bin/python'
         devices = local_hardware.visible_gpus(local_hardware.nvidia_gpus() or ())
         self.gpu = max(devices, key=lambda gpu: gpu.vram_mb, default=None)
 

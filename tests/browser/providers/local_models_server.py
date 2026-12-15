@@ -24,6 +24,12 @@ os.environ['OPENDIRECTOR_LOCAL_H3_ROOT'] = str(root / 'h3')
 
 
 class MeterBackend(FakeBackend):
+    async def launch(self, recipe, snapshot):
+        with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as f:
+            print('INFO fixture startup', file=f)
+            print('Authorization: Bearer fixture-private-value', file=f)
+        return await super().launch(recipe, snapshot)
+
     def memory_usage(self, device):
         if device['platform'] == 'Darwin':
             return {'gpuName': None, 'totalBytes': 16 << 30, 'usedBytes': 6 << 30}

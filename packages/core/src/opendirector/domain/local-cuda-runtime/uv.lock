@@ -1850,6 +1850,7 @@ version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "diffusers", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
+    { name = "httpx", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "huggingface-hub", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "torch", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "torchaudio", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
@@ -1862,6 +1863,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "diffusers", specifier = "==0.42.1" },
+    { name = "httpx", specifier = "==0.29.0" },
     { name = "huggingface-hub", specifier = "==2.4.0" },
     { name = "torch", specifier = "==2.14.0" },
     { name = "torchaudio", specifier = "==2.11.1" },

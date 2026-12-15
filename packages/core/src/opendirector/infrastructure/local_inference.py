@@ -22,7 +22,7 @@ from starlette.routing import Route
 import uvicorn
 
 from opendirector import local_hardware
-from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, local_error
+from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, load_catalog, local_error
 from opendirector.local_download_sources import ORIGINS, SourceRoute, config_root
 from opendirector.infrastructure.download_sources import sync_runtime
 from opendirector.local_model_paths import huggingface_paths
@@ -90,7 +90,9 @@ class InferenceProcess:
 class LocalInferenceBackend:
     def __init__(self, repository):
         self.root = config_root(repository)
-        self.runtime = self.root / 'runtime'
+        self.catalog = getattr(self, 'catalog', None) or load_catalog()
+        self.spec = self.catalog['runtime']
+        self.runtime = self.root / self.spec['id']
         self.hf_home, self.cache = huggingface_paths()
         self.state_file = self.root / 'local-models.json'
         self.lock = None
@@ -98,7 +100,7 @@ class LocalInferenceBackend:
         self.gateway_task = None
         self.gateway_listener = None
         self.gateway_url = None
-        self.python = None
+        self.python = self.runtime / 'bin/python'
         self.gateway_lock = asyncio.Lock()
 
     gpu: local_hardware.NvidiaGpu | None = None
@@ -166,7 +168,7 @@ class LocalInferenceBackend:
 
     def environment(self):
         env = {key: value for key, value in os.environ.items()
-               if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY'}
+               if key not in {'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'VLLM_API_KEY', 'OPENDIRECTOR_OMNI_PYTHON'}
                and not key.startswith('UV_')}
         env.update(HF_HOME=str(self.hf_home), HF_HUB_CACHE=str(self.cache),
                    HF_MODULES_CACHE=str(self.root / 'cache' / 'hf-modules'),
@@ -213,75 +215,101 @@ class LocalInferenceBackend:
     async def prepare(self, spec: RuntimeSpec, *, on_progress: Progress = lambda value: None) -> None:
         if not self.device()['supported']:
             raise local_error('local_model_platform')
-        await self.prepare_runtime(spec, RUNTIME_PROJECT, on_progress,
-                                    external=os.environ.get('OPENDIRECTOR_OMNI_PYTHON'))
+        await self.prepare_runtime(spec, RUNTIME_PROJECT, on_progress)
 
     async def prepare_runtime(self, spec: RuntimeSpec, project: Path, on_progress: Progress, *,
-                              external: str | None = None, managed_python: bool = False) -> None:
-        self.python = Path(external) if external else self.runtime / 'bin' / 'python'
+                              managed_python: bool = False) -> None:
         marker = self.runtime / 'manifest.json'
+        if spec != self.spec or self.runtime.is_symlink():
+            raise local_error('local_model_runtime')
+        prepared = self.runtime_intact()
         try:
-            prepared = self.python.exists() and marker.exists() and json.loads(marker.read_text()) == spec
-        except (OSError, ValueError):
-            prepared = False
-        if not external:
-            try:
-                if version('uv') != spec['uvVersion']:
-                    raise local_error('local_model_runtime')
-            except PackageNotFoundError:
-                raise local_error('local_model_runtime') from None
-            for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
-                if hashlib.sha256((project / filename).read_bytes()).hexdigest() != spec[field]:
-                    raise local_error('local_model_runtime')
-            if not prepared and self.disk_space()['runtimeFreeBytes'] < (20 if managed_python else 6) * GIB:
-                raise local_error('local_model_disk')
-            install_env = self.environment()
-            install_env.update(UV_PROJECT_ENVIRONMENT=str(self.runtime),
-                UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
-            if managed_python:
-                install_env.update(UV_PYTHON_INSTALL_DIR=str(self.root / 'python'), UV_PYTHON_DOWNLOADS='automatic')
-                interpreter = ['--python', spec['python']]
-            else:
-                install_env['UV_PYTHON_DOWNLOADS'] = 'never'
-                interpreter = ['--python', getattr(sys, '_base_executable', sys.executable), '--no-managed-python']
-            on_progress({'phase': 'installing_dependencies'})
-            marker.unlink(missing_ok=True)
+            if version('uv') != spec['uvVersion']:
+                raise local_error('local_model_runtime')
+        except PackageNotFoundError:
+            raise local_error('local_model_runtime') from None
+        for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
+            if hashlib.sha256((project / filename).read_bytes()).hexdigest() != spec[field]:
+                raise local_error('local_model_runtime')
+        if not prepared and self.disk_space()['runtimeFreeBytes'] < (20 if managed_python else 6) * GIB:
+            raise local_error('local_model_disk')
+        install_env = self.environment()
+        install_env.update(UV_PROJECT_ENVIRONMENT=str(self.runtime),
+            UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
+        if managed_python:
+            install_env.update(UV_PYTHON_INSTALL_DIR=str(self.root / 'python'), UV_PYTHON_DOWNLOADS='automatic')
+            interpreter = ['--python', spec['python']]
+        else:
+            install_env['UV_PYTHON_DOWNLOADS'] = 'never'
+            interpreter = ['--python', getattr(sys, '_base_executable', sys.executable), '--no-managed-python']
+        repairs = self.missing_packages() if self.python.is_file() else []
+        on_progress({'phase': 'installing_dependencies'})
+        marker.unlink(missing_ok=True)
 
-            async def interpreter_sample():
-                process = await asyncio.create_subprocess_exec(
-                    sys.executable, '-I', '-B', '-m', 'uv', 'python', 'list', spec['python'],
-                    '--only-downloads', '--output-format', 'json', stdout=asyncio.subprocess.PIPE, env=install_env)
-                output, _ = await process.communicate()
-                prefix = ORIGINS['python']
-                if not process.returncode:
-                    for item in json.loads(output):
-                        url = item.get('url') or ''
-                        if url.startswith(prefix + '/'):
-                            return url[len(prefix):]
-                return None
+        async def interpreter_sample():
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, '-I', '-B', '-m', 'uv', 'python', 'list', spec['python'],
+                '--only-downloads', '--output-format', 'json', stdout=asyncio.subprocess.PIPE, env=install_env)
+            output, _ = await process.communicate()
+            prefix = ORIGINS['python']
+            if not process.returncode:
+                for item in json.loads(output):
+                    url = item.get('url') or ''
+                    if url.startswith(prefix + '/'):
+                        return url[len(prefix):]
+            return None
 
-            async def install(directory, offline, python_source=None):
-                args = [sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
-                        '--no-editable', '--project', directory, *interpreter]
-                if offline:
-                    args.append('--offline')
-                env = install_env.copy()
-                if python_source:
-                    env['UV_PYTHON_INSTALL_MIRROR'] = python_source
-                await self._run(args, log_id='runtime', timeout=3600, env=env)
+        async def install(directory, offline, python_source=None):
+            args = [sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
+                    '--no-editable', '--project', directory, *interpreter]
+            for package in repairs:
+                args.extend(['--reinstall-package', package])
+            if offline:
+                args.append('--offline')
+            env = install_env.copy()
+            if python_source:
+                env['UV_PYTHON_INSTALL_MIRROR'] = python_source
+            await self._run(args, log_id='runtime', timeout=3600, env=env)
 
-            async with asyncio.timeout(3600):
-                await sync_runtime(self.root, project, install, managed=interpreter_sample if managed_python else None)
+        async with asyncio.timeout(3600):
+            await sync_runtime(self.root, project, install, managed=interpreter_sample if managed_python else None)
         on_progress({'phase': 'checking_environment'})
         try:
             await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])],
                             log_id='runtime', timeout=90 if managed_python else 30)
         except Exception:
-            if not external:
-                marker.unlink(missing_ok=True)
+            marker.unlink(missing_ok=True)
             raise
-        if not external:
-            _atomic_json(marker, spec)
+        _atomic_json(marker, spec)
+
+    @property
+    def site_packages(self) -> Path:
+        return self.runtime / 'lib' / ('python' + self.spec['python']) / 'site-packages'
+
+    def missing_packages(self) -> list[str]:
+        site = self.site_packages
+        files = {name: name.replace('-', '_') + '/__init__.py' for name in self.spec['versions']}
+        if 'mlx' in files:
+            files['mlx'] = 'mlx/core.cpython-' + self.spec['python'].replace('.', '') + '-darwin.so'
+        if 'vllm-metal' in files:
+            files['vllm-metal'] = 'vllm_metal/pytorch_backend/omni.py'
+        missing = [name for name, path in files.items() if not (site / path).is_file()]
+        if 'vllm-metal' not in files and not (self.runtime / 'bin/vllm').is_file() and 'vllm' not in missing:
+            missing.append('vllm')
+        return missing
+
+    def runtime_intact(self) -> bool:
+        try:
+            if self.runtime.is_symlink() or not self.python.is_file() or not os.access(self.python, os.X_OK):
+                return False
+            if json.loads((self.runtime / 'manifest.json').read_text()) != self.spec or self.missing_packages():
+                return False
+            if 'vllm-metal' in self.spec['versions']:
+                adapter = self.site_packages / 'vllm_metal/pytorch_backend/models/yue2.py'
+                return adapter.read_bytes() == WORKER.with_name('metal_yue2.py').read_bytes()
+            return True
+        except (OSError, ValueError):
+            return False
 
     def cached_weights(self, artifacts: KeysView[tuple[str, str]]) -> dict[tuple[str, str], tuple[str, int, bool]]:
         cache = self.cache.resolve()
@@ -307,8 +335,8 @@ class LocalInferenceBackend:
 
     @property
     def cleanup_python(self) -> Path | None:
-        python = Path(os.environ.get('OPENDIRECTOR_OMNI_PYTHON') or self.runtime / 'bin' / 'python')
-        if python.is_file() and os.access(python, os.X_OK):
+        python = self.python
+        if not self.runtime.is_symlink() and python.is_file() and os.access(python, os.X_OK):
             return python
         return None
 
@@ -357,6 +385,8 @@ class LocalInferenceBackend:
     async def download(self, recipe: ModelRecipe, revision: str | None, on_progress: Progress, *,
                        log_id: str | None = None) -> tuple[str, str]:
         self.cache.mkdir(parents=True, exist_ok=True)
+        if recipe.get('requiredFiles') and self.weights_available(recipe):
+            return str(self.snapshot_directory(recipe)), recipe['revision']
         receipt: ProgressEvent = {}
 
         def progress(value: ProgressEvent) -> None:
@@ -393,32 +423,31 @@ class LocalInferenceBackend:
         except OSError:
             return 'missing'
 
-    def runtime_directory(self, recipe):
-        return self.root / 'runtimes' / recipe['id']
-
     def snapshot_directory(self, artifact):
         return self.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
 
-    def prepared_available(self, recipe):
-        runtime = self.runtime_directory(recipe)
-        python = runtime / 'bin/python'
-        if not python.is_file() or not os.access(python, os.X_OK) or not (runtime / 'deploy.yaml').is_file():
+    def weights_available(self, recipe):
+        try:
+            for artifact in (recipe, *recipe.get('dependencies', [])):
+                directory = self.snapshot_directory(artifact)
+                if not directory.is_dir():
+                    return False
+                for name in artifact.get('requiredFiles', []):
+                    path = directory / name
+                    if not path.is_file() or not path.stat().st_size:
+                        return False
+            return True
+        except OSError:
             return False
-        return all((self.snapshot_directory(artifact) / name).is_file()
-                   for artifact in (recipe, *recipe.get('dependencies', [])) for name in artifact['requiredFiles'])
-
-    def prepared_snapshot(self, recipe):
-        if not self.prepared_available(recipe):
-            raise local_error('local_model_runtime')
-        return self.snapshot_directory(recipe)
 
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
         snapshot = Path(snapshot)
         expected = self.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / snapshot.name
-        prepared = recipe.get('setup') == 'prepared'
-        if prepared:
-            expected = self.prepared_snapshot(recipe)
+        if recipe.get('requiredFiles'):
+            expected = self.snapshot_directory(recipe)
+            if not self.weights_available(recipe):
+                raise local_error('local_model_download')
         if snapshot.resolve() != expected.resolve() or not snapshot.is_dir():
             raise local_error('local_model_download')
         env = self.environment()
@@ -442,11 +471,8 @@ class LocalInferenceBackend:
             port = reservation.getsockname()[1]
         image_adapter = None
         entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
-        python = self.python
-        if prepared:
-            runtime = self.runtime_directory(recipe)
-            python = runtime / 'bin/python'
-            args.extend(['--deploy-config', str(runtime / 'deploy.yaml')])
+        if recipe.get('metalDeploy'):
+            args.extend(['--deploy-config', str(RUNTIME_PROJECT / recipe['metalDeploy'])])
         elif recipe['modelId'] == 'BreezeBlue/Breeze-TTS-2':
             if recipe.get('backend') != 'cuda':
                 env['TORCHDYNAMO_DISABLE'] = '1'
@@ -470,7 +496,7 @@ class LocalInferenceBackend:
                 entrypoint = [str(WORKER.parent / 'local_moss_image' / 'serve.py'),
                               str(path.absolute()), adapter['sha256']]
                 image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
-        arguments = [str(python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
+        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         return await self.spawn_worker(recipe, arguments, env, port, token, image_adapter)
 

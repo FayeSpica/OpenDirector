@@ -3,6 +3,7 @@ name = "opendirector-local-cuda-runtime"
 version = "1.0.0"
 requires-python = "==3.12.*"
 dependencies = [
+    "httpx==0.29.0",
     "vllm==0.35.0",
     "vllm-omni==0.35.0rc1",
     "torch==2.14.0",

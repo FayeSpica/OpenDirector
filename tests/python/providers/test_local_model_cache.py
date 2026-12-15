@@ -45,7 +45,7 @@ def test_cache_follows_hugging_face_environment(tmp_path, monkeypatch, variables
     assert env['HF_HOME'] == str(tmp_path / home)
     assert env['HF_HUB_CACHE'] == str(tmp_path / cache)
     assert env['HF_MODULES_CACHE'] == str(backend.root / 'cache/hf-modules')
-    assert backend.runtime == backend.root / 'runtime'
+    assert backend.runtime == backend.root / backend.catalog['runtime']['id']
     assert env['XDG_CACHE_HOME'] == str(backend.root / 'cache')
 
 
