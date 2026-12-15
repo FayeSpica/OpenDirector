@@ -69,7 +69,7 @@ Open **Settings → Model connections → Local models** on an Apple Silicon Mac
 running macOS 15 or later. The application Host must use Python 3.12. Choose a model, inspect the device,
 download size and free disk space, then select **Download and start**.
 
-Every model uses the same pinned Python/vLLM/Omni/Metal/PyTorch environment.
+Managed models use the same pinned Python/vLLM/Omni/Metal/PyTorch environment.
 The inference environment is separate from the application's Python Host.
 On the first deployment, the Host prepares the shared environment. Later
 deployments reuse it and download only the selected model's weights and declared
@@ -140,6 +140,12 @@ sampling and before reading tokens on the CPU. It runs one request at a time
 with a 2 GiB KV cache and a 16,384-token context shared by input and output.
 If a long recording exceeds this limit, split it into shorter clips. These
 settings apply only to MOSS-Transcribe-Diarize.
+
+### YuE2-3B music generation (experimental)
+
+On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B**. This experimental recipe uses a trusted, preinstalled Python 3.12 environment. In the local inference directory (default `~/.opendirector/.opendirector/local-inference`), prepare `runtimes/yue2-3b/bin/python` with YuE2-capable vLLM-Omni and vLLM-Metal installed. Copy the Metal `yue2_mps.yaml` to `runtimes/yue2-3b/deploy.yaml`.
+
+Cache `m-a-p/YuE2-3B` and `m-a-p/YuE2-Vae` in the Hugging Face Hub cache using the pinned revisions and required files in the [recipe](../../packages/core/src/opendirector/domain/local-model-recipes.json). Refresh Local models to enable setup. Stopping or removing the deployment preserves the prepared files.
 
 ## Compatibility and diagnostics
 

@@ -72,7 +72,7 @@ python -m opendirector_api.lan --address 192.168.1.10 --port 18000 \
 需要使用 Python 3.12。选择模型，查看设备、下载大小和可用磁盘，再点击
 **下载并启动**。
 
-所有模型共用一套固定版本的 Python、vLLM、Omni、Metal 和 PyTorch。
+托管模型共用一套固定版本的 Python、vLLM、Omni、Metal 和 PyTorch。
 这套推理环境与应用自身的 Python Host 分开。首次部署准备共享环境，后续模型
 沿用该环境，只下载所选权重及配方声明的附属模型。运行时依赖和权重 revision
 都记录在配置中。
@@ -129,6 +129,12 @@ Agent 和 CLI 使用 `audio transcribe` 提交，使用 `audio transcription-tas
 Apple Silicon 上的本地 MOSS 转录服务会在采样前和 CPU 读取结果前同步 Metal。
 一次处理一个请求，使用 2 GiB 的 KV 缓存，输入和输出共用 16,384 个词元的上下文。
 长录音超出限制时，请分段转录。这些设置仅用于 MOSS-Transcribe-Diarize。
+
+### YuE2-3B 音乐生成（实验性）
+
+在 Apple Silicon Mac 上，从**设置 → 模型接入 → 本地模型 → 音频**选择 **YuE2-3B**。此实验配方使用可信的预装 Python 3.12 环境。在本地推理目录（默认 `~/.opendirector/.opendirector/local-inference`）下，为 `runtimes/yue2-3b/bin/python` 安装支持 YuE2 的 vLLM-Omni 和 vLLM-Metal，并将 Metal 的 `yue2_mps.yaml` 复制为 `runtimes/yue2-3b/deploy.yaml`。
+
+按[配方](../../packages/core/src/opendirector/domain/local-model-recipes.json)指定的版本和文件清单，将 `m-a-p/YuE2-3B` 和 `m-a-p/YuE2-Vae` 放入 Hugging Face Hub 缓存。刷新本地模型列表即可部署。停止或移除部署会保留预装文件。
 
 ## 兼容性与诊断
 

@@ -9,7 +9,7 @@ const sourceCommands = [
 
 const pipCommand = "pip install opendirector";
 
-export const cloudVideoModels = ["Seedance 2.5", "HappyWan", "Kling 4.0", "MAGI-2", "MiniMax-H3"];
+export const cloudVideoModels = ["Seedance 2.5", "HappyWan", "Kling 4.5 Preview", "Kling 4.0", "MAGI-2", "MiniMax-H3"];
 
 export const messages = {
   "en-US": {
@@ -54,7 +54,6 @@ export const messages = {
     localFirst: "Local-first deployment",
     openSource: "Fully open source",
     selfHostedModels: "Self-hosted vLLM-Omni",
-    klingPreview: "Kling 4.5 Preview (source build)",
     cloudModels: "or commercial cloud APIs",
     projectCaption: "Project canvas · We Can Still Win",
     fullCanvas: "Open the full-size canvas image",
@@ -72,7 +71,7 @@ export const messages = {
     features: [
       { icon: "canvas", span: 6, title: "Infinite canvas", body: "Switch between Chat and the infinite canvas while tasks run. Both modes share your conversation and drafts." },
       { icon: "agents", span: 6, title: "Agents and the CLI", body: "Use the built-in assistant or connect Codex, Claude Code, OpenCode, Pi, DeepSeek Harness, Antigravity, or JiuwenSwarm. Any local agent with shell access can use the opendirector CLI to work on the same project." },
-      { icon: "sparkle", span: 4, title: "Text, image, audio, video", body: "Generate in Chat or on the canvas with hosted or self-hosted models. In Settings → Model connections → Local models, deploy MiniMax H3 Lite on Windows x64 with an NVIDIA GPU and 8 GB or more of VRAM." },
+      { icon: "sparkle", span: 4, title: "Text, image, audio, video", body: "Generate in Chat or on the canvas. Depending on your hardware, local models include MiniMax H3 Lite for video, MOSS-Image for images, YuE2-3B for music and Breeze-TTS-2 for speech." },
       { icon: "link", span: 4, title: "References, presets, history", body: "Turn a clip of up to 30 seconds into a structure reference or 3D blockout to guide motion and camera in a new clip. Reuse image presets and compare versions in generation history." },
       { icon: "crop", span: 4, title: "Edit the media", body: "Crop images or add layers and text. Trim videos, extract frames or audio, or import a video from a link. AI tools can extend, erase, or upscale media." },
       { icon: "film", span: 6, title: "Timeline and export", body: "Arrange clips, captions, and audio on the timeline. Preview and export an MP4, or export an editable project package for someone else to work on." },
@@ -131,7 +130,6 @@ export const messages = {
     docs: [
       { title: "Installation and updates", body: "Prerequisites, platform instructions, startup and updates.", path: "docs/guides/installation.md", lang: "en-US" },
       { title: "User guide", body: "Creation modes, model connections, AI collaboration, canvas, media editing and export.", path: "docs/guides/user-guide.md", lang: "en-US" },
-      { title: "Kling 4.5 Preview via RunningHub", body: "Run from source to generate video from text or frames, then turn a selected 480p draft into a 1080p final.", path: "docs/guides/runninghub.md", lang: "en-US" },
       { title: "Local MiniMax H3", body: "Check hardware and driver requirements, then install and run MiniMax H3 Lite on Windows.", path: "docs/development/local-h3-runtime.md", lang: "en-US" },
       { title: "Troubleshooting", body: "Installation, network, generation, saving and export issues.", path: "docs/guides/user-guide.md#troubleshooting", lang: "en-US" },
       { title: "Business CLI (Chinese)", body: "Drive projects and Motion Studio from a terminal or an agent shell.", path: "docs/guides/cli.md", lang: "zh-CN" },
@@ -153,7 +151,7 @@ export const messages = {
     footerGet: "Get started",
     license: "Apache 2.0",
     title: "OpenDirector — Open-Source AI Video Harness & Editor",
-    description: "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Use Kling 4.5 Preview via RunningHub in the source build, edit on the timeline and export MP4.",
+    description: "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with Kling 4.5 Preview or local models, edit on the timeline and export MP4.",
   },
   "zh-CN": {
     shortDownload: "下载",
@@ -197,7 +195,6 @@ export const messages = {
     localFirst: "本地部署优先",
     openSource: "完全开源",
     selfHostedModels: "自部署 vLLM-Omni",
-    klingPreview: "Kling 4.5 Preview（源码版）",
     cloudModels: "或云端商业 API",
     projectCaption: "工程画布 · 我们还能赢",
     fullCanvas: "打开原尺寸画布截图",
@@ -215,7 +212,7 @@ export const messages = {
     features: [
       { icon: "canvas", span: 6, title: "无限画布", body: "在对话和无限画布之间切换时，正在运行的任务会继续。两种模式共用对话记录和草稿。" },
       { icon: "agents", span: 6, title: "Agent 与 CLI", body: "你可以使用内置助手，也可以接入 Codex、Claude Code、OpenCode、Pi、DeepSeek Harness、Antigravity 和 JiuwenSwarm。任何能运行本机命令的 Agent 都可以调用 opendirector CLI 来操作同一个工程。" },
-      { icon: "sparkle", span: 4, title: "文字、图片、音频、视频", body: "接入托管或自部署模型后，可以在对话和画布里生成素材。在配有 NVIDIA 显卡（至少 8 GB 显存）的 Windows x64 设备上，可从「设置 → 模型接入 → 本地模型」部署 MiniMax H3 轻量版。" },
+      { icon: "sparkle", span: 4, title: "文字、图片、音频、视频", body: "在对话或画布里生成素材。根据设备配置，可在本地用 MiniMax H3 Lite 生成视频、MOSS-Image 生成图片、YuE2-3B 创作音乐、Breeze-TTS-2 合成语音。" },
       { icon: "link", span: 4, title: "参考、预设与历史", body: "把最长 30 秒的片段处理成结构参考或三维白模，重新生成时就可以参考原片的动作和机位。还可以复用图片预设，在生成历史里对比版本。" },
       { icon: "crop", span: 4, title: "编辑媒体", body: "可以裁剪图片、添加图层和文字，也可以裁剪视频、抽帧或提取音频。支持从网页链接导入视频，并提供延展、擦除和放大等 AI 工具。" },
       { icon: "film", span: 6, title: "时间线与导出", body: "在时间线上编排片段、字幕和音频，预览后导出 MP4。也可以导出工程包，交给别人继续编辑。" },
@@ -274,7 +271,6 @@ export const messages = {
     docs: [
       { title: "安装与更新", body: "环境准备、各平台安装、启动与更新。", path: "docs/guides/installation.zh-CN.md", lang: "zh-CN" },
       { title: "使用指南", body: "创作模式、模型接入、AI 协作、画布、媒体编辑与导出。", path: "docs/guides/user-guide.zh-CN.md", lang: "zh-CN" },
-      { title: "通过 RunningHub 接入可灵 4.5 预览版", body: "从源码运行，使用 Kling 4.5 Preview 文生视频或指定首尾帧，再选一版 480p 样片生成 1080p 正片。", path: "docs/guides/runninghub.zh-CN.md", lang: "zh-CN" },
       { title: "本地 MiniMax H3", body: "核对硬件和驱动要求，在 Windows 上安装和运行 MiniMax H3 轻量版。", path: "docs/development/local-h3-runtime.zh-CN.md", lang: "zh-CN" },
       { title: "故障排查", body: "安装、网络与代理直连、生成、保存与导出问题。", path: "docs/guides/user-guide.zh-CN.md#故障排查", lang: "zh-CN" },
       { title: "业务 CLI", body: "通过终端或 Agent Shell 操作工程与 Motion Studio。", path: "docs/guides/cli.md", lang: "zh-CN" },
@@ -296,6 +292,6 @@ export const messages = {
     footerGet: "开始使用",
     license: "Apache 2.0",
     title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
-    description: "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。源码版可通过 RunningHub 接入可灵 4.5 预览版（Kling 4.5 Preview），用文字或首尾帧生成视频，在时间线上剪辑并导出 MP4。",
+    description: "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。用可灵 4.5 预览版（Kling 4.5 Preview）或本地模型生成镜头，在时间线上剪辑并导出 MP4。",
   },
 };

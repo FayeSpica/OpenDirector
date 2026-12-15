@@ -213,10 +213,8 @@ try {
     assert.match(description ?? "", locale.description);
     assert.match(description, /Kling 4\.5 Preview/);
     assert.equal(await staticPage.locator('meta[property="og:description"]').getAttribute("content"), description);
-    assert.match(await staticPage.locator(".hero-cloud-models").innerText(), /Kling 4\.5 Preview/);
-    const klingGuide = locale === english ? "runninghub.md" : "runninghub.zh-CN.md";
-    const klingLink = staticPage.locator(`.doc-list a[href="${repository}/blob/main/docs/guides/${klingGuide}"]`);
-    assert.match(await klingLink.innerText(), /Kling 4\.5 Preview.*480p.*1080p/s);
+    assert.ok((await staticPage.locator(".hero-cloud-models li").allTextContents()).includes("Kling 4.5 Preview"));
+    assert.equal(await staticPage.locator(".card").filter({ hasText: /MOSS-Image.*YuE2-3B/ }).count(), 1);
     descriptions.add(description);
     await assertPageMetadata(staticPage, locale.canonical);
     for (const target of ["download", ...sectionIds]) {
