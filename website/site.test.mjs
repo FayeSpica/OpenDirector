@@ -211,6 +211,12 @@ try {
     }
     const description = await staticPage.locator('head meta[name="description"]').getAttribute("content");
     assert.match(description ?? "", locale.description);
+    assert.match(description, /Kling 4\.5 Preview/);
+    assert.equal(await staticPage.locator('meta[property="og:description"]').getAttribute("content"), description);
+    assert.match(await staticPage.locator(".hero-cloud-models").innerText(), /Kling 4\.5 Preview/);
+    const klingGuide = locale === english ? "runninghub.md" : "runninghub.zh-CN.md";
+    const klingLink = staticPage.locator(`.doc-list a[href="${repository}/blob/main/docs/guides/${klingGuide}"]`);
+    assert.match(await klingLink.innerText(), /Kling 4\.5 Preview.*480p.*1080p/s);
     descriptions.add(description);
     await assertPageMetadata(staticPage, locale.canonical);
     for (const target of ["download", ...sectionIds]) {

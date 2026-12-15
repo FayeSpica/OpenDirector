@@ -54,6 +54,7 @@ export const messages = {
     localFirst: "Local-first deployment",
     openSource: "Fully open source",
     selfHostedModels: "Self-hosted vLLM-Omni",
+    klingPreview: "Kling 4.5 Preview (source build)",
     cloudModels: "or commercial cloud APIs",
     projectCaption: "Project canvas · We Can Still Win",
     fullCanvas: "Open the full-size canvas image",
@@ -130,6 +131,7 @@ export const messages = {
     docs: [
       { title: "Installation and updates", body: "Prerequisites, platform instructions, startup and updates.", path: "docs/guides/installation.md", lang: "en-US" },
       { title: "User guide", body: "Creation modes, model connections, AI collaboration, canvas, media editing and export.", path: "docs/guides/user-guide.md", lang: "en-US" },
+      { title: "Kling 4.5 Preview via RunningHub", body: "Run from source to generate video from text or frames, then turn a selected 480p draft into a 1080p final.", path: "docs/guides/runninghub.md", lang: "en-US" },
       { title: "Local MiniMax H3", body: "Check hardware and driver requirements, then install and run MiniMax H3 Lite on Windows.", path: "docs/development/local-h3-runtime.md", lang: "en-US" },
       { title: "Troubleshooting", body: "Installation, network, generation, saving and export issues.", path: "docs/guides/user-guide.md#troubleshooting", lang: "en-US" },
       { title: "Business CLI (Chinese)", body: "Drive projects and Motion Studio from a terminal or an agent shell.", path: "docs/guides/cli.md", lang: "zh-CN" },
@@ -151,7 +153,7 @@ export const messages = {
     footerGet: "Get started",
     license: "Apache 2.0",
     title: "OpenDirector — Open-Source AI Video Harness & Editor",
-    description: "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Generate shots with AI agents, organize assets on a shared canvas, edit the timeline, and export MP4.",
+    description: "OpenDirector is a local-first, open-source AI video harness for multimodal creation. Use Kling 4.5 Preview via RunningHub in the source build, edit on the timeline and export MP4.",
   },
   "zh-CN": {
     shortDownload: "下载",
@@ -195,6 +197,7 @@ export const messages = {
     localFirst: "本地部署优先",
     openSource: "完全开源",
     selfHostedModels: "自部署 vLLM-Omni",
+    klingPreview: "Kling 4.5 Preview（源码版）",
     cloudModels: "或云端商业 API",
     projectCaption: "工程画布 · 我们还能赢",
     fullCanvas: "打开原尺寸画布截图",
@@ -271,6 +274,7 @@ export const messages = {
     docs: [
       { title: "安装与更新", body: "环境准备、各平台安装、启动与更新。", path: "docs/guides/installation.zh-CN.md", lang: "zh-CN" },
       { title: "使用指南", body: "创作模式、模型接入、AI 协作、画布、媒体编辑与导出。", path: "docs/guides/user-guide.zh-CN.md", lang: "zh-CN" },
+      { title: "通过 RunningHub 接入可灵 4.5 预览版", body: "从源码运行，使用 Kling 4.5 Preview 文生视频或指定首尾帧，再选一版 480p 样片生成 1080p 正片。", path: "docs/guides/runninghub.zh-CN.md", lang: "zh-CN" },
       { title: "本地 MiniMax H3", body: "核对硬件和驱动要求，在 Windows 上安装和运行 MiniMax H3 轻量版。", path: "docs/development/local-h3-runtime.zh-CN.md", lang: "zh-CN" },
       { title: "故障排查", body: "安装、网络与代理直连、生成、保存与导出问题。", path: "docs/guides/user-guide.zh-CN.md#故障排查", lang: "zh-CN" },
       { title: "业务 CLI", body: "通过终端或 Agent Shell 操作工程与 Motion Studio。", path: "docs/guides/cli.md", lang: "zh-CN" },
@@ -292,6 +296,6 @@ export const messages = {
     footerGet: "开始使用",
     license: "Apache 2.0",
     title: "OpenDirector — 开源 AI 视频创作工作台与剪辑工具",
-    description: "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。你和 Agent 可以在同一个工程里生成镜头、管理素材、剪辑并导出 MP4。",
+    description: "OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness）。源码版可通过 RunningHub 接入可灵 4.5 预览版（Kling 4.5 Preview），用文字或首尾帧生成视频，在时间线上剪辑并导出 MP4。",
   },
 };

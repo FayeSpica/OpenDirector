@@ -66,6 +66,8 @@ OpenDirector 是本地优先的开源 AI 多模态创作工具（Video Harness�
 
 可接入自部署的 vLLM-Omni。支持的云端商业 API 包括 Seedance 2.5、HappyWan、Kling 4.0、MAGI-2 和 MiniMax-H3。
 
+从源码运行 OpenDirector 后，可通过 RunningHub 接入[可灵 4.5 预览版（Kling 4.5 Preview）](docs/guides/runninghub.zh-CN.md)。输入提示词生成视频，或指定首帧、尾帧或两者。你可以直接生成 1080p 正片，也可以先比较 480p 样片，再从生成历史中选一版生成 1080p 正片。
+
 在配有 NVIDIA 显卡（至少 8 GB 显存）的 Windows x64 设备上，可以从 **设置 → 模型接入 → 本地模型**[部署 MiniMax H3 轻量版](https://thinkflowlab.github.io/OpenDirector/zh-cn/guides/local-minimax-h3/)。
 
 在 Apple Silicon Mac 上，从**设置 → 模型接入 → 本地模型 → 音频**选择 **YuE2-3B**。此实验配方使用可信的预装 Python 3.12 环境。在本地推理目录（默认 `~/.opendirector/.opendirector/local-inference`）下，为 `runtimes/yue2-3b/bin/python` 安装支持 YuE2 的 vLLM-Omni 和 vLLM-Metal，并将 Metal 的 `yue2_mps.yaml` 复制为 `runtimes/yue2-3b/deploy.yaml`。

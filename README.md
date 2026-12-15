@@ -66,6 +66,8 @@ OpenDirector is a local-first, open-source AI video harness for multimodal creat
 
 Connect a self-hosted vLLM-Omni service or use commercial cloud APIs for Seedance 2.5, HappyWan, Kling 4.0, MAGI-2, and MiniMax-H3.
 
+Run OpenDirector from source to use [Kling 4.5 Preview via RunningHub](docs/guides/runninghub.md). Generate video from text, a first frame, a last frame, or both frames. Generate a 1080p video directly or compare 480p drafts and select one in Generation history for a 1080p final.
+
 Deploy [MiniMax H3 Lite locally](https://thinkflowlab.github.io/OpenDirector/en/guides/local-minimax-h3/) from **Settings → Model connections → Local models** on Windows x64 with an NVIDIA GPU and at least 8 GB of VRAM.
 
 On Apple Silicon, choose **Settings → Model connections → Local models → Audio → YuE2-3B**. This experimental recipe uses a trusted, preinstalled Python 3.12 environment. In the local inference directory (default `~/.opendirector/.opendirector/local-inference`), prepare `runtimes/yue2-3b/bin/python` with YuE2-capable vLLM-Omni and vLLM-Metal installed. Copy the Metal `yue2_mps.yaml` to `runtimes/yue2-3b/deploy.yaml`.
