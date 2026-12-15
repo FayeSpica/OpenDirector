@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, link, lstat, mkdir, mkdtemp, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { access, link, lstat, mkdir, mkdtemp, open, readlink, rename, rmdir, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 
 export async function registerCommand({ destination, launcher }) {
@@ -14,9 +14,7 @@ export async function registerCommand({ destination, launcher }) {
     if (error.code !== 'EEXIST') throw error;
   }
 
-  const matches = windows
-    ? await readFile(destination, 'utf8').then(value => value === script, () => false)
-    : await readlink(destination).then(value => value === launcher, () => false);
+  const matches = await readCommandEntry(destination).then(entry => entry?.target === launcher, () => false);
   if (matches) return 'already_installed';
   throw new Error('command_collision');
 }
@@ -33,22 +31,36 @@ export function comparableCommandPath(path) {
 }
 
 async function readCommandEntry(path) {
-  const stat = await lstat(path).catch(error => {
+  try {
+    if (process.platform === 'win32') return await readWindowsCommand(path);
+    const stat = await lstat(path);
+    const target = stat.isSymbolicLink() ? await readlink(path) : null;
+    return { stat, target };
+  } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     return null;
-  });
-  if (!stat) return null;
-
-  let target = null;
-  if (process.platform === 'win32') {
-    if (stat.isFile() && stat.size <= 4096) {
-      const script = await readFile(path, 'utf8');
-      target = /^@"([^"\r\n]+)" %\*\r\n$/.exec(script)?.[1] ?? null;
-    }
-  } else if (stat.isSymbolicLink()) {
-    target = await readlink(path);
   }
-  return { stat, target };
+}
+
+export async function readWindowsCommand(path) {
+  const file = await open(path, 'r').catch(error => {
+    if (!['EACCES', 'EPERM', 'EISDIR', 'ENOENT', 'ELOOP'].includes(error.code)) throw error;
+    return null;
+  });
+  try {
+    const stat = await lstat(path);
+    if (!file || !stat.isFile() || stat.size > 4096) return { stat, target: null };
+    const opened = await file.stat();
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size !== stat.size) throw new Error('command_changed');
+    const buffer = Buffer.alloc(stat.size + 1);
+    const { bytesRead } = await file.read(buffer);
+    if (bytesRead !== stat.size) throw new Error('command_changed');
+    const script = buffer.toString('utf8', 0, bytesRead);
+    const target = /^@"([^"\r\n]+)" %\*\r\n$/.exec(script)?.[1] ?? null;
+    return { stat, target };
+  } finally {
+    await file?.close();
+  }
 }
 
 export async function inspectCommand({ destination, launcher }) {

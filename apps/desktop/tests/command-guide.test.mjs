@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { changeCommand, commandPath, findCommand, inspectCommand, registerCommand } from '../src/command.mjs';
+import { changeCommand, commandPath, findCommand, inspectCommand, readWindowsCommand, registerCommand } from '../src/command.mjs';
 import { showCommandGuide } from '../src/command-guide.mjs';
 import { messages } from '../src/locale.mjs';
 
@@ -87,3 +87,18 @@ for (const [locale, text] of Object.entries(messages)) {
     assert.equal((await inspectCommand(options)).status, 'missing');
   });
 }
+
+test('Windows inspection accepts only a complete, bounded wrapper and releases the file', async t => {
+  const { directory, launcher } = await fixture(t);
+  const path = join(directory, 'command.cmd');
+  const wrapper = '@"' + launcher + '" %*\r\n';
+  await writeFile(path, wrapper);
+  assert.equal((await readWindowsCommand(path)).target, launcher);
+  await writeFile(path, wrapper + 'echo unrelated\r\n');
+  assert.equal((await readWindowsCommand(path)).target, null);
+  await writeFile(path, '@"' + 'x'.repeat(4096) + '" %*\r\n');
+  assert.equal((await readWindowsCommand(path)).target, null);
+  await rm(path);
+  await mkdir(path);
+  assert.equal((await readWindowsCommand(path)).target, null);
+});
