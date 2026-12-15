@@ -184,6 +184,41 @@ Hugging Face 缓存：`$HF_HOME/hub`；未设置 `HF_HOME` 时使用
 当前实现按需准备运行时，尚未把 Omni 环境打入桌面安装包。若发行版本要宣称满足
 issue #706 的内置运行时验收，还需要补打包交付和干净设备的真实推理证据。
 
+## 推理环境下载源
+
+托管的 Omni 和 CUDA 环境会先按锁文件离线同步。缓存缺失时，默认的 `auto` 模式会
+向官方源和候选镜像请求一个 wheel 文件的前四个字节，按响应时间选源。这些站点
+可以看到请求的包路径和你的 IP。PyPI 内置清华、中科大、阿里云镜像，macOS 的
+PyTorch 夜间版使用阿里云镜像。若只允许访问官方源，请在安装前将 `[policy]` 下的
+`mode` 设为 `"official-only"`。
+
+在上面的本地推理目录创建 `download-sources.toml`，然后重启 OpenDirector。
+省略的部分沿用默认设置。下面的示例会优先尝试可用的镜像，失败后回退到官方源。
+
+```toml
+[policy]
+mode = "prefer-mirrors"
+probe_timeout_ms = 3000
+cooldown_seconds = 600
+
+[sources.pypi]
+mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
+
+[sources.torch-mac]
+mirrors = ["https://mirrors.aliyun.com/pytorch-wheels/nightly/cpu/"]
+```
+
+选择 `custom` 可仅探测自己列出的镜像，仍保留官方源作为后备。每个列表会替换
+相应默认列表。每类最多设置八个可信的 HTTPS 文件前缀，以 `/` 结尾，不能包含
+凭据、查询参数或片段。PyPI 镜像需要支持 `/packages/` 下的文件路径。探测超时
+范围为 100–15000 毫秒，冷却时间为 0–86400 秒。配置无效时使用原始地址并记录警告。
+
+探测不跟随重定向，每类源只抽测一个文件。安装时 uv 按锁文件校验哈希。
+如果 uv 报告的下载错误包含当前源的地址，安装器会为这一类依赖切换到下一个候选源。
+可在 `logs/runtime.log` 查看选中的主机，在 `source-health.json` 查看冷却记录及
+上次成功的 macOS PyTorch 来源。单个文件返回 404 不会让整个镜像进入冷却。
+这些设置不影响模型权重、GitHub 归档、Python 解释器、H3 安装或应用更新。
+
 ## 开发与配置
 
 `packages/core/src/opendirector/domain/local-model-recipes.json` 保存唯一一套运行时

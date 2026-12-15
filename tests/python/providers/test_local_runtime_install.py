@@ -166,3 +166,130 @@ def test_cold_breeze_cuda_warmup_budget(
     with pytest.raises(ProjectError):
         asyncio.run(local_inference.LocalInferenceBackend.ready(None, SimpleNamespace(alive=False), recipe, **options))
     deadline.assert_called_once_with(seconds)
+
+
+def test_cache_miss_routes_frozen_downloads_and_recovers_one_source(tmp_path, monkeypatch):
+    from opendirector.infrastructure import download_sources as sources
+
+    backend = backend_at(tmp_path, monkeypatch)
+    (tmp_path / 'logs').mkdir()
+    backend.runtime.mkdir()
+    log = tmp_path / 'logs/runtime.log'
+    config = tmp_path / 'download-sources.toml'
+    config.write_text('[policy]\nmode="custom"\n[sources.pypi]\nmirrors=["https://mirror.test/packages/"]')
+    project = local_inference.RUNTIME_PROJECT
+    original = (project / 'uv.lock').read_text()
+    attempts = []
+
+    async def probe(client, url, timeout):
+        assert url.startswith('https://mirror.test/packages/') and url.endswith('.whl')
+        return 0.1
+
+    async def run(args, **options):
+        if 'sync' not in args:
+            return
+        directory = args[args.index('--project') + 1]
+        assert '--frozen' in args
+        attempts.append(directory)
+        if '--offline' in args:
+            with log.open('a') as output:
+                output.write('Network connectivity is disabled')
+            raise RuntimeError
+        if directory != project:
+            routed = (directory / 'uv.lock').read_text()
+            assert routed != original
+            assert routed.replace('https://mirror.test/packages/', sources.ORIGINS['pypi']) == original
+            with log.open('a') as output:
+                output.write('Failed to fetch https://mirror.test/packages/missing.whl')
+            raise RuntimeError
+
+    monkeypatch.setattr(sources, 'probe', probe)
+    monkeypatch.setattr(backend, '_run', run)
+    asyncio.run(backend.prepare(load_catalog()['runtime']))
+    assert len(attempts) == 3 and attempts[0] == attempts[2] == project
+    assert not attempts[1].exists()
+    assert (project / 'uv.lock').read_text() == original
+    assert 'https://mirror.test/packages/' in sources.read_health(tmp_path / 'source-health.json')[0]
+    attempts.clear()
+    asyncio.run(backend.prepare(load_catalog()['runtime']))
+    assert attempts == [project, project]
+
+
+@pytest.mark.parametrize('config', [
+    '[policy]\nmode="official-only"', 'invalid', '[policy]\nmode="unknown"',
+    '[sources.pypi]\nmirrors=["http://mirror.test/"]',
+    '[sources.pypi]\nmirrors=["https://secret@mirror.test/"]',
+    '[sources.pypi]\nmirrors=["https://mirror.test/../"]',
+])
+def test_official_or_invalid_config_never_probes(tmp_path, monkeypatch, config):
+    from opendirector.infrastructure import download_sources as sources
+
+    (tmp_path / 'download-sources.toml').write_text(config)
+    (tmp_path / 'logs').mkdir()
+    calls = []
+
+    async def run(directory, offline):
+        calls.append(offline)
+        assert directory == CUDA_PROJECT
+        if offline:
+            with (tmp_path / 'logs/runtime.log').open('a') as log:
+                log.write('uv is set to offline mode')
+            raise RuntimeError
+
+    monkeypatch.setattr(sources, 'probe', lambda *_: pytest.fail('unexpected probe'))
+    asyncio.run(sources.sync_runtime(tmp_path, CUDA_PROJECT, run, local_inference._atomic_json))
+    assert calls == [True, False]
+    assert 'secret' not in (tmp_path / 'logs/runtime.log').read_text()
+
+
+def test_auto_ranks_verified_wheel_responses_and_keeps_origin_fallback(tmp_path, monkeypatch):
+    from opendirector.infrastructure import download_sources as sources
+
+    policy = sources.policy_for(tmp_path)
+    origin = sources.ORIGINS['pypi']
+    a, b, c = policy.mirrors['pypi']
+
+    async def probe(client, url, timeout):
+        assert timeout == 3
+        return {a: None, b: .2, c: .1, origin: .15}[url.removesuffix('test.whl')]
+
+    monkeypatch.setattr(sources, 'probe', probe)
+    assert asyncio.run(sources.ranked_sources('pypi', [origin + 'test.whl'], policy, {})) == [c, origin, b]
+
+
+def test_probe_rejects_redirect_and_html():
+    import httpx
+    from opendirector.infrastructure import download_sources as sources
+
+    def respond(request):
+        assert request.headers['Range'] == 'bytes=0-3'
+        assert 'Authorization' not in request.headers
+        return {'/redirect': httpx.Response(302, headers={'Location': 'https://other.test/file'}),
+                '/html': httpx.Response(200, content=b'<html>'),
+                '/wheel': httpx.Response(206, content=b'PK\x03\x04')}[request.url.path]
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            for path in ('redirect', 'html', 'wheel'):
+                delay = await sources.probe(client, 'https://mirror.test/' + path, 1)
+                assert (delay is not None) == (path == 'wheel')
+
+    asyncio.run(check())
+
+
+def test_torch_route_reused_offline_only_when_configured(tmp_path, monkeypatch):
+    from opendirector.infrastructure import download_sources as sources
+
+    project = local_inference.RUNTIME_PROJECT
+    mirror = sources.policy_for(tmp_path).mirrors['torch-mac'][0]
+    path = tmp_path / 'source-health.json'
+    seen = []
+
+    async def run(directory, offline):
+        assert offline
+        seen.append(mirror in (directory / 'uv.lock').read_text())
+
+    for last in [mirror, 'https://not-configured.test/']:
+        sources.record_health(local_inference._atomic_json, path, {}, last)
+        asyncio.run(sources.sync_runtime(tmp_path, project, run, local_inference._atomic_json))
+    assert seen == [True, False]

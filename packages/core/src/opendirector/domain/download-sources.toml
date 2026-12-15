@@ -1,0 +1,16 @@
+version = 1
+
+[policy]
+mode = "auto"
+probe_timeout_ms = 3000
+cooldown_seconds = 600
+
+[sources.pypi]
+mirrors = [
+    "https://pypi.tuna.tsinghua.edu.cn/packages/",
+    "https://mirrors.ustc.edu.cn/pypi/packages/",
+    "https://mirrors.aliyun.com/pypi/packages/",
+]
+
+[sources.torch-mac]
+mirrors = ["https://mirrors.aliyun.com/pytorch-wheels/nightly/cpu/"]

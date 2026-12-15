@@ -216,6 +216,46 @@ Omni runtime inside the desktop installer. A release that claims issue #706's
 bundled-runtime acceptance also needs packaged-runtime delivery and clean-device
 inference evidence.
 
+## Runtime download sources
+
+Managed Omni and CUDA installations first try a frozen offline sync. On a cache miss,
+the default `auto` mode times a four-byte wheel request per source against the original
+host and configured mirrors. This shares the requested package path and your IP with
+those hosts. The bundled PyPI mirrors are Tsinghua, USTC and Alibaba Cloud. The macOS
+PyTorch nightly mirror is Alibaba Cloud. To disable mirror requests, set
+`mode = "official-only"` under `[policy]` before installing.
+
+Create `download-sources.toml` in the local inference directory above and restart
+OpenDirector. Omit any section to retain its defaults. This example tries responsive
+mirrors before the original host.
+
+```toml
+[policy]
+mode = "prefer-mirrors"
+probe_timeout_ms = 3000
+cooldown_seconds = 600
+
+[sources.pypi]
+mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
+
+[sources.torch-mac]
+mirrors = ["https://mirrors.aliyun.com/pytorch-wheels/nightly/cpu/"]
+```
+
+Use `custom` to restrict mirror probes to your own lists, with the original host as
+fallback. Each list replaces the corresponding defaults. Use up to eight trusted HTTPS
+file prefixes ending in `/`, without credentials, queries or fragments. A PyPI mirror
+must serve the package paths under `/packages/`. Probe timeouts accept 100–15000 ms
+and cooldowns 0–86400 seconds. Invalid settings use original sources and log a warning.
+
+Probes reject redirects. A successful probe covers one sample per family.
+uv verifies the locked hashes during installation. If uv reports a download failure
+with the selected URL, the installer retries that family on the next candidate.
+See `logs/runtime.log` for selected hosts and `source-health.json` for cooldowns
+and the last macOS PyTorch route. A 404 does not put the whole mirror on cooldown.
+These settings do not route model weights, GitHub archives, Python interpreters,
+H3 installations or application updates.
+
 ## Development and configuration
 
 `packages/core/src/opendirector/domain/local-model-recipes.json` owns the single

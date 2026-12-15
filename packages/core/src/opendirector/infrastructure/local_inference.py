@@ -23,6 +23,7 @@ import uvicorn
 
 from opendirector import local_hardware
 from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, local_error
+from opendirector.infrastructure.download_sources import sync_runtime
 from opendirector.local_model_paths import huggingface_paths
 
 
@@ -245,9 +246,16 @@ class LocalInferenceBackend:
                 interpreter = ['--python', getattr(sys, '_base_executable', sys.executable), '--no-managed-python']
             on_progress({'phase': 'installing_dependencies'})
             marker.unlink(missing_ok=True)
-            await self._run([sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
-                             '--no-editable', '--project', project, *interpreter],
-                            log_id='runtime', timeout=3600, env=install_env)
+
+            async def install(directory, offline):
+                args = [sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
+                        '--no-editable', '--project', directory, *interpreter]
+                if offline:
+                    args.append('--offline')
+                await self._run(args, log_id='runtime', timeout=3600, env=install_env)
+
+            async with asyncio.timeout(3600):
+                await sync_runtime(self.root, project, install, _atomic_json)
         on_progress({'phase': 'checking_environment'})
         try:
             await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])],
