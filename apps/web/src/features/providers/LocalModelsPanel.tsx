@@ -10,7 +10,6 @@ import {
   type LocalModelsClient,
   type LibraryModel,
   type LocalRecipe,
-  type DeploymentState,
   type LocalDeployment,
 } from "../../backend/localModels.ts";
 import {
@@ -40,8 +39,10 @@ function LocalModelIcon({ modelId, kind, size = 38 }: Pick<LocalRecipe, "modelId
   );
 }
 
-export const localStateKey = (state: DeploymentState): MessageKey =>
-  `localModels.state.${state}`;
+const localStateKey = (deployment: LocalDeployment): MessageKey =>
+  deployment.progress?.phase === "merging_adapter"
+    ? "localModels.state.preparingWeights"
+    : `localModels.state.${deployment.state}`;
 const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
 function MemoryFacts({ device }: { device: LocalModelsSnapshot["device"] }) {
   const t = useT();
@@ -111,6 +112,7 @@ const phaseKeys: Record<string, MessageKey> = {
   resolving_files: "localModels.phase.resolvingFiles",
   downloading_weights: "localModels.phase.downloadingWeights",
   downloading_dependency: "localModels.phase.downloadingDependency",
+  merging_adapter: "localModels.phase.mergingAdapter",
   finalizing_download: "localModels.phase.finalizingDownload",
   launching_process: "localModels.phase.launchingProcess",
   waiting_service: "localModels.phase.waitingService",
@@ -126,8 +128,11 @@ function LocalDeploymentProgress({
   const t = useT();
   if (!deploymentBusy(deployment.state)) return null;
   const metrics = localProgressMetrics(deployment);
-  const download = deployment.state === "downloading";
   const phase = deployment.progress?.phase;
+  const merging = phase === "merging_adapter";
+  const download = deployment.state === "downloading" && !merging;
+  const completed = merging ? deployment.progress?.completed : metrics.completed;
+  const total = merging ? deployment.progress?.total : metrics.total;
   return (
     <div
       className="cw-local-operation"
@@ -135,20 +140,23 @@ function LocalDeploymentProgress({
     >
       <div className="cw-local-operation-phase">
         <span role="status">
-          {t((phase && phaseKeys[phase]) || localStateKey(deployment.state))}
+          {t((phase && phaseKeys[phase]) || localStateKey(deployment))}
         </span>
         {metrics.elapsed !== null && (
           <small>{t("localModels.phaseElapsed", { time: metrics.elapsed })}</small>
+        )}
+        {merging && completed != null && total != null && (
+          <strong>{completed} / {total}</strong>
         )}
         {download && metrics.percent !== null && (
           <strong>{metrics.percent}%</strong>
         )}
       </div>
-      {download && metrics.completed !== null && metrics.total !== null ? (
+      {(download || merging) && completed != null && total != null && total > 0 ? (
         <progress
-          aria-label={t("localModels.downloadProgress")}
-          max={metrics.total}
-          value={metrics.completed}
+          aria-label={t(merging ? "localModels.phase.mergingAdapter" : "localModels.downloadProgress")}
+          max={total}
+          value={completed}
         />
       ) : (
         <div
@@ -532,7 +540,7 @@ export function LocalModelsPanel({
 
   const managing = view === "deployments";
   const hasMergedLora = (setup: string, kind: string) =>
-    setup === "staged" && kind === "image";
+    setup === "cuda" && kind === "image";
   const supportsLora = (r: LibraryRecipe, modelKind: string) =>
     Boolean(r.acceleration) || hasMergedLora(r.setup, modelKind);
   const matches = snapshot.library.flatMap((model) => {
@@ -564,7 +572,7 @@ export function LocalModelsPanel({
   };
 
   function accelerated(recipe: Selection) {
-    if (recipe.acceleration !== "available") return undefined;
+    if (!recipe.acceleration) return undefined;
     const deployment = deployments.get(recipe.id);
     if (
       deployment?.state === "ready" ||
@@ -585,7 +593,7 @@ export function LocalModelsPanel({
     if (!recipe.acceleration && !merged) return null;
     const deployment = deployments.get(recipe.id);
     const enabled = merged || accelerated(recipe);
-    const missing = recipe.acceleration === "missing";
+    const missing = enabled && recipe.acceleration === "missing";
     const label = t(recipe.engine === "comfyui" ? "localModels.turbo" : "localModels.lora");
     return (
       <label
@@ -606,7 +614,6 @@ export function LocalModelsPanel({
           disabled={
             merged ||
             !recipe.platformSupported ||
-            missing ||
             pending !== null ||
             deployment?.state === "ready" ||
             !!(deployment && deploymentBusy(deployment.state))
@@ -791,7 +798,7 @@ export function LocalModelsPanel({
           <header className="cw-local-heading">
             <div>
               <h3>{t("localModels.deployTitle", { name: wizard.name })}</h3>
-              <p>{t(wizard.setup === "staged" ? "localModels.cuda.hint" : wizard.setup === "prepared" ? "localModels.preparedHint" : "localModels.wizardHint")}</p>
+              <p>{t(wizard.setup === "prepared" ? "localModels.preparedHint" : "localModels.wizardHint")}</p>
             </div>
             {loraSwitch(wizard)}
           </header>
@@ -805,7 +812,7 @@ export function LocalModelsPanel({
               <dd><HuggingFaceLink modelId={wizard.modelId} /></dd>
             </div>
             <div>
-              <dt>{t(wizard.setup !== "standard" ? "localModels.weightSize" : "localModels.downloadSize")}</dt>
+              <dt>{t(wizard.setup === "standard" || wizard.setup === "cuda" ? "localModels.downloadSize" : "localModels.weightSize")}</dt>
               <dd>
                 {target?.totalBytes && !wizard.adapterBytes
                   ? `${gib(target.totalBytes)} GiB`
@@ -813,6 +820,9 @@ export function LocalModelsPanel({
               </dd>
             </div>
           </dl>
+          {hasMergedLora(wizard.setup, wizard.kind) && (
+            <p className="cw-local-note">{t("localModels.cuda.mergeSpace")}</p>
+          )}
           {wizard.dependencies.length > 0 && (
             <p className="cw-local-note">
               {t("localModels.dependency")} · {wizard.dependencies.join(", ")}
@@ -827,8 +837,7 @@ export function LocalModelsPanel({
           <ol className="cw-omni-steps">
             {[
               wizard.setup === "prepared" ? "localModels.phase.checkingEnvironment" : "localModels.step.environment",
-              wizard.setup === "prepared" ? "localModels.checkWeights" :
-                wizard.setup === "staged" ? "localModels.cuda.verify" : "localModels.step.download",
+              wizard.setup === "prepared" ? "localModels.checkWeights" : "localModels.step.download",
               "localModels.step.start",
               "localModels.step.register",
             ].map((key) => (
@@ -837,7 +846,7 @@ export function LocalModelsPanel({
           </ol>
           {target && (
             <div className="cw-omni-progress">
-              <strong role="status">{t(localStateKey(target.state))}</strong>
+              <strong role="status">{t(localStateKey(target))}</strong>
               <LocalDeploymentProgress deployment={target} />
               {target.errorCode && (
                 <p>
@@ -903,7 +912,7 @@ export function LocalModelsPanel({
                 {t(
                   target?.installed || wizard.setup === "prepared"
                     ? "localModels.start"
-                    : wizard.setup === "staged" ? "localModels.cuda.deploy" : "localModels.deploy",
+                    : "localModels.deploy",
                 )}
               </button>
             )}
@@ -1074,7 +1083,7 @@ export function LocalModelsPanel({
                   <div className="cw-local-card-status" role="status">
                     <span data-ready={deployment?.state === "ready"}>
                       {deployment
-                        ? t(localStateKey(deployment.state))
+                        ? t(localStateKey(deployment))
                         : t("localModels.notInstalled")}
                     </span>
                     <small>
@@ -1251,7 +1260,7 @@ export function LocalModelsPanel({
           </div>
           {!managing && snapshot.device.supported && (
             <p className="cw-local-note">
-              {recipes.some((r) => r.setup === "staged" && r.platformSupported)
+              {recipes.some((r) => r.setup === "cuda" && r.platformSupported)
                 ? t("localModels.cuda.hint")
                 : <>{t("localModels.listHint")} {t("localModels.switchHint")}</>}
             </p>

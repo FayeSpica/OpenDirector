@@ -8,6 +8,8 @@ import pytest
 
 from opendirector import local_hardware
 from opendirector.domain.providers.local_models import load_catalog
+from opendirector.domain.projects import ProjectError
+from opendirector.infrastructure.cuda_inference import MODEL, CudaInferenceBackend, inference_backend
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.local_h3 import hardware, supervisor
 from opendirector.local_h3.errors import LocalH3Error
@@ -112,11 +114,8 @@ def test_linux_memory_uses_physical_pages(monkeypatch, pages, expected):
     assert local_hardware.host().memory_bytes == expected
 
 
-def test_linux_cuda_uses_selected_gpu_and_protects_staged_files(tmp_path, monkeypatch):
-    from opendirector.infrastructure.cuda_inference import inference_backend, LORA, MODEL
-    from opendirector.domain.projects import ProjectError
+def test_linux_cuda_uses_selected_gpu_and_managed_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
-    monkeypatch.setenv('OPENDIRECTOR_CUDA_BUNDLE', str(tmp_path))
     monkeypatch.setattr(platform, 'system', lambda: 'Linux')
     monkeypatch.setattr(local_hardware, 'host', lambda: local_hardware.Host(
         system='Linux', arch='x86_64', memory_bytes=64 << 30))
@@ -124,11 +123,13 @@ def test_linux_cuda_uses_selected_gpu_and_protects_staged_files(tmp_path, monkey
         local_hardware.NvidiaGpu(uuid='A', name='Small', vram_mb=8192, driver='580'),
         local_hardware.NvidiaGpu(uuid='B', name='3090', vram_mb=24576, driver='610')))
     backend = inference_backend(tmp_path)
+    assert backend.runtime == backend.root / 'runtimes/cuda'
     device = backend.device()
     assert device['supported'] and device['gpuName'] == '3090' and device['vramBytes'] == 24 << 30
     assert backend.environment()['CUDA_VISIBLE_DEVICES'] == 'B'
     assert backend.cleanup_python is None
-    assert not backend.cached_weights({(MODEL, LORA)})[MODEL, LORA][2]
+    key = MODEL, next(r['revision'] for r in backend.catalog['models'] if r['modelId'] == MODEL)
+    assert not backend.cached_weights({key})[key][2]
     probe = Mock(return_value=b'10000')
     monkeypatch.setattr(subprocess, 'check_output', probe)
     with pytest.raises(ProjectError) as caught:
@@ -142,12 +143,10 @@ def test_linux_cuda_uses_selected_gpu_and_protects_staged_files(tmp_path, monkey
 def test_cuda_launch_is_authenticated_loopback_and_rejects_other_snapshots(tmp_path, monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock
-    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, MODEL
-    from opendirector.domain.projects import ProjectError
 
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
-    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    backend = CudaInferenceBackend(tmp_path)
     recipe = next(item for item in backend.catalog['models'] if item['modelId'] == MODEL)
     spawn = AsyncMock()
     monkeypatch.setattr(backend, 'spawn_worker', spawn)
@@ -175,20 +174,18 @@ def test_cuda_launch_is_authenticated_loopback_and_rejects_other_snapshots(tmp_p
 def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, source):
     import asyncio
     from unittest.mock import AsyncMock
-    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
-    from opendirector.domain.projects import ProjectError
 
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
-    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    backend = CudaInferenceBackend(tmp_path)
     candidates = [r for r in backend.catalog['models'] if r['backend'] == 'cuda'
                   and all(r[key] == source[key] for key in ('modelId', 'kind', 'operation'))
                   and (not source.get('referenceAudio') or r.get('referenceAudio'))]
     assert candidates, f"Missing Linux CUDA coverage for {source['modelId']} ({source['operation']})"
     recipe = candidates[0]
     assert recipe['id'] != source['id']
-    with pytest.raises(ProjectError, match='预置'):
-        asyncio.run(backend.download(recipe, None, lambda _: None))
+    with pytest.raises(ProjectError, match='版本'):
+        asyncio.run(backend.download(recipe, 'wrong-revision', lambda _: None))
     spawn = AsyncMock()
     monkeypatch.setattr(backend, 'spawn_worker', spawn)
     monkeypatch.setattr(backend, 'inspect_weights', lambda item: (item.get('downloadBytes', 0), True))
@@ -217,18 +214,16 @@ def test_cuda_uses_model_specific_weights_and_entrypoint(tmp_path, monkeypatch, 
             overrides = json.loads(args[args.index('--hf-overrides') + 1])
             assert overrides[dep['configKey']] == str(backend.snapshot_directory(dep))
         if recipe['operation'] == 'music':
-            assert recipe['setup'] == 'staged'
+            assert recipe['setup'] == 'cuda'
             assert '--deploy-config' not in args and '--gpu-memory-utilization' not in args
 
 
 def test_cuda_music_requires_both_pinned_snapshots(tmp_path, monkeypatch):
     import asyncio
-    from opendirector.domain.projects import ProjectError
-    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
 
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
-    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    backend = CudaInferenceBackend(tmp_path)
     music, = [r for r in backend.catalog['models'] if r['modelId'] == 'm-a-p/YuE2-3B']
     vae, = music['dependencies']
     for artifact in (music, vae):
@@ -242,7 +237,7 @@ def test_cuda_music_requires_both_pinned_snapshots(tmp_path, monkeypatch):
         file = backend.snapshot_directory(artifact) / name
         file.write_bytes(b'')
         with pytest.raises(ProjectError) as error:
-            asyncio.run(backend.download(music, None, lambda _: None))
+            backend.verify_weights(music)
         assert error.value.code == 'local_cuda_weights'
         file.write_bytes(b'fixture')
 
@@ -284,3 +279,30 @@ def test_unified_memory_uses_physical_compressor_pages_and_host_page_size(monkey
         'gpuName': None, 'totalBytes': 32 << 30, 'usedBytes': 128 * 16384}
     query.return_value = 'Pages free: 123.'
     assert backend.memory_usage(device)['usedBytes'] is None
+
+
+def test_cuda_deploy_and_meter_respect_device_visibility(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    devices = (local_hardware.NvidiaGpu(uuid='A', name='Hidden', vram_mb=49152, driver='610'),
+               local_hardware.NvidiaGpu(uuid='B', name='Visible', vram_mb=24576, driver='610', used_mb=7))
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda **kwargs: devices)
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', '1')
+    backend = CudaInferenceBackend(tmp_path)
+    assert backend.environment()['CUDA_VISIBLE_DEVICES'] == 'B'
+    assert backend.memory_usage({'platform': 'Linux'})['gpuName'] == 'Visible'
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', '')
+    assert CudaInferenceBackend(tmp_path).gpu is None
+
+
+def test_cuda_mirror_does_not_inherit_hub_login(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    monkeypatch.setenv('HF_ENDPOINT', 'https://mirror.example')
+    monkeypatch.setenv('HF_HUB_DISABLE_IMPLICIT_TOKEN', '0')
+    monkeypatch.setenv('HF_TOKEN', 'example')
+    backend = CudaInferenceBackend(tmp_path)
+    env = backend.environment()
+    assert env['HF_ENDPOINT'] == 'https://mirror.example'
+    assert env['HF_HUB_DISABLE_IMPLICIT_TOKEN'] == '1'
+    assert 'HF_TOKEN' not in env
+    monkeypatch.setenv('HF_ENDPOINT', 'https://huggingface.co/')
+    assert backend.environment()['HF_HUB_DISABLE_IMPLICIT_TOKEN'] == '0'

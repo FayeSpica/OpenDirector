@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../../backend/api.ts";
-import { readEditingState, installEditingState, takeEditingOwnership } from "../../../backend/editSession.ts";
+import { creationClient } from "../../../backend/creationClient.ts";
+import { getEditingState, readEditingState, installEditingState, takeEditingOwnership } from "../../../backend/editSession.ts";
 import { activeBackendProjectId, serializeSessionChange } from "../../../backend/projects.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 import "./edit-session.css";
@@ -13,28 +14,35 @@ export function useEditSession(rt: WorkspaceRuntime) {
 
   useEffect(() => {
     if (!ready || switching) return;
-    let timer: number | undefined;
     let stopped = false;
     const controller = new AbortController();
-    const poll = async () => {
-      try {
-        await serializeSessionChange(async () => {
-          if (stopped || pending.current || activeBackendProjectId() !== doc.id) return;
-          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
-          const state = await readEditingState(doc.id, { signal });
-          if (!stopped && !pending.current) installEditingState(doc.id, state);
-        });
-      } catch {
-        // Keep the last confirmed role across transient connection failures.
-      } finally {
-        if (!stopped) timer = window.setTimeout(poll, 1500);
+    let pushVersion = 0;
+    const unlisten = creationClient(doc.id).listenEditSession((state) => {
+      pushVersion++;
+      if (!stopped && !pending.current && activeBackendProjectId() === doc.id) {
+        installEditingState(doc.id, state);
       }
+    });
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || stopped || pending.current || activeBackendProjectId() !== doc.id) return;
+      void serializeSessionChange(async () => {
+        if (stopped || pending.current || activeBackendProjectId() !== doc.id) return;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+        const version = pushVersion;
+        const previous = getEditingState(doc.id);
+        const state = await readEditingState(doc.id, { signal });
+        if (!stopped && !pending.current && activeBackendProjectId() === doc.id &&
+            pushVersion === version && getEditingState(doc.id) === previous) {
+          installEditingState(doc.id, state);
+        }
+      }).catch(() => {});
     };
-    timer = window.setTimeout(poll, 1500);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       stopped = true;
       controller.abort();
-      window.clearTimeout(timer);
+      unlisten();
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [doc.id, ready, switching]);
 
@@ -57,8 +65,12 @@ export function useEditSession(rt: WorkspaceRuntime) {
     working,
     error,
     request: () => run(() => serializeSessionChange(async () => {
-      if (activeBackendProjectId() === doc.id)
+      if (activeBackendProjectId() !== doc.id) return;
+      try {
         installEditingState(doc.id, await takeEditingOwnership(doc.id));
+      } finally {
+        creationClient(doc.id).restartSubscription();
+      }
     })),
   };
 }

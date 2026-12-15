@@ -25,8 +25,11 @@
       "name": "MOSS-Image-SFT",
       "optionalAdapter": {
         "id": "lvladikov-4step-r64",
+        "modelId": "lvladikov/MOSS-SFT-Distill-4step-LoRA",
+        "revision": "a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c",
         "file": "moss_sft_4step_rank_64_lora.safetensors",
         "bytes": 594633632,
+        "projectionCount": 252,
         "sha256": "ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767",
         "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
       },
@@ -51,8 +54,11 @@
       "name": "MOSS-Image-Base",
       "optionalAdapter": {
         "id": "lvladikov-base-4step-r64",
+        "modelId": "lvladikov/MOSS-Base-Distill-4step-LoRA",
+        "revision": "a46e7c37af41c46a28bb19cc982de7edca2290d8",
         "file": "moss_base_4step_rank_64_lora.safetensors",
         "bytes": 594633632,
+        "projectionCount": 252,
         "sha256": "db014c27ca4fe0d63c7bed56d3dcd69a91bae07d83aeb34f5286483272502fe4",
         "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
       },

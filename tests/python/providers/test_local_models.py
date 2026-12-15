@@ -17,13 +17,15 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
+from opendirector import local_hardware
 from opendirector.application.library.voice_library import VoiceLibrary
 from opendirector.application.providers.local_engines import LocalAction
 from opendirector.domain.providers.local_catalog import Recipe, model_library
-from opendirector.domain.providers.local_models import load_catalog
+from opendirector.domain.providers.local_models import ModelRecipe, load_catalog
 from opendirector.domain.projects import ProjectError
-from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
-from opendirector.infrastructure.local_inference import LocalInferenceBackend
+from opendirector.infrastructure import local_model_worker
+from opendirector.infrastructure.cuda_inference import CUDA_PROJECT, MODEL, CudaInferenceBackend, MetalInferenceBackend
+from opendirector.infrastructure.local_inference import LocalInferenceBackend, Progress
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.integrations.providers import GenerationProviders
 from opendirector.local_h3 import catalog, supervisor
@@ -55,11 +57,13 @@ class FakeProcess:
         self.alive = False
 
 
-class FakeBackend(LocalInferenceBackend):
+class FakeBackend(MetalInferenceBackend):
     def __init__(self, repository):
         super().__init__(repository)
         self.installs = 0
         self.downloads = []
+        self.adapter_downloads = []
+        self.cache = repository / 'hub'
         self.launched = []
         self.max_alive = {}
         self.hold_download = threading.Event()
@@ -103,6 +107,9 @@ class FakeBackend(LocalInferenceBackend):
         while not held.is_set():
             await asyncio.sleep(.01)
         return str(self.root / 'models' / recipe['id']), recipe['revision']
+
+    async def download_adapter(self, recipe: ModelRecipe, on_progress: Progress, *, log_id: str | None = None) -> None:
+        self.adapter_downloads.append(recipe['id'])
 
     async def launch(self, recipe, snapshot):
         process = FakeProcess()
@@ -152,7 +159,7 @@ def deploy(client, recipe='moss-image-base'):
 
 
 @pytest.fixture(params=['moss-image-base', 'moss-image-sft'])
-def moss_recipe(request: pytest.FixtureRequest) -> dict[str, object]:
+def moss_recipe(request: pytest.FixtureRequest) -> ModelRecipe:
     return next(recipe for recipe in load_catalog()['models'] if recipe['id'] == request.param)
 
 
@@ -857,6 +864,12 @@ def test_library_reports_platform_support_without_starting_deployments(
         assert response.status_code == 200
         models = response.json()['models']
         assert len(models) == 8
+        cuda = [r for model in models for r in model['recipes']
+                if r['engine'] == 'vllm-omni' and r['backend'] == 'cuda']
+        assert len(cuda) == 7
+        assert all(not r['platformSupported'] and 'Linux' in r['requirement'] for r in cuda)
+        assert client.post('/api/local-models/recipes/moss-image-base-cuda-4step/actions',
+                           json={'action': 'deploy'}).status_code == 409
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         assert ('moss-image-sft-comfyui' in recipes) is h3_supported
         if h3_supported:
@@ -1227,6 +1240,7 @@ def test_engine_restricts_library_actions_before_dispatch(tmp_path: Path) -> Non
         registry.engines += (extra,)
         models = client.get('/api/local-models/inventory').json()['models']
         options = next(model['recipes'] for model in models if model['modelId'] == recipe.model_id)
+        options = [item for item in options if item['platformSupported']]
         assert [item.get('acceleration') for item in options] == ['missing', None]
         assert [item['actions'] for item in options] == [['deploy', 'start', 'stop', 'restart', 'remove'], ['start', 'stop']]
         url = '/api/local-models/recipes/fixture-image/actions'
@@ -1264,24 +1278,74 @@ def test_moss_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypa
         assert client.post(route, json={'action': 'start', 'deploymentId': key, 'accelerated': True}).is_success
         assert wait_state(client, key, 'ready')['accelerated'] is True
         assert seen == [False, True]
-        other = 'moss-image-base' if recipe['id'] == 'moss-image-sft' else 'moss-image-sft'
-        response = client.post(f'/api/local-models/recipes/{other}/actions', json={'action': 'deploy', 'accelerated': True})
-        assert response.status_code == 422
+        assert not backend.adapter_downloads
 
 
-def test_moss_missing_adapter_rejects_acceleration(tmp_path, moss_recipe):
+@pytest.mark.parametrize('choice', [None, True, False])
+def test_moss_missing_adapter_defaults_on(tmp_path: Path, moss_recipe: ModelRecipe, choice: bool | None) -> None:
     with application(tmp_path) as (client, _, backend):
         route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
-        assert client.post(route, json={'action': 'deploy', 'accelerated': True}).status_code == 422
+        data = {'action': 'deploy'}
+        if choice is not None:
+            data['accelerated'] = choice
+        key = client.post(route, json=data).json()['deployment']['id']
+        assert wait_state(client, key, 'ready')['accelerated'] is (choice is not False)
+        assert backend.adapter_downloads == ([] if choice is False else [moss_recipe['id']])
+        if choice is False:
+            assert client.post(route, json={'action': 'stop', 'deploymentId': key}).is_success
+            wait_state(client, key, 'stopped')
+            assert client.post(route, json={'action': 'start', 'deploymentId': key, 'accelerated': True}).is_success
+            wait_state(client, key, 'ready')
+            assert backend.adapter_downloads == [moss_recipe['id']]
+            assert len(backend.downloads) == 1
+
+
+def test_moss_adapter_download_uses_pinned_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moss_recipe: ModelRecipe,
+) -> None:
+    backend = FakeBackend(tmp_path)
+    adapter = moss_recipe['optionalAdapter']
+    cached = backend.snapshot_directory(adapter) / adapter['file']
+    manual = backend.root / 'adapters' / moss_recipe['id'] / adapter['file']
+    manual.parent.mkdir(parents=True)
+    manual.symlink_to(tmp_path / 'missing')
+    monkeypatch.setenv('HF_HUB_CACHE', str(backend.cache))
+
+    def fetch(*, repo_id: str, revision: str, filename: str) -> str:
+        assert (repo_id, revision, filename) == (adapter['modelId'], adapter['revision'], adapter['file'])
+        cached.parent.mkdir(parents=True)
+        with cached.open('wb') as file:
+            file.truncate(adapter['bytes'])
+        return str(cached)
+
+    monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(hf_hub_download=fetch))
+    assert backend.acceleration(moss_recipe) == 'missing'
+    local_model_worker.download_adapter(adapter['modelId'], adapter['revision'], adapter['file'], adapter['bytes'])
+    assert backend.acceleration(moss_recipe) == 'available'
+    assert manual.is_symlink()
+    with application(tmp_path, backend) as (client, service, _):
+        assert service.weight_owners()[adapter['modelId'], adapter['revision']] == [moss_recipe['id']]
+        deploy(client, moss_recipe['id'])
+        assert not backend.adapter_downloads
+
+
+def test_moss_adapter_failure_blocks_launch(
+    tmp_path: Path, moss_recipe: ModelRecipe, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fail(recipe: ModelRecipe, on_progress: Progress) -> None:
+        raise RuntimeError('offline')
+
+    with application(tmp_path) as (client, _, backend):
+        monkeypatch.setattr(backend, 'download_adapter', fail)
+        key = client.post('/api/local-models', json={'recipeId': moss_recipe['id']}).json()['id']
+        assert wait_state(client, key, 'failed')['errorCode'] == 'local_model_download'
         assert not backend.launched
 
 
 def test_cuda_catalog_keeps_metal_visible_without_authorizing_metal(tmp_path, monkeypatch):
-    from opendirector.infrastructure.cuda_inference import MODEL
-    from opendirector import local_hardware
 
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
-    backend = CudaInferenceBackend(tmp_path, tmp_path)
+    backend = CudaInferenceBackend(tmp_path)
     with application(tmp_path, backend) as (client, service, _):
         service.device.update(platform='Linux', arch='x86_64', supported=True)
         models = client.get('/api/local-models/catalog').json()['models']
@@ -1323,3 +1387,70 @@ def test_memory_endpoint_samples_without_refreshing_catalog(tmp_path, monkeypatc
         assert client.get('/api/local-models/memory').json() == sample
         assert client.get('/api/local-models/memory').json() is None
         assert (service.catalog_revision, service.revision) == before
+
+
+def test_cuda_empty_host_retry_start_and_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+    monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path)
+    monkeypatch.setattr(backend, 'device', lambda: {'supported': True, 'platform': 'Linux', 'arch': 'x86_64'})
+    monkeypatch.setattr(backend, 'disk_space', lambda: {'runtimeFreeBytes': 60 << 30, 'weightsFreeBytes': 80 << 30})
+    monkeypatch.setattr(backend, 'check_gpu_memory', lambda minimum: None)
+    recipe = next(r for r in backend.catalog['models'] if r['operation'] == 'music')
+    attempts = []
+    downloads = []
+    launched = []
+
+    async def run(args: list[str | Path], *, log_id: str, env: dict[str, str] | None = None,
+                  on_progress: Progress | None = None, timeout: int | None = None) -> None:
+        if 'sync' in args:
+            assert '--frozen' in args and args[args.index('--python') + 1] == '3.12' and CUDA_PROJECT in args
+            assert env['UV_PYTHON_DOWNLOADS'] == 'automatic'
+            assert Path(env['UV_PROJECT_ENVIRONMENT']).is_relative_to(backend.root)
+            assert Path(env['UV_PYTHON_INSTALL_DIR']).is_relative_to(backend.root)
+            attempts.append(log_id)
+            if len(attempts) == 1:
+                raise RuntimeError('interrupted install')
+            backend.python.parent.mkdir(parents=True)
+            backend.python.touch()
+        elif 'verify' in args:
+            assert args[0] == backend.python
+        else:
+            assert 'download' in args and 'HF_HUB_OFFLINE' not in backend.environment()
+            assert args[5:7] == [recipe['modelId'], recipe['revision']]
+            assert json.loads(args[7]) == recipe['dependencies']
+            downloads.append(log_id)
+            for item in [recipe, *recipe['dependencies']]:
+                snapshot = backend.snapshot_directory(item)
+                snapshot.mkdir(parents=True, exist_ok=True)
+                for name in item['requiredFiles']:
+                    (snapshot / name).write_bytes(b'fixture')
+            on_progress(dict(artifact=recipe['modelId'], snapshot=str(backend.snapshot_directory(recipe).resolve()),
+                             revision=recipe['revision']))
+
+    async def spawn(item: ModelRecipe, args: list[str], env: dict[str, str], port: int,
+                    token: str, image_adapter: None) -> FakeProcess:
+        assert env['HF_HUB_OFFLINE'] == '1'
+        assert item['modelId'] == recipe['modelId']
+        launched.append(item['id'])
+        return FakeProcess()
+
+    monkeypatch.setattr(backend, '_run', run)
+    monkeypatch.setattr(backend, 'spawn_worker', spawn)
+    monkeypatch.setattr(backend, 'ready', AsyncMock())
+    route = f"/api/local-models/recipes/{recipe['id']}/actions"
+    with application(tmp_path, backend) as (client, service, _):
+        assert not backend.runtime.exists()
+        response = client.post(route, json={'action': 'deploy'})
+        key = response.json()['deployment']['id']
+        assert wait_state(client, key, 'failed')['errorCode'] == 'local_model_runtime'
+        assert not downloads and not launched and not service.record(key)['registered']
+        assert client.post(route, json={'action': 'deploy'}).is_success
+        wait_state(client, key, 'ready')
+        assert service.record(key)['registered']
+        assert json.loads(backend.sampling_config.read_text())['stages'][0]['default_sampling_params']['num_inference_steps'] == 4
+        assert client.post(route, json={'action': 'stop', 'deploymentId': key}).is_success
+        wait_state(client, key, 'stopped')
+        assert client.post(route, json={'action': 'start', 'deploymentId': key}).is_success
+        wait_state(client, key, 'ready')
+        assert len(attempts) == 2 and downloads == [recipe['id']] and launched == [recipe['id']] * 2

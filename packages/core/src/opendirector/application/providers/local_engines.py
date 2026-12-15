@@ -126,7 +126,6 @@ class LocalEngines:
             raise local_error('local_model_recipe', 409)
         if command.accelerated is not None and (
             command.action not in ('start', 'deploy') or not recipe.acceleration
-            or command.accelerated and recipe.acceleration != 'available'
         ):
             raise local_error('local_model_recipe', 422)
         if (command.action not in recipe.actions
@@ -157,23 +156,27 @@ class OmniEngine:
                 'logs': str(self.service.backend.root / 'logs')}
 
     def recipes(self) -> list[Recipe]:
-        return [
-            Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
+        recipes = []
+        for item in (*self.service.recipes.values(), *self.other_platform_recipes):
+            is_local = item['id'] in self.service.recipes
+            if is_local and 'optionalAdapter' in item:
+                acceleration = self.service.backend.acceleration(item)
+            else:
+                acceleration = None
+            adapter_bytes = item['optionalAdapter']['bytes'] if acceleration == 'missing' else 0
+            recipes.append(Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
                    engine='vllm-omni', backend=item.get('backend', 'metal'), capabilities=(item['operation'],),
                    actions=('deploy', 'start', 'stop', 'restart', 'remove')
                    if item.get('setup') != 'prepared' or self.service.backend.prepared_available(item)
                    else ('stop', 'remove'),
                    requirement=item.get('requirement', 'macOS 15+ · Apple Silicon · Python 3.12'),
                    setup=item.get('setup', 'standard'),
-                   platform_supported=item['id'] in self.service.recipes and self.service.device['supported'],
-                   download_bytes=item['downloadBytes'],
+                   platform_supported=is_local and self.service.device['supported'],
+                   download_bytes=item['downloadBytes'] + adapter_bytes, adapter_bytes=adapter_bytes,
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
-                   acceleration=self.service.backend.acceleration(
-                       item['id'], item['optionalAdapter']['file'], item['optionalAdapter']['bytes']
-                   ) if 'optionalAdapter' in item and item['id'] in self.service.recipes else None,
-                   experimental=item['experimental'], reference_audio=item['referenceAudio'])
-            for item in (*self.service.recipes.values(), *self.other_platform_recipes)
-        ]
+                   acceleration=acceleration,
+                   experimental=item['experimental'], reference_audio=item['referenceAudio']))
+        return recipes
 
     async def deployment(self, recipe_id: str) -> dict[str, object] | None:
         return next((record for record in self.service.deployments()

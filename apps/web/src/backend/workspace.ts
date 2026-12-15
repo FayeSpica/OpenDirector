@@ -15,7 +15,7 @@ import { tNow } from "../i18n/messages.ts";
 import { CreationProjection } from "./creationProjection.ts";
 import {
   activeBackendProjectId,
-  openBackendProject,
+  restoreReleasedProject,
   openBackendProjectCanvas,
   releaseBackendProject,
 } from "./projects.ts";
@@ -316,18 +316,10 @@ export async function renameWorkspaceProject(
   project: WorkspaceProject,
   name: string,
 ) {
-  // Reading the project is enough to check its version; only the project this
-  // window holds needs its editing lease paused for the rename.
   const snapshot = await request<ProjectSnapshot>(creationPath(project.id));
-  const current = activeBackendProjectId() === project.id;
-  if (current) await releaseBackendProject();
-  try {
-    await creationClient(project.id).command("project.rename", { name }, [
-      objectVersion("project", snapshot.project),
-    ]);
-  } finally {
-    if (current) await openBackendProject(project.id, name).catch(() => {});
-  }
+  await creationClient(project.id).command("project.rename", { name }, [
+    objectVersion("project", snapshot.project),
+  ]);
   invalidateWorkspaceProjects();
   return (await listWorkspaceProjects()).projects.find(
     (item) => item.id === project.id,
@@ -378,10 +370,11 @@ export async function trashWorkspaceProject(
       await trash();
     }
   } catch (error) {
-    if (current)
-      await openBackendProject(project.id, project.name).catch(() => {});
     // A lost response must not report a project that is already gone as an error.
-    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+    if (!(error instanceof ApiError) || error.status !== 404) {
+      if (current) await restoreReleasedProject(project.id);
+      throw error;
+    }
   }
   creationClient(project.id).close();
   projections.delete(project.id);

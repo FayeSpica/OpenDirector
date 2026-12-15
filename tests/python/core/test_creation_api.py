@@ -56,7 +56,7 @@ def test_create_open_release_rename_and_reopen_via_typed_commands(api):
     session = client.headers['x-opendirector-session']
     assert client.put('/api/creation/sessions/' + session, json={'projectId': command['projectId']}).status_code == 200
     change = rename(command)
-    assert client.post(path + '/commands', json=change).status_code == 409
+    assert client.post(path + '/commands', json=change, headers={'X-OpenDirector-Session': str(uuid4())}).status_code == 409
     assert client.delete('/api/creation/sessions/' + session).status_code == 200
     response = client.post(path + '/commands', json=change)
     assert response.status_code == 200 and response.json()['status'] == 'applied'
@@ -896,6 +896,8 @@ async def test_subscribe_protocol_2_emits_bootstrap_hub_frames_and_deletion(tmp_
             assert first['projectId'] == project_id
             assert first['data']['eventCursor'] == (1 if commit_during_subscribe else 2)
             assert first['data']['editSession'] == {'mode': 'edit'}
+            with local.transaction() as db:
+                assert local.editor(db, project_id)['conn_count'] == 1
             assert first['data']['jobPhases'] == {'job-boot': 'running'}
             assert first['data']['assistantRuns'] == {'active': ['conv-boot']}
 
@@ -917,6 +919,8 @@ async def test_subscribe_protocol_2_emits_bootstrap_hub_frames_and_deletion(tmp_
                 headers={'X-OpenDirector-Session': other},
             )
             assert takeover.status_code == 200
+            with local.transaction() as db:
+                assert not db.execute('SELECT 1 FROM session_streams').fetchone()
 
             frames: list[dict] = []
             seen_types: set[str] = set()
@@ -993,3 +997,56 @@ async def test_subscription_follows_project_when_another_project_reuses_its_old_
             assert event['data']['commandId'] == change['commandId']
     finally:
         await stream.aclose()
+
+
+@pytest.mark.parametrize('endpoint', ['open', 'open-canvas'])
+def test_reloaded_editor_survives_inflight_open_from_previous_page(api, monkeypatch, endpoint):
+    client, local = api
+    path, command, _ = create(client)
+    session = client.headers['X-OpenDirector-Session']
+    pid = command['projectId']
+    headers = {'X-OpenDirector-Allow-Preview': 'true', 'X-OpenDirector-Client-Partition': 'profile'}
+    old = {**headers, 'X-OpenDirector-Page': 'old'}
+    new = {**headers, 'X-OpenDirector-Page': 'new'}
+    assert client.post(path + '/open-canvas', headers=old).is_success
+    reap = local.reap_streams
+
+    def reload_before_publish(*args):
+        monkeypatch.setattr(local, 'reap_streams', reap)
+        assert client.post(path + '/open-canvas', headers=new).json()['editing'] == {'mode': 'edit'}
+        assert local.attach_stream(session, pid, 'new')
+        reap(*args)
+
+    monkeypatch.setattr(local, 'reap_streams', reload_before_publish)
+    stale = client.post(path + '/' + endpoint, headers=old)
+    assert stale.status_code == 409 and stale.json()['code'] == 'session_expired'
+    assert client.delete('/api/creation/sessions/' + session, headers=old).is_success
+    with local.lease_db_read() as db:
+        assert local.editor(db, pid)['conn_count'] == 1
+    assert client.get(path + '/edit-session', headers=new).json() == {'mode': 'edit'}
+
+
+def test_old_pagehide_and_disconnect_cannot_release_reloaded_editor(api):
+    client, local = api
+    path, command, _ = create(client)
+    session = client.headers['X-OpenDirector-Session']
+    pid = command['projectId']
+    headers = {'X-OpenDirector-Allow-Preview': 'true', 'X-OpenDirector-Client-Partition': 'profile'}
+    old = {**headers, 'X-OpenDirector-Page': 'old'}
+    new = {**headers, 'X-OpenDirector-Page': 'new'}
+    for page in (old, new):
+        assert client.post(path + '/open-canvas', headers=page).json()['editing'] == {'mode': 'edit'}
+        if page is old:
+            old_stream = local.attach_stream(session, pid, 'old')
+            assert old_stream
+    assert not local.attach_stream(session, pid, 'old')
+    assert local.attach_stream(session, pid, 'new')
+    local.detach_stream(old_stream)
+    assert client.delete('/api/creation/sessions/' + session, headers=old).is_success
+    with local.transaction() as db:
+        assert local.editor(db, pid)['conn_count'] == 1
+    assert client.get(path + '/edit-session').json() == {'mode': 'edit'}
+    assert client.delete('/api/creation/sessions/' + session, headers=new).is_success
+    assert client.get(path + '/edit-session').json() == {'mode': 'preview'}
+    with local.transaction() as db:
+        assert not db.execute('SELECT 1 FROM session_streams').fetchone()

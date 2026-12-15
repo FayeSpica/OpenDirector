@@ -2870,6 +2870,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           collapsible={workspaceMode === "canvas"}
           layout={assistantLayout}
           selectionRequest={assistantSelectionRequest}
+          lockedIds={lockedIds}
           onCreateProjectTimeline={async () => {
             const node = createNode("timeline", center());
             await commitCanvasCommand({
@@ -2942,7 +2943,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           key={textWindowNode.id}
           node={textWindowNode}
           locked={lockedIds.has(textWindowNode.id)}
-          readOnly={viewingPublishedPlan}
+          readOnly={viewingPublishedPlan || readOnly}
           selections={actions.textSelections}
           onUpdate={(text) =>
             command({
@@ -2951,9 +2952,16 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               patch: { data: { text } },
             })
           }
+          onAssistant={() => {
+            setTextWindowId(null);
+            setTextEditingId(null);
+            setSelected([textWindowNode.id]);
+            void persist(historyRef.current.present);
+            showAssistant();
+          }}
           onClose={() => {
             setTextWindowId(null);
-            if (viewingPublishedPlan) {
+            if (viewingPublishedPlan || readOnly) {
               root.current?.focus({ preventScroll: true });
               return;
             }

@@ -56,7 +56,9 @@ def main() -> None:
             finally:
                 remove_server_discovery(discovery, pid=os.getpid())
 
-    config = uvicorn.Config('opendirector_api.main:create_app', factory=True, host='127.0.0.1', port=args.port,
+    from opendirector_api.main import create_app
+
+    config = uvicorn.Config(create_app, factory=True, host='127.0.0.1', port=args.port,
                             log_config=logging_config(args.log_level), timeout_graceful_shutdown=10)
     server = LocalServer(config)
     if args.parent_control:

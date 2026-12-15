@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import KeysView
+from collections.abc import Callable, KeysView
 from contextlib import contextmanager, suppress
 import hashlib
 from importlib.metadata import PackageNotFoundError, version
@@ -11,6 +11,7 @@ import secrets
 import signal
 import socket
 import sys
+from typing import Literal
 
 from filelock import FileLock, Timeout
 import httpx
@@ -21,13 +22,14 @@ from starlette.routing import Route
 import uvicorn
 
 from opendirector import local_hardware
+from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, local_error
 from opendirector.local_model_paths import huggingface_paths
-from opendirector.domain.providers.local_models import ERRORS, local_error
 
 
 WORKER = Path(__file__).with_name('local_model_worker.py')
 RUNTIME_PROJECT = Path(__file__).parents[1] / 'domain' / 'local-omni-runtime'
 GIB = 1024 ** 3
+Progress = Callable[[ProgressEvent], None]
 
 
 class LocalGatewayServer(uvicorn.Server):
@@ -207,10 +209,14 @@ class LocalInferenceBackend:
                         os.killpg(process.pid, signal.SIGKILL)
                     await process.wait()
 
-    async def prepare(self, spec, *, on_progress=lambda value: None):
+    async def prepare(self, spec: RuntimeSpec, *, on_progress: Progress = lambda value: None) -> None:
         if not self.device()['supported']:
             raise local_error('local_model_platform')
-        external = os.environ.get('OPENDIRECTOR_OMNI_PYTHON')
+        await self.prepare_runtime(spec, RUNTIME_PROJECT, on_progress,
+                                    external=os.environ.get('OPENDIRECTOR_OMNI_PYTHON'))
+
+    async def prepare_runtime(self, spec: RuntimeSpec, project: Path, on_progress: Progress, *,
+                              external: str | None = None, managed_python: bool = False) -> None:
         self.python = Path(external) if external else self.runtime / 'bin' / 'python'
         marker = self.runtime / 'manifest.json'
         try:
@@ -224,22 +230,28 @@ class LocalInferenceBackend:
             except PackageNotFoundError:
                 raise local_error('local_model_runtime') from None
             for filename, field in [('pyproject.toml', 'projectSha256'), ('uv.lock', 'lockSha256')]:
-                if hashlib.sha256((RUNTIME_PROJECT / filename).read_bytes()).hexdigest() != spec[field]:
+                if hashlib.sha256((project / filename).read_bytes()).hexdigest() != spec[field]:
                     raise local_error('local_model_runtime')
-            if not prepared and self.disk_space()['runtimeFreeBytes'] < 6 * GIB:
+            if not prepared and self.disk_space()['runtimeFreeBytes'] < (20 if managed_python else 6) * GIB:
                 raise local_error('local_model_disk')
             install_env = self.environment()
             install_env.update(UV_PROJECT_ENVIRONMENT=str(self.runtime),
-                UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_PYTHON_DOWNLOADS='never',
-                UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
+                UV_CACHE_DIR=str(self.root / 'cache' / 'uv'), UV_NO_PROGRESS='1', UV_LINK_MODE='copy')
+            if managed_python:
+                install_env.update(UV_PYTHON_INSTALL_DIR=str(self.root / 'python'), UV_PYTHON_DOWNLOADS='automatic')
+                interpreter = ['--python', spec['python']]
+            else:
+                install_env['UV_PYTHON_DOWNLOADS'] = 'never'
+                interpreter = ['--python', getattr(sys, '_base_executable', sys.executable), '--no-managed-python']
             on_progress({'phase': 'installing_dependencies'})
+            marker.unlink(missing_ok=True)
             await self._run([sys.executable, '-I', '-B', '-m', 'uv', 'sync', '--frozen', '--no-dev',
-                '--no-editable', '--project', RUNTIME_PROJECT, '--python',
-                getattr(sys, '_base_executable', sys.executable),
-                '--no-managed-python'], log_id='runtime', timeout=3600, env=install_env)
+                             '--no-editable', '--project', project, *interpreter],
+                            log_id='runtime', timeout=3600, env=install_env)
         on_progress({'phase': 'checking_environment'})
         try:
-            await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])], log_id='runtime', timeout=30)
+            await self._run([self.python, '-I', '-B', WORKER, 'verify', json.dumps(spec['versions'])],
+                            log_id='runtime', timeout=90 if managed_python else 30)
         except Exception:
             if not external:
                 marker.unlink(missing_ok=True)
@@ -286,22 +298,39 @@ class LocalInferenceBackend:
         except (OSError, RuntimeError, TimeoutError) as error:
             raise local_error('local_weights_changed') from error
 
-    async def download(self, recipe, revision, on_progress):
+    async def download(self, recipe: ModelRecipe, revision: str | None, on_progress: Progress, *,
+                       log_id: str | None = None) -> tuple[str, str]:
         self.cache.mkdir(parents=True, exist_ok=True)
-        result = {}
-        def progress(value):
+        receipt: ProgressEvent = {}
+
+        def progress(value: ProgressEvent) -> None:
             if value.get('artifact') == recipe['modelId']:
-                result.update(value)
+                receipt.update(value)
             on_progress(value)
+
         await self._run([self.python, '-I', '-B', WORKER, 'download', recipe['modelId'], revision or recipe['revision'] or '',
                          json.dumps(recipe.get('dependencies', []))],
-                        log_id=recipe['id'], on_progress=progress)
-        if not isinstance(result.get('snapshot'), str) or not isinstance(result.get('revision'), str):
+                        log_id=log_id or recipe['id'], on_progress=progress)
+        snapshot, resolved_revision = receipt.get('snapshot'), receipt.get('revision')
+        if not isinstance(snapshot, str) or not isinstance(resolved_revision, str):
             raise local_error('local_model_download')
-        return result['snapshot'], result['revision']
+        return snapshot, resolved_revision
 
-    def acceleration(self, recipe_id: str, filename: str, size: int) -> str:
-        path = self.root / 'adapters' / recipe_id / filename
+    async def download_adapter(self, recipe: ModelRecipe, on_progress: Progress, *,
+                               log_id: str | None = None) -> None:
+        if self.adapter_path(recipe).exists():
+            raise local_error('local_model_start')
+        await self._run([self.python, '-I', '-B', WORKER, 'download-adapter', json.dumps(recipe['optionalAdapter'])],
+                        log_id=log_id or recipe['id'], on_progress=on_progress)
+
+    def adapter_path(self, recipe: ModelRecipe) -> Path:
+        adapter = recipe['optionalAdapter']
+        manual = self.root / 'adapters' / recipe['id'] / adapter['file']
+        return manual if manual.exists() else self.snapshot_directory(adapter) / adapter['file']
+
+    def acceleration(self, recipe: ModelRecipe) -> Literal['available', 'missing']:
+        path = self.adapter_path(recipe)
+        size = recipe['optionalAdapter']['bytes']
         try:
             return 'available' if path.is_file() and path.stat().st_size == size else 'missing'
         except OSError:
@@ -375,7 +404,7 @@ class LocalInferenceBackend:
             entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
         elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
             adapter = recipe['optionalAdapter']
-            path = self.root / 'adapters' / recipe['id'] / adapter['file']
+            path = self.adapter_path(recipe)
             if recipe.get('accelerated') or path.exists() or path.is_symlink():
                 if not path.is_file() or path.stat().st_size != adapter['bytes']:
                     with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:
@@ -407,7 +436,10 @@ class LocalInferenceBackend:
             log.close()
             raise
 
-    async def ready(self, process, recipe, *, timeout=600, on_progress=lambda value: None):
+    async def ready(self, process: InferenceProcess, recipe: ModelRecipe, *, timeout: float | None = None,
+                    on_progress: Progress = lambda value: None) -> None:
+        if timeout is None:
+            timeout = recipe.get('startupTimeoutSeconds', 600)
         on_progress({'phase': 'waiting_service'})
         async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
             async with asyncio.timeout(timeout):

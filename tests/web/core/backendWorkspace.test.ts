@@ -6,6 +6,7 @@ import {
   activeBackendProjectId,
   releaseBackendProject,
 } from "../../../apps/web/src/backend/projects.ts";
+import { getEditingState, installEditingState } from "../../../apps/web/src/backend/editSession.ts";
 import { invalidateCached } from "../../../apps/web/src/backend/requestCache.ts";
 import {
   cleanupUnreadableWorkspaceProjects,
@@ -14,6 +15,7 @@ import {
   openExampleWorkspaceProject,
   openWorkspaceProject,
   primeRoutedWorkspace,
+  renameWorkspaceProject,
   saveWorkspaceDocument,
   trashWorkspaceProject,
   type WorkspaceProject,
@@ -569,7 +571,6 @@ test("a heartbeat fired while a canvas loads cannot renew the old lease", async 
     release();
     const opened = await opening;
     assert.equal(opened.id, id);
-    // Once the read adopted the lease, renewals target the new project.
     assert.notEqual(first.id, id);
     f.heartbeat();
     for (let attempt = 0; attempt < 5; attempt++)
@@ -577,8 +578,7 @@ test("a heartbeat fired while a canvas loads cannot renew the old lease", async 
     const renewals = f.calls.filter(
       (call) => call.method === "PUT" && call.path.includes("/sessions/"),
     );
-    assert.equal(renewals.length, 1);
-    assert.equal(renewals[0]!.body.projectId, id);
+    assert.equal(renewals.length, 0);
   } finally {
     CreationProjection.prototype.open = stub;
   }
@@ -696,3 +696,52 @@ test("a read that fails after the lease moves restores the previous project", as
     CreationProjection.prototype.open = stub;
   }
 });
+
+test("renaming the active project keeps its editing session", async (t) => {
+  const f = fixture(t);
+  const initial = await initializeWorkspace();
+  f.calls.length = 0;
+  const renamed = await renameWorkspaceProject(f.projects.get(initial.id)!, "New title");
+  assert.equal(renamed.name, "New title");
+  assert.equal(activeBackendProjectId(), initial.id);
+  assert.equal(f.calls.filter(({ body }) => body?.type === "project.rename").length, 1);
+  assert.ok(!f.calls.some(({ method, path }) => method === "DELETE" || path.endsWith("/open")));
+});
+
+for (const mode of ["edit", "preview"] as const) {
+  test(`refused trash restores the active project and one live stream in ${mode} mode`, async (t) => {
+    const f = fixture(t);
+    const { id } = await initializeWorkspace();
+    const project = f.projects.get(id)!;
+    const client = creationClient(id);
+    const snapshot = { project: { id, name: project.name, revision: 7 }, eventCursor: 1 } as ProjectSnapshot;
+    client.snapshot = snapshot;
+    installEditingState(id, { mode: "edit" });
+    const signals: AbortSignal[] = [];
+    const plain = globalThis.fetch;
+    globalThis.fetch = async (url, options = {}) => {
+      const path = String(url);
+      if (path.includes("/subscribe?")) {
+        const signal = options.signal!;
+        signals.push(signal);
+        return new Promise<Response>((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      }
+      if (path.endsWith("/commands")) return Response.json({ code: "project_busy" }, { status: 409 });
+      if (mode === "preview" && path.endsWith("/open"))
+        return Response.json({ code: "project_open_elsewhere" }, { status: 409 });
+      return plain(url, options);
+    };
+    try {
+      client.resumeDisplayReads();
+      await assert.rejects(trashWorkspaceProject(project, snapshot), { code: "project_busy" });
+      assert.equal(activeBackendProjectId(), id);
+      assert.equal(getEditingState(id)?.mode, mode);
+      assert.equal(client.snapshot, snapshot);
+      assert.deepEqual(signals.map(signal => signal.aborted), [true, false]);
+    } finally {
+      client.close();
+      globalThis.fetch = plain;
+    }
+  });
+}

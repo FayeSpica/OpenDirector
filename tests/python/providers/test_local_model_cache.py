@@ -9,11 +9,14 @@ import sys
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
 
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
-from opendirector.infrastructure import local_inference, local_model_worker
+from opendirector.infrastructure import cuda_inference, local_inference, local_model_worker
+from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, build_cuda_recipe
+from opendirector.infrastructure.local_inference import Progress
 
 
 pytestmark = pytest.mark.cpu
@@ -312,18 +315,22 @@ def test_moss_worker_checks_adapter_bytes_before_deserializing(tmp_path: Path, m
 
 
 @pytest.mark.parametrize('override', [False, True])
-def test_cuda_bundle_does_not_override_hf_cache(tmp_path, monkeypatch, override):
-    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
-
+def test_managed_cuda_does_not_override_hf_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, override: bool,
+) -> None:
     monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
     home = tmp_path / 'hf'
     monkeypatch.setenv('HF_HOME', str(home))
     cache = tmp_path / 'shared' if override else home / 'hub'
     if override:
         monkeypatch.setenv('HF_HUB_CACHE', str(cache))
-    backend = CudaInferenceBackend(tmp_path / 'workspace', tmp_path)
+    monkeypatch.setenv('HF_ENDPOINT', 'https://mirror.example.test')
+    monkeypatch.setenv('VLLM_API_KEY', 'not-for-downloads')
+    backend = CudaInferenceBackend(tmp_path / 'workspace')
+    assert backend.environment()['HF_ENDPOINT'] == 'https://mirror.example.test'
+    assert 'VLLM_API_KEY' not in backend.environment()
     assert backend.cache == cache
-    assert backend.runtime == tmp_path / 'env'
+    assert backend.runtime.is_relative_to(backend.root)
     assert backend.environment()['HF_HOME'] == str(home)
     assert backend.environment()['HF_HUB_CACHE'] == str(cache)
     assert backend.environment()['HF_MODULES_CACHE'] == str(backend.root / 'cache/hf-modules')
@@ -343,7 +350,6 @@ def test_cuda_bundle_does_not_override_hf_cache(tmp_path, monkeypatch, override)
 
 
 def test_all_engines_share_user_cache_and_h3_removes_only_its_files(tmp_path, monkeypatch):
-    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend
     from opendirector.local_h3 import catalog
     from opendirector.local_h3.installer import Installer
 
@@ -356,7 +362,7 @@ def test_all_engines_share_user_cache_and_h3_removes_only_its_files(tmp_path, mo
         if key:
             monkeypatch.setenv(key, str(path))
         assert local_inference.LocalInferenceBackend(tmp_path).cache == hub
-        assert CudaInferenceBackend(tmp_path, tmp_path).cache == hub
+        assert CudaInferenceBackend(tmp_path).cache == hub
         installer = Installer(tmp_path / 'runtime')
         assert installer.layout.models == hub
         weight = hub / catalog.FRAME_MODEL.path
@@ -377,3 +383,146 @@ def test_all_engines_share_user_cache_and_h3_removes_only_its_files(tmp_path, mo
     existing.mkdir()
     (existing / 'weights.part').touch()
     assert Installer(tmp_path / 'runtime').layout.models == existing
+
+
+@pytest.mark.parametrize('model', ['moss-image-sft', 'moss-image-base'])
+def test_cuda_managed_merge_retries_without_replacing_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model: str,
+) -> None:
+    monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path)
+    source = next(r for r in load_catalog()['models'] if r['id'] == model)
+    source['downloadBytes'] = 2
+    adapter = source['optionalAdapter']
+    adapter['bytes'] = 3
+    recipe = build_cuda_recipe(source)
+    monkeypatch.setattr(cuda_inference, 'SOURCE_CATALOG', {'models': [source]})
+    monkeypatch.setattr(backend, 'check_gpu_memory', lambda: None)
+    monkeypatch.setattr(local_inference.local_hardware, 'disk_free_bytes', lambda _: 1024 ** 3)
+    target = backend.snapshot_directory(recipe)
+    raw = backend.snapshot_directory(source)
+    lora = backend.snapshot_directory(adapter) / adapter['file']
+    attempts = []
+
+    async def worker(args: list[str | Path], *, log_id: str, on_progress: Progress) -> None:
+        if args[4] == 'download':
+            assert args[5:7] == [source['modelId'], source['revision']]
+            raw.mkdir(parents=True)
+            (raw / 'model_index.json').write_text('{}')
+            on_progress(dict(artifact=source['modelId'], snapshot=str(raw.resolve()), revision=source['revision']))
+        elif args[4] == 'download-adapter':
+            assert json.loads(args[5]) == adapter
+            lora.parent.mkdir(parents=True)
+            lora.write_bytes(b'abc')
+        else:
+            assert Path(args[3]).is_file()
+            assert args[4:8] == ['--model', model, raw, lora]
+            out = args[-1]
+            attempts.append(out)
+            folder = out / 'transformer'
+            folder.mkdir(parents=True)
+            if len(attempts) == 1:
+                raise asyncio.CancelledError
+            (folder / 'test.safetensors').write_bytes(b'generated')
+            (folder / 'diffusion_pytorch_model.safetensors.index.json').write_text(
+                json.dumps({'weight_map': {'test': 'test.safetensors'}}))
+            (out / 'model_index.json').write_text('{}')
+            size = sum(p.stat().st_size for p in out.rglob('*') if p.is_file())
+            (out / 'ready.json').write_text(json.dumps(dict(
+                payloadBytes=size, source=source['revision'], lora=adapter['revision'],
+                sha256=adapter['sha256'], modules=252)))
+
+    monkeypatch.setattr(backend, '_run', worker)
+    events = []
+    with pytest.raises(ProjectError) as error:
+        asyncio.run(backend.download(recipe, None, events.append))
+    assert error.value.code == 'local_model_disk' and not raw.exists()
+    monkeypatch.setattr(local_inference.local_hardware, 'disk_free_bytes', lambda _: 70 << 30)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(backend.download(recipe, None, events.append))
+    assert not attempts[0].exists() and not target.exists()
+    assert lora.read_bytes() == b'abc'
+    first_revision = next(e['revision'] for e in events if 'revision' in e)
+    assert first_revision == adapter['revision']
+    assert asyncio.run(backend.download(recipe, first_revision, events.append)) == (str(target), first_revision)
+    assert any(e.get('phase') == 'merging_adapter' and e['total'] == adapter['projectionCount'] for e in events)
+    assert events[-1]['phase'] == 'finalizing_download'
+    assert asyncio.run(backend.download(recipe, first_revision, events.append)) == (str(target), first_revision)
+    assert len(attempts) == 2
+    shard = target / 'transformer/test.safetensors'
+    shard.write_bytes(b'other')
+    with pytest.raises(ProjectError) as error:
+        asyncio.run(backend.download(recipe, first_revision, events.append))
+    assert error.value.code == 'local_cuda_weights'
+    assert shard.read_bytes() == b'other'
+    assert (raw / 'model_index.json').read_text() == '{}'
+
+
+def test_cuda_download_resolves_missing_yue_decoder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path)
+    recipe = next(r for r in backend.catalog['models'] if r['operation'] == 'music')
+    decoder, = recipe['dependencies']
+    snapshot = backend.snapshot_directory(recipe)
+    snapshot.mkdir(parents=True)
+    for name in recipe['requiredFiles']:
+        (snapshot / name).write_bytes(b'fixture')
+
+    async def fetch(args: list[str | Path], *, log_id: str, on_progress: Progress) -> None:
+        assert args[4:7] == ['download', 'm-a-p/YuE2-3B', recipe['revision']]
+        assert json.loads(args[7]) == [decoder]
+        cache = backend.snapshot_directory(decoder)
+        cache.mkdir(parents=True)
+        for name in decoder['requiredFiles']:
+            (cache / name).write_bytes(b'fixture')
+        on_progress(dict(artifact=recipe['modelId'], snapshot=str(snapshot.resolve()), revision=recipe['revision']))
+
+    monkeypatch.setattr(backend, '_run', fetch)
+    for _ in range(2):
+        assert asyncio.run(backend.download(recipe, None, lambda _: None)) == (str(snapshot), recipe['revision'])
+
+
+@pytest.mark.parametrize('code,attempts', [(502, 3), (403, 1), (404, 1)])
+def test_hub_metadata_retries_only_transient_failures(
+    monkeypatch: pytest.MonkeyPatch, code: int, attempts: int,
+) -> None:
+    request = httpx.Request('GET', 'https://mirror.example.test')
+    error = httpx.HTTPStatusError('unavailable', request=request, response=httpx.Response(code))
+    api = Mock()
+    api.model_info.side_effect = error
+    sleep = Mock()
+    monkeypatch.setattr(local_model_worker.time, 'sleep', sleep)
+    with pytest.raises(httpx.HTTPStatusError):
+        local_model_worker.fetch_model_info(api.model_info, 'org/model', 'pinned')
+    assert api.model_info.call_count == attempts
+    assert sleep.call_count == attempts - 1
+    api.model_info.assert_called_with('org/model', revision='pinned', files_metadata=True)
+
+
+def test_hub_metadata_recovers_after_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    api = Mock()
+    api.model_info.side_effect = [httpx.ReadTimeout('timeout'), 'result']
+    monkeypatch.setattr(local_model_worker.time, 'sleep', Mock())
+    assert local_model_worker.fetch_model_info(api.model_info, 'org/model', 'pinned') == 'result'
+
+
+@pytest.mark.parametrize('index', ['{}', '{"weight_map": null}', '{"weight_map": {"layer": "../weights"}}'])
+def test_cuda_rejects_invalid_merge_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: str) -> None:
+    monkeypatch.setattr(local_inference.local_hardware, 'nvidia_gpus', lambda: ())
+    backend = CudaInferenceBackend(tmp_path)
+    recipe = next(item for item in backend.catalog['models'] if item['id'] == 'moss-image-sft-cuda-4step')
+    snapshot = backend.snapshot_directory(recipe)
+    folder = snapshot / 'transformer'
+    folder.mkdir(parents=True)
+    (snapshot / 'model_index.json').write_text('{}')
+    (snapshot / 'weights').write_bytes(b'weights')
+    (folder / 'diffusion_pytorch_model.safetensors.index.json').write_text(index)
+    payload = sum(file.stat().st_size for file in snapshot.rglob('*') if file.is_file())
+    adapter = recipe['mergedAdapter']
+    (snapshot / 'ready.json').write_text(json.dumps({
+        'payloadBytes': payload, 'source': recipe['sourceRevision'], 'lora': recipe['revision'],
+        'sha256': adapter['sha256'], 'modules': adapter['projectionCount'],
+    }))
+    with pytest.raises(ProjectError) as error:
+        backend.verify_weights(recipe)
+    assert error.value.code == 'local_cuda_weights'
