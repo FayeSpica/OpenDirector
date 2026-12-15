@@ -40,7 +40,7 @@ PLAYWRIGHT_MODULE="$TMPDIR/od-browser/node_modules/playwright-core/index.mjs" \
 
 ## 终端命令
 
-通过应用菜单的“管理终端命令”在 `~/.local/bin` 安装启动器，必要时将该目录加入 PATH。应用会保留已有入口。如需卸载或修复旧安装，请检查应用显示的路径，确认入口属于 OpenDirector 后手动移除。修复时再点一次安装。`opendirector desktop` 打开此安装的桌面应用；`opendirector serve` 运行独立 API。业务命令沿用 `--url`、工程、会话和版本规则，目前不支持外部 CLI 自动连接桌面私有 Host。
+通过应用菜单的“管理终端命令”在 `~/.local/bin` 安装启动器，必要时将该目录加入 PATH。确认启动器目标后，选择「修复」更新入口，或选择「移除」删除入口。应用仅支持识别 macOS 和 Windows 的旧安装路径。如果无法识别入口，引导只提供「关闭」。`opendirector desktop` 打开此安装的桌面应用；`opendirector serve` 运行独立 API。业务命令沿用 `--url`、工程、会话和版本规则，目前不支持外部 CLI 自动连接桌面私有 Host。
 
 ## 交付边界
 

@@ -40,7 +40,7 @@ PLAYWRIGHT_MODULE="$TMPDIR/od-browser/node_modules/playwright-core/index.mjs" \
 
 ## Terminal command
 
-Use **Manage terminal command** in the application menu to install the launcher in `~/.local/bin`. Add that directory to PATH if needed. The app preserves existing entries. To uninstall or repair an old installation, check the path shown in the app and manually remove the OpenDirector entry. To repair it, run Install again. `opendirector desktop` opens this installation; `opendirector serve` runs the ordinary standalone API. The CLI discovers the running Desktop Host or local API registered for its configured workspace. Pass `--url` to select a service explicitly. Project, session and revision rules remain in effect.
+Use **Manage terminal command** in the application menu to install the launcher in `~/.local/bin`. Add that directory to PATH if needed. Check the launcher target. Choose **Repair** to update the entry or **Remove** to delete it. Desktop can recognize previous installation paths on macOS and Windows only. If it cannot identify the entry, the guide offers only **Close**. `opendirector desktop` opens this installation; `opendirector serve` runs the ordinary standalone API. The CLI discovers the running Desktop Host or local API registered for its configured workspace. Pass `--url` to select a service explicitly. Project, session and revision rules remain in effect.
 
 ## Delivery boundary
 
