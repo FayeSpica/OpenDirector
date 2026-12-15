@@ -1312,3 +1312,14 @@ def test_cuda_catalog_keeps_metal_visible_without_authorizing_metal(tmp_path, mo
 @pytest.fixture(autouse=True)
 def isolated_h3_cache(tmp_path, monkeypatch):
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'hub'))
+
+
+def test_memory_endpoint_samples_without_refreshing_catalog(tmp_path, monkeypatch):
+    with application(tmp_path) as (client, service, backend):
+        sample = {'gpuName': None, 'totalBytes': 16 << 30, 'usedBytes': 7 << 30}
+        probe = Mock(side_effect=[sample, None])
+        monkeypatch.setattr(backend, 'memory_usage', probe)
+        before = service.catalog_revision, service.revision
+        assert client.get('/api/local-models/memory').json() == sample
+        assert client.get('/api/local-models/memory').json() is None
+        assert (service.catalog_revision, service.revision) == before

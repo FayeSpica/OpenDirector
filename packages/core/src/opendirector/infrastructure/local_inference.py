@@ -98,6 +98,32 @@ class LocalInferenceBackend:
         self.python = None
         self.gateway_lock = asyncio.Lock()
 
+    gpu: local_hardware.NvidiaGpu | None = None
+
+    def memory_usage(self, device) -> dict[str, str | int | None] | None:
+        """Sample the inference host independently of catalog and deployment refreshes."""
+        if device['platform'] == 'Darwin' and device['arch'] == 'arm64':
+            total = device['memoryBytes']
+            used = local_hardware.unified_memory_used()
+            name = None
+        elif device['platform'] in ('Windows', 'Linux'):
+            devices = local_hardware.nvidia_gpus(usage=True) or ()
+            if self.gpu:
+                gpu = next((item for item in devices if item.uuid == self.gpu.uuid), None)
+            else:
+                gpu = max(local_hardware.visible_gpus(devices), key=lambda item: item.vram_mb, default=None)
+            if not gpu:
+                return None
+            name = gpu.name
+            total = gpu.vram_mb << 20
+            used = gpu.used_mb << 20 if gpu.used_mb is not None else None
+        else:
+            return None
+        if not total or total < 0:
+            return None
+        return {'gpuName': name, 'totalBytes': total,
+                'usedBytes': used if used is not None and 0 <= used <= total else None}
+
     def disk_space(self) -> dict[str, int]:
         return {'runtimeFreeBytes': local_hardware.disk_free_bytes(self.runtime),
                 'weightsFreeBytes': local_hardware.disk_free_bytes(self.cache)}

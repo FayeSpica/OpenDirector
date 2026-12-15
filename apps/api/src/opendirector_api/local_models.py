@@ -37,6 +37,10 @@ class DeploymentInput(BaseModel):
 def local_model_routes(service: LocalModels, engines: LocalEngines, windows: MossEngine) -> APIRouter:
     router = APIRouter(prefix='/api/local-models')
 
+    @router.get('/memory')
+    async def memory() -> dict[str, str | int | None] | None:
+        return await service.memory_usage()
+
     @router.get('/weights')
     async def weights() -> list[CachedWeight]:
         result = await service.weights()

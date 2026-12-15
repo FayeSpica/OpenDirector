@@ -684,3 +684,61 @@
   font-size: 14px;
   padding: 8px 0;
 }
+
+.cw-host-info .cw-local-facts:has(.cw-memory) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 202px), 1fr));
+}
+.cw-memory dt {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.cw-memory dt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-memory strong {
+  margin-left: auto;
+  color: var(--cw-control-accent);
+  font-variant-numeric: tabular-nums;
+}
+.cw-memory dd {
+  font-variant-numeric: tabular-nums;
+}
+.cw-memory-track {
+  display: block;
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.cw-memory-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--cw-control-accent), color-mix(in srgb, var(--cw-control-accent) 58%, #52c9d5));
+}
+.cw-memory-unavailable {
+  color: var(--settings-muted);
+}
+.cw-memory-unavailable::after {
+  content: "";
+  display: block;
+  height: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cw-memory-track > span {
+    transition: width 240ms ease-out;
+  }
+}
+@media (forced-colors: active) {
+  .cw-memory-track {
+    outline: 1px solid CanvasText;
+  }
+  .cw-memory-track > span {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { errorMessage } from "../../backend/api.ts";
 import {
   deploymentBusy,
+  useDeviceMemory,
+  type LocalModelsSnapshot,
   cachedWeights,
   deleteWeights,
   type CachedWeight,
@@ -41,6 +43,53 @@ function LocalModelIcon({ modelId, kind, size = 38 }: Pick<LocalRecipe, "modelId
 export const localStateKey = (state: DeploymentState): MessageKey =>
   `localModels.state.${state}`;
 const gib = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+function MemoryFacts({ device }: { device: LocalModelsSnapshot["device"] }) {
+  const t = useT();
+  const unified = device.platform === "Darwin" && device.arch === "arm64";
+  const sample = useDeviceMemory(unified || ["Linux", "Windows"].includes(device.platform));
+  const gpu = sample?.gpuName ?? device.gpuName;
+  const total = sample?.totalBytes ?? (unified ? device.memoryBytes : device.vramBytes);
+  const used = sample?.usedBytes;
+  const ratio = total && used != null && used >= 0 && used <= total ? used / total : null;
+  const percent = ratio === null ? null : Math.round(ratio * 100);
+  const label = t(unified ? "localModels.memory" : "localModels.cuda.vram");
+  const hint = t(unified ? "localModels.unifiedUsage" : "localModels.deviceUsage");
+  const value = percent !== null && total && used != null
+    ? t("localModels.memoryUsed", { used: gib(used), total: gib(total), percent })
+    : t("localModels.usageUnavailable");
+  return (
+    <>
+      {!unified && (
+        <div>
+          <dt>{t("models.localH3.checkRam")}</dt>
+          <dd>{device.memoryBytes ? gib(device.memoryBytes) + " GiB" : t("localModels.unknown")}</dd>
+        </div>
+      )}
+      {(unified || gpu) && (
+        <div className="cw-memory" title={hint + " · " + value}>
+          <dt>
+            <span title={gpu}>{gpu ?? label}</span>
+            {percent !== null && <strong>{percent}%</strong>}
+          </dt>
+          <dd>
+            {!unified && <span>{label} · </span>}
+            {ratio !== null && used != null && (unified ? "≈ " : "") + gib(used) + " / "}
+            {total ? gib(total) + " GiB" : t("localModels.unknown")}
+            {ratio !== null && percent !== null ? (
+              <span className="cw-memory-track" role="meter" aria-label={hint}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={value}>
+                <span style={{ width: (ratio * 100) + "%" }} />
+              </span>
+            ) : (
+              <span className="cw-memory-unavailable" role="img" aria-label={value}> — </span>
+            )}
+          </dd>
+        </div>
+      )}
+    </>
+  );
+}
+
 const errorKeys: Record<string, MessageKey> = {
   local_moss_cuda: "localModels.error.cuda",
   local_model_platform: "localModels.error.platform",
@@ -600,26 +649,7 @@ export function LocalModelsPanel({
             · {snapshot!.device.arch}
           </dd>
         </div>
-        <div>
-          <dt>
-            {t(
-              snapshot!.device.platform === "Darwin"
-                ? "localModels.memory"
-                : "models.localH3.checkRam",
-            )}
-          </dt>
-          <dd>
-            {snapshot!.device.memoryBytes === null
-              ? t("localModels.unknown")
-              : `${gib(snapshot!.device.memoryBytes)} GiB`}
-          </dd>
-        </div>
-        {snapshot!.device.gpuName && snapshot!.device.vramBytes && (
-          <div>
-            <dt>{snapshot!.device.gpuName}</dt>
-            <dd>{t("localModels.cuda.vram")} · {gib(snapshot!.device.vramBytes)} GiB</dd>
-          </div>
-        )}
+        <MemoryFacts key={snapshot!.device.platform} device={snapshot!.device} />
         {wizard?.engine !== "comfyui" && (
           <>
             <div>

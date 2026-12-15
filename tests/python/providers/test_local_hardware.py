@@ -245,3 +245,42 @@ def test_cuda_music_requires_both_pinned_snapshots(tmp_path, monkeypatch):
             asyncio.run(backend.download(music, None, lambda _: None))
         assert error.value.code == 'local_cuda_weights'
         file.write_bytes(b'fixture')
+
+
+@pytest.mark.parametrize('used,expected', [('0', 0), ('7309', 7309 << 20), ('N/A', None), ('24577', None)])
+def test_memory_usage_follows_bound_uuid_even_if_order_changes(monkeypatch, tmp_path, used, expected):
+    backend = LocalInferenceBackend(tmp_path)
+    backend.gpu = local_hardware.NvidiaGpu(uuid='B', name='3090', vram_mb=24576, driver='610')
+    query = Mock(return_value=subprocess.CompletedProcess(
+        [], 0, f'B, 3090, 24576, 610, {used}\nA, Other, 49152, 610, 140\n'))
+    monkeypatch.setattr(subprocess, 'run', query)
+    assert backend.memory_usage({'platform': 'Linux'}) == {
+        'gpuName': '3090', 'totalBytes': 24 << 30, 'usedBytes': expected}
+    assert 'memory.used' in query.call_args.args[0][1]
+    query.return_value.stdout = 'A, Other, 49152, 610, 140\n'
+    assert backend.memory_usage({'platform': 'Linux'}) is None
+
+
+def test_windows_usage_respects_cuda_visibility_and_probe_failure(monkeypatch, tmp_path):
+    backend = LocalInferenceBackend(tmp_path)
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES', '1')
+    query = Mock(return_value=subprocess.CompletedProcess(
+        [], 0, 'A, Large, 24576, 610, 123\nB, Small, 8192, 610, 8192\n'))
+    monkeypatch.setattr(subprocess, 'run', query)
+    assert backend.memory_usage({'platform': 'Windows'}) == {
+        'gpuName': 'Small', 'totalBytes': 8 << 30, 'usedBytes': 8 << 30}
+    query.side_effect = subprocess.TimeoutExpired('nvidia-smi', 2)
+    assert backend.memory_usage({'platform': 'Windows'}) is None
+
+
+def test_unified_memory_uses_physical_compressor_pages_and_host_page_size(monkeypatch, tmp_path):
+    backend = LocalInferenceBackend(tmp_path)
+    query = Mock(return_value='Mach Virtual Memory Statistics: (page size of 16384 bytes)\n'
+                 'Anonymous pages: 100.\nPages wired down: 23.\nPages occupied by compressor: 5.\n'
+                 'Pages stored in compressor: 900.\nFile-backed pages: 100.\n')
+    monkeypatch.setattr(subprocess, 'check_output', query)
+    device = {'platform': 'Darwin', 'arch': 'arm64', 'memoryBytes': 32 << 30}
+    assert backend.memory_usage(device) == {
+        'gpuName': None, 'totalBytes': 32 << 30, 'usedBytes': 128 * 16384}
+    query.return_value = 'Pages free: 123.'
+    assert backend.memory_usage(device)['usedBytes'] is None

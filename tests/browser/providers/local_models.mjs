@@ -233,6 +233,10 @@ try {
       .click();
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
+    const unifiedMeter = dialog.getByRole("meter", { name: zh ? /统一内存/ : /unified memory/ });
+    await unifiedMeter.waitFor();
+    assert.equal(await unifiedMeter.getAttribute("aria-valuenow"), "38");
+    assert.match(await dialog.locator(".cw-memory dd").innerText(), /6\.0 \/ 16\.0 GiB/);
     assert.equal(await page.locator(".cw-local-card").count(), 7);
     assert.deepEqual(await dialog.boundingBox(), bounds);
     const cards = page.locator(".cw-local-card");
@@ -344,6 +348,9 @@ try {
     await reload.click();
     const windowsMoss = cards.filter({ hasText: "MOSS-Image-SFT" });
     await windowsMoss.getByText("ComfyUI · CUDA", { exact: true }).waitFor();
+    const vram = dialog.getByRole("meter", { name: zh ? /显存/ : /VRAM/ });
+    await vram.waitFor();
+    assert.equal(await vram.getAttribute("aria-valuenow"), "50");
     assert.equal(await cards.count(), 2);
     await windowsMoss.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
     await dialog.getByText(zh ? /首次开启加速时下载/ : /downloads the adapter on first use/).waitFor();

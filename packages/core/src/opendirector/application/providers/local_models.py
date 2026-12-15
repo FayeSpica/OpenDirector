@@ -31,6 +31,9 @@ class LocalModels:
         self.busy = busy or (lambda config_id: False)
         self.device = backend.device()
 
+    async def memory_usage(self):
+        return await asyncio.to_thread(self.backend.memory_usage, self.device)
+
     async def start(self):
         values = await asyncio.to_thread(self.backend.open)
         try:

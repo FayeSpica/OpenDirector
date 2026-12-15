@@ -21,7 +21,19 @@ args = parser.parse_args()
 root = Path(tempfile.mkdtemp(prefix='opendirector-local-models-'))
 os.environ['LOCALAPPDATA'] = str(root)
 os.environ['OPENDIRECTOR_LOCAL_H3_ROOT'] = str(root / 'h3')
-backend = FakeBackend(root)
+
+
+class MeterBackend(FakeBackend):
+    def memory_usage(self, device):
+        if device['platform'] == 'Darwin':
+            return {'gpuName': None, 'totalBytes': 16 << 30, 'usedBytes': 6 << 30}
+        if device['platform'] == 'Windows':
+            gpu, = local_hardware.nvidia_gpus()
+            return {'gpuName': gpu.name, 'totalBytes': gpu.vram_mb << 20, 'usedBytes': gpu.vram_mb << 19}
+        return None
+
+
+backend = MeterBackend(root)
 backend.cache = root / 'hub'
 backend.gateway_url = f'http://127.0.0.1:{args.port}/fixture'
 adapters = {}

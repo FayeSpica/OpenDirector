@@ -4,6 +4,8 @@
 
 ## Model library
 
+The usage bar refreshes about every three seconds while the panel is visible. Linux and Windows show total VRAM used on the displayed NVIDIA GPU across all processes. Apple Silicon shows estimated system-wide unified memory use (anonymous, wired and physically compressed pages). A dash means usage is unavailable.
+
 Use **Library** to search by model or engine. Switch between cards and a list. **Show other platforms** reveals unavailable options and their requirements. If a model offers multiple recipes, select the engine on its card.
 
 Select a model name marked ↗ in the library or its full repository ID under **Model weights** during setup to open the Hugging Face page without starting a download.

@@ -1,6 +1,5 @@
 """Windows MOSS deployment using the managed ComfyUI installer and supervisor."""
 import json
-import os
 from functools import cached_property
 from pathlib import Path
 
@@ -22,12 +21,7 @@ class MossInstaller(Installer):
 
     @staticmethod
     def _device() -> local_hardware.NvidiaGpu | None:
-        devices = local_hardware.nvidia_gpus() or ()
-        visible = os.environ.get('CUDA_VISIBLE_DEVICES')
-        if visible is not None:
-            allowed = {entry.strip() for entry in visible.split(',')}
-            devices = tuple(gpu for index, gpu in enumerate(devices)
-                            if str(index) in allowed or gpu.uuid in allowed)
+        devices = local_hardware.visible_gpus(local_hardware.nvidia_gpus() or ())
         return hardware.largest_gpu(tuple(
             gpu for gpu in devices
             if gpu.vram_mb > 0 and hardware._driver_major(gpu.driver) >= hardware.MIN_DRIVER_MAJOR
