@@ -521,7 +521,6 @@ export function backendResolutions(
   });
 }
 
-/** Resolve the displayed Kling tier without changing the saved Auto intent. */
 export function klingResolution(
   resolution: string,
   protocol: ModelConfig["protocol"],
@@ -529,7 +528,6 @@ export function klingResolution(
   choices: readonly string[],
 ): string {
   if (resolution !== "auto") return resolution;
-  // RunningHub uses its native default. Only Kling's own API filters by duration.
   if (!caps || protocol === "runninghub") return "1080P";
   const eligible = protocol === "kling_video"
     ? choices

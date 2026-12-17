@@ -168,6 +168,7 @@ ENGLISH_BY_CODE = {
     'runninghub_cancel': 'RunningHub remote cancellation is unavailable. The task may continue and incur charges.',
     'runninghub_draft': 'Select a successful 480p Kling 4.5 Preview draft from this node.',
     'draft_expired': 'The provider reports this draft has expired. The saved video remains available.',
+    'submission_unknown': 'Finalization acceptance is unknown. Check with the provider and confirm before another paid submission.',
     'draft_final_exists': 'This draft already has a finalization job. Check generation history or recover the existing job.',
     'higgsfield_draft_account': 'Restore the original Higgsfield Open connection and API Key ID for this draft.',
     'runninghub_expired': 'Draft conversion is available for 14 days after successful generation.',

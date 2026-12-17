@@ -7737,6 +7737,20 @@
             "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (Kling Open Platform before the output deadline, RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
             "title": "Sourcedraftjobid"
           },
+          "confirmedUnknownJobId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only with sourceDraftJobId. After checking the provider and obtaining explicit user consent to another charge, pass the latest unknown finalization job ID. Never set automatically.",
+            "title": "Confirmedunknownjobid"
+          },
           "previousJobId": {
             "anyOf": [
               {
@@ -30997,6 +31011,20 @@
             "default": null,
             "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (Kling Open Platform before the output deadline, RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
             "title": "Sourcedraftjobid"
+          },
+          "confirmedUnknownJobId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only with sourceDraftJobId. After checking the provider and obtaining explicit user consent to another charge, pass the latest unknown finalization job ID. Never set automatically.",
+            "title": "Confirmedunknownjobid"
           },
           "previousJobId": {
             "anyOf": [

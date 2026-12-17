@@ -343,6 +343,8 @@ export const generation = {
   "generation.klingDraft.original": "480p 样片 · 沿用原账户和参数",
   "generation.klingDraft.completed": "480p 样片 · 已生成正片",
   "generation.klingDraft.pending": "480p 样片 · 正片生成中",
+  "generation.klingDraft.unknown": "480p 样片 · 转正提交结果未知，请先向供应商核实。",
+  "generation.klingDraft.confirm": "供应商可能已受理上次请求。你已核实供应商记录，并同意再次提交并承担可能的重复费用吗？",
   "generation.klingDraft.recover": "480p 样片 · 请在生成历史中核对或恢复原转正任务",
   "generation.klingDraft.history": "查看生成历史",
   "generation.history.finalizeDraft": "生成 1080p 正片",

@@ -413,6 +413,8 @@ class GenerationSubmit(Contract):
         json_schema_extra={'x-version-object-type': 'canvas_item'})
     sourceDraftJobId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (Kling Open Platform before the output deadline, RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.')
+    confirmedUnknownJobId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Only with sourceDraftJobId. After checking the provider and obtaining explicit user consent to another charge, pass the latest unknown finalization job ID. Never set automatically.')
     previousJobId: UUID | None = Field(default=None, description='Previous generation attempt ID.')
     adoptionPolicy: Literal['if_current', 'candidate_only'] = Field(default='if_current', description='Policy for adopting the completed result.')
     batchId: UUID | None = Field(default=None, description='Generation batch ID.')
@@ -420,6 +422,8 @@ class GenerationSubmit(Contract):
 
     @model_validator(mode='after')
     def presentation(self):
+        if self.confirmedUnknownJobId and (not self.sourceDraftJobId or self.previousJobId):
+            raise ValueError('Confirm a specific unknown draft finalization without a separate previousJobId')
         if self.showAdditionalResult and (self.originItemId is None or self.adoptionPolicy != 'candidate_only'):
             raise ValueError('Additional result display requires an origin and candidate-only adoption')
         return self

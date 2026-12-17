@@ -14,15 +14,18 @@ export function creationJobs(
   previous: readonly GenerationJob[] = [],
 ): GenerationJob[] {
   const cached = new Map(previous.map((job) => [job.id, job]));
-  const finals = new Map<string, "pending" | "completed" | "recover" | "expired">();
+  const finals = new Map<string, NonNullable<GenerationJob["serviceTask"]>>();
   for (const job of snapshot.jobs) {
     const source = job.inputSnapshot.sourceDraftJobId;
-    if (!source || finals.get(source) === "completed") continue;
-    if (job.status === "succeeded") finals.set(source, "completed");
-    else if (job.status === "queued" || job.status === "running") finals.set(source, "pending");
+    if (!source || finals.get(source)?.draftState === "completed") continue;
+    if (job.status === "succeeded") finals.set(source, { draftState: "completed" });
+    else if (job.status === "queued" || job.status === "running") finals.set(source, { draftState: "pending" });
     else if (job.errorDetails?.stage === "submit" && job.errorDetails.providerCode?.toLowerCase() === "draft_expired")
-      finals.set(source, "expired");
-    else if (job.recovery !== "retry") finals.set(source, "recover");
+      finals.set(source, { draftState: "expired" });
+    else if (job.errorDetails?.category === "submission_unknown" && !job.externalTaskId)
+      finals.set(source, { draftState: "unknown", unknownFinalJobId: job.id });
+    else if (job.recovery !== "retry") finals.set(source, { draftState: "recover" });
+    else finals.delete(source);
   }
   return [...snapshot.jobs].reverse().map((job) => {
     const result = snapshot.results.find((result) => result.jobId === job.id);
@@ -118,7 +121,7 @@ export function creationJobs(
         protocol: job.inputSnapshot.model.protocol,
         externalTaskId: job.externalTaskId,
         sourceDraftJobId: job.inputSnapshot.sourceDraftJobId ?? undefined,
-        draftState: draft ? finals.get(job.id) ?? "available" : undefined,
+        ...(draft ? finals.get(job.id) ?? { draftState: "available" as const } : {}),
         draftExpiresAt: draft && job.klingDraftOutput ? job.klingDraftOutput.expiresAt : model.protocol === "runninghub" &&
           job.execution.kind === "video" && job.execution.resolution === "480P" &&
           job.status === "succeeded" && job.externalTaskId && job.runningHubSucceededAt

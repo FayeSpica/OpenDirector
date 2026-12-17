@@ -371,6 +371,8 @@ export const generation = {
   "generation.klingDraft.original": "480p draft · Original account and settings",
   "generation.klingDraft.completed": "480p draft · Final generated",
   "generation.klingDraft.pending": "480p draft · Generating final",
+  "generation.klingDraft.unknown": "480p draft · Finalization status unknown. Check the provider before submitting again.",
+  "generation.klingDraft.confirm": "The provider may have accepted the previous request. Have you checked with the provider and agreed to a new submission that may charge you again?",
   "generation.klingDraft.recover": "480p draft · Check or recover the original finalization job in history",
   "generation.klingDraft.history": "View history",
   "generation.history.finalizeDraft": "Generate 1080p final",

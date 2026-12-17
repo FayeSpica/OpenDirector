@@ -262,6 +262,16 @@ test("only 480p RunningHub drafts expose a 14-day deadline based on remote succe
   assert.equal(eligibility({ ...official, status: "failed" }), undefined);
   assert.equal(eligibility(draft), undefined);
   assert.equal(creationJobs({ ...snapshot, jobs: [draft] })[0]!.serviceTask?.draftState, "available");
+  const unknown = {
+    ...active, id: crypto.randomUUID(), status: "interrupted" as const, recovery: "review" as const,
+    externalTaskId: null, inputSnapshot: { ...official.inputSnapshot, sourceDraftJobId: official.id },
+    errorDetails: { category: "submission_unknown" as const, stage: "submit" as const, message: "", suggestion: "" },
+  };
+  const latest = { ...unknown, id: crypto.randomUUID() };
+  const history = creationJobs({ ...snapshot, jobs: [official, unknown, latest] });
+  const source = history.find((row) => row.id === official.id)?.serviceTask;
+  assert.equal(source?.draftState, "unknown");
+  assert.equal(source?.unknownFinalJobId, latest.id);
   for (const [status, expected] of [
     ["running", "pending"], ["succeeded", "completed"], ["interrupted", "recover"],
   ] as const) {

@@ -762,14 +762,21 @@ class CreationGeneration(GenerationRuntime):
         if not draft or not is_kling_draft(draft) or draft.inputSnapshot.spec.id != payload.specId:
             raise ContractError('runninghub_draft', '请选择该节点已成功生成的 Kling 4.5 Preview 480P 样片。', payload.sourceDraftJobId)
         now = datetime.now(timezone.utc)
+        unknown = None
         for existing in snapshot.jobs:
             if existing.inputSnapshot.sourceDraftJobId != draft.id:
                 continue
             if (existing.errorDetails and existing.errorDetails.stage == 'submit'
                     and (existing.errorDetails.providerCode or '').lower() == 'draft_expired'):
                 raise ContractError('draft_expired', '供应商已确认样片过期，已保存的视频仍可使用。', draft.id)
+            if existing.errorDetails and existing.errorDetails.category == 'submission_unknown' and not existing.externalTaskId:
+                unknown = existing.id
+                continue
             if existing.status in {'queued', 'running', 'succeeded'} or existing.recovery != 'retry':
                 raise ContractError('draft_final_exists', '此样片已有转正任务，请查看生成历史或恢复原任务。', existing.id)
+            unknown = None
+        if unknown != payload.confirmedUnknownJobId:
+            raise ContractError('submission_unknown', '转正提交结果未知。请先向供应商核实，并明确确认是否再次付费提交。', unknown or draft.id)
         runninghub = draft.inputSnapshot.model.protocol == 'runninghub'
         official = draft.inputSnapshot.model.protocol == 'kling_video'
         if official and now.timestamp() * 1000 >= draft.klingDraftOutput.expiresAt:
@@ -802,7 +809,7 @@ class CreationGeneration(GenerationRuntime):
         return Job(id=uuid5(command.commandId, 'job'), projectId=snapshot.project.id, createdAt=now,
                    inputSnapshot=inputs, inputFingerprint=inputs.fingerprint(), adapterParameters=parameters,
                    execution=self._execution('video', parameters, config), adoptionPolicy='candidate_only',
-                   originItemId=payload.originItemId, previousJobId=payload.previousJobId,
+                   originItemId=payload.originItemId, previousJobId=unknown or payload.previousJobId,
                    **({'agentRunId': agent_origin[0], 'agentCallId': agent_origin[1]} if agent_origin else {}))
 
     def prepare(self, command, *, session=None, source='ui', agent_origin=None):

@@ -1077,7 +1077,7 @@ export class CreationClient {
         .map((item) => objectVersion("canvas_item", item)),
     ]);
   }
-  async finalizeDraft(sourceDraftJobId: string) {
+  async finalizeDraft(sourceDraftJobId: string, confirmedUnknownJobId?: string) {
     await this.refresh();
     const source = this.snapshot.jobs.find((job) => job.id === sourceDraftJobId);
     if (!source) throw new Error(tNow("canvas.workspace.error.originalTaskMissing"));
@@ -1092,6 +1092,7 @@ export class CreationClient {
         expectedSpecRevision: spec.revision,
         originItemId: origin?.id,
         sourceDraftJobId,
+        confirmedUnknownJobId,
         adoptionPolicy: "candidate_only",
       },
       [

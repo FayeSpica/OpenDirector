@@ -45,12 +45,65 @@ def videos(tmp_path_factory):
     return clips
 
 
-def finalize(snapshot, source):
+def finalize(snapshot, source, previous=None):
     spec, item = snapshot.generationSpecs[-1], snapshot.canvasItems[-1]
     return parse_command(dict(commandId=uuid4(), projectId=snapshot.project.id, type='generation.submit',
         expectedVersions=[ver('generation_spec', spec), ver('canvas_item', item)],
         payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=item.id,
-                     sourceDraftJobId=source, adoptionPolicy='candidate_only')))
+                     sourceDraftJobId=source, confirmedUnknownJobId=previous, adoptionPolicy='candidate_only')))
+
+
+@pytest.mark.anyio
+async def test_unknown_final_requires_confirmation_of_latest_attempt_after_reopen(tmp_path, videos):
+    project = new_project(tmp_path)
+    projects, pid, session = project
+    configs = ModelConfigs(tmp_path)
+    model = configs.save('video', BASE, MODEL, 'test-runninghub-key', protocol='runninghub')
+    posts = []
+
+    def handle(request):
+        if request.method == 'GET':
+            return httpx.Response(200, content=videos['draft'])
+        if request.url.path.endswith('/query'):
+            return httpx.Response(200, json=dict(taskId='draft', status='SUCCESS',
+                results=[dict(outputType='mp4', url='https://93.184.216.34/draft.mp4')]))
+        if request.url.path.endswith('/draft-to-video'):
+            posts.append(json.loads(request.content))
+            raise httpx.ReadTimeout('timeout', request=request)
+        return httpx.Response(200, json=dict(taskId='draft', status='QUEUED'))
+
+    def start(store):
+        runner = CreationGeneration(store, configs)
+        runner.provider = GenerationProviders(runner.store, httpx.MockTransport(handle), poll_interval=0, retry_delays=())
+        return runner
+
+    runner = start(projects)
+    request = command(project, model, prompt='fish', parameters=dict(resolution='480P', durationSeconds=3, aspectRatio='1:1'))
+    await runner.execute(request, session=session)
+    await settled(runner)
+    saved = projects.snapshot(pid)
+    draft = saved.jobs[-1]
+    assert (await runner.execute(finalize(saved, draft.id), session=session)).status == 'accepted'
+    await settled(runner)
+    await runner.close()
+    projects = CreationProjects(projects.local)
+    runner = start(projects)
+    saved = projects.snapshot(pid)
+    unknown = saved.jobs[-1]
+    assert unknown.errorDetails.category == 'submission_unknown' and unknown.recovery == 'review'
+    assert not unknown.resumeAllowed and not unknown.externalTaskId
+    for previous in (None, draft.id):
+        blocked = await runner.execute(finalize(saved, draft.id, previous), session=session)
+        assert blocked.issues[0].code == 'submission_unknown'
+    assert len(posts) == 1
+    confirmed = finalize(saved, draft.id, unknown.id)
+    assert (await runner.execute(confirmed, session=session)).status == 'accepted'
+    await settled(runner)
+    saved = projects.snapshot(pid)
+    assert saved.jobs[-1].previousJobId == unknown.id
+    assert (await runner.execute(finalize(saved, draft.id, unknown.id), session=session)).issues[0].code == 'submission_unknown'
+    await runner.close()
+    assert len(posts) == 2 and posts[0] == posts[1]
 
 
 @pytest.mark.anyio

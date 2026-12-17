@@ -37,6 +37,8 @@ Enter a prompt for [text](https://klingai.com/document-api/api/video/4-5-preview
 
 Choose 1080p directly or try a 480p draft. In the composer or generation history, select **Generate 1080p final** before the deadline returned by Kling (14 days from success). Keep the original connection and API key. [Finalization](https://klingai.com/document-api/api/video/4-5-preview/draft-to-video) uses the original output ID and settings, incurs a separate charge and creates a candidate. Use **Use result** to adopt it. The saved draft remains available after expiry.
 
+If a submission times out without a task ID, check the provider first. Choose **Generate 1080p final** again only if you accept a possible second charge. Cancel the confirmation to keep the original attempt without submitting again.
+
 ## Inspect and recover results
 
 Follow task progress in the project. Completed video files are downloaded, checked, and registered as project assets and result candidates. Adoption follows the existing version and lock checks; a completed job does not overwrite newer edits.

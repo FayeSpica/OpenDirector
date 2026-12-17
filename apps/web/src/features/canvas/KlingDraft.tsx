@@ -19,12 +19,13 @@ export function KlingDraft({ job, disabled, onFinalize, onHistory }: {
   const deadline = job.serviceTask?.draftExpiresAt;
   const seconds = job.videoDuration?.requestedSeconds;
   const expired = deadline !== undefined && deadline <= Date.now();
-  const ready = state === "available" && !expired;
+  const ready = (state === "available" || state === "unknown") && !expired;
   const note = state === "completed" ? t("generation.klingDraft.completed")
     : state === "pending" || sending ? t("generation.klingDraft.pending")
     : state === "recover" ? t("generation.klingDraft.recover")
     : state === "expired" ? t("generation.klingDraft.expired")
     : expired ? t("generation.history.draftExpired")
+    : state === "unknown" ? t("generation.klingDraft.unknown")
     : deadline !== undefined ? t("generation.history.draftDeadline", { date: new Date(deadline).toLocaleString(locale) })
     : t("generation.klingDraft.original");
   return (

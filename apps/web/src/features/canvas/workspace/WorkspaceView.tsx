@@ -433,7 +433,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   async function finalizeDraft(id: string) {
     try {
       if (readOnly || !(await persist(historyRef.current.present))) return;
-      const receipt = await creationClient(doc.id).finalizeDraft(id);
+      const unknown = jobs.find((job) => job.taskId === id)?.serviceTask?.unknownFinalJobId;
+      if (unknown && !window.confirm(t("generation.klingDraft.confirm"))) return;
+      const receipt = await creationClient(doc.id).finalizeDraft(id, unknown);
       if (receipt.status === "accepted") notify(t("canvas.workspace.toast.generationSubmitted"));
     } catch (error) {
       notify(errorMessage(error));
