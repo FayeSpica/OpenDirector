@@ -6,13 +6,26 @@ on:
       - Dockerfile
       - .dockerignore
       - compose.yaml
-      - apps/api/src/opendirector_api/server.py
-      - packages/core/src/opendirector/agent/native.py
-      - apps/desktop/package-lock.json
-      - package-lock.json
+      - apps/web/**
+      - apps/api/src/**
+      - apps/desktop/installer/LICENSE.pi
+      - apps/desktop/package*.json
+      - packages/core/src/**
+      - packages/agent/skills/**
+      - packages/agent/motion-skills/**
+      - scripts/check-brand-assets.ts
+      - package*.json
       - setup.py
       - build_backend.py
       - pyproject.toml
+      - MANIFEST.in
+      - README.md
+      - README.zh-CN.md
+      - LICENSE
+      - NOTICE
+      - .nvmrc
+      - tsconfig.json
+      - vite.config.ts
       - .github/workflows/docker-smoke.yml
 permissions:
   contents: read
