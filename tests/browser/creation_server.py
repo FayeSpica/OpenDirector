@@ -131,7 +131,6 @@ OpenAIImages.image = fixture_image_edit
 
 
 async def happywan_video(config, task, submitted):
-    """Use the real request adapters with a small, synthetic playback clip."""
     remote = str(uuid4())
     result = 'https://93.184.216.34/video.mp4'
 
