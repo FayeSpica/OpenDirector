@@ -33,7 +33,8 @@ export function creationJobs(
     const model = job.inputSnapshot.model;
     const draft = job.execution.kind === "video" && job.execution.resolution === "480P" &&
       job.status === "succeeded" && job.externalTaskId &&
-      ((model.protocol === "runninghub" && model.modelId === "kling-v4.5-preview" && job.runningHubSucceededAt) ||
+      ((model.protocol === "kling_video" && model.modelId === "kling-4.5-preview" && job.klingDraftOutput) ||
+       (model.protocol === "runninghub" && model.modelId === "kling-v4.5-preview" && job.runningHubSucceededAt) ||
        (model.protocol === "higgsfield_open" && model.modelId === "kling-video/v4.5-preview" && job.adapterParameters.draft === true));
     const prior = cached.get(job.id);
     const preview =
@@ -116,7 +117,7 @@ export function creationJobs(
         externalTaskId: job.externalTaskId,
         sourceDraftJobId: job.inputSnapshot.sourceDraftJobId ?? undefined,
         draftState: draft ? finals.get(job.id) ?? "available" : undefined,
-        draftExpiresAt: job.inputSnapshot.model.protocol === "runninghub" &&
+        draftExpiresAt: draft && job.klingDraftOutput ? job.klingDraftOutput.expiresAt : model.protocol === "runninghub" &&
           job.execution.kind === "video" && job.execution.resolution === "480P" &&
           job.status === "succeeded" && job.externalTaskId && job.runningHubSucceededAt
           ? Date.parse(job.runningHubSucceededAt) + 14 * 24 * 60 * 60 * 1000

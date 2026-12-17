@@ -5441,6 +5441,9 @@
               "runninghub_draft",
               "runninghub_expired",
               "runninghub_account",
+              "kling_preview_mode",
+              "kling_preview_prompt",
+              "kling_draft_account",
               "kling_model",
               "kling_mode",
               "kling_image",
@@ -7719,7 +7722,7 @@
               }
             ],
             "default": null,
-            "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
+            "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (Kling Open Platform before the output deadline, RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
             "title": "Sourcedraftjobid"
           },
           "previousJobId": {
@@ -10138,6 +10141,18 @@
             "description": "Provider task ID for polling or recovery.",
             "title": "Externaltaskid"
           },
+          "klingDraftOutput": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/KlingDraftOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Official Kling 480p output and conversion deadline."
+          },
           "runningHubSucceededAt": {
             "anyOf": [
               {
@@ -10647,6 +10662,30 @@
         "type": "object"
       },
       "JsonValue": {},
+      "KlingDraftOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Official Kling output ID for draft conversion.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "Conversion deadline in Unix milliseconds.",
+            "exclusiveMinimum": 0,
+            "maximum": 8640000000000000,
+            "title": "Expiresat",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt"
+        ],
+        "title": "KlingDraftOutput",
+        "type": "object"
+      },
       "LayerContentBase": {
         "additionalProperties": false,
         "properties": {
@@ -28553,6 +28592,9 @@
               "runninghub_draft",
               "runninghub_expired",
               "runninghub_account",
+              "kling_preview_mode",
+              "kling_preview_prompt",
+              "kling_draft_account",
               "kling_model",
               "kling_mode",
               "kling_image",
@@ -30896,7 +30938,7 @@
               }
             ],
             "default": null,
-            "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
+            "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (Kling Open Platform before the output deadline, RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
             "title": "Sourcedraftjobid"
           },
           "previousJobId": {
@@ -33410,6 +33452,18 @@
             "description": "Provider task ID for polling or recovery.",
             "title": "Externaltaskid"
           },
+          "klingDraftOutput": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/KlingDraftOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Official Kling 480p output and conversion deadline."
+          },
           "runningHubSucceededAt": {
             "anyOf": [
               {
@@ -33950,6 +34004,30 @@
         "type": "object"
       },
       "JsonValue": {},
+      "KlingDraftOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Official Kling output ID for draft conversion.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "Conversion deadline in Unix milliseconds.",
+            "exclusiveMinimum": 0,
+            "maximum": 8640000000000000,
+            "title": "Expiresat",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt"
+        ],
+        "title": "KlingDraftOutput",
+        "type": "object"
+      },
       "LayerContentBase": {
         "additionalProperties": false,
         "properties": {

@@ -521,6 +521,24 @@ export function backendResolutions(
   });
 }
 
+/** Resolve the displayed Kling tier without changing the saved Auto intent. */
+export function klingResolution(
+  resolution: string,
+  protocol: ModelConfig["protocol"],
+  caps: VideoCapabilities | null | undefined,
+  choices: readonly string[],
+): string {
+  if (resolution !== "auto") return resolution;
+  // RunningHub uses its native default. Only Kling's own API filters by duration.
+  if (!caps || protocol === "runninghub") return "1080P";
+  const eligible = protocol === "kling_video"
+    ? choices
+    : caps.outputs.map((output) => output.resolution);
+  if (caps.defaultResolution !== "auto" && eligible.includes(caps.defaultResolution))
+    return caps.defaultResolution;
+  return eligible.includes("1080P") ? "1080P" : eligible.find((item) => item !== "auto") ?? "1080P";
+}
+
 export function backendDurations(config: ModelConfig | undefined): number[] {
   return [
     ...new Set(

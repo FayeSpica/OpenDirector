@@ -205,7 +205,7 @@ def check_video_config(kind, protocol, adapter, capabilities, model_id=None):
                 raise runninghub_models.output_error()
             return capabilities
         if protocol == 'kling_video':
-            validate_kling_outputs(capabilities)
+            validate_kling_outputs(capabilities, model_id or 'kling-4.0')
             return capabilities
         if protocol == 'minimax_video_v2':
             if any(item['resolution'].upper() not in {'480P', '768P', '2K'} or

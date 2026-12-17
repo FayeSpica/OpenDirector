@@ -52,6 +52,7 @@ import {
   referenceBudgetIssue,
   backendModel,
   backendResolutions,
+  klingResolution,
   backendDurations,
   serviceGenerationSettings,
   backendAspectRatios,
@@ -595,8 +596,11 @@ export function NodeComposer({
     : (model?.resolutions ?? []);
   const firstLast = mode === "video" && settings.videoMode === "first-last";
   const klingPreview = config?.inputRules.profile === "higgsfield-kling-4.5-preview";
-  const supportsDraft = klingPreview || config?.protocol === "runninghub";
-  const generatingDraft = supportsDraft && settings.resolution === "480P";
+  const officialPreview = config?.protocol === "kling_video" && config.modelId === "kling-4.5-preview";
+  const supportsDraft = klingPreview || officialPreview || config?.protocol === "runninghub";
+  const generatingDraft = supportsDraft && !!config && klingResolution(
+    settings.resolution, config.protocol, config.inputRules.videoCapabilities, resolutions,
+  ) === "480P";
   const frameRatio = supportsDraft && firstLast && Boolean(
     settings.firstFrameNodeId || settings.lastFrameNodeId ||
     pinnedPrecheck?.some((node) => node.data.kind === "image"),
@@ -1989,7 +1993,7 @@ export function NodeComposer({
               <span className="cw-field-label">
                 {t("generation.field.ratio")}
               </span>
-              {frameRatio && <small>{t(klingPreview ? "generation.klingPreview.frameRatio" : "generation.runninghub.frameRatio")}</small>}
+              {frameRatio && <small>{t(klingPreview || officialPreview ? "generation.klingPreview.frameRatio" : "generation.runninghub.frameRatio")}</small>}
               <div className="cw-ratio-options">
                 {(backend ? ["auto", ...ratios] : ratios).map((ratio) => {
                   const [w, h] = ratio.split(":").map(Number);

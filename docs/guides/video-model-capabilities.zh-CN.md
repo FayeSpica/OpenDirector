@@ -75,7 +75,7 @@ Higgsfield Open 通过同一个视频连接支持 `sand/magi-2`：文本、首�
 
 要比较多个方案，先选 **480p 样片**。选中画布上的样片或打开**生成历史**，点击**生成 1080p 正片**。[Higgsfield 转正](https://open.higgsfield.ai/models/kling-video/v4.5-preview/finalize-draft/api-reference)使用原请求编号、账户和样片参数，之后的编辑不会改变这次转正。请保留原连接和 Key ID，有效期由 Higgsfield 判定。界面按公开美元单价估算，样片和正片分别计费。直接生成 1080p 只需支付成片费用。
 
-[RunningHub 可灵 4.5 Preview](runninghub.zh-CN.md) 也支持这一流程，使用独立的连接、首尾帧规则和 14 天转正期限。两家服务的样片不能跨平台转正。可以让 Agent 转正指定样片。正片作为独立候选保留，点击**选用结果**后才会切换，已有时间线片段保持不变。中断时请在生成历史中恢复原任务。单个结果的下载上限为 50 MiB。
+[RunningHub 可灵 4.5 Preview](runninghub.zh-CN.md) 也支持这一流程，使用独立的连接、首尾帧规则和 14 天转正期限。[可灵开放平台](kling-video.zh-CN.md) 使用 `kling-4.5-preview`，转正时使用样片输出 ID，截止时间以官方返回值为准。样片不能跨平台转正。可以让 Agent 转正指定样片。正片作为独立候选保留，点击**选用结果**后才会切换，已有时间线片段保持不变。中断时请在生成历史中恢复原任务。单个结果的下载上限为 50 MiB。
 
 OpenDev 视频预设支持通过 OpenDev API Key 调用 MAGI-2 和 Seedance。MAGI-2 可在视频创作面板中输入提示词和公网 HTTPS 素材链接。连接方式和输入限制见 [OpenDev 视频指南](opendev-video.zh-CN.md)。
 

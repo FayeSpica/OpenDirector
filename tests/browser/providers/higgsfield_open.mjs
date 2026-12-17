@@ -107,6 +107,12 @@ try {
     assert.equal(model.modelId, "sand/magi-2");
     assert.equal(model.inputRules.videoCapabilities.defaultDuration, 5);
 
+    const custom = await call(`/api/model-configs/${kling.id}`, {
+      kind: "video", protocol: kling.protocol, modelId: kling.modelId, url: kling.url,
+      videoCapabilities: { ...kling.inputRules.videoCapabilities, defaultResolution: "480P" },
+    }, "PATCH");
+    assert.equal(custom.inputRules.videoCapabilities.defaultResolution, "480P");
+
     for (const scenario of [
       { name: "preview-text", mode: "first_frame", files: [], roles: [], prompt: "A blue sphere moves slowly" },
       { name: "preview-frames", mode: "first_frame", files: ["image.png", "image.png"], roles: ["first_frame", "last_frame"], prompt: "" },
@@ -138,7 +144,7 @@ try {
         const receipt = await client.command("canvas.createGeneration", {
           spec: {
             id: specId, projectId, kind: "video", purpose: "generation", modelConfigId: modelId,
-            prompt: scenario.prompt, parameters: { videoMode: scenario.mode, resolution: "1080P", durationSeconds: 4, aspectRatio: scenario.name.endsWith("frames") ? "9:16" : "16:9", generateAudio: true },
+            prompt: scenario.prompt, parameters: { videoMode: scenario.mode, resolution: scenario.name === "preview-frames" ? "auto" : "1080P", durationSeconds: 4, aspectRatio: scenario.name.endsWith("frames") ? "9:16" : "16:9", generateAudio: true },
           },
           item: { id: itemId, projectId, kind: "video", position: { x: 450, y: 80 }, binding: { role: "generation", objectRef: { id: specId } } },
           references: scenario.roles.map((role, index) => ({ id: crypto.randomUUID(), projectId, targetSpecId: specId,
@@ -152,7 +158,6 @@ try {
       await page.locator(`.react-flow__node[data-id="${created.itemId}"]`).click();
       await page.getByRole("button", { name: text.settingsButton, exact: true }).click();
       const draft = scenario.name === "preview-frames";
-      if (draft) await page.getByRole("button", { name: en ? "Resolution 480P" : "分辨率 480P", exact: true }).click();
       if (isPreview) {
         assert.equal(await page.getByLabel(text.audio, { exact: true }).count(), 0);
       } else {
@@ -162,6 +167,11 @@ try {
       if (scenario.name.endsWith("frames"))
         await page.screenshot({ path: join(output, `parameters-${locale}.png`), fullPage: true });
       await page.getByRole("button", { name: text.settingsClose, exact: true }).click();
+      if (isPreview) {
+        const note = page.locator(".cw-composer-provider-note");
+        await page.screenshot({ path: join(output, `${scenario.name}-estimate-${locale}.png`) });
+        assert.match(await note.innerText(), draft ? /\$0\.20/ : /\$0\.79/);
+      }
       await page.getByRole("button", { name: draft ? (en ? "Generate draft" : "生成样片") : text.generate, exact: true }).click();
       if (scenario.name === "unsupported") {
         await page.getByText(text.error, { exact: false }).first().waitFor();
@@ -200,6 +210,7 @@ try {
       assert.deepEqual((await snapshot()).jobs, result.jobs);
       assert.equal((await call("/api/magi2-test-health")).calls.filter((request) => request.key === job.id).length, 1);
       if (draft) {
+        assert.equal(job.inputSnapshot.spec.parameters.resolution, "auto");
         assert.equal(sent.payload.resolution, "480p");
         assert.equal(result.assets.find((asset) => asset.id === job.asset.assetId).metadata.height, 480);
         const finalize = en ? "Generate 1080p final" : "生成 1080p 正片";

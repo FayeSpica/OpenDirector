@@ -252,6 +252,14 @@ test("only 480p RunningHub drafts expose a 14-day deadline based on remote succe
     inputSnapshot: { ...active.inputSnapshot, model: { ...active.inputSnapshot.model,
       protocol: "higgsfield_open" as const, modelId: "kling-video/v4.5-preview" } },
   };
+  const official = {
+    ...draft, klingDraftOutput: { id: "output", expiresAt: 1796781696000 },
+    inputSnapshot: { ...draft.inputSnapshot, model: { ...draft.inputSnapshot.model,
+      protocol: "kling_video" as const, modelId: "kling-4.5-preview" } },
+  };
+  assert.equal(eligibility(official), 1796781696000);
+  assert.equal(eligibility({ ...official, klingDraftOutput: undefined }), undefined);
+  assert.equal(eligibility({ ...official, status: "failed" }), undefined);
   assert.equal(eligibility(draft), undefined);
   assert.equal(creationJobs({ ...snapshot, jobs: [draft] })[0]!.serviceTask?.draftState, "available");
   for (const [status, expected] of [

@@ -32,7 +32,7 @@ from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.media.image_presets import preset_prompt
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.providers.minimax_speech import is_minimax_speech
-from opendirector.domain.providers import higgsfield
+from opendirector.domain.providers import higgsfield, kling_models
 from opendirector.domain.providers.runninghub_models import runninghub_parameters
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import duration_matches
@@ -249,8 +249,10 @@ class CreationGeneration(GenerationRuntime):
             return {**runninghub_parameters(config, intent, has_images),
                     'watermark': not self.settings.get()['removeWatermark'], 'connectionId': draft_connection(config)}
         if spec.kind == 'video' and config['protocol'] == 'kling_video':
-            from opendirector.domain.providers.kling_models import kling_parameters
-            return kling_parameters(config, intent, any(records[key]['kind'] == 'image' for key in node['referenceIds']))
+            params = kling_models.kling_parameters(config, intent, any(records[key]['kind'] == 'image' for key in node['referenceIds']))
+            if params['resolution'] == '480P':
+                params['connectionId'] = draft_connection(config)
+            return params
         if spec.kind == 'text':
             params.update(thinking=intent['thinking'], max_tokens=intent['maxTokens'])
         if spec.kind == 'image':
@@ -769,6 +771,9 @@ class CreationGeneration(GenerationRuntime):
             if existing.status in {'queued', 'running', 'succeeded'} or existing.recovery != 'retry':
                 raise ContractError('draft_final_exists', '此样片已有转正任务，请查看生成历史或恢复原任务。', existing.id)
         runninghub = draft.inputSnapshot.model.protocol == 'runninghub'
+        official = draft.inputSnapshot.model.protocol == 'kling_video'
+        if official and now.timestamp() * 1000 >= draft.klingDraftOutput.expiresAt:
+            raise ContractError('draft_expired', '样片已过期，已保存的视频仍可使用。', draft.id)
         if runninghub and not timedelta() <= now - draft.runningHubSucceededAt < timedelta(days=14):
             raise ContractError('runninghub_expired', '样片转正仅在生成成功后的 14 天内有效。', draft.id)
         model = draft.inputSnapshot.model
@@ -778,6 +783,8 @@ class CreationGeneration(GenerationRuntime):
             config = None
         if (not config or config['protocol'] != model.protocol or config['modelId'] != model.modelId
                 or config['url'] != model.url or not draft_connection_matches(config, draft)):
+            if official:
+                raise ContractError('kling_draft_account', '请恢复生成样片时的可灵开放平台连接和 API Key。', draft.id)
             if not runninghub:
                 raise ContractError('higgsfield_draft_account', '请恢复生成样片时的 Higgsfield Open 连接和 API Key ID。', draft.id)
             raise ContractError('runninghub_account', '请恢复生成样片时的 RunningHub 服务和 API Key。', draft.id)
@@ -786,7 +793,9 @@ class CreationGeneration(GenerationRuntime):
         final_spec = spec.model_copy(update={'parameters': spec.parameters.model_copy(update={'resolution': '1080P'})})
         inputs = draft.inputSnapshot.model_copy(update={'spec': final_spec, 'sourceDraftJobId': draft.id})
         parameters = {**draft.adapterParameters, 'sourceTaskId': draft.externalTaskId, 'resolution': '1080P'}
-        if runninghub:
+        if official:
+            parameters.update(operation='draft-to-video', route=kling_models.DRAFT_ROUTE, draftId=draft.klingDraftOutput.id)
+        elif runninghub:
             parameters.update(operation='draft', watermark=not self.settings.get()['removeWatermark'])
         else:
             parameters.update(operation='finalize-draft', draft=False)
@@ -963,7 +972,7 @@ class CreationGeneration(GenerationRuntime):
         initial = _INPUTS.get()
         if submitting and job.cancelRequested and not (initial and initial.cancelRequested):
             raise SubmissionCancelled(job.phase)
-        changes = {key: task[key] for key in ('status', 'phase', 'recovery', 'resumeAllowed', 'externalTaskId', 'runningHubSucceededAt', 'providerRequestId', 'errorDetails', 'technicalCheck') if key in task}
+        changes = {key: task[key] for key in ('status', 'phase', 'recovery', 'resumeAllowed', 'externalTaskId', 'klingDraftOutput', 'runningHubSucceededAt', 'providerRequestId', 'errorDetails', 'technicalCheck') if key in task}
         changes['adopted'] = task.get('adopted', job.adopted)
         if changes['status'] == 'cancelled' and job.cancelRequested:
             changes['remoteCancellation'] = ('unknown' if task.get('errorDetails') else 'requested') if task.get('externalTaskId') else 'not_requested'
@@ -1174,6 +1183,8 @@ class CreationGeneration(GenerationRuntime):
                 config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 valid = (config['url'], config['modelId'], config['protocol'], config.get('videoAdapter', 'auto')) == (task['baseURL'], task['model'], task['protocol'], job.inputSnapshot.model.videoAdapter)
                 if valid and (config['protocol'] == 'runninghub' or
+                              (config['protocol'] == 'kling_video' and job.inputSnapshot.model.modelId == kling_models.PREVIEW
+                               and (job.inputSnapshot.sourceDraftJobId or job.execution.resolution == '480P')) or
                               (config['protocol'] == 'higgsfield_open' and
                                (job.inputSnapshot.sourceDraftJobId or job.adapterParameters.get('draft')))):
                     valid = draft_connection_matches(config, job)

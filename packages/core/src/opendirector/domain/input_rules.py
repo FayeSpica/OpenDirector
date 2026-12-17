@@ -11,7 +11,7 @@ from .providers.minimax_speech import MINIMAX_SPEECH_MODELS, MINIMAX_SPEECH_TEXT
 from .projects import ProjectError
 from .providers.higgsfield import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, PROFILE, RATIOS, validate_model
 from .providers import higgsfield, opendev_magi, runninghub_models
-from .providers.kling_models import KLING_MODELS, KLING_RATIOS, kling_capabilities
+from .providers.kling_models import KLING_MODELS, KLING_RATIOS, PREVIEW, PREVIEW_RATIOS, kling_capabilities
 from .providers.bigmodel_image import is_bigmodel_image
 from .providers.zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_SPEECH_CHARACTERS, is_zhipu_speech
 
@@ -146,6 +146,9 @@ def _adapter_rules(config):
                      imageBytes=30 * 1024 * 1024, requestBytes=64 * 1024 * 1024,
                      videoModes=['first_frame', 'reference'], frameRoles=list(KLING_MODELS[model]['frameRoles']),
                      aspectRatios=list(KLING_RATIOS))
+        if model == PREVIEW:
+            rules.update(maxImages=2, videoModes=['first_frame'], aspectRatios=list(PREVIEW_RATIOS),
+                         maxPromptCharacters=52000, generateAudioOptions=[True], requestBytes=82 * 1024 * 1024)
         return rules
     if kind == 'video' and config.get('protocol') == 'minimax_video_v2':
         rules.update(profile='minimax-h3-official', allowedKinds=['text', 'image', 'video', 'audio'],

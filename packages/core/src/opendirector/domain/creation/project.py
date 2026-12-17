@@ -174,7 +174,11 @@ class ProjectSnapshot(Contract):
                 if (not draft or not is_kling_draft(draft) or draft.inputSnapshot.spec.id != spec.id
                         or job.execution.kind != 'video'
                         or draft.inputSnapshot.model != job.inputSnapshot.model or job.execution.resolution != '1080P'
-                        or job.adapterParameters.get('operation') != ('draft' if draft.inputSnapshot.model.protocol == 'runninghub' else 'finalize-draft')
+                        or job.adapterParameters.get('operation') != {
+                            'runninghub': 'draft', 'kling_video': 'draft-to-video', 'higgsfield_open': 'finalize-draft'
+                        }[draft.inputSnapshot.model.protocol]
+                        or (draft.inputSnapshot.model.protocol == 'kling_video'
+                            and job.adapterParameters.get('draftId') != draft.klingDraftOutput.id)
                         or draft.externalTaskId != job.adapterParameters.get('sourceTaskId')):
                     raise ValueError('Final video must identify its original Kling draft')
             for ref in job.inputSnapshot.references:
