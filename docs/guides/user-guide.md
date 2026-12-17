@@ -131,6 +131,8 @@ to the same generation's version history. [HappyWan API reference](https://docs.
 
 In Beijing, Prime defaults to 1080P. Choose 4K in Generation settings to enable HDR. The output is an MP4 with 10-bit HEVC video. For text input, 16:9 selects UHD and 17:9 selects DCI. Frame-guided generation cannot request these two 4K formats. Editing and extension follow the source aspect ratio.
 
+![Search for happywan in the video model picker and select happywan-prime](assets/happywan-en-US.png)
+
 ## Make your first short film
 
 Start by generating and exporting a single shot, then expand to more clips.
