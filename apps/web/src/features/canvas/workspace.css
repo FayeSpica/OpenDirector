@@ -2079,3 +2079,18 @@ html[data-desktop-chrome] .cw-rail {
 .cw-project-search input::-webkit-search-cancel-button { display: none; }
 .cw-project-search button { display: grid; place-items: center; padding: 3px; border: 0; background: transparent; color: var(--settings-muted); cursor: pointer; }
 .cw-project-search input::placeholder { color: var(--settings-muted); }
+
+.cw-linked-video {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+  background: #151619;
+  color: #eee;
+  font-size: 13px;
+  text-align: center;
+}
+.cw-linked-video video { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
+.cw-linked-video [role=status] { padding: 6px; }
+.cw-linked-video button { margin-inline-start: 8px; color: inherit; border: 1px solid #777; border-radius: 5px; padding: 3px 6px; }

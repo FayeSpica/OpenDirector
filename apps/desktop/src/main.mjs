@@ -1,3 +1,4 @@
+import { linkedVideos } from './linked-video.mjs';
 import { z } from 'zod';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, powerMonitor, protocol, session, shell, nativeTheme } from 'electron';
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -227,8 +228,21 @@ async function start() {
     callback(renderer && (permission === 'fullscreen' ?
       ownedURL(details.requestingUrl) : permissionGranted(permission, details.requestingUrl)));
   });
+  const videos = linkedVideos(join(app.getPath('userData'), 'linked-videos'), async () => {
+    const result = await dialog.showOpenDialog(window, {
+      properties: ['openFile'], filters: [{ name: 'MP4', extensions: ['mp4'] }],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+  ipcMain.handle('video:pick', (event, project, previous) =>
+    trusted(event) ? videos.pick(project, previous) : 'failed');
+  ipcMain.handle('video:preview', (event, ref) => trusted(event) ? videos.preview(ref) : 'offline');
+  ipcMain.handle('video:check', (event, url) => trusted(event) ? videos.check(url) : 'offline');
+  ipcMain.on('video:release', (event, url) => { if (trusted(event)) videos.release(url); });
   let projectSubscription;
-  ownedSession.protocol.handle('opendirector', request => proxyRequest(request, host, async (url, options) => {
+  ownedSession.protocol.handle('opendirector', request =>
+    ownedURL(request.url) && new URL(request.url).pathname.startsWith('/linked-video/')
+      ? videos.serve(request) : proxyRequest(request, host, async (url, options) => {
     const pathname = new URL(url).pathname;
     if (options.method === 'GET' && /^\/api\/creation\/projects\/[^/]+\/subscribe$/.test(pathname)) {
       // Chromium can leave the upstream stream open after the renderer switches projects.
@@ -269,6 +283,7 @@ async function start() {
     const target = new URL(url);
     return ownedURL(url) && target.pathname === '/' && target.searchParams.has('traceProject');
   };
+  window.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => { if (main && !inPlace) videos.clear(); });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (traceURL(url)) {
       const trace = new BrowserWindow({

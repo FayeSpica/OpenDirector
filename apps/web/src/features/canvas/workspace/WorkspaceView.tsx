@@ -269,6 +269,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     onWorkspaceKey,
     openEditor,
     openFilePicker,
+    linkVideo,
+    importExternalFiles,
     openNodeAction,
     pageVisible,
     panel,
@@ -911,7 +913,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         if (event.dataTransfer.files.length) {
           event.preventDefault();
           uploadTarget.current = null;
-          void importFiles(
+          void importExternalFiles(
             [...event.dataTransfer.files],
             flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
           );
@@ -1521,6 +1523,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           libraryOpen={libraryOpen}
           onCreate={(kind) => addNode(kind)}
           onAssets={() => setLibraryOpen(true)}
+          onLink={linkVideo ? () => void linkVideo() : undefined}
           onUpload={() => openFilePicker()}
         />
         {!doc.nodes.length && ready && (
@@ -2401,6 +2404,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             setAssistantOpen(false);
             setLibraryOpen(true);
           }}
+          onLink={linkVideo ? () => void linkVideo(menu.world) : undefined}
           onUpload={() => openFilePicker()}
           onImportUrl={readOnly ? undefined : () => setLinkImportPoint(menu.world)}
           onPaste={() => void paste(menu.world)}
@@ -2537,6 +2541,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               }
               onCreate={(kind) => addNode(kind, menu.world)}
               onAssets={() => setLibraryOpen(true)}
+              onLink={linkVideo ? () => void linkVideo(menu.world) : undefined}
               onUpload={() => openFilePicker()}
             />
           ),
@@ -2609,6 +2614,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   ? t("canvas.workspace.panel.referenceHint")
                   : t("canvas.workspace.panel.assetsHint")}
               </p>
+              {linkVideo && !referenceTarget.current && (
+                <button className="cw-wide-button" onClick={() => void linkVideo()}>
+                  <CanvasIcon name="link" />
+                  {t("canvas.link.pick")}
+                </button>
+              )}
               <button
                 className="cw-wide-button"
                 disabled={readOnly}

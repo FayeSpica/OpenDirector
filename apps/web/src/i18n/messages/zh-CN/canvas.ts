@@ -1,5 +1,18 @@
 /** Canvas shell, node chrome, projects and search. */
 export const canvas = {
+  "canvas.link.desktop": "只读引用视频，请在桌面端打开。",
+  "canvas.link.single": "一次只能引用一个 MP4。批量导入或其他视频格式请明确选择“上传”。",
+  "canvas.link.reselect": "请选择要只读引用的 MP4 原片，不会上传。",
+  "canvas.link.archive": "画布含原位引用视频，请先用上传替换引用，再创建便携归档。",
+  "canvas.link.label": "引用",
+  "canvas.link.pick": "只读引用 MP4（默认）",
+  "canvas.link.check": "正在选择并校验原片，大文件需要较长时间",
+  "canvas.link.failed": "无法读取或播放，请选择可播放的 MP4 视频",
+  "canvas.link.offline": "原片离线，请连接素材盘或重新定位",
+  "canvas.link.changed": "文件已变化，请重新选择内容相同的原片",
+  "canvas.link.relink": "重新定位",
+  "canvas.link.retry": "重试",
+  "canvas.link.preview": "只读引用 · 仅预览",
   "canvas.kind.text": "文本",
   "canvas.kind.image": "图片",
   "canvas.kind.video": "视频",

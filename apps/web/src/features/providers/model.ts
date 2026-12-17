@@ -227,6 +227,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   workshop?: import("../../contracts/generated.ts").CharacterWorkshopData;
   workshopSource?: CanvasResource;
   workshopImages?: CanvasResource[];
+  linkedVideo?: import("../../desktop").LinkedVideo;
   backendAssetId?: string;
   /** Temporary clipboard origin, consumed by the unified save adapter. */
   copiedSourceId?: string;
@@ -842,6 +843,7 @@ function applyCanvasCommand(
         // supply a new layer document or metadata in this same atomic patch.
         base = { ...node.data };
         for (const key of [
+          "linkedVideo",
           "backendAssetId",
           "byteSize",
           "layers",

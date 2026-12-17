@@ -14,6 +14,7 @@ import type {
   CanvasNode,
   CanvasNodeData,
   CanvasNodeKind,
+  Point,
 } from "../../providers/model.ts";
 import { SaveQueue } from "../saveQueue.ts";
 import type { WorkspaceMode } from "../workspaceMode";
@@ -44,6 +45,8 @@ type CanvasReferences = ReturnType<typeof useCanvasReferences>;
  */
 export interface WorkspaceRuntime extends WorkspaceState, WorkspaceSetters {
   doc: CanvasDocument;
+  linkVideo?: (point?: Point, reselect?: boolean) => Promise<void>;
+  importExternalFiles: (files: File[], point?: Point) => void;
   openProjectEditor: (target: ProjectEditorTarget, signal?: AbortSignal) => Promise<void>;
   single: CanvasNode | null;
   composerNode: CanvasNode | undefined;

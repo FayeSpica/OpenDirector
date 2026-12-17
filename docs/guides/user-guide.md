@@ -164,6 +164,14 @@ The first launch creates an untitled canvas. Later launches can restore the most
 
 The canvas saves automatically. Before closing it or switching projects, check that the top-left status reads **Saved locally**. If saving fails, keep the page open and follow the error message.
 
+### Link an MP4 in the desktop app
+
+The desktop app defaults to read-only linking. Choose **Link** or press **⌘O** (macOS) or **Ctrl+O** (Windows/Linux). Dropping or pasting an MP4 also opens the system picker to confirm access. Choose **Upload** explicitly to copy a video into the project. Select one playable MP4 on this computer, an external drive or a mounted NAS. OpenDirector reads the entire file once to verify it. The canvas saves its identity and the desktop keeps the location locally. Reopen on the same computer to play and seek from the original.
+
+If the drive disconnects, reconnect it and choose **Retry**. If the file moved, choose **Relink** and select the identical original. A different video needs a new import. Linked videos support canvas preview only. Use **Upload** for editing, model inputs or export. Replace linked videos with uploaded copies before creating a portable canvas archive.
+
+Keep the entire project folder, including `extensions/linked-media/`. Earlier versions can show linked videos as offline nodes and save changes to node titles and positions. Reopening on the same computer in a version that supports links restores preview when the source is available. Replacing the media or deleting its node in an earlier version changes the binding. The project folder alone does not back up the original video.
+
 ## Generate content and add references
 
 1. Create a text, image, video, or audio node, then click it to open the generation panel.

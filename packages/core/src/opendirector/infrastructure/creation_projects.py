@@ -29,6 +29,7 @@ from opendirector.domain.creation.project import Project, ProjectSnapshot, ViewS
 from opendirector.domain.creation.validation import ContractError, validate_command
 from opendirector.domain.projects import ProjectError, identifier, project_name
 from opendirector.infrastructure import recycle
+from opendirector.infrastructure.linked_videos import LinkedVideoStorage
 from opendirector.infrastructure.execution_scheduler import ExecutionScheduler
 from opendirector.infrastructure.creation_catalog import ProjectCatalog
 from opendirector.infrastructure.creation_commit_log import CommitLog
@@ -50,7 +51,7 @@ __all__ = [
 ]
 
 
-class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
+class CreationProjects(ProjectCatalog, CommitLog, CommitPublication, LinkedVideoStorage):
     """Authoritative repository for project commits and lifecycle storage.
 
     commit() is an internal application-service boundary;

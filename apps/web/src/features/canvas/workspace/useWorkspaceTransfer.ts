@@ -67,7 +67,7 @@ import {
   subjectTargetIdentity,
 } from "../../library/subjectLibraryImport.ts";
 import { subjectWithResource, type SubjectMediaSlot } from "../../library/subjectMedia.ts";
-import { importedNodeIds, uploadPickerPlan, uploadTargetUnchanged } from "./entryPoints.ts";
+import { externalImportMode, importedNodeIds, uploadPickerPlan, uploadTargetUnchanged } from "./entryPoints.ts";
 import { importLinkedVideo } from "./linkImport.ts";
 
 import { assertUpload } from "../../library/uploadPolicy.ts";
@@ -809,6 +809,31 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       notify(errorMessage(error));
     }
   };
+  const videos = window.opendirectorDesktop?.videos;
+  const linkVideo = videos && ready && !readOnly ? async (point = center(), reselect = false) => {
+    const destination = pasteDestination();
+    const project = destination.id;
+    notify(t(reselect ? "canvas.link.reselect" : "canvas.link.check"));
+    try {
+      const link = await videos.pick(project);
+      if (!link || !canPasteInto(destination)) return;
+      if (typeof link === "string") return notify(t("canvas.link.failed"));
+      const node = createNode("video", { x: point.x - 270, y: point.y - 150 }, {
+        title: link.name, linkedVideo: link, backendAssetId: link.assetId,
+        mediaRole: "asset", mimeType: "video/mp4", byteSize: link.size,
+      });
+      await commitCanvasCommand({ type: "add-nodes", nodes: [node] }, t("canvas.workspace.error.importUnsaved"));
+      if (canPasteInto(destination)) setSelected([node.id]);
+    } catch (error) { notify(errorMessage(error)); }
+  } : undefined;
+
+  function importExternalFiles(files: File[], point?: Point) {
+    const mode = externalImportMode(files, Boolean(videos));
+    if (mode === "upload") return importFiles(files, point);
+    if (mode === "choose") return notify(t("canvas.link.single"));
+    return linkVideo?.(point, true);
+  }
+
   const openFilePicker = (
     id: string | null = null,
     subjectSlot?: SubjectMediaSlot,
@@ -1073,7 +1098,7 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
       pasteOffset.current = { id: "", count: 0 };
       uploadTarget.current = null;
       referenceTarget.current = null;
-      void importFiles(files, point);
+      void importExternalFiles(files, point);
     };
     if (snapshot.files.length) {
       importPastedFiles(snapshot.files);
@@ -1188,6 +1213,8 @@ export function useWorkspaceTransfer(rt: WorkspaceRuntime, readOnly: boolean) {
   rt.exportDocument = exportDocument;
   rt.importDocument = importDocument;
   rt.importCanvasArchive = importCanvasArchive;
+  rt.linkVideo = linkVideo;
+  rt.importExternalFiles = importExternalFiles;
   rt.openFilePicker = openFilePicker;
   rt.importFiles = importFiles;
   rt.importUrl = importUrl;

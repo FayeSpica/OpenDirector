@@ -169,6 +169,8 @@ export async function buildCanvasArchive(
   document: CanvasDocument,
   options: CanvasArchiveOptions = {},
 ): Promise<CanvasArchive> {
+  if ([...document.nodes, ...(document.hiddenNodes ?? [])].some(node => node.data.linkedVideo))
+    throw new Error(tNow("canvas.link.archive"));
   const read = options.read ?? readMedia;
   const copy = structuredClone(document);
   const paths = new Map<string, Promise<string>>();

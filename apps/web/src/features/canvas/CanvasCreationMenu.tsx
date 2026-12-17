@@ -43,6 +43,7 @@ function menuKeys(event: KeyboardEvent<HTMLDivElement>) {
 type CreationActions = {
   onCreate: (kind: CanvasNodeKind) => void;
   onAssets: () => void;
+  onLink?: () => void;
   onUpload: () => void;
   onImportUrl?: () => void;
 };
@@ -50,6 +51,7 @@ type CreationActions = {
 export function CreationMenuContent({
   onCreate,
   onAssets,
+  onLink,
   onUpload,
   onImportUrl,
   allowedKinds,
@@ -100,6 +102,10 @@ export function CreationMenuContent({
             <CanvasIcon name="rail-folder" size={18} />
             <span>{t("canvas.menu.addFromAssets")}</span>
           </button>
+          {onLink && <button role="menuitem" onClick={onLink}>
+            <CanvasIcon name="link" size={18} />
+            <span>{t("canvas.link.pick")}</span>
+          </button>}
           <button role="menuitem" onClick={onUpload}>
             <CanvasIcon name="rail-upload" size={18} />
             <span>{t("canvas.menu.localUpload")}</span>
@@ -224,6 +230,7 @@ export function CanvasCreationMenu({
   const creationActions = {
     onCreate: (kind: CanvasNodeKind) => run(() => actions.onCreate(kind)),
     onAssets: () => run(actions.onAssets),
+    onLink: actions.onLink && (() => run(actions.onLink!)),
     onUpload: () => run(actions.onUpload),
     onImportUrl: actions.onImportUrl
       ? () => run(actions.onImportUrl!)

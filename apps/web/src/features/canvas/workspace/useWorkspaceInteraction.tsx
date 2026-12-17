@@ -1012,7 +1012,10 @@ export function useWorkspaceInteraction(
       if (action.ungroup) ungroup();
       else group();
     } else if (action.type === "save") void persist(doc);
-    else if (action.type === "import") openFilePicker();
+    else if (action.type === "import") {
+      if (window.opendirectorDesktop?.videos) void rt.linkVideo?.();
+      else openFilePicker();
+    }
     else if (action.type === "delete") removeSelected();
     else if (action.type === "fit") fit(action.selection);
     else if (action.type === "add-text") addNode("text");

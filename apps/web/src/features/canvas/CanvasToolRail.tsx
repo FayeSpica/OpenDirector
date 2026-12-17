@@ -13,12 +13,14 @@ export function CanvasToolRail({
   libraryOpen,
   onCreate,
   onAssets,
+  onLink,
   onUpload,
 }: {
   readOnly: boolean;
   libraryOpen: boolean;
   onCreate: (kind: CanvasNodeKind) => void;
   onAssets: () => void;
+  onLink?: () => void;
   onUpload: () => void;
 }) {
   const t = useT();
@@ -90,14 +92,24 @@ export function CanvasToolRail({
         <CanvasIcon name="rail-folder" size={18} />
         <span className="cw-rail-label">{t("canvas.rail.assets")}</span>
       </button>
+      {onLink && (
+        <button type="button" className="cw-rail-button"
+          aria-label={t("canvas.link.pick")} title={t("canvas.link.pick")}
+          aria-keyshortcuts={shortcutAriaKeys("upload")} disabled={readOnly}
+          tabIndex={tabStop === nodeTools.length + 1 ? 0 : -1}
+          onFocus={() => setTabStop(nodeTools.length + 1)} onClick={onLink}>
+          <CanvasIcon name="link" size={18} />
+          <span className="cw-rail-label">{t("canvas.link.label")}</span>
+        </button>
+      )}
       <button
         type="button"
         className="cw-rail-button"
         aria-label={t("canvas.rail.uploadLocal")}
-        aria-keyshortcuts={shortcutAriaKeys("upload")}
+        aria-keyshortcuts={onLink ? undefined : shortcutAriaKeys("upload")}
         disabled={readOnly}
-        tabIndex={tabStop === nodeTools.length + 1 ? 0 : -1}
-        onFocus={() => setTabStop(nodeTools.length + 1)}
+        tabIndex={tabStop === nodeTools.length + (onLink ? 2 : 1) ? 0 : -1}
+        onFocus={() => setTabStop(nodeTools.length + (onLink ? 2 : 1))}
         onClick={onUpload}
       >
         <CanvasIcon name="rail-upload" size={18} />

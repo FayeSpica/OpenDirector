@@ -1,3 +1,4 @@
+import { classifyImportFile } from "../../media-tools/editorMedia.ts";
 import type { SubjectMediaSlot } from "../../library/subjectMedia.ts";
 import type { CanvasNode } from "../../providers/model.ts";
 import { sameNodeData } from "../dataBoundary.ts";
@@ -84,4 +85,12 @@ export function generationPrepareBlock(input: {
   if (input.locked) return "locked";
   if (input.alreadyRunning) return "running";
   return null;
+}
+
+export function externalImportMode(files: readonly Pick<File, "name" | "type">[], desktop: boolean) {
+  if (!desktop) return "upload";
+  const mp4 = (file: Pick<File, "name">) => /\.mp4$/i.test(file.name);
+  if (files.length === 1 && mp4(files[0])) return "link";
+  if (files.some(file => mp4(file) || classifyImportFile(file).kind === "video")) return "choose";
+  return "upload";
 }

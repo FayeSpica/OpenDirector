@@ -36,6 +36,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.application.prompt_optimization import PromptOptimizationInput
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.infrastructure.creation_projects import CreationProjects
+from opendirector.infrastructure.linked_videos import LinkedVideo
 from opendirector.ports.execution import live_snapshot
 from opendirector.media.fonts import MAX_FONT_BYTES, inspect_font
 from opendirector.media.system_fonts import list_local_system_fonts
@@ -239,6 +240,7 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                 editing['view'] = view.model_dump(mode='json') if view is not None else None
             encoded = dict(
                 snapshot=snapshot.model_dump(mode='json'),
+                linkedVideoIds=projects.linked_video_ids(snapshot, resolved[0] if resolved else None),
                 edges=jsonable_encoder(edges),
                 referenceChecksDeferred=defer_checks,
                 texts=texts,
@@ -367,7 +369,15 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
 
     @router.get('/projects/{project_id}/canvas')
     def projection(project_id: UUID):
-        return canvas.projection(project_id)
+        result = canvas.projection(project_id)
+        return {**result, 'linkedVideoIds': projects.linked_video_ids(result['snapshot'])}
+
+    @router.put('/projects/{project_id}/linked-videos/{asset_id}')
+    def stage_link(project_id: UUID, asset_id: UUID, value: LinkedVideo, x_opendirector_session: UUID = Header()):
+        if value.assetId != asset_id:
+            raise ProjectError('素材标识不一致。', 400, code='invalid_input')
+        projects.stage_linked_video(project_id, value, str(x_opendirector_session))
+        return {'assetId': asset_id}
 
     @router.post('/projects/{project_id}/queries')
     async def query(project_id: UUID, value: CreationQuery, request: Request):

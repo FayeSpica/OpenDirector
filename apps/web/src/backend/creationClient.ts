@@ -114,6 +114,7 @@ export class CreationClient {
     promise: Promise<{ commandId: string; state: "applied" | "undone"; source?: ProjectEvent["source"] }[]>;
   };
   private pendingRefresh = new Map<boolean, Promise<ProjectSnapshot>>();
+  linkedVideoIds = new Set<string>();
   private listeners = new Set<(snapshot: ProjectSnapshot) => void>();
   private workshopReceipts = new Map<string, CharacterWorkshopDocument>();
   private subscription: AbortController | undefined;
@@ -223,6 +224,7 @@ export class CreationClient {
       | {
           snapshot: ProjectSnapshot;
           edges: ReferenceEdgeEvidence[];
+          linkedVideoIds?: string[];
           referenceChecksDeferred?: boolean;
           texts?: Record<string, string>;
           textsDeferred?: boolean;
@@ -236,6 +238,7 @@ export class CreationClient {
           | {
               snapshot: ProjectSnapshot;
               edges: ReferenceEdgeEvidence[];
+              linkedVideoIds?: string[];
               referenceChecksDeferred?: boolean;
               texts?: Record<string, string>;
           textsDeferred?: boolean;
@@ -276,6 +279,7 @@ export class CreationClient {
           void this.view().catch(() => {});
         }
         this.deferredTexts = canvas?.textsDeferred ? { cursor: canvas.snapshot.eventCursor } : undefined;
+        this.linkedVideoIds = new Set(canvas?.linkedVideoIds);
         this.install(canvas ? canvas.snapshot : (opened as ProjectSnapshot));
         break;
       } catch (error) {
@@ -386,6 +390,11 @@ export class CreationClient {
     if (!current || document.revision > current.revision)
       this.workshopReceipts.set(document.id, document);
   }
+  async stageLinkedVideo(link: import("../desktop").LinkedVideo) {
+    const { assetId, projectId, fingerprint, size } = link;
+    await storageRequest(`${creationPath(this.id)}/linked-videos/${assetId}`,
+      json("PUT", { projectId, assetId, fingerprint, size }));
+  }
   async refresh(minimumCursor?: number, deferReferenceChecks = false): Promise<ProjectSnapshot> {
     if (minimumCursor !== undefined && this.snapshot?.eventCursor >= minimumCursor)
       return this.snapshot;
@@ -407,6 +416,10 @@ export class CreationClient {
   private async readSnapshotForVersion() {
     const snapshot = await storageRequest<ProjectSnapshot>(creationPath(this.id));
     if (!this.snapshot || snapshot.eventCursor > this.snapshot.eventCursor) {
+      const known = new Set(this.snapshot?.assets.map(asset => asset.id));
+      if (snapshot.assets.some(asset => asset.kind === "video" &&
+          asset.provenance.source === "manual" && !known.has(asset.id)))
+        return this.readProjection();
       const previous = this.snapshot && referenceKeys(this.snapshot);
       this.referenceStates = new Map([...referenceKeys(snapshot)].map(([id, key]) => [
         id, previous?.get(id) === key ? this.referenceStates.get(id) ?? "unknown" : "unknown",
@@ -420,6 +433,7 @@ export class CreationClient {
     const projection = await storageRequest<{
       snapshot: ProjectSnapshot;
       edges: ReferenceEdgeEvidence[];
+      linkedVideoIds?: string[];
     }>(`${creationPath(this.id)}/canvas`);
     if (
       !this.snapshot ||
@@ -428,6 +442,7 @@ export class CreationClient {
       this.referenceStates = new Map(
         projection.edges.map((edge) => [edge.referenceId, edge.state]),
       );
+      this.linkedVideoIds = new Set(projection.linkedVideoIds);
       this.install(projection.snapshot);
     }
     return this.snapshot;

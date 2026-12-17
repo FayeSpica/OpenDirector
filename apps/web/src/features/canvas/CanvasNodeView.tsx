@@ -14,6 +14,7 @@ import { AssetMediaActive, useAssetMedia, useInViewport } from "../library/useAs
 import { TooltipButton } from "./TooltipButton";
 import { GeneratingOverlay } from "./GeneratingOverlay";
 import { TimelinePendingVideo } from "../timeline/TimelineOutput";
+import { LinkedVideoCard } from "./LinkedVideoCard";
 import { CanvasVideoPreview } from "./CanvasMediaPreview";
 import { parseAssetSource } from "../../backend/assetSource.ts";
 import { MotionCardPreview } from "../motion/MotionCardPreview";
@@ -91,7 +92,7 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
           ? !data.subject?.main?.src
           : kind === "character_workshop"
             ? !data.workshopSource?.src
-            : !hasAsset && !mediaPending && !data.text
+            : !data.linkedVideo && !hasAsset && !mediaPending && !data.text
       }
       busy={Boolean(activity)}
     >
@@ -100,7 +101,9 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
         className="cw-node-viewport-probe"
         aria-hidden="true"
       />
-      {kind === "group" ? (
+      {kind === "video" && data.linkedVideo ? (
+        <LinkedVideoCard link={data.linkedVideo} active={mediaEnabled} locked={locked} />
+      ) : kind === "group" ? (
         <div className="cw-group-interior" />
       ) : kind === "subject" ? (
         <SubjectNodeCard id={id} data={data} actions={actions} />

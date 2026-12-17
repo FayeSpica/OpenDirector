@@ -1,5 +1,19 @@
 /** Desktop lifecycle signals; business commands stay on the shared API. */
+export interface LinkedVideo {
+  projectId: string;
+  assetId: string;
+  name: string;
+  size: number;
+  fingerprint: string;
+}
+
 export interface DesktopBridge {
+  videos?: {
+    pick(project: string, previous?: LinkedVideo): Promise<LinkedVideo | "failed" | "changed" | null>;
+    preview(ref: LinkedVideo): Promise<string>;
+    check(url: string): Promise<"ready" | "offline" | "changed">;
+    release(url: string): void;
+  };
   videoPlayback?(project: string, asset: string, revision: number): Promise<string | undefined>;
   registerSession(id: string): void;
   setLocale(locale: "zh-CN" | "en-US"): void;

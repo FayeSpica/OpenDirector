@@ -149,7 +149,7 @@ export function helpShortcutRows(
           (id) => [id, SHORTCUT_LABELS[id]] as [ShortcutId, MessageKey],
         )
       : []),
-    ["upload", "canvas.rail.upload"],
+    ["upload", globalThis.window?.opendirectorDesktop?.videos ? "canvas.link.pick" : "canvas.rail.upload"],
     ["undo", "canvas.workspace.toolbar.undo"],
     ["redo", "canvas.workspace.toolbar.redo"],
     ["select-all", "canvas.workspace.help.selectAll"],

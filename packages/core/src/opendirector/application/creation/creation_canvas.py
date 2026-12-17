@@ -11,7 +11,7 @@ from pydantic_core import to_jsonable_python
 
 from opendirector.application.library.creation_assets import CreationAssets
 
-from opendirector.domain.creation.assets import AssetRef
+from opendirector.domain.creation.assets import Asset, AssetRef, AssetProvenance, MediaMetadata
 from opendirector.domain.creation.base import CanvasItemVersion, ObjectVersion, Point
 from opendirector.domain.creation.commands import CanvasShow, EditorWrite, Query, SpecWrite
 from opendirector.domain.creation.generation import FollowingSource, ResolvedReference
@@ -711,7 +711,18 @@ class CreationCanvas:
                     parent_id = parent['parentId']
             else:
                 if obj['binding']['role'] == 'material':
-                    asset = self._get(data, 'asset', obj['binding']['objectRef']['assetId'])
+                    ref = payload.item.binding.objectRef
+                    asset = next((a for a in data['assets'] if str(a['id']) == str(ref.assetId)), None)
+                    if asset is None and ref.kind == 'video' and ref.revision == 1:
+                        link = self.projects.linked_video(payload.item.projectId, ref.assetId)
+                        if link and link.fingerprint == ref.fingerprint and payload.item.title:
+                            asset = Asset(id=ref.assetId, projectId=payload.item.projectId, kind='video',
+                                name=payload.item.title, fingerprint=ref.fingerprint, path=f'assets/{ref.assetId}',
+                                metadata=MediaMetadata(size=link.size, mimeType='video/mp4'),
+                                provenance=AssetProvenance(source='manual')).model_dump(mode='json')
+                            data['assets'].append(asset)
+                    if asset is None:
+                        raise ContractError('missing_object', '业务对象不存在。', ref.assetId)
                     if not ({'width', 'height'} & payload.item.model_fields_set):
                         metadata = asset.get('metadata') or {}
                         obj['width'], obj['height'] = media_card_size(obj['kind'], metadata.get('width'),

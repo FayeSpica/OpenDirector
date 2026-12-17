@@ -749,7 +749,10 @@ export class CreationProjection {
             } else {
               if (asset.kind === "text")
                 node.data.text = await this.client.textContent(asset.id);
-              else node.data.src = assetSource(snapshot.project.id, asset.id);
+              else if (this.client.linkedVideoIds.has(asset.id)) {
+                node.data.linkedVideo = { projectId: snapshot.project.id, assetId: asset.id,
+                  name: asset.name, size: asset.metadata.size, fingerprint: asset.fingerprint };
+              } else node.data.src = assetSource(snapshot.project.id, asset.id);
               node.data.assetState = this.client.mediaUnavailable(asset.id) ? "missing" : "ready";
             }
           } catch {
@@ -1728,7 +1731,14 @@ export class CreationProjection {
       const isMedia = ["text", "image", "video", "audio", "file"].includes(
         node.type,
       );
+      const link = node.type === "video" && !node.data.src ? node.data.linkedVideo : undefined;
       if (isMedia) {
+        if (!item && link) {
+          if (link.projectId !== this.client.id) throw new Error(tNow("canvas.link.offline"));
+          if (!basis.assets.some(a => a.id === link.assetId)) await this.client.stageLinkedVideo(link);
+          binding = { role: "material", objectRef: { assetId: link.assetId,
+            revision: 1, kind: "video", fingerprint: link.fingerprint } };
+        }
         const materialChanged =
           node.type === "text"
             ? node.data.text !== undefined &&
