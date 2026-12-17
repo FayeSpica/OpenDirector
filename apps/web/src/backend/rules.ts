@@ -545,15 +545,22 @@ export function backendDurations(config: ModelConfig | undefined): number[] {
   ].sort((a, b) => a - b);
 }
 
+export function happywan4K(settings: { resolution?: string }, config?: ModelConfig) {
+  return config?.protocol === "happywan_video" && config.modelId === "happywan-prime" &&
+    (settings.resolution === "auto" ? config.inputRules.videoCapabilities?.defaultResolution : settings.resolution) === "4K";
+}
+
 export function backendAspectRatios(
-  settings: Pick<GenerationSettings, "mode" | "videoMode">,
+  settings: Pick<GenerationSettings, "mode" | "videoMode"> & Partial<Pick<GenerationSettings, "resolution">>,
   config?: ModelConfig,
 ): string[] {
   return aspectRatioChoices({
     kind: settings.mode,
     videoMode: settings.videoMode,
     modelId: config?.modelId,
-    publishedRatios: config?.inputRules.aspectRatios ?? null,
+    publishedRatios: config?.inputRules.aspectRatios?.filter(
+      (ratio) => ratio !== "17:9" || config.protocol !== "happywan_video" || happywan4K(settings, config),
+    ) ?? null,
     protocol: config?.protocol ?? null,
     dimensioned: Boolean(
       config?.inputRules.videoCapabilities?.outputs.some(
@@ -679,6 +686,12 @@ export function serviceVideoSettings(
           ? preferred
           : "auto";
   }
+  const fourK = happywan4K(next, config);
+  if (!fourK) next.dynamicRange = undefined;
+  if (fourK) next.videoOutputFormat = undefined;
+  if (fourK && next.videoMode === "first-last" && ["16:9", "17:9"].includes(next.aspectRatio) &&
+      (next.firstFrameNodeId || next.lastFrameNodeId || incoming.some((node) => node.data.kind === "image")))
+    next.aspectRatio = "auto";
   return next;
 }
 

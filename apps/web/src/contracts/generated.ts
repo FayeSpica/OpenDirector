@@ -2143,6 +2143,7 @@ export interface VideoParametersInput extends ContractInput {
   readonly videoMode?: "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
   readonly autoDuration?: boolean;
   readonly outputFormat?: "mp4" | "mov" | null;
+  readonly dynamicRange?: "sdr" | "hdr" | null;
   readonly returnLastFrame?: boolean;
   readonly durationSeconds?: number | null;
   readonly aspectRatio?: string | null;
@@ -4509,6 +4510,7 @@ export interface VideoParameters extends Contract {
   readonly videoMode: "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
   readonly autoDuration?: boolean;
   readonly outputFormat?: "mp4" | "mov" | null;
+  readonly dynamicRange?: "sdr" | "hdr" | null;
   readonly returnLastFrame?: boolean;
   readonly durationSeconds: number | null;
   readonly aspectRatio: string | null;

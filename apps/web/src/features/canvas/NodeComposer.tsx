@@ -56,6 +56,7 @@ import {
   backendDurations,
   serviceGenerationSettings,
   backendAspectRatios,
+  happywan4K,
   backendReferenceIssue,
   backendReferences,
   modelLabel,
@@ -682,6 +683,9 @@ export function NodeComposer({
         : model?.duration;
   const serviceModes = config?.inputRules.videoModes ?? [];
   const happywan = mode === "video" && config?.protocol === "happywan_video";
+  const fourK = happywan4K(settings, config);
+  const frame4K = fourK && firstLast && Boolean(settings.firstFrameNodeId || settings.lastFrameNodeId ||
+    [...incomingNodes, ...(pinnedPrecheck ?? [])].some((node) => node.data.kind === "image"));
   const videoEdit = settings.videoMode === "edit";
   const adaptiveVideo = videoEdit || settings.videoMode === "extend";
   const autoVideoDuration = happywan && (videoEdit || settings.videoAutoDuration);
@@ -1998,7 +2002,7 @@ export function NodeComposer({
               </span>
               {frameRatio && <small>{t(klingPreview || officialPreview ? "generation.klingPreview.frameRatio" : "generation.runninghub.frameRatio")}</small>}
               <div className="cw-ratio-options">
-                {(backend ? ["auto", ...ratios] : ratios).map((ratio) => {
+                {(backend ? ["auto", ...ratios, ...(fourK ? ["17:9"] : [])] : ratios).map((ratio) => {
                   const [w, h] = ratio.split(":").map(Number);
                   return (
                     <button
@@ -2009,6 +2013,7 @@ export function NodeComposer({
                           !backendAspectRatios(settings, config).includes(
                             ratio,
                           )) ||
+                        (frame4K && (ratio === "16:9" || ratio === "17:9")) ||
                         ((adaptiveVideo || frameRatio) && ratio !== "auto") ||
                         (settings.imagePreset === "product-views" &&
                           ratio !== "16:9")
@@ -2075,12 +2080,19 @@ export function NodeComposer({
             <div className="cw-parameter-section">
               <label className="cw-field-label">
                 {t("generation.videoOutputFormat")}
-                <select value={settings.videoOutputFormat ?? "mp4"}
+                <select disabled={fourK} value={settings.videoOutputFormat ?? "mp4"}
                   onChange={(event) => updateSettings({ videoOutputFormat: event.target.value === "mov" ? "mov" : "mp4" })}>
                   <option value="mp4">MP4</option>
-                  <option value="mov">MOV</option>
+                  {!fourK && <option value="mov">MOV</option>}
                 </select>
               </label>
+              {fourK && (
+                <label className="cw-audio-toggle">
+                  <span>{t("generation.happywanHdr")}</span>
+                  <input type="checkbox" checked={settings.dynamicRange === "hdr"}
+                    onChange={(event) => updateSettings({ dynamicRange: event.target.checked ? "hdr" : "sdr" })} />
+                </label>
+              )}
               <label className="cw-audio-toggle">
                 <span>{t("generation.returnLastFrame")}</span>
                 <input type="checkbox" checked={settings.returnLastFrame ?? false}

@@ -131,6 +131,8 @@ def _adapter_rules(config):
                      referenceMediaMinSeconds=2, referenceMediaSeconds=45, maxPromptCharacters=25000,
                      videoModes=['first_frame', 'reference', 'edit', 'extend'], frameRoles=['first_frame', 'last_frame'],
                      audioReferenceStandalone=True, generateAudioOptions=[True, False], aspectRatios=list(happywan.RATIOS))
+        if config['modelId'] == 'happywan-prime':
+            rules['aspectRatios'].append('17:9')
         return rules
     if config.get('protocol') == 'runninghub':
         runninghub_models.validate_model(config)
