@@ -13,20 +13,26 @@ docker compose logs --tail 40
 
 工程和私有设置由 UID 10001 写入独立卷 /data。启动失败时检查端口、卷属主和剩余空间。不要将卷指向原始相册。离线安装时传输 compose.yaml 和 `docker save opendirector:local -o image.tar` 的产物，使用 `docker load -i image.tar` 代替构建。
 
-升级前执行 `docker compose down` 停止服务，备份卷并保留旧镜像标签。在 .env 中设置 OPENDIRECTOR_IMAGE 和 OPENDIRECTOR_VOLUME 选择新镜像和原卷，再按上文启动。回退时将快照恢复到独立卷，保持原属主，选择旧镜像和恢复卷启动。Compose 停止并移除容器后仍保留外部卷。
+请在 Compose 服务运行时开始备份。下面的命令会先停止服务，再归档已挂载的数据。检查失败时保留原卷，如果原容器已停止，可用 `docker compose start` 重新启动。
 
 ### 升级与恢复
 
-以下命令在 Compose 目录执行，使用默认镜像名和卷名。自定义部署请替换为实际名称。每次使用新的备份文件名和未占用的恢复卷名。备份包含凭据，请妥善保管并预留两份数据的空间。
+以下命令在 Compose 目录执行，使用默认镜像名和卷名。自定义部署请替换为实际名称。每次使用新的备份文件名、回退镜像标签和恢复卷名，成对保存备份与对应镜像。备份包含凭据，请妥善保管并预留两份数据的空间。
 
 ```sh
 set -eu
 umask 077
-docker compose down
-docker image tag opendirector:local opendirector:before-upgrade
 test ! -e workspace.tar
-docker run --rm --network none -v opendirector-workspace:/data:ro opendirector:before-upgrade tar -C /data -cf - . > workspace.tar
-tar -tf workspace.tar >/dev/null
+docker volume inspect opendirector-workspace >/dev/null
+if docker image inspect opendirector:before-upgrade >/dev/null 2>&1; then exit 1; fi
+container=$(docker compose ps -q opendirector)
+image=$(docker inspect --format '{{.Image}}' "$container")
+docker compose stop
+docker run --rm --network none --volumes-from "$container:ro" "$image" \
+  sh -ec 'test -f /data/.opendirector/catalog.sqlite3 && test -d /data/projects && tar -C /data -cf - .' > workspace.tar
+tar -tf workspace.tar | grep -x './.opendirector/catalog.sqlite3'
+docker image tag "$image" opendirector:before-upgrade
+docker compose down
 docker compose build
 docker compose up -d --no-build --wait
 ```
@@ -35,8 +41,10 @@ docker compose up -d --no-build --wait
 
 ```sh
 set -eu
-docker compose down
+docker image inspect opendirector:before-upgrade >/dev/null
+tar -tf workspace.tar | grep -x './.opendirector/catalog.sqlite3'
 if docker volume inspect opendirector-restored >/dev/null 2>&1; then exit 1; fi
+docker compose down
 docker volume create opendirector-restored
 docker run --rm -i --network none -v opendirector-restored:/data opendirector:before-upgrade tar -C /data -xf - < workspace.tar
 export OPENDIRECTOR_IMAGE=opendirector:before-upgrade OPENDIRECTOR_VOLUME=opendirector-restored

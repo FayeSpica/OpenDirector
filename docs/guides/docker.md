@@ -13,20 +13,26 @@ Open http://127.0.0.1:18080 in Chrome or Edge. For a remote host, forward the po
 
 The external volume stores projects and private settings under /data as UID 10001. If startup fails, check port conflicts, volume ownership and free space. Never point it at your photo library. For offline installation transfer compose.yaml and the output of `docker save opendirector:local -o image.tar`, then use `docker load -i image.tar` instead of building.
 
-Before upgrading, stop with `docker compose down`, snapshot the volume and retain the previous image tag. Set OPENDIRECTOR_IMAGE and OPENDIRECTOR_VOLUME in .env to select the new image and existing volume. Start with the command above. To roll back, restore the snapshot into a separate volume preserving ownership and select the old image and restored volume. Compose down retains this external volume.
+Start the backup while Compose is running. The commands stop the service before archiving its mounted data. If a check fails, keep the original volume and restart the original container with `docker compose start` if it was stopped.
 
 ### Upgrade and restore
 
-Run these examples in the Compose directory with the default volume and image names. Substitute the actual names for a customized install. Use a new backup filename and an unused restore volume each time. Keep the archive private because it includes credentials. Allow space for both copies.
+Run these examples in the Compose directory with the default volume and image names. Substitute the actual names for a customized install. Use a fresh backup filename, rollback tag and restore volume for every upgrade. Keep each archive with its matching image. Keep the archive private because it includes credentials. Allow space for both copies.
 
 ```sh
 set -eu
 umask 077
-docker compose down
-docker image tag opendirector:local opendirector:before-upgrade
 test ! -e workspace.tar
-docker run --rm --network none -v opendirector-workspace:/data:ro opendirector:before-upgrade tar -C /data -cf - . > workspace.tar
-tar -tf workspace.tar >/dev/null
+docker volume inspect opendirector-workspace >/dev/null
+if docker image inspect opendirector:before-upgrade >/dev/null 2>&1; then exit 1; fi
+container=$(docker compose ps -q opendirector)
+image=$(docker inspect --format '{{.Image}}' "$container")
+docker compose stop
+docker run --rm --network none --volumes-from "$container:ro" "$image" \
+  sh -ec 'test -f /data/.opendirector/catalog.sqlite3 && test -d /data/projects && tar -C /data -cf - .' > workspace.tar
+tar -tf workspace.tar | grep -x './.opendirector/catalog.sqlite3'
+docker image tag "$image" opendirector:before-upgrade
+docker compose down
 docker compose build
 docker compose up -d --no-build --wait
 ```
@@ -35,8 +41,10 @@ Before rebuilding, switch to the desired source revision. For a rollback, keep t
 
 ```sh
 set -eu
-docker compose down
+docker image inspect opendirector:before-upgrade >/dev/null
+tar -tf workspace.tar | grep -x './.opendirector/catalog.sqlite3'
 if docker volume inspect opendirector-restored >/dev/null 2>&1; then exit 1; fi
+docker compose down
 docker volume create opendirector-restored
 docker run --rm -i --network none -v opendirector-restored:/data opendirector:before-upgrade tar -C /data -xf - < workspace.tar
 export OPENDIRECTOR_IMAGE=opendirector:before-upgrade OPENDIRECTOR_VOLUME=opendirector-restored
