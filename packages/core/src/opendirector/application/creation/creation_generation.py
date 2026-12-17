@@ -769,7 +769,8 @@ class CreationGeneration(GenerationRuntime):
             if (existing.errorDetails and existing.errorDetails.stage == 'submit'
                     and (existing.errorDetails.providerCode or '').lower() == 'draft_expired'):
                 raise ContractError('draft_expired', '供应商已确认样片过期，已保存的视频仍可使用。', draft.id)
-            if existing.errorDetails and existing.errorDetails.category == 'submission_unknown' and not existing.externalTaskId:
+            if (existing.recovery == 'review' and not existing.resumeAllowed and not existing.externalTaskId
+                    and existing.errorDetails and existing.errorDetails.category == 'submission_unknown'):
                 unknown = existing.id
                 continue
             if existing.status in {'queued', 'running', 'succeeded'} or existing.recovery != 'retry':
@@ -1175,6 +1176,8 @@ class CreationGeneration(GenerationRuntime):
             job = await retry_storage_lock(self.get_job, project_id, job_id)
             if job is None or job.status == 'succeeded':
                 return job
+        if not explicit and job.errorDetails and job.errorDetails.category == 'submission_unknown' and job.resumeAllowed:
+            return job
         if job.cancelRequested and not explicit:
             return job
         task = await retry_storage_lock(self.task, job)

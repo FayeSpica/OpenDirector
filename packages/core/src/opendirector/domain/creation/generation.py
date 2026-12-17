@@ -511,8 +511,11 @@ class Job(ProjectEntity):
         if self.status == 'succeeded' and self.asset is None:
             raise ValueError('Successful jobs require an actual output asset')
         if self.errorDetails and self.errorDetails.category == 'submission_unknown':
-            if self.recovery != 'review' or self.resumeAllowed or self.status in {'queued', 'running', 'succeeded'}:
-                raise ValueError('Unknown submissions require review, never automatic resubmission')
+            replay = (self.inputSnapshot.model.protocol == 'higgsfield_open' and self.recovery == 'submit'
+                      and self.errorDetails.stage == 'submit' and not self.externalTaskId)
+            review = self.recovery == 'review' and not self.resumeAllowed
+            if self.status in {'queued', 'running', 'succeeded'} or not (replay or review):
+                raise ValueError('Unknown submissions require review or idempotent recovery')
         if self.previousJobId == self.id:
             raise ValueError('A new attempt cannot refer to itself')
         if self.recovery == 'remote' and self.externalTaskId is None:

@@ -39,6 +39,8 @@ Choose 1080p directly or try a 480p draft. In the composer or generation history
 
 If a submission times out without a task ID, check the provider first. Choose **Generate 1080p final** again only if you accept a possible second charge. Cancel the confirmation to keep the original attempt without submitting again. If the assistant reports an unknown submission, check the provider and confirm in **Generation history**. The assistant cannot authorize another charge.
 
+For a Higgsfield Open finalization with a saved request, open **Generation history** and select **Check the original task again**. OpenDirector reuses the original request and idempotency key. No new finalization is offered while the original can be recovered.
+
 ## Inspect and recover results
 
 Follow task progress in the project. Completed video files are downloaded, checked, and registered as project assets and result candidates. Adoption follows the existing version and lock checks; a completed job does not overwrite newer edits.

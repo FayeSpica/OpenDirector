@@ -430,11 +430,18 @@ export function WorkspaceView({ rt, editingState, editSession }: {
   const currentDraft = useMemo(() => composerNode?.type === "video"
     ? jobs.find((job) => job.nodeId === composerNode.id && job.deliveredAssetId && job.serviceTask?.draftState)
     : undefined, [jobs, composerNode?.id, composerNode?.type]);
-  async function finalizeDraft(id: string) {
+  const retryDialog = useRef<HTMLDialogElement>(null);
+  const [retry, setRetry] = useState<{ id: string; unknown: string } | null>(null);
+  async function finalizeDraft(id: string, confirmed?: string) {
     try {
       if (readOnly || !(await persist(historyRef.current.present))) return;
       const unknown = jobs.find((job) => job.taskId === id)?.serviceTask?.unknownFinalJobId;
-      if (unknown && !window.confirm(t("generation.klingDraft.confirm"))) return;
+      if (confirmed && unknown !== confirmed) return;
+      if (unknown && !confirmed) {
+        setRetry({ id, unknown });
+        retryDialog.current?.showModal();
+        return;
+      }
       const receipt = await creationClient(doc.id).finalizeDraft(id, unknown);
       if (receipt.status === "accepted") notify(t("canvas.workspace.toast.generationSubmitted"));
     } catch (error) {
@@ -3052,6 +3059,18 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           onEndEdit={end}
         />
       )}
+      <dialog ref={retryDialog} className="cw-project-dialog" aria-labelledby="draft-retry-title"
+        onClose={() => setRetry(null)}>
+        <h2 id="draft-retry-title">{t("generation.history.finalizeDraft")}</h2>
+        <p>{t("generation.klingDraft.confirm")}</p>
+        <div className="cw-project-dialog-actions">
+          <button type="button" onClick={() => retryDialog.current?.close()}>{t("common.cancel")}</button>
+          <button type="button" className="cw-danger-button" disabled={!retry || readOnly} onClick={() => {
+            retryDialog.current?.close();
+            if (retry) void finalizeDraft(retry.id, retry.unknown);
+          }}>{t("generation.klingDraft.retryPaid")}</button>
+        </div>
+      </dialog>
       {preview && (
         <WorkspacePreview key={preview.id} preview={preview}
           onDownloadNode={downloadNode} onClose={() => setPreview(null)} />

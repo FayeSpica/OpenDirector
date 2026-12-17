@@ -267,6 +267,12 @@ test("only 480p RunningHub drafts expose a 14-day deadline based on remote succe
     externalTaskId: null, inputSnapshot: { ...official.inputSnapshot, sourceDraftJobId: official.id },
     errorDetails: { category: "submission_unknown" as const, stage: "submit" as const, message: "", suggestion: "" },
   };
+  const resumable = { ...unknown, recovery: "submit" as const, resumeAllowed: true,
+    inputSnapshot: { ...draft.inputSnapshot, sourceDraftJobId: draft.id } };
+  const projected = creationJobs({ ...snapshot, jobs: [draft, resumable] });
+  assert.equal(projected[0]!.serviceTask?.resumeAllowed, true);
+  assert.equal(projected[1]!.serviceTask?.draftState, "recover");
+  assert.equal(projected[1]!.serviceTask?.unknownFinalJobId, undefined);
   const latest = { ...unknown, id: crypto.randomUUID() };
   const history = creationJobs({ ...snapshot, jobs: [official, unknown, latest] });
   const source = history.find((row) => row.id === official.id)?.serviceTask;

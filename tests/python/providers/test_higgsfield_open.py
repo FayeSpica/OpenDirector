@@ -606,8 +606,9 @@ def test_preview_rejects_unsupported_media_before_upload(kinds):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize('expired', [False, True])
-async def test_preview_finalize_agent_historical_inputs_account_and_duplicate_guard(tmp_path, video_bytes, expired):
+@pytest.mark.parametrize('outcome', ['success', 'expired', 'timeout'])
+async def test_preview_finalize_agent_historical_inputs_account_and_duplicate_guard(tmp_path, video_bytes, outcome):
+    expired = outcome == 'expired'
     project = new_project(tmp_path)
     projects, pid, session = project
     configs = ModelConfigs(tmp_path)
@@ -622,6 +623,8 @@ async def test_preview_finalize_agent_historical_inputs_account_and_duplicate_gu
         if request.method == 'GET':
             return httpx.Response(200, json={**complete(), 'request_id': request.url.path.split('/')[-1]})
         calls.append((request.url.path, json.loads(request.content), request.headers['Idempotency-Key']))
+        if outcome == 'timeout' and len(calls) == 2:
+            raise httpx.ReadTimeout('response lost', request=request)
         if expired and len(calls) == 2:
             return httpx.Response(422, json={'error': {'code': 'draft_expired'}})
         remote = draft_id if len(calls) == 1 else final_id
@@ -662,6 +665,25 @@ async def test_preview_finalize_agent_historical_inputs_account_and_duplicate_gu
         await settled(runner)
         reopened = type(projects)(type(projects.local)(tmp_path)).snapshot(pid)
         final = reopened.jobs[-1]
+        if outcome == 'timeout':
+            assert final.status == 'interrupted' and final.errorDetails.category == 'submission_unknown'
+            assert final.resumeAllowed and final.recovery == 'submit' and not final.externalTaskId
+            assert runner.prepare(submit(reopened), session=session).issues[0].code == 'draft_final_exists'
+            assert len(calls) == 2
+            await runner.close()
+            runner = CreationGeneration(projects, configs)
+            runner.provider = GenerationProviders(runner.store, httpx.MockTransport(cloud), poll_interval=0)
+            await runner.start()
+            await settled(runner)
+            assert len(calls) == 2 and projects.snapshot(pid).jobs[-1] == final
+            recover = parse_command(dict(commandId=uuid4(), projectId=pid, type='job.recover',
+                expectedVersions=[ver('job', final)], payload=dict(jobId=final.id)))
+            await runner.execute(recover, session=session)
+            await settled(runner)
+            reopened = projects.snapshot(pid)
+            assert len(reopened.jobs) == 2 and reopened.jobs[-1].id == final.id
+            assert len(calls) == 3 and calls[1] == calls[2]
+            final = reopened.jobs[-1]
         if expired:
             assert final.status == 'failed' and final.errorDetails.providerCode == 'draft_expired'
             assert runner.prepare(submit(reopened), session=session).issues[0].code == 'draft_expired'
@@ -671,7 +693,7 @@ async def test_preview_finalize_agent_historical_inputs_account_and_duplicate_gu
         assert final.inputSnapshot.sourceDraftJobId == draft.id and final.inputSnapshot.spec.prompt == 'original'
         assert final.execution.resolution == '1080P' and not final.adopted
         assert reopened.generationSpecs[-1].currentResultId == spec.currentResultId
-        assert len(calls) == 2 and calls[-1] == (f'/{KLING}/finalize-draft', {'draft_id': draft_id}, str(final.id))
+        assert calls[1:] == [(f'/{KLING}/finalize-draft', {'draft_id': draft_id}, str(final.id))] * (2 if outcome == 'timeout' else 1)
         assert runner.prepare(submit(reopened), session=session).issues[0].code == 'draft_final_exists'
         assert 'synthetic-id' not in reopened.model_dump_json()
     finally:

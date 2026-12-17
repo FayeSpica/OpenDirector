@@ -22,7 +22,7 @@ export function creationJobs(
     else if (job.status === "queued" || job.status === "running") finals.set(source, { draftState: "pending" });
     else if (job.errorDetails?.stage === "submit" && job.errorDetails.providerCode?.toLowerCase() === "draft_expired")
       finals.set(source, { draftState: "expired" });
-    else if (job.errorDetails?.category === "submission_unknown" && !job.externalTaskId)
+    else if (job.recovery === "review" && !job.resumeAllowed && !job.externalTaskId && job.errorDetails?.category === "submission_unknown")
       finals.set(source, { draftState: "unknown", unknownFinalJobId: job.id });
     else if (job.recovery !== "retry") finals.set(source, { draftState: "recover" });
     else finals.delete(source);

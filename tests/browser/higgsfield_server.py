@@ -72,8 +72,11 @@ def cloud(request):
             else:
                 resolution = '480p' if payload['draft'] else '1080p'
                 assert payload['resolution'] == resolution
+        first_attempt = key not in jobs
         jobs.setdefault(key, dict(request_id=key, status='queued', resolution=resolution,
             status_url=f'{BASE}/returned/status/{key}', cancel_url=f'{BASE}/returned/cancel/{key}'))
+        if first_attempt and path.endswith('/finalize-draft'):
+            raise httpx.ReadTimeout('Lost acknowledgement', request=request)
         return httpx.Response(202, json=jobs[key])
     if request.method == 'GET' and path.startswith('/returned/status/'):
         identity = path.rsplit('/', 1)[-1]
