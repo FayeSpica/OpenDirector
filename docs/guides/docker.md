@@ -15,6 +15,8 @@ The external volume stores projects and private settings under /data as UID 1000
 
 Start the backup while Compose is running. The commands stop the service before archiving its mounted data. If a check fails, keep the original volume and restart the original container with `docker compose start` if it was stopped.
 
+Compose creates a separate disk volume named scratch for /tmp. Allow Docker disk space for the source, output and concurrent jobs. Backups exclude temporary data. To remove leftover files, finish all jobs first, then run `docker compose down --volumes` with this unmodified template. It removes scratch and retains the external workspace. Back up settings even before creating a first project.
+
 ### Upgrade and restore
 
 Run these examples in the Compose directory with the default volume and image names. Substitute the actual names for a customized install. Use a fresh backup filename, rollback tag and restore volume for every upgrade. Keep each archive with its matching image. Keep the archive private because it includes credentials. Allow space for both copies.
@@ -29,7 +31,7 @@ container=$(docker compose ps -q opendirector)
 image=$(docker inspect --format '{{.Image}}' "$container")
 docker compose stop
 docker run --rm --network none --volumes-from "$container:ro" "$image" \
-  sh -ec 'test -f /data/.opendirector/catalog.sqlite3 && test -d /data/projects && tar -C /data -cf - .' > workspace.tar
+  sh -ec 'test -f /data/.opendirector/catalog.sqlite3 && tar -C /data -cf - .' > workspace.tar
 tar -tf workspace.tar | grep -x './.opendirector/catalog.sqlite3'
 docker image tag "$image" opendirector:before-upgrade
 docker compose down
