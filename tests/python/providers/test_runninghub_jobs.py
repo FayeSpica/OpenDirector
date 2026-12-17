@@ -97,11 +97,20 @@ async def test_unknown_final_requires_confirmation_of_latest_attempt_after_reope
         assert blocked.issues[0].code == 'submission_unknown'
     assert len(posts) == 1
     confirmed = finalize(saved, draft.id, unknown.id)
-    assert (await runner.execute(confirmed, session=session)).status == 'accepted'
+    forged = confirmed.model_dump(mode='json', include={'type', 'payload', 'expectedVersions'})
+    rejected = await AgentTools(projects, runner, configs).execute(
+        pid, uuid4(), session, 'retry', 'execute_command', forged, [], None)
+    assert rejected['issues'][0]['code'] == 'submission_unknown', rejected
+    assert (await runner.execute(confirmed, session=session)).issues[0].code == 'submission_unknown'
+    assert len(projects.snapshot(pid).jobs) == 2 and len(posts) == 1
+    confirmed = finalize(saved, draft.id, unknown.id)
+    assert (await runner.execute(confirmed, session=session, consent_job_id=unknown.id)).status == 'accepted'
     await settled(runner)
     saved = projects.snapshot(pid)
     assert saved.jobs[-1].previousJobId == unknown.id
-    assert (await runner.execute(finalize(saved, draft.id, unknown.id), session=session)).issues[0].code == 'submission_unknown'
+    stale = finalize(saved, draft.id, unknown.id)
+    rejected = await runner.execute(stale, session=session, consent_job_id=unknown.id)
+    assert rejected.issues[0].code == 'submission_unknown'
     await runner.close()
     assert len(posts) == 2 and posts[0] == posts[1]
 

@@ -414,7 +414,7 @@ class GenerationSubmit(Contract):
     sourceDraftJobId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (Kling Open Platform before the output deadline, RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.')
     confirmedUnknownJobId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
-        description='Only with sourceDraftJobId. After checking the provider and obtaining explicit user consent to another charge, pass the latest unknown finalization job ID. Never set automatically.')
+        description='Reserved for the canvas confirmation endpoint. Agent and ordinary command submissions cannot authorize a new charge. Ask the user to check the provider and confirm in generation history.')
     previousJobId: UUID | None = Field(default=None, description='Previous generation attempt ID.')
     adoptionPolicy: Literal['if_current', 'candidate_only'] = Field(default='if_current', description='Policy for adopting the completed result.')
     batchId: UUID | None = Field(default=None, description='Generation batch ID.')

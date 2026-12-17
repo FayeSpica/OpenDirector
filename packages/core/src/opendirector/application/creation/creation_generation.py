@@ -756,7 +756,7 @@ class CreationGeneration(GenerationRuntime):
             'items': items,
         }
 
-    def _finalize_draft(self, snapshot, command, agent_origin):
+    def _finalize_draft(self, snapshot, command, agent_origin, consent_job_id):
         payload = command.payload
         draft = next((job for job in snapshot.jobs if job.id == payload.sourceDraftJobId), None)
         if not draft or not is_kling_draft(draft) or draft.inputSnapshot.spec.id != payload.specId:
@@ -775,7 +775,7 @@ class CreationGeneration(GenerationRuntime):
             if existing.status in {'queued', 'running', 'succeeded'} or existing.recovery != 'retry':
                 raise ContractError('draft_final_exists', '此样片已有转正任务，请查看生成历史或恢复原任务。', existing.id)
             unknown = None
-        if unknown != payload.confirmedUnknownJobId:
+        if unknown != payload.confirmedUnknownJobId or unknown != consent_job_id:
             raise ContractError('submission_unknown', '转正提交结果未知。请先向供应商核实，并明确确认是否再次付费提交。', unknown or draft.id)
         runninghub = draft.inputSnapshot.model.protocol == 'runninghub'
         official = draft.inputSnapshot.model.protocol == 'kling_video'
@@ -812,7 +812,7 @@ class CreationGeneration(GenerationRuntime):
                    originItemId=payload.originItemId, previousJobId=unknown or payload.previousJobId,
                    **({'agentRunId': agent_origin[0], 'agentCallId': agent_origin[1]} if agent_origin else {}))
 
-    def prepare(self, command, *, session=None, source='ui', agent_origin=None):
+    def prepare(self, command, *, session=None, source='ui', agent_origin=None, consent_job_id=None):
         replay = self.projects.replay(command)
         if replay is not None:
             return replay
@@ -856,7 +856,8 @@ class CreationGeneration(GenerationRuntime):
                     raise ContractError('runninghub_draft', '请选择该节点已成功生成的 Kling 4.5 Preview 480P 样片。', origin)
                 for owner_id in owners:
                     CreationCanvas._editable(data, owner_id)
-                job = self._finalize_draft(before, command, agent_origin)
+                consent = consent_job_id if source == 'ui' and session and not agent_origin else None
+                job = self._finalize_draft(before, command, agent_origin, consent)
                 return ProjectSnapshot.model_validate({**data, 'jobs': [*data['jobs'], job]})
             material = None
             if origin:
@@ -904,7 +905,7 @@ class CreationGeneration(GenerationRuntime):
             return ProjectSnapshot.model_validate(data)
         return self.projects.commit(command, accept, session=session, source=source)
 
-    async def execute(self, command, *, session=None, source='ui', agent_origin=None):
+    async def execute(self, command, *, session=None, source='ui', agent_origin=None, consent_job_id=None):
         if command.type in {'pipeline.start', 'pipeline.pause', 'pipeline.resume',
                             'pipeline.cancel', 'pipeline.retry', 'pipeline.adopt'}:
             executor = getattr(self, 'pipelines', None)
@@ -932,7 +933,8 @@ class CreationGeneration(GenerationRuntime):
                                   pipelineExecutionId=execution['executionId'])
         if command.type == 'generation.submit':
             pending = asyncio.create_task(retry_storage_lock(
-                self.prepare, command, session=session, source=source, agent_origin=agent_origin))
+                self.prepare, command, session=session, source=source, agent_origin=agent_origin,
+                consent_job_id=consent_job_id))
             async def finish():
                 try:
                     receipt = await pending

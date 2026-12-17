@@ -569,6 +569,14 @@ async def test_cancel_distinguishes_request_from_remote_confirmation(tmp_path, c
         await runner.close()
 
 
+def test_preview_auto_filters_by_duration():
+    caps = dict(defaultResolution='480P', defaultDuration=4, outputs=[
+        dict(resolution='480P', durations=[4]), dict(resolution='1080P', durations=[4, 10])])
+    cfg = dict(config(), modelId=KLING, videoCapabilities=caps)
+    assert parameters(cfg, {'durationSeconds': 10}, 'first_frame', False)['resolution'] == '1080P'
+    assert parameters(cfg, {}, 'first_frame', False)['resolution'] == '480P'
+
+
 def test_preview_limits():
     cfg = dict(config(), modelId=KLING)
     for seconds in (3, 45):

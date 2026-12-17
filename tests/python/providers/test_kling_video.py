@@ -533,6 +533,9 @@ def test_preview_text_and_frame_requests(images):
     selected = config('kling-4.5-preview')
     adapter = KlingVideoGeneration(images[1])
     assert input_rules(selected)['videoModes'] == ['first_frame']
+    assert kling_parameters(selected, {}, False)['ratio'] == '16:9'
+    assert kling_parameters(selected, {'aspectRatio': '3:4'}, False)['ratio'] == '3:4'
+    assert kling_parameters(selected, {'aspectRatio': '3:4'}, True)['ratio'] == 'adaptive'
     for roles in ([], ['first_frame'], ['last_frame', 'first_frame']):
         value = request_task(images, 'first_frame', roles)
         value['parameters'] = dict(duration=45, resolution='1080P', ratio='3:4')

@@ -65,5 +65,5 @@ def kling_parameters(config, intent, has_images):
     if isinstance(seconds, bool) or seconds != int(seconds) or not any(
             output['resolution'] == resolution and seconds in output['durations'] for output in capabilities['outputs']):
         raise ProjectError('可灵输出规格无效，请选择所选型号支持的分辨率和整数时长。', 422, code='kling_output')
-    return {'duration': int(seconds), 'resolution': resolution, 'ratio': '16:9' if not preview and operation == 'text' and ratio == 'adaptive' else ratio,
+    return {'duration': int(seconds), 'resolution': resolution, 'ratio': '16:9' if operation == 'text' and ratio == 'adaptive' else ratio,
             'generate_audio': True, 'audio': 'native', 'operation': operation, 'route': f"/{KLING_PATHS[operation]}/{config['modelId']}"}

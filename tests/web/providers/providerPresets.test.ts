@@ -519,6 +519,7 @@ test("Kling Auto follows the provider default, eligible tiers and explicit overr
   assert.equal(klingResolution("1080P", "higgsfield_open", caps, both), "1080P");
   assert.equal(klingResolution("auto", "runninghub", caps, both), "1080P");
   assert.equal(klingResolution("auto", "kling_video", caps, ["auto", "1080P"]), "1080P");
+  assert.equal(klingResolution("auto", "higgsfield_open", caps, ["auto", "1080P"]), "1080P");
   const automatic = { ...caps, defaultResolution: "auto" };
   assert.equal(klingResolution("auto", "higgsfield_open", automatic, both), "1080P");
   assert.equal(klingResolution("auto", "higgsfield_open", { ...automatic, outputs: caps.outputs.slice(0, 1) }, ["auto", "480P"]), "480P");

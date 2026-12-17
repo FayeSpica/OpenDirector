@@ -71,15 +71,14 @@ def normalize_output(config, intent):
     model = config['modelId']
     capabilities = config.get('videoCapabilities') or (kling_capabilities() if model == KLING else magi2_capabilities())
     validate_outputs(capabilities, model)
-    resolution = intent.get('resolution', 'auto')
-    if resolution == 'auto':
-        resolution = capabilities.get('defaultResolution')
-        if not resolution or resolution == 'auto':
-            labels = [item['resolution'] for item in capabilities['outputs']]
-            resolution = '1080P' if '1080P' in labels else labels[0]
     seconds = intent.get('durationSeconds')
     if seconds is None:
         seconds = capabilities['defaultDuration']
+    resolution = intent.get('resolution', 'auto')
+    if resolution == 'auto':
+        eligible = [item['resolution'] for item in capabilities['outputs'] if seconds in item['durations']]
+        preferred = capabilities.get('defaultResolution')
+        resolution = preferred if preferred in eligible else '1080P' if '1080P' in eligible else next(iter(eligible), None)
     if (isinstance(seconds, bool) or not isinstance(seconds, (int, float))
             or not any(item['resolution'] == resolution and seconds in item['durations']
                        for item in capabilities['outputs'])):

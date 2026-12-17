@@ -7748,7 +7748,7 @@
               }
             ],
             "default": null,
-            "description": "Only with sourceDraftJobId. After checking the provider and obtaining explicit user consent to another charge, pass the latest unknown finalization job ID. Never set automatically.",
+            "description": "Reserved for the canvas confirmation endpoint. Agent and ordinary command submissions cannot authorize a new charge. Ask the user to check the provider and confirm in generation history.",
             "title": "Confirmedunknownjobid"
           },
           "previousJobId": {
@@ -31023,7 +31023,7 @@
               }
             ],
             "default": null,
-            "description": "Only with sourceDraftJobId. After checking the provider and obtaining explicit user consent to another charge, pass the latest unknown finalization job ID. Never set automatically.",
+            "description": "Reserved for the canvas confirmation endpoint. Agent and ordinary command submissions cannot authorize a new charge. Ask the user to check the provider and confirm in generation history.",
             "title": "Confirmedunknownjobid"
           },
           "previousJobId": {

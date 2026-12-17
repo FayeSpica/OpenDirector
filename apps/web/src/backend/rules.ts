@@ -529,9 +529,7 @@ export function klingResolution(
 ): string {
   if (resolution !== "auto") return resolution;
   if (!caps || protocol === "runninghub") return "1080P";
-  const eligible = protocol === "kling_video"
-    ? choices
-    : caps.outputs.map((output) => output.resolution);
+  const eligible = choices;
   if (caps.defaultResolution !== "auto" && eligible.includes(caps.defaultResolution))
     return caps.defaultResolution;
   return eligible.includes("1080P") ? "1080P" : eligible.find((item) => item !== "auto") ?? "1080P";
@@ -554,6 +552,7 @@ export function backendAspectRatios(
   return aspectRatioChoices({
     kind: settings.mode,
     videoMode: settings.videoMode,
+    modelId: config?.modelId,
     publishedRatios: config?.inputRules.aspectRatios ?? null,
     protocol: config?.protocol ?? null,
     dimensioned: Boolean(

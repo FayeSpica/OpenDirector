@@ -494,11 +494,12 @@ export class CreationClient {
       if (this.deliveries.get(intent) === body) this.deliveries.delete(intent);
       this.saveDeliveries();
     };
+    const confirmation = type === "generation.submit" ? (payload as GenerationSubmitInput).confirmedUnknownJobId : undefined;
     const perform = async () => {
       let receipt: CommandReceipt;
       try {
         receipt = await storageRequest<CommandReceipt>(
-          `${creationPath(this.id)}/commands`,
+          confirmation ? `${creationPath(this.id)}/jobs/${confirmation}/confirm-finalization` : `${creationPath(this.id)}/commands`,
           json("POST", body, extra),
         );
       } catch (error) {

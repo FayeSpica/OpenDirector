@@ -293,6 +293,18 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
             hub.publish_edit_session(project_id)
         return {'ok': True}
 
+    @router.post('/projects/{project_id}/jobs/{job_id}/confirm-finalization', response_model=CommandReceipt)
+    async def confirm_finalization(project_id: UUID, job_id: UUID, value: Command, request: Request,
+                                   x_opendirector_session: UUID = Header()):
+        if value.projectId != project_id or value.type != 'generation.submit' or value.payload.confirmedUnknownJobId != job_id:
+            raise ProjectError('确认的转正任务与请求不匹配。', 409, code='submission_unknown')
+        if generation is None:
+            raise ProjectError('任务服务不可用。', 503)
+        receipt = await generation.execute(value, session=str(x_opendirector_session), consent_job_id=job_id)
+        if receipt.status == 'accepted':
+            hub.publish_commit(project_id)
+        return localized_receipt(request, receipt)
+
     @router.post('/projects/{project_id}/commands', response_model=CommandReceipt)
     async def execute(project_id: UUID, value: Command, request: Request, x_opendirector_session: UUID | None = Header(default=None),
                       x_canvas_import: str | None = Header(default=None)):
