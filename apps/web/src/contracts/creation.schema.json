@@ -9843,6 +9843,44 @@
             "default": null,
             "description": "Supported video generation capabilities."
           },
+          "aspectRatiosByResolution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Replaces aspectRatios for the effective resolution. Auto uses the model default.",
+            "title": "Aspectratiosbyresolution"
+          },
+          "frameAspectRatiosByResolution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Overrides aspectRatiosByResolution when a first or last frame is supplied.",
+            "title": "Frameaspectratiosbyresolution"
+          },
           "aspectRatios": {
             "anyOf": [
               {
@@ -33224,6 +33262,44 @@
             ],
             "default": null,
             "description": "Supported video generation capabilities."
+          },
+          "aspectRatiosByResolution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Replaces aspectRatios for the effective resolution. Auto uses the model default.",
+            "title": "Aspectratiosbyresolution"
+          },
+          "frameAspectRatiosByResolution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Overrides aspectRatiosByResolution when a first or last frame is supplied.",
+            "title": "Frameaspectratiosbyresolution"
           },
           "aspectRatios": {
             "anyOf": [

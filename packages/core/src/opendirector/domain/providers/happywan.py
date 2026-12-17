@@ -7,6 +7,8 @@ from opendirector.domain.projects import ProjectError
 MODELS = ('happywan', 'happywan-prime')
 REGIONS = ('cn-beijing', 'ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'us-east-1', 'cn-hongkong')
 RATIOS = ('21:9', '16:9', '4:3', '1:1', '3:4', '9:16')
+PRIME_4K_RATIOS = (*RATIOS, '17:9')
+FRAME_4K_RATIOS = tuple(ratio for ratio in PRIME_4K_RATIOS if ratio not in {'16:9', '17:9'})
 RESOLUTIONS = ('480P', '720P', '1080P')
 IMAGE_BYTES = 30 * 1024 * 1024
 VIDEO_BYTES = 200 * 1024 * 1024
@@ -47,9 +49,9 @@ def validate_intent(intent, kinds, *, submitting, model='', default='1080P'):
     if (four_k and '4K' not in resolutions(model)
             or intent.get('outputFormat') == 'mov' and four_k
             or intent.get('dynamicRange') and not four_k
-            or four_k and mode == 'first_frame' and 'image' in kinds and ratio in {'16:9', '17:9'}):
+            or four_k and mode == 'first_frame' and 'image' in kinds and ratio and ratio not in FRAME_4K_RATIOS):
         raise ProjectError('当前服务、分辨率或输入模式不支持所选输出选项。', 422, code='happywan_options')
-    if ratio is not None and ratio not in RATIOS and not (four_k and ratio == '17:9'):
+    if ratio is not None and ratio not in (PRIME_4K_RATIOS if four_k else RATIOS):
         raise ProjectError('HappyWan 不支持该画幅比例。', 422, code='happywan_options')
     if mode not in {'edit', 'extend'}:
         return

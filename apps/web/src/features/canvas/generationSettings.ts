@@ -1,3 +1,4 @@
+import { normalizeFrameRatio } from "./frameReferences.ts";
 import {
   backendModel,
   serviceAudioSettings,
@@ -75,6 +76,7 @@ export function getNodeGenerationSettings(
     resolveGenerationModel(next, mode, models),
   );
   const config = backendModel(resolved, models);
+  if (config && resolved.mode === "video") return normalizeFrameRatio(resolved, config.inputRules);
   return config
     ? serviceImageSettings(serviceAudioSettings(resolved, config), config)
     : resolved;

@@ -105,21 +105,24 @@ export type ConnectionPatch = Partial<
   >
 >;
 
-export function useConnectionDraft(initial: ModelConfigInput) {
+export function useConnectionDraft(initial: ModelConfigInput, saved?: ModelConfig) {
   const [draft, setDraft] = useState<
     ModelConfigInput & { credentialUrl?: string }
   >(initial);
   const { credentialUrl, ...fields } = draft;
   const bailian = fields.protocol === "happywan_video";
   const workspace = bailian ? bailianWorkspace(fields.url) : null;
-  const url = bailian ? workspace?.url ?? "" : fields.url;
-  const value = credentialUrl !== undefined && credentialUrl !== url.trim()
+  const credentialTarget = workspace?.url ?? (bailian ? "" : fields.url.trim());
+  const url = workspace && saved?.protocol === "happywan_video" && bailianWorkspace(saved.url)?.url === workspace.url
+    ? saved.url
+    : bailian ? workspace?.url ?? "" : fields.url;
+  const value = credentialUrl !== undefined && credentialUrl !== credentialTarget
     ? { ...fields, url, apiKey: "", nextLabsToken: undefined }
     : { ...fields, url };
 
   function patchConnection(patch: ConnectionPatch) {
     if ("apiKey" in patch || "nextLabsToken" in patch) {
-      setDraft({ ...value, url: fields.url, ...patch, credentialUrl: (patch.url ?? url).trim() });
+      setDraft({ ...value, url: fields.url, ...patch, credentialUrl: credentialTarget });
     } else if (bailian && patch.url !== undefined && credentialUrl === "") {
       setDraft({ ...draft, ...patch, credentialUrl: bailianWorkspace(patch.url)?.url ?? "" });
     } else {
@@ -283,7 +286,7 @@ export function ConnectionFields(props: InlineFields | EditorFields) {
           {bailian ? (
             <label>
               {t("models.service.bailianEndpoint")}
-              <input readOnly value={props.value.url} placeholder={t("models.service.bailianWorkspaceRequired")} />
+              <input readOnly value={bailianWorkspace(props.value.url)?.url ?? ""} placeholder={t("models.service.bailianWorkspaceRequired")} />
             </label>
           ) : (
             <div className="cw-model-connection-field">

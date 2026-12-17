@@ -38,6 +38,12 @@ try {
       if (model.protocol === protocol)
         await call(`/api/model-configs/${model.id}`, undefined, "DELETE");
     }
+    const savedOrigin = "https://ws-saved.cn-beijing.maas.aliyuncs.com";
+    const savedUrl = savedOrigin + (en ? ":443/api/v1/" : "");
+    await call("/api/model-configs/batch", {
+      kind: "video", url: savedUrl, modelIds: ["happywan"], apiKey: "fixture-saved",
+      protocol, connectionType: "api", authMode: "bearer",
+    });
     const projectId = crypto.randomUUID();
     const path = `/api/creation/projects/${projectId}`;
     await call(path + "/commands", {
@@ -86,6 +92,19 @@ try {
       .filter({ hasText: en ? "Video model" : "视频模型" })
       .getByRole("button")
       .click();
+    const savedService = page.locator(".cw-model-service").filter({ hasText: "ws-saved" });
+    await savedService.getByRole("button", { name: en ? "Manage" : "管理", exact: true }).click();
+    const save = button(en ? "Save service" : "保存服务");
+    const savedBase = page.getByLabel("Base URL", { exact: true });
+    assert.equal(await savedBase.inputValue(), savedUrl);
+    assert.ok(await save.isEnabled());
+    await savedBase.fill(savedOrigin.replace("ws-saved", "ws-different"));
+    assert.ok(await save.isDisabled());
+    await savedBase.fill(savedOrigin + "/compatible-mode/v1");
+    assert.equal(await page.getByLabel("API Key", { exact: true }).inputValue(), "");
+    await save.click();
+    await button(en ? "Add service" : "添加服务").waitFor();
+    assert.ok((await call("/api/model-configs")).some((item) => item.url === savedUrl));
     await button(en ? "Add service" : "添加服务").click();
     await page
       .getByRole("combobox", {

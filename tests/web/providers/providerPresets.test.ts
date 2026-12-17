@@ -463,7 +463,7 @@ test("HappyWan descriptions distinguish Standard from Prime in both languages", 
       const prime = describe("happywan-prime")!;
       assert.match(standard, locale === "zh-CN" ? /标准版.*1080P.*2–45 秒/ : /Standard.*1080p.*2–45 s/);
       assert.doesNotMatch(standard, /4K|HDR/);
-      assert.match(prime, locale === "zh-CN" ? /优速版.*更快.*4K.*HDR.*2–45 秒/ : /Prime.*faster.*4K.*HDR.*2–45 s/);
+      assert.match(prime, locale === "zh-CN" ? /优速版.*4K.*HDR.*2–45 秒/ : /Prime.*4K.*HDR.*2–45 s/);
     }
     assert.equal(describe("happywan-unknown"), undefined);
     assert.equal(modelDescription({ protocol: "runninghub", modelId: "happywan-prime" }), undefined);

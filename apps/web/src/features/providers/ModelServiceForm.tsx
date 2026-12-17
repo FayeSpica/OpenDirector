@@ -104,7 +104,7 @@ export function ModelServiceForm({
     videoAdapter: existing?.videoAdapter ?? "auto",
     inputModalities:
       kind === "agent" ? (existing ? existing.inputModalities ?? ["text"] : ["text", "image"]) : undefined,
-  });
+  }, connection);
   const [selectedModels, setSelectedModels] = useState<string[]>(() =>
     existing
       ? catalog.models

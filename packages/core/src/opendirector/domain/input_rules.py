@@ -132,7 +132,8 @@ def _adapter_rules(config):
                      videoModes=['first_frame', 'reference', 'edit', 'extend'], frameRoles=['first_frame', 'last_frame'],
                      audioReferenceStandalone=True, generateAudioOptions=[True, False], aspectRatios=list(happywan.RATIOS))
         if config['modelId'] == 'happywan-prime':
-            rules['aspectRatios'].append('17:9')
+            rules['aspectRatiosByResolution'] = {'4K': list(happywan.PRIME_4K_RATIOS)}
+            rules['frameAspectRatiosByResolution'] = {'4K': list(happywan.FRAME_4K_RATIOS)}
         return rules
     if config.get('protocol') == 'runninghub':
         runninghub_models.validate_model(config)

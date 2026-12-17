@@ -306,6 +306,11 @@ async def test_prime_4k_hdr_request_and_rejections(tmp_path, config, files):
     standard = configs.save('video', WORKSPACE, 'happywan', KEY, protocol='happywan_video')
     assert '4K' not in standard['inputRules']['outputResolutions']
     assert '4K' in model['inputRules']['outputResolutions']
+    rules = model['inputRules']
+    assert '17:9' not in rules['aspectRatios']
+    assert '17:9' in rules['aspectRatiosByResolution']['4K']
+    assert not {'16:9', '17:9'}.intersection(rules['frameAspectRatiosByResolution']['4K'])
+    assert not standard['inputRules'].get('aspectRatiosByResolution')
     runner = CreationGeneration(project[0], configs)
     transport = FixtureTransport(files)
     runner.provider = GenerationProviders(runner.store, httpx.MockTransport(transport))

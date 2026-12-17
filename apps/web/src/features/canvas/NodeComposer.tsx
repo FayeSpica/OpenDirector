@@ -684,8 +684,7 @@ export function NodeComposer({
   const serviceModes = config?.inputRules.videoModes ?? [];
   const happywan = mode === "video" && config?.protocol === "happywan_video";
   const fourK = happywan4K(settings, config);
-  const frame4K = fourK && firstLast && Boolean(settings.firstFrameNodeId || settings.lastFrameNodeId ||
-    [...incomingNodes, ...(pinnedPrecheck ?? [])].some((node) => node.data.kind === "image"));
+  const hasFrame = firstLast && [...incomingNodes, ...(pinnedPrecheck ?? [])].some((node) => node.data.kind === "image");
   const videoEdit = settings.videoMode === "edit";
   const adaptiveVideo = videoEdit || settings.videoMode === "extend";
   const autoVideoDuration = happywan && (videoEdit || settings.videoAutoDuration);
@@ -811,7 +810,7 @@ export function NodeComposer({
   }, [config?.id, settings.videoMode, mode]);
   const presetHelp = activePreset ? PRESET_HELP[activePreset.value] : undefined;
   const availableRatios = config
-    ? backendAspectRatios(settings, config)
+    ? backendAspectRatios(settings, config, hasFrame)
     : undefined;
   const recommendedRatio = availableRatios
     ? presetHelp?.ratios.find((ratio) => availableRatios.includes(ratio))
@@ -2009,11 +2008,7 @@ export function NodeComposer({
                       type="button"
                       key={ratio}
                       disabled={
-                        (backend &&
-                          !backendAspectRatios(settings, config).includes(
-                            ratio,
-                          )) ||
-                        (frame4K && (ratio === "16:9" || ratio === "17:9")) ||
+                        (backend && !availableRatios?.includes(ratio)) ||
                         ((adaptiveVideo || frameRatio) && ratio !== "auto") ||
                         (settings.imagePreset === "product-views" &&
                           ratio !== "16:9")
