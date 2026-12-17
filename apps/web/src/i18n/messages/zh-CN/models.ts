@@ -286,6 +286,8 @@ export const models = {
   "models.service.bailianRegion.eu-central-1": "法兰克福",
   "models.service.bailianRegion.us-east-1": "弗吉尼亚",
   "models.service.bailianRegion.cn-hongkong": "中国香港",
+  "models.service.happywanDescription": "标准版 · 最高 1080P，2–45 秒。文生、首尾帧、多模态参考、编辑与续写",
+  "models.service.happywanPrimeDescription": "优速版 · 生成更快，最高 4K HDR，2–45 秒。支持标准版全部模式",
   "models.service.happywanSummary": "文生视频、首尾帧、全模态参考、视频编辑和续写。",
   "models.service.happywanReferences": "最多 50 张图片、10 段视频和 10 段音频。可保存生成视频的尾帧。",
 } as const;

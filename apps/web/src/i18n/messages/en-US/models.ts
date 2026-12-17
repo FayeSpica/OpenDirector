@@ -311,6 +311,8 @@ export const models = {
   "models.service.bailianRegion.eu-central-1": "Frankfurt",
   "models.service.bailianRegion.us-east-1": "Virginia",
   "models.service.bailianRegion.cn-hongkong": "Hong Kong (China)",
+  "models.service.happywanDescription": "Standard · Up to 1080p, 2–45 s. Text, first and last frames, multimodal references, editing and extension",
+  "models.service.happywanPrimeDescription": "Prime · Generates faster, up to 4K with optional HDR, 2–45 s. Includes all Standard modes",
   "models.service.happywanSummary": "Text, key frames, multimodal references, video editing and extension.",
   "models.service.happywanReferences": "Up to 50 images, 10 video clips and 10 audio clips. You can save the final frame.",
 } satisfies Record<string, string | { one: string; other: string }>;
