@@ -73,7 +73,7 @@ def version_command(binary: str) -> tuple[list[str], dict[str, str]]:
 def executable(runtime: str) -> str | None:
     if runtime == 'default':
         if bundled_engine() == 'pi':
-            host = os.environ.get('OPENDIRECTOR_DESKTOP_EXECUTABLE')
+            host = os.environ.get('OPENDIRECTOR_DESKTOP_EXECUTABLE') or os.environ.get('OPENDIRECTOR_PI_NODE')
             return host if host and Path(host).is_absolute() and Path(host).is_file() and pi_entry().is_file() else None
         for name in ('opencode.exe', 'opencode'):
             path = ROOT / 'node_modules/opencode-ai/bin' / name
