@@ -736,6 +736,7 @@ export interface GenerationFailureInput {
   readonly providerCode?: string | null;
   readonly requestId?: string | null;
   readonly httpStatus?: number | null;
+  readonly videoSaveLimit?: VideoSaveLimitInput | null;
   readonly providerStatus?: "failed" | "cancelled" | "expired" | null;
 }
 
@@ -2157,6 +2158,12 @@ export interface VideoReferenceUrlInput extends ContractInput {
   readonly url: string;
 }
 
+export interface VideoSaveLimitInput {
+  readonly limitBytes: number;
+  readonly bytes: number;
+  readonly sizeKind: "total" | "received";
+}
+
 export interface VideoTrimInput extends ContractInput {
   readonly sourceItemId: string;
   readonly source: AssetRefInput;
@@ -3095,6 +3102,7 @@ export interface GenerationFailure {
   readonly providerCode?: string | null;
   readonly requestId?: string | null;
   readonly httpStatus?: number | null;
+  readonly videoSaveLimit?: VideoSaveLimit | null;
   readonly providerStatus?: "failed" | "cancelled" | "expired" | null;
 }
 
@@ -4513,6 +4521,12 @@ export interface VideoPromptText extends PromptText {
 export interface VideoReferenceUrl extends Contract {
   readonly kind: "image" | "video" | "audio";
   readonly url: string;
+}
+
+export interface VideoSaveLimit {
+  readonly limitBytes: number;
+  readonly bytes: number;
+  readonly sizeKind: "total" | "received";
 }
 
 export interface VideoTrim extends Contract {

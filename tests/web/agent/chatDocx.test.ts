@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fingerprint } from "../../../apps/web/src/backend/generation.ts";
 import { uploadReferenceFile } from "../../../apps/web/src/backend/referenceUploads.ts";
 import type { ReferenceAsset } from "../../../apps/web/src/features/assistant/chatReferenceContent.ts";
 import {
@@ -12,10 +13,9 @@ import {
 } from "../../../apps/web/src/features/assistant/chatReferenceInsertion.ts";
 import { editContent } from "../../../apps/web/src/features/assistant/chatReferenceDOM.ts";
 import {
-  DOCX_MAX_BYTES,
-  assertChatDocx,
-  isDocxName,
-} from "../../../apps/web/src/features/library/chatDocx.ts";
+  CHAT_DOCUMENT_MAX_BYTES,
+  chatDocumentFormat,
+} from "../../../apps/web/src/features/library/chatDocuments.ts";
 import { classifyImportFile } from "../../../apps/web/src/features/media-tools/editorMedia.ts";
 import { uploadIssue } from "../../../apps/web/src/features/library/uploadPolicy.ts";
 import { assetDisplayName } from "../../../apps/web/src/features/library/assetNames.ts";
@@ -26,11 +26,15 @@ import { ApiError, setRequestLocale } from "../../../apps/web/src/backend/api.ts
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-test("chat documents recognize .docx case-insensitively as file assets without opening other files", () => {
-  assert.equal(isDocxName("留灯.DOCX"), true);
-  assert.equal(isDocxName("留灯.docx"), true);
-  assert.equal(isDocxName("留灯.doc"), false);
-  assert.equal(isDocxName("留灯.docx.bak"), false);
+test("chat documents recognize DOCX and XLSX case-insensitively as file assets without opening other files", () => {
+  assert.equal(chatDocumentFormat("留灯.DOCX"), "docx");
+  assert.equal(chatDocumentFormat("留灯.docx"), "docx");
+  assert.equal(chatDocumentFormat("留灯.doc"), undefined);
+  assert.equal(chatDocumentFormat("留灯.docx.bak"), undefined);
+  assert.equal(chatDocumentFormat("分镜.XLSX"), "xlsx");
+  assert.equal(chatDocumentFormat("分镜.xls"), undefined);
+  assert.equal(chatDocumentFormat(".xlsx"), undefined);
+  assert.equal(chatDocumentFormat("分镜.xlsx.exe"), undefined);
   assert.deepEqual(
     classifyImportFile({ name: "留灯.DOCX", type: DOCX_MIME }),
     { kind: "file", mimeType: DOCX_MIME },
@@ -40,10 +44,10 @@ test("chat documents recognize .docx case-insensitively as file assets without o
 });
 
 test("only chat sends DOCX bytes to the server and preserves localized errors", async (t) => {
-  const upload = (file: File, allowDocx = true) =>
+  const upload = (file: File, allowChatDocuments = true) =>
     uploadReferenceFile("project", file, new AbortController().signal, async () => {
       throw new Error("unexpected choice");
-    }, { allowDocx });
+    }, { allowChatDocuments });
   const file = new File(["not a zip"], "留灯.docx", { type: DOCX_MIME });
   const requests = t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     if (input.endsWith("/reference-catalog")) return Response.json([]);
@@ -59,10 +63,11 @@ test("only chat sends DOCX bytes to the server and preserves localized errors", 
     setRequestLocale("zh-CN");
   });
   await assert.rejects(upload(file, false), /不支持/);
+  await assert.rejects(upload(new File(["sheet"], "分镜.xlsx"), false), /不支持/);
   await assert.rejects(upload(new File(["legacy"], "留灯.doc")), /不支持/);
-  await assertChatDocx({ size: DOCX_MAX_BYTES });
-  const huge = new File([new Uint8Array(DOCX_MAX_BYTES + 1)], "huge.docx");
+  const huge = new File([new Uint8Array(CHAT_DOCUMENT_MAX_BYTES + 1)], "huge.docx");
   await assert.rejects(upload(huge), /8 MiB/);
+  await assert.rejects(upload(new File([huge], "huge.xlsx")), /拆分工作表/);
   assert.equal(requests.mock.callCount(), 0);
   for (const locale of ["zh-CN", "en-US"] as const) {
     setActiveLocale(locale);
@@ -79,26 +84,48 @@ test("only chat sends DOCX bytes to the server and preserves localized errors", 
   assert.equal(requests.mock.callCount(), 4);
 });
 
+test("re-uploading an unverified legacy XLSX still goes through server validation", async (t) => {
+  const file = new File(["broken"], "legacy.xlsx");
+  const asset = {
+    id: "old", name: file.name, kind: "file", type: "application/octet-stream",
+    fingerprint: await fingerprint(file), available: true,
+  };
+  t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
+    if (path.endsWith("/reference-catalog")) return Response.json([asset]);
+    assert.equal(init.method, "PUT");
+    assert.equal(init.body, file);
+    return Response.json({ code: "xlsx_invalid", detail: "Invalid workbook" }, { status: 422 });
+  });
+  await assert.rejects(
+    uploadReferenceFile("project", file, new AbortController().signal, async () => assert.fail(), { allowChatDocuments: true }),
+    (error) => error instanceof ApiError && error.code === "xlsx_invalid",
+  );
+});
+
 test("only chat accepts DOCX references and removing one clears its ID", () => {
   const docx: ReferenceAsset = {
     id: "docx-asset",
     name: "留灯.docx",
     kind: "file",
     type: DOCX_MIME,
-    size: DOCX_MAX_BYTES,
+    size: CHAT_DOCUMENT_MAX_BYTES,
     fingerprint: "sha256:script",
     available: true,
   };
   const insert = (asset: ReferenceAsset, rules = CHAT_REFERENCE_RULES) =>
     referenceInsertion([], { start: 0, end: 0 }, [asset], [], rules).content;
+  const sheet = { ...docx, name: "分镜.XLSX", type: "", id: "sheet" };
+  assert.deepEqual(referenceIds(insert(sheet)), [sheet.id]);
+  assert.throws(() => insert(sheet, { ...CHAT_REFERENCE_RULES, allowChatDocuments: false }), /类型不支持引用/);
+  assert.throws(() => insert({ ...sheet, size: sheet.size + 1 }), /拆分工作表/);
   const content = insert(docx);
   assert.deepEqual(referenceIds(content), [docx.id]);
   assert.match(contentText(content), /留灯\.docx/);
   assert.equal(assetDisplayName(docx.name), docx.name);
   assert.deepEqual(referenceIds(editContent(content, { start: 0, end: 1 }, [])), []);
-  assert.throws(() => insert(docx, { ...CHAT_REFERENCE_RULES, allowDocx: false }), /类型不支持引用/);
+  assert.throws(() => insert(docx, { ...CHAT_REFERENCE_RULES, allowChatDocuments: false }), /类型不支持引用/);
   assert.throws(() => insert({ ...docx, name: "other.bin" }), /类型不支持引用/);
-  assert.throws(() => insert({ ...docx, size: DOCX_MAX_BYTES + 1 }), /8 MiB/);
+  assert.throws(() => insert({ ...docx, size: CHAT_DOCUMENT_MAX_BYTES + 1 }), /8 MiB/);
   for (const kind of ["image", "audio", "video", "text"]) {
     const asset = { ...docx, id: kind, kind, name: kind, type: kind, size: 10 };
     assert.deepEqual(referenceIds(insert(asset)), [kind]);

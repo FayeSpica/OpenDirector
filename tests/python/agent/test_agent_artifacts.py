@@ -3,14 +3,16 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from unittest.mock import patch
 from uuid import UUID, uuid4, uuid5
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
 from docx_fixture import docx_bytes
+from xlsx_fixture import xlsx
 from opendirector.application.creation.creation_artifacts import publish_artifact
 from opendirector.application.creation.creation_canvas import asset_ref
 from opendirector.media.docx import read_docx
@@ -19,6 +21,7 @@ from opendirector.agent.context import RunContext
 from opendirector.agent.gateway import ToolGateway
 from opendirector.agent.tools import AgentTools
 from opendirector.domain.creation.commands import parse_command
+from opendirector.domain.creation.contract_messages import contract_message
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -292,6 +295,134 @@ def test_read_docx_failures(tmp_path):
     rejected('docx_text_limit')
     docx(script, ' ' * (4 * 1024 * 1024))
     rejected('docx_size_limit')
+
+
+@pytest.mark.anyio
+async def test_read_csv_records_with_source_lines(publication):
+    business, run, work = publication
+    data = ('声音编号,起始镜号,结束镜号,备注\r\nS01,01,03,\r\nS02,04,04,敲门\r\nS03,07,07,按拍摄本原句，不能加速\r\n'
+            'S04,07,07,"保留 ""原声"",\r\n不变速"\r\nS04,07,07,=1+1\r\nS04,07,07,=1+1')
+    (work / 'sound.CSV').write_bytes(data.encode('utf-8-sig'))
+    asset = publish(publication, 'sound.CSV')['asset']
+    before = business.projects.snapshot(run.project_id)
+    gateway = ToolGateway(business, run)
+    try:
+        result = await gateway.call('sound', 'read', {'path': f"asset:{asset['id']}"})
+        assert not result.error, result
+        records = result.value['records']
+        assert [(r['startLine'], r['endLine']) for r in records] == [
+            (1, 1), (2, 2), (3, 3), (4, 4), (5, 6), (7, 7), (8, 8)]
+        assert [r['fields'] for r in records] == [
+            ['声音编号', '起始镜号', '结束镜号', '备注'], ['S01', '01', '03', ''], ['S02', '04', '04', '敲门'],
+            ['S03', '07', '07', '按拍摄本原句，不能加速'], ['S04', '07', '07', '保留 "原声",\r\n不变速'],
+            ['S04', '07', '07', '=1+1'], ['S04', '07', '07', '=1+1']]
+        assert business.projects.snapshot(run.project_id) == before
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.anyio
+async def test_csv_read_failures_preserve_project(publication):
+    business, run, work = publication
+    gateway = ToolGateway(business, run)
+    try:
+        for data, code in [
+            (b'\xff,07', 'csv_encoding'), (b'a,b\n07,"unfinished', 'csv_invalid'),
+            (b'a,\x00b', 'csv_invalid'), (b'\xef\xbb\xbf', 'csv_empty'), (b',,\n', 'csv_empty'),
+            (b'x' * 65537, 'csv_limit'), (b'07\n' * 2000, 'csv_limit'),
+        ]:
+            (work / 'sound.csv').write_bytes(data)
+            asset = publish(publication, 'sound.csv')['asset']
+            before = business.projects.snapshot(run.project_id)
+            result = await gateway.call(str(uuid4()), 'read', {'path': f"asset:{asset['id']}"})
+            assert result.error and result.value['code'] == code, result
+            assert '请' in contract_message(code, 'zh-CN', result.error)
+            assert contract_message(code, 'en-US', result.error) == result.error
+            assert business.projects.snapshot(run.project_id) == before
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('chart', [False, True])
+async def test_read_xlsx_by_sheet_and_original_coordinate(publication, chart):
+    business, run, work = publication
+    xlsx(work / 'shots.XLSX',
+         '<row r="12"><c r="B12" t="s"><v>0</v></c><c r="D12" t="inlineStr"><is><t>日</t></is></c>'
+         '<c r="H12"><v>4</v></c></row><row r="16"><c r="B16" t="str"><v>07</v></c></row>'
+         '<row r="17"><c r="B17" t="str"><v>12</v></c><c r="C17"><f>1+1</f><v>2</v></c></row>'
+         '<row r="1048576"><c r="XFD1048576"><f>1/0</f></c></row>',
+         merges='<mergeCells><mergeCell ref="D12:E12"/></mergeCells>', chart=chart)
+    asset = publish(publication, 'shots.XLSX')['asset']
+    before = business.projects.snapshot(run.project_id)
+    gateway = ToolGateway(business, run)
+    try:
+        result = await gateway.call('shots', 'read', {'path': f"asset:{asset['id']}"})
+        assert not result.error, result
+        assert result.value == {'sheets': [
+            {'name': '分镜', 'cells': {'B12': '07', 'D12': '日', 'H12': 4, 'B16': '07', 'B17': '12',
+                                      'C17': {'cached': 2}, 'XFD1048576': {'cached': None}}, 'merges': ['D12:E12']},
+            {'name': '道具', 'cells': {'B12': '钥匙'}, 'merges': []},
+            {'name': '内部', 'hidden': True},
+        ]}
+        assert business.projects.snapshot(run.project_id) == before
+    finally:
+        await gateway.close()
+
+
+@pytest.mark.anyio
+async def test_xlsx_read_failures_preserve_project(publication):
+    business, run, work = publication
+    file = work / 'shots.xlsx'
+    gateway = ToolGateway(business, run)
+
+    async def rejected(code):
+        before = business.projects.snapshot(run.project_id)
+        with pytest.raises(ProjectError) as admission:
+            publish(publication, file.name)
+        assert admission.value.code == code
+        assert business.projects.snapshot(run.project_id) == before
+
+        with patch('opendirector.infrastructure.creation_uploads.read_xlsx'):
+            previously_registered = publish(publication, file.name)['asset']
+        before = business.projects.snapshot(run.project_id)
+        result = await gateway.call(str(uuid4()), 'read', {'path': f"asset:{previously_registered['id']}"})
+        assert result.error and result.value['code'] == code, result
+        assert '请' in contract_message(code, 'zh-CN', result.error)
+        assert contract_message(code, 'en-US', result.error) == result.error
+        assert business.projects.snapshot(run.project_id) == before
+
+    try:
+        file.write_bytes(b'not a workbook')
+        await rejected('xlsx_invalid')
+        file.write_bytes(docx_bytes('<w:p/>'))
+        await rejected('xlsx_invalid')
+        xlsx(file, '')
+        await rejected('xlsx_empty')
+        row = '<row r="1"><c r="A1" t="str"><v>data</v></c></row>'
+        xlsx(file, row)
+        encrypted = bytearray(file.read_bytes())
+        encrypted[encrypted.index(b'PK\x01\x02') + 8] |= 1
+        file.write_bytes(encrypted)
+        await rejected('xlsx_invalid')
+        xlsx(file, row, chart=True, target='worksheets/missing.xml')
+        await rejected('xlsx_invalid')
+        xlsx(file, row, chart=True, target='sharedStrings.xml')
+        await rejected('xlsx_invalid')
+        xlsx(file, row, chart=True, prefix='<broken>')
+        await rejected('xlsx_invalid')
+        xlsx(file, row, prefix='<!DOCTYPE worksheet>')
+        await rejected('xlsx_invalid')
+        xlsx(file, row, target='https://example.org/worksheet')
+        await rejected('xlsx_invalid')
+        xlsx(file, row.replace('data', '字' * 22000))
+        await rejected('xlsx_limit')
+        xlsx(file, row)
+        with ZipFile(file, 'a') as package:
+            package.writestr('oversize.xml', b' ' * (8 * 1024 * 1024), compress_type=ZIP_DEFLATED)
+        await rejected('xlsx_limit')
+    finally:
+        await gateway.close()
 
 
 @pytest.mark.anyio

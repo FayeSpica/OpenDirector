@@ -7,7 +7,7 @@ import {
   readEditorResource,
 } from "../features/media-tools/editorMedia.ts";
 import { assertReferenceSize, assertUpload } from "../features/library/uploadPolicy.ts";
-import { assertChatDocx, isDocxName } from "../features/library/chatDocx.ts";
+import { CHAT_DOCUMENT_MAX_BYTES, XLSX_MIME, chatDocumentFormat, chatDocumentSizeError } from "../features/library/chatDocuments.ts";
 import { creationClient } from "./creationClient.ts";
 import { tNow } from "../i18n/messages.ts";
 import { fingerprint } from "./generation.ts";
@@ -18,7 +18,7 @@ export type ChooseReferenceSource = (
   signal: AbortSignal,
 ) => Promise<ReferenceAsset>;
 export interface ReferenceUploadOptions {
-  allowDocx?: boolean;
+  allowChatDocuments?: boolean;
 }
 export async function uploadReferenceFile(
   projectId: string,
@@ -28,10 +28,11 @@ export async function uploadReferenceFile(
   options: ReferenceUploadOptions = {},
 ): Promise<ReferenceAsset> {
   const detected = classifyImportFile(file);
-  const docx = Boolean(options.allowDocx && isDocxName(file.name));
-  const kind = docx ? "file" : detected.kind;
-  if (docx) {
-    await assertChatDocx(file, signal);
+  const format = options.allowChatDocuments && chatDocumentFormat(file.name);
+  const kind = format ? "file" : detected.kind;
+  if (format) {
+    if (file.size > CHAT_DOCUMENT_MAX_BYTES)
+      throw new Error(tNow(chatDocumentSizeError(file.name)));
   } else {
     assertUpload(kind, "reference");
     assertReferenceSize(kind, file.size);
@@ -40,12 +41,13 @@ export async function uploadReferenceFile(
   }
   signal.throwIfAborted();
   const digest = await fingerprint(file);
-  const matches = (await loadReferenceCatalog(projectId, signal)).filter(
-    (asset) =>
-      asset.available &&
-      asset.kind === kind &&
-      fingerprintMatches(asset, digest),
-  );
+  const matchesFile = (asset: ReferenceAsset) =>
+    asset.available &&
+    asset.kind === kind &&
+    (!format || chatDocumentFormat(asset.name) === format) &&
+    (format !== "xlsx" || asset.type === XLSX_MIME) &&
+    fingerprintMatches(asset, digest);
+  const matches = (await loadReferenceCatalog(projectId, signal)).filter(matchesFile);
   if (matches.length) {
     const selected =
       matches.length === 1 ? matches[0]! : await choose(matches, signal);
@@ -55,8 +57,7 @@ export async function uploadReferenceFile(
         asset.id === selected.id &&
         asset.nodeId === selected.nodeId &&
         asset.sourceRole === selected.sourceRole &&
-        asset.available &&
-        fingerprintMatches(asset, digest),
+        matchesFile(asset),
     );
     const blob = await creationClient(projectId).blob(selected.id);
     if (!latest || !fingerprintMatches(latest, await fingerprint(blob)))
