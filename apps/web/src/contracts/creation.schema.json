@@ -5434,6 +5434,9 @@
               "runninghub_aspect",
               "runninghub_output",
               "runninghub_frames",
+              "draft_expired",
+              "draft_final_exists",
+              "higgsfield_draft_account",
               "runninghub_cancel",
               "runninghub_draft",
               "runninghub_expired",
@@ -5446,6 +5449,10 @@
               "kling_aspect",
               "kling_output",
               "kling_cancel",
+              "higgsfield_kling_output",
+              "higgsfield_kling_mode",
+              "higgsfield_kling_parameters",
+              "higgsfield_kling_prompt",
               "higgsfield_model",
               "higgsfield_key",
               "higgsfield_output",
@@ -7712,7 +7719,7 @@
               }
             ],
             "default": null,
-            "description": "Finalize a successful RunningHub 480P job of this spec within 14 days. Uses the original inputs and returns a 1080P candidate.",
+            "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
             "title": "Sourcedraftjobid"
           },
           "previousJobId": {
@@ -9941,7 +9948,7 @@
               }
             ],
             "default": null,
-            "description": "Original RunningHub draft job used to produce this final video.",
+            "description": "Original Kling 4.5 Preview draft job used to produce this final video.",
             "title": "Sourcedraftjobid"
           },
           "spec": {
@@ -28539,6 +28546,9 @@
               "runninghub_aspect",
               "runninghub_output",
               "runninghub_frames",
+              "draft_expired",
+              "draft_final_exists",
+              "higgsfield_draft_account",
               "runninghub_cancel",
               "runninghub_draft",
               "runninghub_expired",
@@ -28551,6 +28561,10 @@
               "kling_aspect",
               "kling_output",
               "kling_cancel",
+              "higgsfield_kling_output",
+              "higgsfield_kling_mode",
+              "higgsfield_kling_parameters",
+              "higgsfield_kling_prompt",
               "higgsfield_model",
               "higgsfield_key",
               "higgsfield_output",
@@ -30882,7 +30896,7 @@
               }
             ],
             "default": null,
-            "description": "Finalize a successful RunningHub 480P job of this spec within 14 days. Uses the original inputs and returns a 1080P candidate.",
+            "description": "Finalize a successful Kling 4.5 Preview 480P job of this spec on its original account (RunningHub within 14 days, Higgsfield until provider expiry). Separate charge. Returns a 1080P candidate with the original inputs.",
             "title": "Sourcedraftjobid"
           },
           "previousJobId": {
@@ -33205,7 +33219,7 @@
               }
             ],
             "default": null,
-            "description": "Original RunningHub draft job used to produce this final video.",
+            "description": "Original Kling 4.5 Preview draft job used to produce this final video.",
             "title": "Sourcedraftjobid"
           },
           "spec": {

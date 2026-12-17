@@ -10,7 +10,7 @@ from .providers.moss_speech import is_moss_speech
 from .providers.minimax_speech import MINIMAX_SPEECH_MODELS, MINIMAX_SPEECH_TEXT_CHARACTERS, is_minimax_speech
 from .projects import ProjectError
 from .providers.higgsfield import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, PROFILE, RATIOS, validate_model
-from .providers import opendev_magi, runninghub_models
+from .providers import higgsfield, opendev_magi, runninghub_models
 from .providers.kling_models import KLING_MODELS, KLING_RATIOS, kling_capabilities
 from .providers.bigmodel_image import is_bigmodel_image
 from .providers.zhipu_speech import ZHIPU_DEFAULT_VOICE, ZHIPU_SPEECH_CHARACTERS, is_zhipu_speech
@@ -31,6 +31,12 @@ def _adapter_rules(config):
     rules.update(maxVideos=0, videoBytes=DEFAULT_VIDEO_BYTES)
     if config.get('protocol') == 'higgsfield_open':
         validate_model(config)
+        if model == higgsfield.KLING:
+            rules.update(profile=higgsfield.KLING_PROFILE, maxImages=2, imageBytes=IMAGE_BYTES,
+                         requestBytes=2 * IMAGE_BYTES + 2 * 1024 * 1024, maxPromptCharacters=52000,
+                         frameRoles=['first_frame', 'last_frame'], aspectRatios=list(RATIOS),
+                         generateAudioOptions=[True])
+            return rules
         rules.update(profile=PROFILE, allowedKinds=['text', 'image', 'video', 'audio'],
                      maxImages=10, maxVideos=5, maxAudios=5, imageBytes=IMAGE_BYTES,
                      videoBytes=VIDEO_BYTES, audioBytes=AUDIO_BYTES,

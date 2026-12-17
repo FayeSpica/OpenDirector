@@ -14,12 +14,27 @@ export function creationJobs(
   previous: readonly GenerationJob[] = [],
 ): GenerationJob[] {
   const cached = new Map(previous.map((job) => [job.id, job]));
+  const finals = new Map<string, "pending" | "completed" | "recover" | "expired">();
+  for (const job of snapshot.jobs) {
+    const source = job.inputSnapshot.sourceDraftJobId;
+    if (!source || finals.get(source) === "completed") continue;
+    if (job.status === "succeeded") finals.set(source, "completed");
+    else if (job.status === "queued" || job.status === "running") finals.set(source, "pending");
+    else if (job.errorDetails?.stage === "submit" && job.errorDetails.providerCode?.toLowerCase() === "draft_expired")
+      finals.set(source, "expired");
+    else if (job.recovery !== "retry") finals.set(source, "recover");
+  }
   return [...snapshot.jobs].reverse().map((job) => {
     const result = snapshot.results.find((result) => result.jobId === job.id);
     const asset = snapshot.assets.find(
       (asset) => asset.id === result?.asset.assetId,
     );
     const spec = job.inputSnapshot.spec;
+    const model = job.inputSnapshot.model;
+    const draft = job.execution.kind === "video" && job.execution.resolution === "480P" &&
+      job.status === "succeeded" && job.externalTaskId &&
+      ((model.protocol === "runninghub" && model.modelId === "kling-v4.5-preview" && job.runningHubSucceededAt) ||
+       (model.protocol === "higgsfield_open" && model.modelId === "kling-video/v4.5-preview" && job.adapterParameters.draft === true));
     const prior = cached.get(job.id);
     const preview =
       asset &&
@@ -100,6 +115,7 @@ export function creationJobs(
         protocol: job.inputSnapshot.model.protocol,
         externalTaskId: job.externalTaskId,
         sourceDraftJobId: job.inputSnapshot.sourceDraftJobId ?? undefined,
+        draftState: draft ? finals.get(job.id) ?? "available" : undefined,
         draftExpiresAt: job.inputSnapshot.model.protocol === "runninghub" &&
           job.execution.kind === "video" && job.execution.resolution === "480P" &&
           job.status === "succeeded" && job.externalTaskId && job.runningHubSucceededAt

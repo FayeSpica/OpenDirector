@@ -426,6 +426,18 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     },
     [pendingRebase, doc.id, historyRef, saveQueue, setHistory, t],
   );
+  const currentDraft = useMemo(() => composerNode?.type === "video"
+    ? jobs.find((job) => job.nodeId === composerNode.id && job.deliveredAssetId && job.serviceTask?.draftState)
+    : undefined, [jobs, composerNode?.id, composerNode?.type]);
+  async function finalizeDraft(id: string) {
+    try {
+      if (readOnly || !(await persist(historyRef.current.present))) return;
+      const receipt = await creationClient(doc.id).finalizeDraft(id);
+      if (receipt.status === "accepted") notify(t("canvas.workspace.toast.generationSubmitted"));
+    } catch (error) {
+      notify(errorMessage(error));
+    }
+  }
   const origins = useMemo(() => videoOrigins(jobs), [jobs]);
   const videoContext = useMemo(() => videoSelection(
     single ? [single] : selectedNodes, doc.nodes, origins,
@@ -2300,6 +2312,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                     },
                   })
                 }
+                currentDraft={currentDraft}
+                onFinalizeDraft={backendCatalog.connected && !readOnly ? finalizeDraft : undefined}
+                onDraftHistory={() => setPanel("history")}
                 onRun={() => prepareGeneration(composerNode.id)}
                 onCancel={() => {
                   cancelServiceRuns(composerNode.id);
@@ -2742,10 +2757,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                       if (!job.taskId) return;
                       try {
                         if (action === "finalize") {
-                          if (readOnly || !(await persist(historyRef.current.present))) return;
-                          const receipt = await creationClient(doc.id).finalizeDraft(job.taskId);
-                          if (receipt.status === "accepted") notify(t("canvas.workspace.toast.generationSubmitted"));
-                          return;
+                          return finalizeDraft(job.taskId);
                         }
                         if (job.tool) {
                           if (action === "cancel")

@@ -24,7 +24,7 @@ from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import CommandReceipt, command_fingerprint
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.generation import (
-    resolve_h3_timeline_guide, DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec,
+    resolve_h3_timeline_guide, DEFAULT_MUSIC_SECONDS, InputSnapshot, Job, ResultVersion, execution_spec, is_kling_draft,
                                                      reference_music_seconds, validate_generation)
 from opendirector.domain.creation.models import ModelConfigPublic, ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
@@ -32,6 +32,7 @@ from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.media.image_presets import preset_prompt
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.providers.minimax_speech import is_minimax_speech
+from opendirector.domain.providers import higgsfield
 from opendirector.domain.providers.runninghub_models import runninghub_parameters
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import duration_matches
@@ -51,14 +52,15 @@ _INPUTS = ContextVar('creation_generation_inputs', default=None)
 SNAPSHOT_KEYS = ('kind', 'modelId', 'url', 'protocol', 'connectionType')
 
 
-def runninghub_connection(config):
-    scope = f"runninghub:{config['id']}".encode()
-    return hmac.digest(config['apiKey'].encode(), scope, 'sha256').hex()
+def draft_connection(config):
+    scope = f"{config['protocol']}:{config['id']}".encode()
+    key = config['apiKey'].partition(':')[0] if config['protocol'] == 'higgsfield_open' else config['apiKey']
+    return hmac.digest(key.encode(), scope, 'sha256').hex()
 
 
-def runninghub_matches(config, job):
+def draft_connection_matches(config, job):
     saved = job.adapterParameters.get('connectionId')
-    return isinstance(saved, str) and saved.isascii() and hmac.compare_digest(saved, runninghub_connection(config))
+    return isinstance(saved, str) and saved.isascii() and hmac.compare_digest(saved, draft_connection(config))
 
 
 def version(kind, obj):
@@ -231,9 +233,11 @@ class CreationGeneration(GenerationRuntime):
             from opendirector.domain.providers.opendev_magi import parameters as opendev_magi_parameters
             return opendev_magi_parameters(config, intent)
         if spec.kind == 'video' and config['protocol'] == 'higgsfield_open':
-            from opendirector.domain.providers.higgsfield import parameters as magi2_parameters
-            return magi2_parameters(config, intent, node['videoMode'],
-                                    any(records[key]['kind'] == 'image' for key in node['referenceIds']))
+            has_images = any(records[key]['kind'] == 'image' for key in node['referenceIds'])
+            params = higgsfield.parameters(config, intent, node['videoMode'], has_images)
+            if params.get('draft'):
+                params['connectionId'] = draft_connection(config)
+            return params
         if spec.kind == 'video' and config['protocol'] == 'bigmodel_video':
             from opendirector.domain.providers.bigmodel_video import cogvideo_parameters
             return {**cogvideo_parameters(config, intent), 'watermark': not self.settings.get()['removeWatermark']}
@@ -243,7 +247,7 @@ class CreationGeneration(GenerationRuntime):
         if spec.kind == 'video' and config['protocol'] == 'runninghub':
             has_images = any(records[key]['kind'] == 'image' for key in node['referenceIds'])
             return {**runninghub_parameters(config, intent, has_images),
-                    'watermark': not self.settings.get()['removeWatermark'], 'connectionId': runninghub_connection(config)}
+                    'watermark': not self.settings.get()['removeWatermark'], 'connectionId': draft_connection(config)}
         if spec.kind == 'video' and config['protocol'] == 'kling_video':
             from opendirector.domain.providers.kling_models import kling_parameters
             return kling_parameters(config, intent, any(records[key]['kind'] == 'image' for key in node['referenceIds']))
@@ -753,12 +757,19 @@ class CreationGeneration(GenerationRuntime):
     def _finalize_draft(self, snapshot, command, agent_origin):
         payload = command.payload
         draft = next((job for job in snapshot.jobs if job.id == payload.sourceDraftJobId), None)
-        if (not draft or draft.status != 'succeeded' or draft.inputSnapshot.spec.id != payload.specId
-                or draft.inputSnapshot.model.protocol != 'runninghub' or draft.execution.resolution != '480P'
-                or not draft.externalTaskId or not draft.runningHubSucceededAt):
-            raise ContractError('runninghub_draft', '请选择该节点已成功生成的 RunningHub 480P 样片。', payload.sourceDraftJobId)
+        if not draft or not is_kling_draft(draft) or draft.inputSnapshot.spec.id != payload.specId:
+            raise ContractError('runninghub_draft', '请选择该节点已成功生成的 Kling 4.5 Preview 480P 样片。', payload.sourceDraftJobId)
         now = datetime.now(timezone.utc)
-        if not timedelta() <= now - draft.runningHubSucceededAt < timedelta(days=14):
+        for existing in snapshot.jobs:
+            if existing.inputSnapshot.sourceDraftJobId != draft.id:
+                continue
+            if (existing.errorDetails and existing.errorDetails.stage == 'submit'
+                    and (existing.errorDetails.providerCode or '').lower() == 'draft_expired'):
+                raise ContractError('draft_expired', '供应商已确认样片过期，已保存的视频仍可使用。', draft.id)
+            if existing.status in {'queued', 'running', 'succeeded'} or existing.recovery != 'retry':
+                raise ContractError('draft_final_exists', '此样片已有转正任务，请查看生成历史或恢复原任务。', existing.id)
+        runninghub = draft.inputSnapshot.model.protocol == 'runninghub'
+        if runninghub and not timedelta() <= now - draft.runningHubSucceededAt < timedelta(days=14):
             raise ContractError('runninghub_expired', '样片转正仅在生成成功后的 14 天内有效。', draft.id)
         model = draft.inputSnapshot.model
         try:
@@ -766,14 +777,19 @@ class CreationGeneration(GenerationRuntime):
         except ProjectError:
             config = None
         if (not config or config['protocol'] != model.protocol or config['modelId'] != model.modelId
-                or config['url'] != model.url or not runninghub_matches(config, draft)):
+                or config['url'] != model.url or not draft_connection_matches(config, draft)):
+            if not runninghub:
+                raise ContractError('higgsfield_draft_account', '请恢复生成样片时的 Higgsfield Open 连接和 API Key ID。', draft.id)
             raise ContractError('runninghub_account', '请恢复生成样片时的 RunningHub 服务和 API Key。', draft.id)
         self.provider.validate('video', config)
         spec = draft.inputSnapshot.spec
         final_spec = spec.model_copy(update={'parameters': spec.parameters.model_copy(update={'resolution': '1080P'})})
         inputs = draft.inputSnapshot.model_copy(update={'spec': final_spec, 'sourceDraftJobId': draft.id})
-        parameters = {**draft.adapterParameters, 'operation': 'draft', 'sourceTaskId': draft.externalTaskId,
-                      'resolution': '1080P', 'watermark': not self.settings.get()['removeWatermark']}
+        parameters = {**draft.adapterParameters, 'sourceTaskId': draft.externalTaskId, 'resolution': '1080P'}
+        if runninghub:
+            parameters.update(operation='draft', watermark=not self.settings.get()['removeWatermark'])
+        else:
+            parameters.update(operation='finalize-draft', draft=False)
         return Job(id=uuid5(command.commandId, 'job'), projectId=snapshot.project.id, createdAt=now,
                    inputSnapshot=inputs, inputFingerprint=inputs.fingerprint(), adapterParameters=parameters,
                    execution=self._execution('video', parameters, config), adoptionPolicy='candidate_only',
@@ -821,7 +837,7 @@ class CreationGeneration(GenerationRuntime):
                 owners = {item.id for item in before.canvasItems if item.binding.role == 'generation'
                           and item.binding.objectRef.id == command.payload.specId}
                 if origin and origin not in owners:
-                    raise ContractError('runninghub_draft', '请选择该节点已成功生成的 RunningHub 480P 样片。', origin)
+                    raise ContractError('runninghub_draft', '请选择该节点已成功生成的 Kling 4.5 Preview 480P 样片。', origin)
                 for owner_id in owners:
                     CreationCanvas._editable(data, owner_id)
                 job = self._finalize_draft(before, command, agent_origin)
@@ -1157,8 +1173,10 @@ class CreationGeneration(GenerationRuntime):
             try:
                 config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 valid = (config['url'], config['modelId'], config['protocol'], config.get('videoAdapter', 'auto')) == (task['baseURL'], task['model'], task['protocol'], job.inputSnapshot.model.videoAdapter)
-                if valid and config['protocol'] == 'runninghub':
-                    valid = runninghub_matches(config, job)
+                if valid and (config['protocol'] == 'runninghub' or
+                              (config['protocol'] == 'higgsfield_open' and
+                               (job.inputSnapshot.sourceDraftJobId or job.adapterParameters.get('draft')))):
+                    valid = draft_connection_matches(config, job)
                 if valid and job.inputSnapshot.spec.kind == 'image':
                     if config['protocol'] == 'comfyui':
                         from opendirector.integrations.comfyui import moss_sampling_matches

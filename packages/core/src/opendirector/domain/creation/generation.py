@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, JsonValue, field_validator, model_validator
 
 from opendirector.domain.providers.minimax_models import MINIMAX_MODELS
-from opendirector.domain.providers import opendev_magi
+from opendirector.domain.providers import higgsfield, opendev_magi, runninghub_models
 from opendirector.domain.media.image_presets import PRESETS
 from opendirector.domain.generation import GenerationFailure, ResultCheck
 from opendirector.domain.projects import ProjectError
@@ -340,7 +340,7 @@ def resolve_h3_timeline_guide(spec: GenerationSpec, references: tuple[ResolvedRe
 class InputSnapshot(Contract):
     """Only creative inputs; layout, selection and credentials are excluded."""
     sourceDraftJobId: UUID | None = Field(default=None, exclude_if=lambda value: value is None,
-        description='Original RunningHub draft job used to produce this final video.')
+        description='Original Kling 4.5 Preview draft job used to produce this final video.')
     spec: GenerationSpec = Field(description='Generation configuration for this operation.')
     model: ModelSnapshot = Field(description='Fixed model configuration for this execution.')
     references: tuple[ResolvedReference, ...] = Field(default=(), description='Ordered generation reference bindings.')
@@ -517,6 +517,16 @@ class Job(ProjectEntity):
         return self
 
 
+def is_kling_draft(job: Job) -> bool:
+    model = job.inputSnapshot.model
+    return (job.status == 'succeeded' and bool(job.externalTaskId)
+            and job.execution.kind == 'video' and job.execution.resolution == '480P'
+            and ((model.protocol == 'runninghub' and model.modelId == runninghub_models.MODEL
+                  and job.runningHubSucceededAt is not None)
+                 or (model.protocol == 'higgsfield_open' and model.modelId == higgsfield.KLING
+                     and job.adapterParameters.get('draft') is True)))
+
+
 class ResultVersion(ProjectEntity):
     specId: UUID = Field(description='Generation configuration ID.')
     jobId: UUID = Field(description='Generation job ID.')
@@ -599,7 +609,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         raise ValueError('三维人体模型仅用于视频脱模，请选择生成模型。')
     if model.inputRules.profile == 'vllm-omni-score':
         raise ValueError('扒谱模型仅用于参照音乐生成，请选择音乐生成模型。')
-    if model.protocol != 'runninghub' and (len(spec.prompt) > PROMPT_MAX_LENGTH or any(
+    if model.inputRules.profile not in {'runninghub', higgsfield.KLING_PROFILE} and (len(spec.prompt) > PROMPT_MAX_LENGTH or any(
             isinstance(part, PromptText) and len(part.text) > PROMPT_MAX_LENGTH for part in spec.promptContent or ())):
         raise ValueError(f'生成提示词不能超过 {PROMPT_MAX_LENGTH} 个字符。')
     if submitting and model.protocol == 'runninghub' and any(

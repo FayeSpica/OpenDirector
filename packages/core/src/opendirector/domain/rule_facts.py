@@ -188,7 +188,7 @@ def reference_byte_limit(spec):
 def prompt_optional_with_media(spec):
     """These profiles can generate with media alone."""
     profile = spec.get('profile')
-    return bool(spec.get('hasMedia')) and (profile in {'higgsfield-magi-2', 'runninghub'}
+    return bool(spec.get('hasMedia')) and (profile in {'higgsfield-magi-2', 'higgsfield-kling-4.5-preview', 'runninghub'}
         or profile == 'happywan' and spec.get('mode') not in {'edit', 'extend'})
 
 
@@ -488,7 +488,7 @@ export function promptOptionalWithMedia(input: {
   readonly mode?: string;
   readonly hasMedia: boolean;
 }): boolean {
-  return input.hasMedia && (input.profile === "higgsfield-magi-2" || input.profile === "runninghub" ||
+  return input.hasMedia && (input.profile === "higgsfield-magi-2" || input.profile === "higgsfield-kling-4.5-preview" || input.profile === "runninghub" ||
     (input.profile === "happywan" && input.mode !== "edit" && input.mode !== "extend"));
 }
 

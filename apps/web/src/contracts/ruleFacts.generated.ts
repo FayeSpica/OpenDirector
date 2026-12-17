@@ -187,7 +187,7 @@ export function promptOptionalWithMedia(input: {
   readonly mode?: string;
   readonly hasMedia: boolean;
 }): boolean {
-  return input.hasMedia && (input.profile === "higgsfield-magi-2" || input.profile === "runninghub" ||
+  return input.hasMedia && (input.profile === "higgsfield-magi-2" || input.profile === "higgsfield-kling-4.5-preview" || input.profile === "runninghub" ||
     (input.profile === "happywan" && input.mode !== "edit" && input.mode !== "extend"));
 }
 

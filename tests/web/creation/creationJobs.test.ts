@@ -247,4 +247,19 @@ test("only 480p RunningHub drafts expose a 14-day deadline based on remote succe
   assert.equal(eligibility({ ...job, status: "failed" }), undefined);
   assert.equal(eligibility({ ...job, execution: { ...job.execution, resolution: "1080P" } }), undefined);
   assert.equal(eligibility({ ...job, inputSnapshot: active.inputSnapshot }), undefined);
+  const draft = {
+    ...job, runningHubSucceededAt: undefined, adapterParameters: { draft: true },
+    inputSnapshot: { ...active.inputSnapshot, model: { ...active.inputSnapshot.model,
+      protocol: "higgsfield_open" as const, modelId: "kling-video/v4.5-preview" } },
+  };
+  assert.equal(eligibility(draft), undefined);
+  assert.equal(creationJobs({ ...snapshot, jobs: [draft] })[0]!.serviceTask?.draftState, "available");
+  for (const [status, expected] of [
+    ["running", "pending"], ["succeeded", "completed"], ["interrupted", "recover"],
+  ] as const) {
+    const final = { ...active, id: crypto.randomUUID(), status, recovery: "remote" as const,
+      inputSnapshot: { ...draft.inputSnapshot, sourceDraftJobId: draft.id } };
+    const rows = creationJobs({ ...snapshot, jobs: [draft, final] });
+    assert.equal(rows.find((row) => row.id === draft.id)?.serviceTask?.draftState, expected);
+  }
 });

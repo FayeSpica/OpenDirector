@@ -150,6 +150,7 @@ async def test_historical_draft_uses_original_remote_id_after_edit_and_reopen(tm
                                              {'taskId': 'draft', 'watermark': False})
     assert [a.metadata.height for a in saved.assets] == [480, 1080]
     assert len(saved.results) == 2 and saved.generationSpecs[-1].currentResultId == spec.currentResultId
+    assert runner.prepare(finalize(saved, draft.id), session=session).issues[0].code == 'draft_final_exists'
     assert runner.prepare(finalize(saved, final.id), session=session).issues[0].code == 'runninghub_draft'
     assert 'test-runninghub-key' not in saved.model_dump_json()
     assert send(projects, pid, 'result.select', session=session, versions=[ver('generation_spec', saved.generationSpecs[-1])],
