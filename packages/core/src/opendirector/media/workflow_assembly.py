@@ -116,6 +116,11 @@ def assemble_clips(clips: Sequence[Path], soundtrack: Path, output: Path, *,
                   '-t', duration, '-i', str(soundtrack.resolve()), '-map', '0:v:0', '-map', '1:a:0',
                   '-c:v', 'copy', '-c:a', audio_codec, '-video_track_timescale', str(fps),
                   '-movflags', '+faststart', str(output.resolve())])
+    verify_workflow_output(output, fps=fps, width=width, height=height, frames=frames)
+
+
+def verify_workflow_output(output: Path, *, fps: int, width: int, height: int, frames: int) -> None:
+    expected_duration = Fraction(frames, fps)
     if (probe_video_frames(output, fps=fps, width=width, height=height, exact_duration=True) != frames
             or abs(_duration(_stream(output, 'a:0')) - expected_duration) > Fraction(1, fps)):
         raise _invalid('成片的视频帧数或原声时长与配置不一致。')

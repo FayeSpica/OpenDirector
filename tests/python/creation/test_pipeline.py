@@ -485,6 +485,7 @@ async def test_pipeline_assembles_and_reuses_other_video_segments(project, tmp_p
     await generation.start()
     await pipelines.start()
     try:
+        baseline = store.snapshot(pid)
         first_id, first = await run()
         assert sorted(provider.calls) == ['S1', 'S2']
         reopened = PipelineExecutor(store, generation, generation.configs)
@@ -555,6 +556,7 @@ async def test_pipeline_assembles_and_reuses_other_video_segments(project, tmp_p
             pixels = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(evidence), '-vf', 'scale=1:1',
                                               '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'])
             assert [i for i, green in enumerate(pixels[1::3]) if green > 220] == list(range(12, 36))
+            check_delivery_files(tmp_path, baseline, snapshot, group, soundtrack, evidence, raw)
             return
         spec = next(s for s in snapshot.generationSpecs if s.id == segments[0][1])
         assert send(store, pid, 'generationSpec.update', session=session, versions=[ver('generation_spec', spec)],
@@ -610,3 +612,45 @@ async def test_cancelled_pipeline_does_not_submit_saved_generation_without_recei
     finally:
         await reopened.close()
         await generation.close()
+
+
+def check_delivery_files(tmp_path, baseline, snapshot, group, soundtrack, evidence, raw):
+    import json
+    import runpy
+    import subprocess
+    import sys
+
+    from opendirector.installation import builtin_skills
+
+    script = builtin_skills() / 'character-replacement/scripts/verify_delivery.py'
+    before, after, inspection = [tmp_path / name for name in ('published.json', 'delivered.json', 'inspection.json')]
+    before.write_text(baseline.model_dump_json(), encoding='utf-8')
+    after.write_text(json.dumps({**snapshot.model_dump(mode='json'), 'turnReferences': []}), encoding='utf-8')
+    shots = dict(shots=[dict(source=[0, 12], selectedTracks=['a']), dict(source=[12, 36], selectedTracks=[]),
+                        dict(source=[36, 48], selectedTracks=['a'])])
+    inspection.write_text(json.dumps(shots), encoding='utf-8')
+    result = subprocess.run([sys.executable, script, before, after, '--group-id', str(group), '--output', evidence,
+                             '--soundtrack', soundtrack, '--inspection', inspection], check=True,
+                            capture_output=True, text=True)
+    receipt = json.loads(result.stdout)
+    assert receipt['frames'] == 48 and receipt['cuts'] == [12, 36] and receipt['fps'] == 24
+    verify = runpy.run_path(str(script))['verify']
+    with pytest.raises(ValueError, match='soundtrack'):
+        verify(baseline, snapshot, group, evidence, raw, shots)
+    with pytest.raises(ValueError, match='output'):
+        verify(baseline, snapshot, group, raw, soundtrack, shots)
+    shots['shots'][0]['source'][1] = shots['shots'][1]['source'][0] = 13
+    with pytest.raises(ValueError, match='13'):
+        verify(baseline, snapshot, group, evidence, soundtrack, shots)
+    edited = snapshot.model_dump(mode='json')
+    timeline = next(doc for doc in edited['editorDocuments'] if doc['kind'] == 'timeline')
+    first = timeline['data']['tracks'][0]['clips'][0]
+    first['outPoint'] = .25
+    with pytest.raises(ValueError, match='clip 1'):
+        verify(baseline, type(snapshot).model_validate(edited), group, evidence, soundtrack)
+    first['outPoint'] = .5
+    timeline['revision'] += 1
+    with pytest.raises(ValueError, match='clip 1'):
+        verify(baseline, type(snapshot).model_validate(edited), group, evidence, soundtrack)
+    with pytest.raises(ValueError, match='published'):
+        verify(baseline, snapshot, uuid4(), evidence, soundtrack)

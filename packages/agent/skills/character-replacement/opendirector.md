@@ -78,3 +78,7 @@ Only start when generation was requested and the read-only plan has no blockers.
 opendirector --operation-id START_UUID pipeline start --file commands/pipeline-start.json
 opendirector query pipeline.execution.get --object-id EXECUTION_UUID
 ```
+
+Save the published project before starting and follow [delivery verification](delivery.md) after assembly.
+
+启动前保存发布后的工程快照，组装后按[交付核验](delivery.md)检查。
