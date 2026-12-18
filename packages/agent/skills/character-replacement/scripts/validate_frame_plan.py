@@ -24,7 +24,68 @@ def ranges(entries, total, label):
     return result
 
 
-def validate_plan(plan):
+def read_inspection(path):
+    if path is None:
+        return None
+    value = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(value, dict):
+        raise ValueError('Expected an inspection object.')
+    return value
+
+
+def check_inspection(inspection, total, timeline, original):
+    shots = inspection.get('shots')
+    if not isinstance(shots, list) or not shots:
+        raise ValueError('Inspection needs a nonempty shots list.')
+    cuts = {row['source'][0] for row in timeline}
+    cursor, previous, untouched = 0, set(), []
+    for shot in shots:
+        if not isinstance(shot, dict):
+            raise ValueError('Expected an inspected shot.')
+        start, end = interval(shot.get('source'), total, 'shot')
+        tracks = shot.get('selectedTracks')
+        required = shot.get('requiredTimelineCut', False)
+        if (start != cursor or type(required) is not bool or not isinstance(tracks, list)
+                or not all(isinstance(t, str) and t.strip() for t in tracks)):
+            raise ValueError(f'Invalid shot coverage or selectedTracks at {cursor}.')
+        if (required or set(tracks) != previous) and start not in cuts:
+            raise ValueError(f'Missing inspected timeline cut at {start}.')
+        if not tracks:
+            untouched.append([start, end])
+        previous, cursor = set(tracks), end
+    if cursor != total or ranges(untouched, total, 'shots') != original:
+        raise ValueError('Inspected shot coverage or sourceOnly intervals differ from the plan.')
+
+
+def check_canvas(plan):
+    delivery = plan.get('delivery')
+    if (not isinstance(delivery, dict) or type(delivery.get('fps')) is not int or delivery['fps'] != 24
+            or any(type(delivery.get(k)) is not int or delivery[k] < 1 for k in ('width', 'height'))):
+        raise ValueError('delivery needs 24 fps and positive integer width and height.')
+    members = {row['id']: row for row in plan['segments']}
+    anchors = set()
+    for key, row in members.items():
+        shot = row.get('shot')
+        if not isinstance(shot, str) or not shot.strip():
+            raise ValueError(f'{key} needs a shot identifier.')
+        pictures = row.get('portraits')
+        if (not isinstance(pictures, list) or not pictures or not all(type(i) is int and i > 0 for i in pictures)
+                or len(set(pictures)) != len(pictures)):
+            raise ValueError(f'{key} needs distinct positive indices in portraits.')
+        if row['rawFrames'] < 107 or row['rawFrames'] % 17 != 5:
+            raise ValueError(f'{key} needs an aligned FastH3 frame count.')
+        if 'guide' in row:
+            if members[row['guide']['segment']].get('shot') != shot:
+                raise ValueError(f'{key} needs a donor from the same shot.')
+        elif shot in anchors:
+            raise ValueError(f'{shot} needs a single anchor.')
+        else:
+            anchors.add(shot)
+    if sum(entry['owner'] == 'generated' for entry in plan['timeline']) != len(members):
+        raise ValueError('Use one retained range per generated segment on the canvas.')
+
+
+def validate_plan(plan, *, canvas=False, inspection=None):
     if not isinstance(plan, dict) or type(plan.get('totalFrames')) is not int or plan['totalFrames'] <= 0:
         raise ValueError('totalFrames must be a positive integer.')
     total = plan['totalFrames']
@@ -86,7 +147,7 @@ def validate_plan(plan):
         left, right, raw = windows[key]
         keep = interval(row.get('keep'), raw, f'{key} keep')
         if not left <= start < end <= right or keep != (start - left, end - left):
-            raise ValueError(f'{key} keep must map to source [{start}, {end}) in playback order.')
+            raise ValueError(f'{key} keep offsets must map to source [{start}, {end}) in playback order.')
         used.add(key)
     if cursor != total:
         raise ValueError(f'Timeline ends at {cursor}, expected {total}.')
@@ -94,15 +155,23 @@ def validate_plan(plan):
         raise ValueError('Original footage must match sourceOnly exactly.')
     if not windows or used != windows.keys():
         raise ValueError('Use at least one generated segment and retain frames from each segment.')
+    if canvas:
+        check_canvas(plan)
+    if inspection is not None:
+        check_inspection(inspection, total, plan['timeline'], ranges(copied, total, 'timeline'))
     return total, len(plan['timeline'])
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('plan', type=Path)
+    parser.add_argument('--canvas', action='store_true', help='Require executable grouped generation windows.')
+    parser.add_argument('--inspection', type=Path, help='Independent JSON shot list to compare against the plan.')
     args = parser.parse_args()
     try:
-        frames, count = validate_plan(json.loads(args.plan.read_text(encoding='utf-8')))
+        inspection = read_inspection(args.inspection)
+        frames, count = validate_plan(json.loads(args.plan.read_text(encoding='utf-8')),
+                                      canvas=args.canvas, inspection=inspection)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(dict(totalFrames=frames, intervals=count)))

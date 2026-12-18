@@ -1,13 +1,18 @@
 """Build validated creation batch and Pipeline files from an explicit material manifest."""
 import argparse
 import json
+import runpy
 from pathlib import Path
 from uuid import uuid4
 
 from opendirector.domain.creation.commands import parse_command
 
 
-def build(snapshot, plan, prompts, inputs):
+frame_plan = runpy.run_path(str(Path(__file__).with_name("validate_frame_plan.py")))
+
+
+def build(snapshot, plan, prompts, inputs, *, inspection=None):
+    frame_plan["validate_plan"](plan, canvas=True, inspection=inspection)
     pid = snapshot["project"]["id"]
     assets = {asset["id"]: asset for asset in snapshot["assets"]}
     operations = []
@@ -16,8 +21,6 @@ def build(snapshot, plan, prompts, inputs):
     specs = {key: str(uuid4()) for key in items}
     guide_ids = {row["id"]: str(uuid4()) for row in plan["segments"] if row.get("guide")}
     fps, width, height = (plan["delivery"][key] for key in ("fps", "width", "height"))
-    if fps != 24 or type(plan["totalFrames"]) is not int or plan["totalFrames"] <= 0:
-        raise ValueError("Use the positive decoded frame count of the 24 FPS working copy.")
     seed = inputs["seed"]
     if len(items) != len(plan["segments"]) or set(prompts) != set(items) or set(inputs["sources"]) != set(items):
         raise ValueError("Provide one prompt and input per unique segment.")
@@ -81,13 +84,7 @@ def build(snapshot, plan, prompts, inputs):
     show(timeline, "timeline", "交付时间线" if zh else "Delivery", dict(role="editor", objectRef=dict(id=document, kind="timeline")), count_materials)
     for index, row in enumerate(plan["segments"]):
         key = row["id"]
-        if row.get("guide") and row["guide"]["segment"] not in items:
-            raise ValueError(f"{key} needs a known guide donor.")
-        if not row["portraits"] or len(set(row["portraits"])) != len(row["portraits"]):
-            raise ValueError(f"{key} needs distinct portraits.")
         frames = row["rawFrames"]
-        if type(frames) is not int or frames < max(107, row["source"][1] - row["source"][0]) or frames % 17 != 5:
-            raise ValueError(f"{key} needs an aligned FastH3 frame count covering its input.")
         parameters = dict(inputs.get("parameters", {}), seed=seed, videoMode="reference",
                           durationSeconds=frames / fps)
         if row.get("guide"):
@@ -110,35 +107,22 @@ def build(snapshot, plan, prompts, inputs):
             add("reference.add", reference=dict(id=guide_ids[key], projectId=pid, targetSpecId=specs[key], order=len(selected),
                 role="reference", binding="follow_current", source=dict(id=items[row["guide"]["segment"]])))
 
-    clips, entries, original = [], [], []
+    clips, entries = [], []
     by_key = {row["id"]: row for row in plan["segments"]}
     for entry in plan["timeline"]:
         start, end = entry["source"]
         interval = dict(kind=entry["owner"], sourceStart=start, sourceEnd=end)
-        if entry["owner"] == "source":
-            if "keep" in entry or "segment" in entry:
-                raise ValueError("Original ranges cannot select generated footage.")
-            original.append(entry["source"])
-        else:
+        if entry["owner"] == "generated":
             row = by_key[entry["segment"]]
-            left, right = row["source"]
-            if not 0 <= left <= start < end <= right <= plan["totalFrames"] or entry["keep"] != [start-left, end-left]:
-                raise ValueError("Retained frames must match source offsets.")
             step = dict(kind="anchor")
             if guide := row.get("guide"):
-                if max(guide["frames"]) >= by_key[guide["segment"]]["rawFrames"]:
-                    raise ValueError("Guide exceeds donor length.")
                 step = dict(kind="continuation", upstreamItemId=items[guide["segment"]], sourceFrames=guide["frames"])
             interval.update(itemId=items[row["id"]], shot=row["shot"], step=step)
             clip = dict(itemId=interval["itemId"], inFrame=entry["keep"][0], outFrame=entry["keep"][1])
             if "reverseLimit" in row:
-                if row["reverseLimit"] != right-left:
-                    raise ValueError("Reverse only the unpadded input.")
                 clip.update(reverse=True, frameLimit=row["reverseLimit"])
             clips.append(clip)
         entries.append(interval)
-    if original != plan["sourceOnly"] or len(clips) != len(items):
-        raise ValueError("Declare every original interval and retain one range per generated segment.")
     assembly = dict(timelineItemId=timeline, outputItemId=output, clips=clips)
     anchors = [row for row in plan["segments"] if not row.get("guide")]
     if guide_ids and len(anchors) == 1:
@@ -168,10 +152,12 @@ def main():
     for name in ("snapshot", "plan", "prompts", "inputs"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--directory", type=Path, required=True, help="New directory for the validated command files.")
+    parser.add_argument("--inspection", type=Path, help="Independent JSON shot list.")
     args = parser.parse_args()
     try:
+        inspection = frame_plan["read_inspection"](args.inspection)
         files = build(*(json.loads(getattr(args, key).read_text(encoding="utf-8"))
-                        for key in ("snapshot", "plan", "prompts", "inputs")))
+                        for key in ("snapshot", "plan", "prompts", "inputs")), inspection=inspection)
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         parser.error(str(error))
     args.directory.mkdir()
