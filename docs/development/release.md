@@ -16,6 +16,8 @@ A published tag is immutable and points at one `main` commit: the commit after t
 
 Pushing the tag starts [OpenDirector release](../../.github/workflows/desktop-release.yml). Wait for the verified installers and wheels to be attached to the draft and for PyPI publication to finish before publishing the GitHub Release. Notes are English and list the merges since the previous tag.
 
+For releases with a DMG, link the [macOS first-launch guide](https://github.com/ThinkFlowLab/OpenDirector/blob/main/docs/guides/installation.md#macos-first-launch) in the draft notes before publishing.
+
 ## Publish Docker images on GHCR
 
 The draft includes a version-pinned `docker-compose.yml` for tags that ship the template. Publishing runs [Docker release](../../.github/workflows/docker-release.yml) on Linux amd64. The job checks the attachment against the tag on main, tests the image and pushes it to GHCR. On first publication, a package administrator must make the package public if private. The job requires an anonymous pull and records the digest in the notes before promoting the highest stable application version to `latest`. Pre-releases never move that tag. The optional AtomGit mirror can finish before the Docker notes appear. Verify the published GitHub notes first and use the existing manual mirror procedure below if the mirror is stale.
