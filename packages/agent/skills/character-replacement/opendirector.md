@@ -1,8 +1,8 @@
 # OpenDirector · 人物替换
 
-Use the active project and its existing H3 configuration. For an existing group read the latest project, plan, references and execution before editing. For a prompt correction update only the requested generation spec with its current revision, preserving the other fields. Replan with reuse and check the affected nodes. Do not build another group.
+For an existing group [resume or edit in place](resume.md). For a new group check the actual deployment’s reference limits and FastH3 guide support (`timelineGuides`) before using a guided plan. A valid Pipeline graph alone cannot establish provider support.
 
-使用当前工程和已有 H3 配置。已有分组先读取最新工程、计划、引用和执行记录。只改提示词时按当前版本更新指定生成配置，保留其他字段，复用缓存并检查受影响节点，不另建分组。
+已有分组按[恢复与原地修改](resume.md)操作。首次建图先核对实际部署的参考素材上限和 FastH3 导帧能力（`timelineGuides`），只有支持时才使用导帧计划。图预检通过仍需核实模型能力。
 
 ## Prepare once · 首次建图
 

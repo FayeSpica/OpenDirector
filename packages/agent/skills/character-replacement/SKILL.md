@@ -7,7 +7,9 @@ description: Plan MiniMax-H3 character replacement, write per-segment Ref2VA pro
 
 Make character replacement easy to use: the user supplies source media and a replacement request; the agent derives the segment plan, prompts and workflow parameters. Keep the input boundary as original images, source video and explicit prompts. Work only on the requested deliverable; planning or prompt edits do not start generation, restart services or introduce preprocessing.
 
-For OpenDirector projects use the [project procedure](opendirector.md) after steps 1 and 2. Only use the following ComfyUI route for standalone work or an explicit ComfyUI request.
+For an existing OpenDirector group, [resume or edit in place](resume.md) before any setup. 已有 OpenDirector 分组先[恢复或原地修改](resume.md)，跳过首次建图。
+
+For new OpenDirector projects use the [project procedure](opendirector.md) after steps 1 and 2. Only use the following ComfyUI route for standalone work or an explicit ComfyUI request.
 
 For a simple one-person edit without segmented continuation, reuse the [H3-04 Character Replacement workflow](assets/character-replacement.json). For planned multi-segment work, use the Agentic Continuation template linked below; its example-specific settings must be recalculated for new footage.
 

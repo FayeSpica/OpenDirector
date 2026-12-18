@@ -157,3 +157,50 @@ def test_publication_and_retries_keep_the_planned_guide(project, tmp_path):
     assert submission_matches(saved, spec, (resolved,), issue.itemId)
     assert not submission_matches(saved, stale, (resolved,), None)
     assert not submission_matches(saved, spec, (resolved.model_copy(update={'sourceVersion': None}),), issue.itemId)
+
+
+@pytest.mark.cpu
+@pytest.mark.requires_ffmpeg
+def test_prepare_one_published_prompt_edit(project, tmp_path):
+    store, pid, session = project
+    files, _, _, _, prompts, inputs, _ = build_files(project, tmp_path)
+    for name in ('batch.json', 'publish.json'):
+        assert store.execute(parse_command(files[name]), session=session).status == 'applied'
+    before = store.snapshot(pid)
+    snapshot = before.model_dump(mode='json')
+    identities = files['identities.json']
+    spec = next(s for s in before.generationSpecs if str(s.id) == identities['specs']['A'])
+    prompts['A'] = dict(people=[dict(source='left actor', portrait=inputs['portraits'][0], appearance='dark hair')],
+                        shots=[dict(visible=[1], framing='wide', background='room', action='waves', speaker=1)])
+    script = builtin_skills() / 'character-replacement/scripts/prepare_prompt_edit.py'
+    paths = [tmp_path / name for name in ('latest.json', 'commands/identities.json', 'revised.json')]
+    paths[0].write_text(json.dumps({**snapshot, 'turnReferences': []}), encoding='utf-8')
+    paths[2].write_text(json.dumps(prompts), encoding='utf-8')
+    output = subprocess.check_output([sys.executable, script, *paths, '--segment', 'A'])
+    assert store.snapshot(pid) == before
+    assert {'currentResultId', 'promptContent', 'parameters', 'modelConfigId', 'prompt', 'purpose'} <= set(
+        json.loads(output)['payload']['spec'])
+    edit = parse_command(json.loads(output))
+    assert 'waves' in edit.payload.spec.prompt
+    assert edit.payload.spec.model_copy(update={'prompt': spec.prompt}) == spec
+    receipt = store.execute(edit, session=session)
+    assert receipt.status == 'applied' and store.execute(edit, session=session) == receipt
+    after = store.snapshot(pid)
+    assert before.references == after.references and not after.jobs
+    assert [s for s in after.generationSpecs if s.id != spec.id] == [s for s in before.generationSpecs if s.id != spec.id]
+    prepare = runpy.run_path(str(script))['prepare']
+    stale = prepare(snapshot, identities, 'A', 'another change')
+    assert store.execute(stale, session=session).status != 'applied'
+    assert store.snapshot(pid).generationSpecs == after.generationSpecs
+    with pytest.raises(ValueError, match='group'):
+        prepare(snapshot, dict(identities, specs={'A': identities['specs']['B']}), 'A', 'wrong target')
+    with pytest.raises(ValueError, match='portrait'):
+        prepare(snapshot, identities, 'A', {**prompts['A'], 'people': [
+            dict(prompts['A']['people'][0], portrait=str(uuid4()))]})
+    with pytest.raises(ValueError, match='unchanged'):
+        prepare(snapshot, identities, 'A', spec.prompt)
+
+    next(s for s in snapshot['generationSpecs'] if s['id'] == str(spec.id))['promptContent'] = [
+        {'type': 'text', 'text': spec.prompt}]
+    with pytest.raises(ValueError, match='rich prompt'):
+        prepare(snapshot, identities, 'A', 'unsafe flatten')
