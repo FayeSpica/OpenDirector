@@ -626,17 +626,24 @@ def compile_prompt(objects, mappings, *, start, end, seconds, rules='', h3=False
                     f'At about {first:.2f}–{last:.2f}s, only {speaker} speaks this line in sync with the source audio.')
             if h3:
                 listeners = [track for key, track in tracks.items() if key != source_id]
+                listener_rule = ''
                 if listeners:
                     names = ('、' if language == 'zh' else ', ').join(listeners)
-                    line += (f'这一时段，若 {names} 在画面中可见，保持原片的无声听者反应，不做说话口型。' if language == 'zh' else
-                             f' Throughout this interval, keep {names} silent whenever visible, with the original listening reactions and no speech lip movement.')
+                    listener_rule = (f'这一时段，若 {names} 在画面中可见，保持原片的无声听者反应，不做说话口型。' if language == 'zh' else
+                                     f' Throughout this interval, keep {names} silent whenever visible, with the original listening reactions and no speech lip movement.')
                 if caption := window.get('subtitle'):
                     line = (f'约 {first:.2f}–{last:.2f} 秒，仅 {speaker} 边做原片动作边说，'
-                            '唇形随原声连续变化，在这段时间内说完即收口，不重复：'
+                            '唇形随原声连续变化，在这段时间内说完即收口，不重复'
                             if language == 'zh' else
                             f'At about {first:.2f}–{last:.2f}s, only {speaker} speaks once during the source action, '
-                            'finishing and settling the lips within this interval: ')
+                            'finishing and settling the lips within this interval')
+                    if listeners:
+                        line += ('。' if language == 'zh' else '.') + listener_rule
+                        line += f'{speaker} 的台词' if language == 'zh' else f' Line for {speaker}'
+                    line += '：' if language == 'zh' else ': '
                     line += f"<d>[{caption['language']}] {caption['text']}"
+                else:
+                    line += listener_rule
                 scene_cues.append((first, line))
             else:
                 speech.append(line)
