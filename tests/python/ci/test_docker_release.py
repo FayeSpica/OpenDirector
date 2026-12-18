@@ -45,7 +45,7 @@ def test_registry_errors_are_not_missing_tags(monkeypatch):
 ])
 def test_publication(monkeypatch, tmp_path, case):
     calls = []
-    current = {"tag_name": TAG, "draft": case == "draft", "prerelease": case == "prerelease", "body": ""}
+    current = {"id": 12, "tag_name": TAG, "draft": case == "draft", "prerelease": case == "prerelease", "body": ""}
     if case == "mismatch":
         current["body"] = "<!-- docker-digest: different -->"
     versions = [current, dict(current, tag_name="v0.10.0" if case == "older" else "v0.1.9")]
@@ -70,6 +70,11 @@ def test_publication(monkeypatch, tmp_path, case):
             (tmp_path / "docker-compose.yml").write_text(release.template(TAG))
         if args[0] == "env" and case == "smoke-failure":
             raise ValueError("smoke failed")
+        if args[0] == "env":
+            current["body"] = "Maintainer edit during smoke"
+        if "PATCH" in args:
+            assert args[5].endswith("/releases/12")
+            current.update(json.loads(Path(args[-1]).read_text()))
         if args[:2] == ("docker", "push"):
             registry[ref] = DIGEST
         if args[0] == "skopeo":
@@ -87,8 +92,31 @@ def test_publication(monkeypatch, tmp_path, case):
     release.publish(TAG, tmp_path)
     assert (("docker", "push", ref) in calls) == (case != "interrupted")
     assert (release.IMAGE + ":latest" in registry) == (case in {"stable", "interrupted"})
-    assert DIGEST in (tmp_path / "notes.md").read_text()
+    assert current["body"].startswith("Maintainer edit during smoke\n\n### Docker")
+    assert DIGEST in current["body"]
     assert any(c[:2] == ("docker", "--config") for c in calls)
+
+
+@pytest.mark.parametrize("case", ["before", "after", "replaced", "removed", "mismatch", "retry"])
+def test_notes_conflict_and_recovery(tmp_path, monkeypatch, case):
+    marker = f"<!-- docker-digest: {DIGEST} -->"
+    initial = {"id": 12, "body": marker if case in {"retry", "removed"} else ""}
+    latest = dict(initial, body="Edited notes")
+    if case == "replaced":
+        latest["id"] += 1
+    if case in {"retry", "mismatch"}:
+        latest["body"] += marker if case == "retry" else "<!-- docker-digest: other -->"
+    changed = dict(latest, body="Another edit")
+    reads = iter([latest, changed if case == "before" else latest, changed])
+    writes = []
+    monkeypatch.setattr(release, "read_release", lambda tag: next(reads))
+    monkeypatch.setattr(release, "run", lambda *args: writes.append(args))
+    if case == "retry":
+        assert release.record_digest(TAG, initial, DIGEST, tmp_path) == latest
+    else:
+        with pytest.raises(ValueError):
+            release.record_digest(TAG, initial, DIGEST, tmp_path)
+    assert len(writes) == int(case == "after")
 
 
 def test_workspace_identity_and_upgrade(tmp_path, monkeypatch):

@@ -44,20 +44,60 @@ def newest_stable(tag, releases):
     return tag == max(versions, key=lambda t: tuple(map(int, t[1:].split("."))), default=None)
 
 
-def publish(tag, directory):
-    expected = template(tag)
+def read_release(tag):
     release = json.loads(output("gh", "api", f"repos/{REPO}/releases/tags/{tag}"))
     if release["draft"] or release["tag_name"] != tag:
         raise ValueError("Expected a published release")
+    return release
+
+
+def recorded_digest(release):
+    markers = re.findall(r"<!-- docker-digest: (.*?) -->", release["body"] or "")
+    if len(markers) > 1:
+        raise ValueError("Multiple Docker digests in release notes")
+    return markers[0] if markers else None
+
+
+def record_digest(tag, initial, current, directory):
+    # The build and anonymous pull may take minutes. Never write the initial body back.
+    latest = read_release(tag)
+    if latest["id"] != initial["id"]:
+        raise ValueError("Release replaced during publication")
+    recorded = recorded_digest(latest)
+    if recorded is not None:
+        if recorded != current:
+            raise ValueError("Published digest mismatch")
+        return latest
+    if recorded_digest(initial) is not None:
+        raise ValueError("Docker digest removed during publication, review notes and retry")
+    body = (latest["body"] or "") + (
+        f"\n\n### Docker (linux/amd64)\n\n`{IMAGE}:{tag}` · `{current}`\n\n"
+        "Download `docker-compose.yml` and run `docker compose up -d`.\n"
+        f"<!-- docker-digest: {current} -->\n"
+    )
+    payload = directory / "notes.json"
+    payload.write_text(json.dumps({"body": body}))
+    if read_release(tag) != latest:
+        raise ValueError("Release changed before update, review notes and retry")
+    run("gh", "api", "--silent", "--method", "PATCH", f"repos/{REPO}/releases/{latest['id']}",
+        "--input", str(payload))
+    saved = read_release(tag)
+    if saved["id"] != initial["id"] or saved["body"] != body:
+        raise ValueError("Release changed after update, review notes and retry")
+    return saved
+
+
+def publish(tag, directory):
+    expected = template(tag)
+    release = read_release(tag)
     run("gh", "release", "download", tag, "-p", "docker-compose.yml", "-D", str(directory))
     if (directory / "docker-compose.yml").read_text() != expected:
         raise ValueError("Release template differs from the tagged source")
     revision = output("git", "rev-parse", "HEAD")
     ref = IMAGE + ":" + tag
     before = digest(ref)
-    body = release["body"] or ""
-    recorded = re.findall(r"<!-- docker-digest: (.*?) -->", body)
-    if recorded and recorded != [before]:
+    recorded = recorded_digest(release)
+    if recorded is not None and recorded != before:
         raise ValueError("Published digest mismatch")
     local = "opendirector:release-test"
     if before:
@@ -85,12 +125,7 @@ def publish(tag, directory):
     run("docker", "--config", str(directory / "anonymous"), "pull", pinned)
     if output("docker", "image", "inspect", "--format", "{{.Id}}", pinned) != info["Id"]:
         raise ValueError("Public image differs from tested image")
-    if not recorded:
-        notes = directory / "notes.md"
-        notes.write_text(body + f"\n\n### Docker (linux/amd64)\n\n`{ref}` · `{current}`\n\n"
-                         "Download `docker-compose.yml` and run `docker compose up -d`.\n"
-                         f"<!-- docker-digest: {current} -->\n")
-        run("gh", "release", "edit", tag, "--notes-file", str(notes))
+    release = record_digest(tag, release, current, directory)
     if release["prerelease"]:
         return
     pages = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{REPO}/releases?per_page=100"))
