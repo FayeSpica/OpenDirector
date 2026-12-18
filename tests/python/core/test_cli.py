@@ -1610,11 +1610,12 @@ def test_cli_rejects_invalid_remote_updates(monkeypatch, tmp_path, change):
     assert json.loads(result.output) == {"error": "invalid"}
 
 
-def test_happywan_edit_preserves_mixed_canvas_references():
+@pytest.mark.parametrize("kinds", [("video", "image", "image", "audio"), ("text", "video")])
+def test_happywan_edit_preserves_mixed_canvas_references(kinds):
     client = Mock(operation_id=uuid4())
     client.models.return_value = [dict(id=str(uuid4()), kind='video', modelId='happywan',
                                        inputRules={'videoModes': ['edit', 'extend']})]
-    items = [dict(id=str(uuid4()), kind=k) for k in ('video', 'image', 'image', 'audio')]
+    items = [dict(id=str(uuid4()), kind=k) for k in kinds]
     client.snapshot.return_value = dict(project=dict(id=str(uuid4())), canvasItems=items)
     client.execute.return_value = dict(changed=[dict(objectType=k, revision=1, id=str(uuid4()))
                                                 for k in ('canvas_item', 'generation_spec')])
