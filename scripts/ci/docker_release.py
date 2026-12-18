@@ -59,7 +59,6 @@ def recorded_digest(release):
 
 
 def record_digest(tag, initial, current, directory):
-    # The build and anonymous pull may take minutes. Never write the initial body back.
     latest = read_release(tag)
     if latest["id"] != initial["id"]:
         raise ValueError("Release replaced during publication")
