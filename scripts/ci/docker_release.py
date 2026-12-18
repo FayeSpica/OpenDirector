@@ -48,7 +48,7 @@ def read_release(tag):
     release = json.loads(output("gh", "api", f"repos/{REPO}/releases/tags/{tag}"))
     if release["draft"] or release["tag_name"] != tag:
         raise ValueError("Expected a published release")
-    return release
+    return {key: release[key] for key in ("id", "prerelease", "body")}
 
 
 def recorded_digest(release):

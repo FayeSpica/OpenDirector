@@ -49,6 +49,7 @@ def test_publication(monkeypatch, tmp_path, case):
     if case == "mismatch":
         current["body"] = "<!-- docker-digest: different -->"
     versions = [current, dict(current, tag_name="v0.10.0" if case == "older" else "v0.1.9")]
+    asset = {"download_count": 0}
     registry = {}
     ref = release.IMAGE + ":" + TAG
     if case in {"interrupted", "mismatch", "wrong-source"}:
@@ -56,7 +57,10 @@ def test_publication(monkeypatch, tmp_path, case):
 
     def output(*args):
         if args[0] == "gh":
-            return json.dumps([versions] if "--paginate" in args else current)
+            if "--paginate" in args:
+                return json.dumps([versions])
+            asset["download_count"] += 1
+            return json.dumps(dict(current, assets=[asset]))
         if args[0] == "git":
             return SHA
         if "--format" in args:
