@@ -68,3 +68,11 @@ Only after the visual timelines and segment plan are complete, write each segmen
 ## Handoff to execution
 
 The plan is ready when source ranges cover the requested edit, each selected person has a supported reference mapping, guide indices are in bounds, and trim/keep ranges remove overlap exactly once. Record frame coordinate systems and separate generation dependencies from assembly order. Follow [workflow.md](workflow.md) to prepare inputs, configure/export the ComfyUI graph, execute and review results.
+
+## Check frame coverage before building the graph
+
+Run `python scripts/validate_frame_plan.py examples/case03-frame-plan.json` from this skill directory, then substitute the inspected plan. Use zero-based half-open ranges throughout. Input windows may overlap. The timeline must cover each working frame exactly once. Declare untouched ranges in `sourceOnly`. A generated row's `keep` is local to its input in playback order after reversing the unpadded prefix when applicable. Guide indices refer to raw donor output before that reversal. Check decoded media and identities separately. The example demonstrates frame arithmetic only.
+
+## 建图前检查帧覆盖
+
+在技能目录运行 `python scripts/validate_frame_plan.py examples/case03-frame-plan.json`，再换成实际检查过的计划。帧号从零开始，区间含起点、不含终点。输入窗口可以重叠，交付时间线必须逐帧覆盖且不得重复。用 `sourceOnly` 声明原片直通区间。生成段的 `keep` 按片段内播放顺序计算，逆向片段先去掉补帧并反转。导帧编号取自反转前的原始生成结果。示例只演示帧计算，仍需另行核验实际媒体和人物身份。
