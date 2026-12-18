@@ -22,13 +22,32 @@ plan.json 示例采用左闭右开帧区间，每段保留一个区间，每个�
              {"source":[96,192],"owner":"generated","segment":"B","keep":[11,107]}]}
 ```
 
-Replace inputs.json placeholders with project IDs. Supply approved model parameters and seed. Map each segment ID to its complete prompt string in prompts.json.
+Replace inputs.json placeholders with project IDs. Supply approved model parameters and seed. In prompts.json, use the structured form below for new head replacements. An existing complete prompt string can also be replayed verbatim.
 
-将 inputs.json 占位符换成工程 ID，填入指定模型参数和种子。prompts.json 按段 ID 保存完整提示词字符串。
+将 inputs.json 占位符换成工程 ID，填入指定模型参数和种子。新的人头替换任务按段 ID 填写下方结构化提示词。复用已有提示词时也可原样传入完整字符串。
 
 ```json
 {"modelConfigId":"CONFIG","seed":0,"parameters":{},"locale":"zh-CN","sources":{"A":"CLIP_A","B":"CLIP_B"},"master":"MASTER","portraits":["PORTRAIT"],"soundtrack":"AUDIO"}
 ```
+
+### Shot prompts · 逐镜头提示词
+
+Provide one person per selected picture, in the segment’s local order. Replace the example portrait IDs with actual asset UUIDs. Describe each source performer separately from the target appearance. Number visible performers and the optional visible speaker from 1. Split actions into successive beats for speaker changes. Omit speaker when attribution is unknown. Only set sourceAudio to false for silent material. Scope defaults to head and also supports face_only or appearance.
+
+按本段肖像引用顺序填写人物，示例中的 portrait 替换为真实素材 UUID。原片人物和目标外观分别描述。可见人物和可选的出镜说话人都从 1 开始编号。轮流发言时按动作时段依次填写，无法确定说话人时省略 speaker。仅无声素材设置 sourceAudio 为 false。scope 默认 head，也支持 face_only 和 appearance。
+
+Example for a separate two-portrait segment A · 以下独立示例使用两张肖像。
+
+```json
+{"A":{"people":[{"source":"left performer","portrait":"LEFT_UUID","appearance":"dark curls"},
+                {"source":"right performer","portrait":"RIGHT_UUID","appearance":"silver hair and glasses"}],
+      "shots":[{"visible":[1,2],"framing":"low two-shot","background":"bookcase","action":"both wave","speaker":1},
+               {"visible":[2],"framing":"right close-up","background":"window","action":"looks left"}]}}
+```
+
+Check the generated prompt and pinned references in batch.json before applying it. Keep the structured input for edits. Publication checks explicit picture numbers against active image references. It cannot verify the content of the photos or infer the correct speaker.
+
+提交前核对 batch.json 中的提示词和固定引用，保留结构化输入供修改。发布时会核对提示词中的肖像编号是否有对应的有效图片引用。人物身份和发言时段仍需对照素材确认。
 
 Run in the skill directory with OpenDirector installed. These steps write local files only. Keep identities.json and all command files.
 

@@ -4,6 +4,7 @@ from uuid import UUID
 
 from opendirector.domain.projects import ProjectError
 
+from .replacement_prompts import PICTURE_MISMATCH, invalid_pictures
 from .canvas import GroupCanvasItem, MediaCanvasItem, role_after
 from .commands import Command, ContractIssue, IssueCode
 from .contract_messages import contract_text
@@ -109,6 +110,12 @@ def validate_command(command: Command, project: ProjectSnapshot):
 
 
 def validate_published_plans(command: Command, before: ProjectSnapshot, after: ProjectSnapshot) -> None:
+    invalid = invalid_pictures(after)
+    if invalid:
+        previous = invalid_pictures(before)
+        for key, binding in invalid.items():
+            if previous.get(key) != binding:
+                raise ContractError('reference_invalid', PICTURE_MISMATCH, key)
     old_plans = {item.id: item for item in before.canvasItems if isinstance(item, GroupCanvasItem) and item.runPlan}
     publication = command.payload.groupId if command.type == 'group.publishRun' else None
     for item in after.canvasItems:

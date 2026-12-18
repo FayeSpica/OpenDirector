@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
+from opendirector.domain.creation.replacement_prompts import segment_prompt
 from opendirector.domain.creation.commands import parse_command
 
 
@@ -21,8 +22,6 @@ def build(snapshot, plan, prompts, inputs):
     seed = inputs["seed"]
     if len(items) != len(plan["segments"]) or set(prompts) != set(items) or set(inputs["sources"]) != set(items):
         raise ValueError("Provide one prompt and input per unique segment.")
-    if any(not isinstance(prompt, str) or not prompt.strip() for prompt in prompts.values()):
-        raise ValueError("Every segment needs a nonempty prompt.")
     if "h3Segment" in inputs.get("parameters", {}):
         raise ValueError("Declare guides per segment.")
     locale = inputs["locale"]
@@ -92,15 +91,16 @@ def build(snapshot, plan, prompts, inputs):
                           durationSeconds=frames / fps)
         if row.get("guide"):
             parameters["h3Segment"] = dict(guideReferenceId=guide_ids[key], sourceFrames=row["guide"]["frames"])
+        if any(type(number) is not int or not 1 <= number <= len(portraits) for number in row["portraits"]):
+            raise ValueError(f"{key} portrait indices must be between 1 and {len(portraits)}.")
+        prompt = segment_prompt(prompts[key], [inputs["portraits"][i-1] for i in row["portraits"]])
         add("generationSpec.create", spec=dict(id=specs[key], projectId=pid, kind="video", purpose="generation",
-            modelConfigId=inputs["modelConfigId"], prompt=prompts[key],
+            modelConfigId=inputs["modelConfigId"], prompt=prompt,
             parameters=parameters))
         show(items[key], "video", row.get("title", key), dict(role="generation", objectRef=dict(id=specs[key])), index + count_materials + 1)
     for row in plan["segments"]:
         key = row["id"]
         source = check_video(inputs["sources"][key], row["source"][1] - row["source"][0])
-        if any(type(number) is not int or not 1 <= number <= len(portraits) for number in row["portraits"]):
-            raise ValueError(f"{key} portrait indices must be between 1 and {len(portraits)}.")
         selected = [source, *[portraits[number - 1] for number in row["portraits"]]]
         for order, asset in enumerate(selected):
             add("reference.add", reference=dict(id=str(uuid4()), projectId=pid, targetSpecId=specs[key], order=order,

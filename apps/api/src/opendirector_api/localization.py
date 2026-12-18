@@ -13,6 +13,7 @@ from opendirector.domain.timeline_errors import timeline_error_message
 from opendirector.domain.library.url_import import url_import_message
 
 from opendirector.domain.creation.commands import CommandReceipt
+from opendirector.domain.creation.replacement_prompts import PICTURE_MISMATCH
 from opendirector.domain.creation.contract_messages import contract_message
 from opendirector.domain.providers.capabilities import Capability
 from opendirector.domain.providers.capability_messages import english_capability_message, missing_tool_model_message
@@ -473,6 +474,8 @@ def localized_error_for_language(
     code: str = "operation_rejected",
     required_capability: Capability | None = None,
 ) -> str:
+    if code == 'reference_invalid' and chinese == PICTURE_MISMATCH and wants_english_language(language):
+        return 'The picture numbers in the prompt do not match this segment’s image references.'
     if code == 'agent_dependency_unavailable' and 'git' in chinese.lower():
         return (chinese if not wants_english_language(language) else
                 'Bundled Agent requires Git. Install Git and ensure git is on PATH, then restart the service.')

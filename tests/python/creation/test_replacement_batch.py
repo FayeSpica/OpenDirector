@@ -9,11 +9,13 @@ from uuid import UUID, uuid4
 from PIL import Image
 import pytest
 
+from opendirector_api.localization import localized_error_for_language
+
 from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
 from opendirector.domain.creation.commands import parse_command
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.installation import builtin_skills
-from test_creation_canvas_service import project
+from test_creation_canvas_service import project, send, ver
 from test_pipeline import _make_runtime, StubProvider
 
 
@@ -69,6 +71,17 @@ def test_build_and_publish_guided_replacement(project, tmp_path):
     group = next(item for item in saved.canvasItems if item.kind == 'group')
     assert group.runPlan.execution_order() == tuple(UUID(files['identities.json']['items'][key]) for key in ('B', 'A'))
     assert len(saved.references) == 5 and not saved.jobs
+    spec = saved.generationSpecs[0]
+    for update in ({'prompt': 'Use <Picture 2>.'},
+                   {'promptContent': [{'type': 'text', 'text': 'Use <Picture 2>.'}]}):
+        revised = {**spec.model_dump(mode='json'), **update}
+        refused = send(store, pid, 'generationSpec.update', session=session,
+                         versions=[ver('generation_spec', spec)], spec=revised)
+        assert refused.status == 'rejected' and refused.issues[0].code == 'reference_invalid'
+        message = refused.issues[0].message
+        assert 'picture numbers' in localized_error_for_language('en-US', chinese=message, code='reference_invalid', status=409)
+        assert '肖像编号' in localized_error_for_language('zh-CN', chinese=message, code='reference_invalid', status=409)
+    assert store.snapshot(pid).generationSpecs == saved.generationSpecs
     assert all(item.position.y >= 504 and item.position.y + item.height <= group.height
                for item in saved.canvasItems if item.parentId == group.id and item.id != group.runPlanItemId)
     start = parse_command(files['pipeline-start.json']).payload
