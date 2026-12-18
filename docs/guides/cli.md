@@ -404,3 +404,9 @@ In an active Agent turn, repeated inspections reuse a browser session until the 
 For a mixed timeline, publish the plan with `group publish-run` before starting the Pipeline. Use `kind: source` for unchanged half-open frame ranges in the pinned working video. Only generated entries need jobs. Original ranges are fitted inside the timeline dimensions with padding and use the same frame rate. The assembled timeline and MP4 use the separate original audio track. Verify cut frames and audio before accepting delivery.
 
 混剪时先使用 `group publish-run` 发布计划，再启动 Pipeline。以 `kind: source` 标记固定版本工作片中直接保留的帧区间，含起帧、不含结束帧。只有生成段需要任务。原片区间保持帧率，按比例缩放并补边至时间线尺寸。时间线和成片统一使用独立原声音轨。交付前请核对切点和音频。
+
+### Published guide bindings · 已发布计划的导帧绑定
+
+Publish only after configuring the segment references. Anchors have no donor. Each continuation follows the declared upstream canvas node with the exact ordered pair of raw frame indices. A prompt-only retry can keep these bindings. If the plan and the generation settings differ, restore the saved donor and frame order before starting a Pipeline.
+
+配置好片段引用后再发布。锚点不需要导帧，续接段须跟随计划指定的上游画布节点，并按计划顺序使用两个原始帧号。只改提示词可以沿用这些绑定。若计划和生成设置不一致，请先恢复已发布的导帧来源及帧序，再启动流水线。

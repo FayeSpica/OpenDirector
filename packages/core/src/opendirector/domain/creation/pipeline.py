@@ -11,6 +11,7 @@ from pydantic import Field, model_validator
 from .base import Contract, Digest, ObjectVersion, unique
 from .canvas import CanvasItem, GenerationBinding, GroupCanvasItem
 from .generation import FollowingReference, GenerationSpec, Job, PinnedReference
+from .plan_guides import GUIDE_MISMATCH, invalid_guides
 from .project import ProjectSnapshot
 
 
@@ -439,6 +440,9 @@ def compile_pipeline(
 
     step_id_list = [item.id for item in step_items]
     step_id_set = set(step_id_list)
+    for key in invalid_guides(snapshot):
+        if key in step_id_set or (scope.kind == 'group' and group.runPlan and key in group.runPlan.by_item()):
+            issues.append(PipelineStepIssue(code='reference_invalid', message=GUIDE_MISMATCH, itemId=key))
     upstream = _nearest_upstream_steps(step_id_set, sources_by_item)
 
     topo_order, cycle = _topological_sort(step_id_list, upstream)

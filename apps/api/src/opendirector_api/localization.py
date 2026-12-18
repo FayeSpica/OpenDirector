@@ -17,6 +17,7 @@ from opendirector.domain.creation.contract_messages import contract_message
 from opendirector.domain.providers.capabilities import Capability
 from opendirector.domain.providers.capability_messages import english_capability_message, missing_tool_model_message
 
+from opendirector.domain.creation.plan_guides import GUIDE_MISMATCH
 from opendirector.domain.creation.assets import ASSET_DOWNLOAD_ENGLISH
 from opendirector.domain.providers.local_models import ERRORS as LOCAL_MODEL_ERRORS
 
@@ -492,6 +493,8 @@ def localized_error_for_language(
         translated = english_capability_message(chinese)
         if translated:
             return translated
+    if code == 'reference_invalid' and chinese == GUIDE_MISMATCH:
+        return 'Restore the anchor, guide source and frame order from the published plan.'
     if code == 'reference_invalid':
         segment = re.fullmatch(r'组装片段「(.+)」的生成任务缺少来源画布节点（originItemId）。', chinese, re.DOTALL)
         if segment:

@@ -28,6 +28,7 @@ from opendirector.domain.creation.generation import (
                                                      reference_music_seconds, validate_generation)
 from opendirector.domain.creation.models import ModelConfigPublic, ModelSnapshot
 from opendirector.domain.creation.project import ProjectSnapshot
+from opendirector.domain.creation.plan_guides import GUIDE_MISMATCH, submission_matches
 from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.media.image_presets import preset_prompt
 from opendirector.domain.input_rules import input_rules
@@ -501,6 +502,8 @@ class CreationGeneration(GenerationRuntime):
             effective_spec = execution_spec(effective_spec, resolved, public.inputRules)
         else:
             config, public, effective_spec, resolved = resolved_inputs
+        if not submission_matches(snapshot, effective_spec, resolved, origin_item_id):
+            raise ContractError('reference_invalid', GUIDE_MISMATCH, origin_item_id or spec.id)
         try:
             validate_generation(effective_spec, public, resolved, submitting=True)
             if effective_spec.kind == 'audio':
@@ -1189,6 +1192,12 @@ class CreationGeneration(GenerationRuntime):
             task.update(status='interrupted', recovery=mode, resumeAllowed=False)
             await asyncio.to_thread(self.checkpoint, project_id, task, pinned)
             return job
+        if mode == 'submit' and job.inputSnapshot.spec.kind == 'video':
+            snapshot = await retry_storage_lock(self.projects.snapshot, project_id)
+            if not submission_matches(snapshot, job.inputSnapshot.spec, job.inputSnapshot.references, job.originItemId):
+                task.update(status='interrupted', recovery='review', resumeAllowed=False)
+                await asyncio.to_thread(self.checkpoint, project_id, task, pinned)
+                return job
         config = None
         if mode != 'local':
             try:

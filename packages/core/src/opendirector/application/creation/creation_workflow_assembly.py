@@ -12,6 +12,7 @@ from opendirector.domain.creation.assets import Asset, AssetProvenance
 from opendirector.domain.creation.canvas import GroupAssembly, TimelineCanvasItem, WorkflowClip
 from opendirector.domain.creation.commands import TimelinePublishRender
 from opendirector.domain.creation.editors import TimelineClip, TimelineDocument, TimelineResource
+from opendirector.domain.creation.plan_guides import GUIDE_MISMATCH, frozen_guide_matches
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.segment_run import SegmentRunSource
 from opendirector.domain.creation.generation import resolve_h3_timeline_guide
@@ -100,6 +101,7 @@ class CreationWorkflowAssembly:
             raise ContractError('invalid_input', '原声必须从时间线起点完整播放。', timeline.id)
 
         jobs = {job.id: job for job in snapshot.jobs}
+        planned = group.runPlan.by_item() if group.runPlan else {}
         by_item = {}
         for job_id in command.payload.jobIds:
             job = jobs.get(job_id)
@@ -136,6 +138,8 @@ class CreationWorkflowAssembly:
                     or asset.id != job.asset.assetId or asset.fingerprint != job.asset.fingerprint):
                 raise ContractError('reference_invalid', '生成节点的当前结果已变化。', item.id)
             basis = job.inputSnapshot
+            if not frozen_guide_matches(planned.get(item.id), basis.spec, basis.references):
+                raise ContractError('reference_invalid', GUIDE_MISMATCH, item.id)
             name = item.title.strip() or str(item.id)
             required_guide = recipe.requireTimelineGuides and recipe.guideExemptItemId != item.id
             try:
