@@ -92,7 +92,7 @@ def test_publication(monkeypatch, tmp_path, case):
 
 
 def test_workspace_identity_and_upgrade(tmp_path, monkeypatch):
-    from opendirector_api.server import check_workspace
+    from opendirector_api.server import check_workspace, register_workspace
 
     workspace = tmp_path / "workspace"
     guard = tmp_path / "guard"
@@ -102,9 +102,12 @@ def test_workspace_identity_and_upgrade(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Missing catalog"):
         check_workspace(workspace, guard, True)
     check_workspace(workspace, guard, False)
+    assert not any(workspace.iterdir()) and not any(guard.iterdir())
+    check_workspace(workspace, guard, False)
     catalog = workspace / ".opendirector/catalog.sqlite3"
     catalog.parent.mkdir()
     catalog.touch()
+    register_workspace(workspace, guard)
     check_workspace(workspace, guard, True)
     (workspace / ".opendirector-volume").unlink()
     with pytest.raises(ValueError, match="Workspace changed"):
