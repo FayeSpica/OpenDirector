@@ -1608,3 +1608,18 @@ def test_cli_rejects_invalid_remote_updates(monkeypatch, tmp_path, change):
     result = CliRunner().invoke(cli.app, ["--url", "http://server.test", "update", "--json"])
     assert result.exit_code == 1
     assert json.loads(result.output) == {"error": "invalid"}
+
+
+def test_happywan_edit_preserves_mixed_canvas_references():
+    client = Mock(operation_id=uuid4())
+    client.models.return_value = [dict(id=str(uuid4()), kind='video', modelId='happywan',
+                                       inputRules={'videoModes': ['edit', 'extend']})]
+    items = [dict(id=str(uuid4()), kind=k) for k in ('video', 'image', 'image', 'audio')]
+    client.snapshot.return_value = dict(project=dict(id=str(uuid4())), canvasItems=items)
+    client.execute.return_value = dict(changed=[dict(objectType=k, revision=1, id=str(uuid4()))
+                                                for k in ('canvas_item', 'generation_spec')])
+    cli.video_create(Mock(obj=client), 'happywan', 'Change costumes', 7, 0, 0, video_operation='edit',
+                     reference_item=[UUID(i['id']) for i in items])
+    payload = client.execute.call_args.args[1]
+    assert [r['source']['id'] for r in payload['references']] == [i['id'] for i in items]
+    assert payload['spec']['parameters'] == {'videoMode': 'edit', 'durationSeconds': None}

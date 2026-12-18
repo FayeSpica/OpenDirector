@@ -126,7 +126,7 @@ and **API Key** from the same workspace in the Model Studio console. Check the d
 and region. Open **Advanced connection settings** to see the request URL. Select `happywan` or `happywan-prime`,
 then choose it in a video node or ask the Agent to use it. Use **First/last frame**
 for either frame or both, **Reference** for mixed media, and **Edit video** or
-**Extend video** with a single source video. **Save final frame** adds a JPEG
+**Extend video** with a single source video. When editing, you can also attach reference images and audio. **Save final frame** adds a JPEG
 to the same generation's version history. [HappyWan API reference](https://docs.bailian.console.aliyun.com/zh/model-studio/happywan-video-generation-api-reference)
 
 In Beijing, Prime defaults to 1080P. Choose 4K in Generation settings to enable HDR. The output is an MP4 with 10-bit HEVC video. For text input, 16:9 selects UHD and 17:9 selects DCI. Frame-guided generation cannot request these two 4K formats. Editing and extension follow the source aspect ratio.
