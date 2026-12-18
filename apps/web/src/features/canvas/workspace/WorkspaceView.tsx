@@ -1,3 +1,4 @@
+import { RealtimeCanvas } from "../realtime/RealtimeCanvas";
 import { EditorModeSwitchContext, WorkspaceModeSwitch, focusAfterModeChange, preserveModeInput } from "./WorkspaceModeSwitch";
 import { WorkspacePreview } from "./WorkspacePreview";
 import { useChatResultLocation } from "./useChatResultLocation";
@@ -1676,6 +1677,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             </button>
           ))}
         </div>
+      )}
+      {import.meta.env.DEV && import.meta.env.OD_VOICE && ready && canvasVisible && !switching && !editSession.working && (
+        <RealtimeCanvas key={doc.id + (readOnly ? "-preview" : "")} rt={rt} readOnly={readOnly} />
       )}
       <div className="cw-bottom-right">
         <IconButton

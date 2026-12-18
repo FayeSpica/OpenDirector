@@ -1,3 +1,4 @@
+import { voiceDemo } from "../realtime/entry.ts";
 
 import { isLanWorkspace } from "./workspaceHost.ts";
 import { SaveQueue } from "../saveQueue.ts";
@@ -119,7 +120,7 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
     }
   })();
   const { notifications, notify, dismiss } = useCanvasNotifications();
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => needsFirstCanvasSetup() ? "agent" : readWorkspaceMode());
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => voiceDemo() ? "canvas" : needsFirstCanvasSetup() ? "agent" : readWorkspaceMode());
   const preferenceWarningShown = useRef(false);
   const changeWorkspaceMode = (mode: WorkspaceMode) => {
     if (mode !== workspaceMode) {

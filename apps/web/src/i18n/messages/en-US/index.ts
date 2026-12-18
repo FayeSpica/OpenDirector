@@ -1,3 +1,4 @@
+import { realtime } from "./realtime.ts";
 import { updates } from "./updates.ts";
 import { workspaceModes } from "./workspaceModes.ts";
 import { localModels } from "./localModels.ts";
@@ -32,6 +33,7 @@ type ZhCatalog = typeof import("../zh-CN/index.ts").zhCN;
 export const enUS: Record<keyof ZhCatalog, MessageEntry> = {
   ...localModels,
   ...workshop,
+  ...realtime,
   ...common,
   ...updates,
   ...workspaceModes,

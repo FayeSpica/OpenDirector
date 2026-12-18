@@ -1,3 +1,4 @@
+import { viaFishSocks } from "./scripts/realtimeProxy.ts";
 import { webNotices } from "./apps/web/webNotices";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -163,7 +164,29 @@ const ignoredDirectories = [
   "**/.opendirector/**",
 ];
 
+const fishKey = process.env.FISH_API_KEY?.trim();
+if (process.env.OPENDIRECTOR_VOICE === "1" && fishKey) {
+  api["^/od-fish/[0-9a-f-]{36}$"] = viaFishSocks({
+    target: "wss://api.fish.audio",
+    changeOrigin: true,
+    ws: true,
+    bypass(req) {
+      const host = req.headers.host;
+      if (!host || !/^(127\.0\.0\.1|localhost):\d+$/.test(host) ||
+          req.headers.origin !== "http://" + host ||
+          req.headers.upgrade?.toLowerCase() !== "websocket" || req.method !== "GET") return false;
+      for (const name of Object.keys(req.headers)) {
+        if (!["host","upgrade","connection","sec-websocket-key","sec-websocket-version"].includes(name))
+          delete req.headers[name];
+      }
+      req.headers.authorization = "Bearer " + fishKey;
+    },
+    rewrite: () => "/v1/realtime?model=realtime-1-mini",
+  });
+}
+
 export default defineConfig({
+  define: { "import.meta.env.OD_VOICE": JSON.stringify(process.env.OPENDIRECTOR_VOICE === "1"), "import.meta.env.OD_FISH_CONFIGURED": JSON.stringify(Boolean(fishKey)) },
   root: WEB_ROOT,
   publicDir: "public",
   plugins: [webNotices(REPO_ROOT), react(), motionThreeBundlePlugin()],

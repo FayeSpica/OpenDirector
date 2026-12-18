@@ -24,6 +24,7 @@ from opendirector.agent.catalog import model_choices
 from opendirector.agent.context import RunContext, RuntimeId
 from opendirector.agent.references import TurnReference, resolve_turn_references
 from opendirector.agent.citations import referenced_sources, with_trace_sources
+from opendirector_api.realtime_canvas import realtime_routes
 from opendirector.agent.runtime import AgentRuntimes, runtime_available, configured_runtimes, runtime_spec, runtime_catalog_cached, runtime_status
 from opendirector.agent.skills import skills
 from opendirector.agent import native, timing as agent_timing
@@ -660,7 +661,7 @@ class Chain:
     last: dict | None = None
 
 
-def agent_routes(projects, generation, configs, provider=None, *, active=None, event_hub=None) -> APIRouter:
+def agent_routes(projects, generation, configs, provider=None, *, active=None, event_hub=None, realtime=False) -> APIRouter:
     router = APIRouter(prefix='/api/creation/projects/{project_id}/assistant')
     conversations = Conversations(projects)
     runtimes = AgentRuntimes(projects, generation, configs, provider)
@@ -767,6 +768,8 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None, e
     if active is None:
         active = {}
     admission: dict[UUID, asyncio.Lock] = {}
+    if realtime:
+        router.include_router(realtime_routes(runtimes.business, active, admission))
     deleting: set[tuple[UUID, str]] = set()
     stopping: dict[tuple[UUID, UUID], asyncio.Task] = {}
     stop_timeout = 1.0

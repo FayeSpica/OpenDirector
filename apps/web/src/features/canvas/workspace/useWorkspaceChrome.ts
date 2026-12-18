@@ -1,3 +1,4 @@
+import { voiceDemo } from "../realtime/entry.ts";
 /** Panels, assistant shortcut, menus, and welcome. */
 import { doubleShiftDetector } from "../../assistant/doubleShift.ts";
 import { useEffect, useRef } from "react";
@@ -35,6 +36,10 @@ export function useWorkspaceChrome(rt: WorkspaceRuntime) {
     if (checkHost && backendCatalog.loading) return;
     setupChecked.current = true;
     const preview = new URLSearchParams(window.location.search).get("setup");
+    if (voiceDemo()) {
+      setAssistantOpen(false);
+      return;
+    }
     if (preview === "models") {
       setSettingsCategory("models");
       setSettingsOpen(true);

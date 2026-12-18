@@ -1,3 +1,4 @@
+import { realtime } from "./realtime.ts";
 import { updates } from "./updates.ts";
 import { workspaceModes } from "./workspaceModes.ts";
 import { localModels } from "./localModels.ts";
@@ -29,6 +30,7 @@ import { tools } from "./tools.ts";
 export const zhCN = {
   ...localModels,
   ...workshop,
+  ...realtime,
   ...common,
   ...updates,
   ...workspaceModes,

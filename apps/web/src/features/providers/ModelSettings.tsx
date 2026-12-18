@@ -1,3 +1,5 @@
+import { VoiceSettings } from "./VoiceSettings";
+import { isLanWorkspace } from "../canvas/workspace/workspaceHost.ts";
 import { ModelAvailabilityCard } from "./ModelAvailabilityCard";
 import { ModelSetup } from "./ModelSetup";
 import { LocalModelsPanel } from "./LocalModelsPanel";
@@ -23,7 +25,7 @@ export function ModelSettings({
 }) {
   const t = useT();
   const [category, setCategory] = useState<SettingsModelKind | null>(initialKind);
-  const [tab, setTab] = useState<"services" | "local">("services");
+  const [tab, setTab] = useState<"services" | "local" | "voice">("services");
   const [editing, setEditing] = useState<{
     kind: SettingsModelKind;
     model?: ModelConfig;
@@ -96,8 +98,13 @@ export function ModelSettings({
                       onClick={() => { setTab("local"); setEditing(null); }}>
                 {t("models.localH3.tabLocal")}
               </button>
+              {import.meta.env.DEV && import.meta.env.OD_VOICE && !isLanWorkspace() && (
+                <button type="button" role="tab" aria-selected={tab === "voice"} onClick={() => setTab("voice")}>
+                  {t("realtime.settings")}
+                </button>
+              )}
             </div>
-            {tab === "local" ? (
+            {tab === "voice" ? <VoiceSettings /> : tab === "local" ? (
               <LocalModelsPanel client={catalog.localModels} initialKind={category} />
             ) : category === null ? (
               <ModelSetup catalog={catalog} onClose={onClose} onConfigure={setCategory} />
