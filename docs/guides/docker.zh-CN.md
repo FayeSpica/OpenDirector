@@ -8,7 +8,7 @@ docker compose up -d
 
 用 `docker compose ps` 确认健康后，在宿主机用 Chrome 或 Edge 打开 http://127.0.0.1:18080 。远程主机可使用 `ssh -N -L 18080:127.0.0.1:18080 user@host` 转发。合成 MP4 时保持浏览器打开。禁止向公网或不可信容器开放服务。端口冲突时设置 OPENDIRECTOR_PORT。
 
-发布附件固定版本，仓库模板跟随最新稳定版。可设置 OPENDIRECTOR_IMAGE 指定镜像或摘要。开发者在源码目录运行 `docker build -t opendirector:local .` 后用 `OPENDIRECTOR_IMAGE=opendirector:local docker compose up -d`。离线使用 docker save 和 docker load 传输镜像并明确指定本地标签。
+发布附件固定版本标签，依赖仓库维持该标签的指向。如需锁定镜像内容，在 .env 设置 `OPENDIRECTOR_IMAGE=ghcr.io/thinkflowlab/opendirector@sha256:<digest>`，将占位符替换为发布说明中的十六进制摘要。仓库模板跟随最新稳定版。可设置 OPENDIRECTOR_IMAGE 指定镜像或摘要。开发者在源码目录运行 `docker build -t opendirector:local .` 后用 `OPENDIRECTOR_IMAGE=opendirector:local docker compose up -d`。离线使用 docker save 和 docker load 传输镜像并明确指定本地标签。
 
 工程和凭据保存在 UID 10001 专用的 opendirector-workspace 卷（/data）。不得挂载原始相册。guard 卷保存工程卷标识，scratch 卷提供 /tmp 磁盘空间，为源文件、导出和并发任务留足空间。仅运行 `docker compose down` 停止并保留卷。禁止用 `down -v` 或批量清理卷，会丢失数据。
 

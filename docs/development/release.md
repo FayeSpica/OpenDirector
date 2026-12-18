@@ -18,13 +18,13 @@ Pushing the tag starts [OpenDirector release](../../.github/workflows/desktop-re
 
 ## Publish Docker images on GHCR
 
-The draft includes a version-pinned `docker-compose.yml` for tags that ship the template. Publishing runs [Docker release](../../.github/workflows/docker-release.yml) on Linux amd64. The job checks the attachment against the tag on main, tests the image and pushes it to GHCR. On first publication, a package administrator must make the package public if private. The job requires an anonymous pull and records the digest in the notes before promoting the highest stable application version to `latest`. Pre-releases never move that tag.
+The draft includes a version-pinned `docker-compose.yml` for tags that ship the template. Publishing runs [Docker release](../../.github/workflows/docker-release.yml) on Linux amd64. The job checks the attachment against the tag on main, tests the image and pushes it to GHCR. On first publication, a package administrator must make the package public if private. The job requires an anonymous pull and records the digest in the notes before promoting the highest stable application version to `latest`. Pre-releases never move that tag. The optional AtomGit mirror can finish before the Docker notes appear. Verify the published GitHub notes first and use the existing manual mirror procedure below if the mirror is stale.
 
 For a failed or displaced run, use **Actions → Docker release → Run workflow** on main with the same published tag. Recovery checks the recorded digest and source revision and tests the existing version again without overwriting it. Investigate mismatches before retrying. Check the digest in the notes and run the [clean install](../guides/docker.md) before announcing Docker availability.
 
 ### GHCR 镜像发布
 
-包含模板的版本会在草稿中附上固定版本的 `docker-compose.yml`。发布后，Docker release 在 Linux amd64 上核对附件和 main 上的标签，测试镜像并推送到 GHCR。首次发布若包为私有，需由管理员设为公开。匿名拉取成功后在发布说明写入摘要，只有最高稳定版本可更新 `latest`，预发布不更新。
+包含模板的版本会在草稿中附上固定版本的 `docker-compose.yml`。发布后，Docker release 在 Linux amd64 上核对附件和 main 上的标签，测试镜像并推送到 GHCR。首次发布若包为私有，需由管理员设为公开。匿名拉取成功后在发布说明写入摘要，只有最高稳定版本可更新 `latest`，预发布不更新。可选的 AtomGit 同步可能早于 Docker 发布说明完成。先核对 GitHub 正式发布说明，若镜像站内容滞后，按下文现有流程手动同步。
 
 失败或排队被替换时，在 main 上选择 **Actions → Docker release → Run workflow**，输入同一已发布标签。恢复时核对已记录的摘要和来源提交，重新测试已有版本，不覆盖原镜像。发现不一致时先排查原因。对外宣布前核对摘要并验证[全新安装](../guides/docker.zh-CN.md)。
 

@@ -8,7 +8,7 @@ docker compose up -d
 
 Check health with `docker compose ps`. Open http://127.0.0.1:18080 in Chrome or Edge on the host. For a remote host use `ssh -N -L 18080:127.0.0.1:18080 user@host`. Keep the browser open during MP4 export. Keep the service off public and untrusted container networks. Override OPENDIRECTOR_PORT for port conflicts.
 
-Release assets pin a version. The repository template follows the latest stable release. Set OPENDIRECTOR_IMAGE to select an image or digest. Developers can run `docker build -t opendirector:local .` in the checkout and then `OPENDIRECTOR_IMAGE=opendirector:local docker compose up -d`. For offline installs use docker save and docker load and specify the local tag.
+Release assets pin a version tag and trust the registry to keep it unchanged. For content pinning, set `OPENDIRECTOR_IMAGE=ghcr.io/thinkflowlab/opendirector@sha256:<digest>` in .env using the hexadecimal digest from the release notes. The repository template follows the latest stable release. Set OPENDIRECTOR_IMAGE to select an image or digest. Developers can run `docker build -t opendirector:local .` in the checkout and then `OPENDIRECTOR_IMAGE=opendirector:local docker compose up -d`. For offline installs use docker save and docker load and specify the local tag.
 
 UID 10001 stores projects and credentials in the dedicated opendirector-workspace volume (/data). Never mount your original library. The guard volume records workspace identity. Allow enough space on the scratch volume (/tmp) for inputs, outputs and concurrent jobs. Stop with `docker compose down` to retain volumes. Never use `down -v` or bulk volume cleanup as this can destroy data.
 
