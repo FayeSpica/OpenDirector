@@ -400,3 +400,7 @@ When `--output-dir` is supplied to `motion inspect`, labeled JPEG contact sheets
 In an active Agent turn, repeated inspections reuse a browser session until the turn closes. If a system pause expires the Agent write lease, the active turn can renew it only while the project remains at its original directory; a renamed or trashed project is not reopened automatically. Ordinary CLI sessions retain the lease behavior described above.
 
 活跃 Agent 轮次中的多次检帧复用浏览器会话，轮次关闭时释放。系统暂停导致 Agent 写租约过期后，仅当工程仍位于原目录时恢复当前轮次租约；已改名或移入回收站的工程不会自动重开。普通终端 CLI 会话仍遵循上文租约规则。
+
+For a mixed timeline, publish the plan with `group publish-run` before starting the Pipeline. Use `kind: source` for unchanged half-open frame ranges in the pinned working video. Only generated entries need jobs. Original ranges are fitted inside the timeline dimensions with padding and use the same frame rate. The assembled timeline and MP4 use the separate original audio track. Verify cut frames and audio before accepting delivery.
+
+混剪时先使用 `group publish-run` 发布计划，再启动 Pipeline。以 `kind: source` 标记固定版本工作片中直接保留的帧区间，含起帧、不含结束帧。只有生成段需要任务。原片区间保持帧率，按比例缩放并补边至时间线尺寸。时间线和成片统一使用独立原声音轨。交付前请核对切点和音频。
