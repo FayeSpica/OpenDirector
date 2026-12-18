@@ -12,6 +12,8 @@
 !packages/agent/skills/**
 !packages/agent/motion-skills/**
 !scripts/check-brand-assets.ts
+!scripts/fishSocks.ts
+!scripts/realtimeProxy.ts
 !package.json
 !package-lock.json
 !pyproject.toml
