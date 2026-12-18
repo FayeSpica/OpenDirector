@@ -420,13 +420,13 @@ class NativeRuntime:
         process = pump = stderr_task = waiting_guard = None
         with TemporaryDirectory(prefix='od-agent-', dir=None if os.name == 'nt' else '/tmp') as temporary:
             reuse_workspace = session_directory is not None and runtime in {'codex', 'claude', 'workbuddy', 'deepseek', 'pi', 'antigravity'}
-            candidate_work = (directory / 'agent-runs' / str(turn_id) / 'work').resolve()
+            candidate_work = run.work_directory()
             if reuse_workspace:
                 work = session_directory
             elif not candidate_work.exists():
                 work = candidate_work
             else:
-                work = (directory / 'agent-runs' / str(uuid4()) / 'work').resolve()
+                work = run.work_directory(uuid4())
             work.mkdir(parents=True, exist_ok=reuse_workspace)
             gateway.execution_directory = work
             # OpenCode emits session events in the session's original instance
