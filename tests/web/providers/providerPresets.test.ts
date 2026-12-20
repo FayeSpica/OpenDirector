@@ -1402,3 +1402,32 @@ test("Row Outcome — rowOutcome / value", () => {
     assert.equal(rowOutcome(mixed, null, t).kind, "unsupported");
   }
 });
+
+test("Seedance 2.6 uses standard Ark and checks the edit source before submission", () => {
+  const preset = PROVIDER_PRESETS.find((item) => item.id === "ark-video")!;
+  assert.equal(preset.url, "https://ark.cn-beijing.volces.com/api/v3");
+  assert.deepEqual(preset.modelsByKind?.video, ["doubao-seedance-2-6-261215"]);
+  const ark = config("video", "doubao-seedance-2-6-261215", {
+    protocol: "volcengine", connectionType: "api", authMode: "bearer",
+    inputRules: {
+      profile: "seedance-2.6", allowedKinds: ["text", "image", "audio", "video"],
+      maxImages: 30, maxVideos: 10, maxAudios: 10,
+      videoModes: ["first_frame", "reference"], frameRoles: ["first_frame", "last_frame"],
+      aspectRatios: ["16:9", "9:16"], outputResolutions: ["720P", "1080P", "4K"],
+    },
+  });
+  const settings = serviceGenerationSettings({
+    ...generationDefaults("video"), modelConfigId: ark.id, prompt: "Change the sky",
+    videoMode: "reference", aspectRatio: "16:9",
+    seedance: {
+      taskType: "edit", priority: 0, expiresAfter: 3600,
+      webSearch: false, arkMedia: [],
+    },
+  }, ark);
+  assert.equal(settings.aspectRatio, "auto");
+  assert.ok(backendBlocker(settings, [], [ark]));
+  const seedance = { ...settings.seedance!, arkMedia: [{ role: "reference_video" as const, uri: "asset://asset-sample" }] };
+  assert.equal(backendBlocker({ ...settings, seedance }, [], [ark]), null);
+  const other = config("video", "other");
+  assert.equal(serviceGenerationSettings(settings, other, [], true).seedance, undefined);
+});

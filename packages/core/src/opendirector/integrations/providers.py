@@ -147,6 +147,12 @@ class GenerationProviders(VolcengineGeneration):
         return await self.resume_result(config, suffix, url, recovery_cache=cache)
 
     async def resume_result(self, config, suffix, url, *, recovery_cache=None):
+        if (recovery_cache and config and config.get('kind') == 'video' and suffix in {'mp4', 'mov'}
+                and input_rules(config)['profile'] == 'seedance-2.6'):
+            async with download_client(pinned=True, transport=self.transport, trust_env=False,
+                                       timeout=httpx.Timeout(240, connect=15)) as client:
+                return suffix, await self._download(client, url, public_only=True,
+                    video_cache=recovery_cache, suffix=suffix)
         video_cache = (recovery_cache if suffix == 'mp4' and config
                        and config.get('protocol') == 'vllm_omni' and config.get('kind') == 'video' else None)
         # Accepted results remain downloadable after a model leaves the catalog.

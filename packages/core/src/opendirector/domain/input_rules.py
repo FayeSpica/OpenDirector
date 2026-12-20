@@ -218,6 +218,14 @@ def _adapter_rules(config):
         rules.update(allowedKinds=['text', 'image', 'video', 'audio'], maxImages=REFERENCE_CONTENT_PARTS, imageBytes=AGENT_IMAGE_BYTES)
         if host == 'api.deepseek.com' and path in {'', '/v1'} and model == 'deepseek-flash':
             rules['profile'] = 'deepseek-flash'
+    elif (host == 'ark.cn-beijing.volces.com' and path == '/api/v3' and kind == 'video'
+          and config.get('protocol') == 'volcengine' and model == 'doubao-seedance-2-6-261215'):
+        rules.update(profile='seedance-2.6', allowedKinds=['text', 'image', 'video', 'audio'],
+                     generateAudioOptions=[True, False], maxImages=30, maxVideos=10, maxAudios=10, audioReferenceStandalone=True,
+                     imageBytes=30 * 1024**2, videoBytes=200 * 1024**2, audioBytes=15 * 1024**2,
+                     requestBytes=64 * 1024**2, referenceMediaMinSeconds=2, referenceMediaSeconds=30,
+                     videoModes=['first_frame', 'reference'], frameRoles=['first_frame', 'last_frame'],
+                     aspectRatios=['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'])
     elif ((host == 'ark.cn-beijing.volces.com' and path == '/api/plan/v3')
           or (kind == 'video' and config.get('protocol') == 'volcengine'
               and (seedance_20_variant(model) or seedance_25_variant(model)))):

@@ -18,6 +18,7 @@ const EN_NAMES: Record<string, string> = {
   "MiniMax 官方图片": "MiniMax Official Images",
   "MiniMax 官方语音": "MiniMax Official Speech",
   "MOSS 开放平台": "MOSS Open Platform",
+  "火山方舟 / Seedance 2.6": "Volcano Ark / Seedance 2.6",
   "火山方舟 / Agent Plan": "Volcano Ark / Agent Plan",
   "OpenDev 视频": "OpenDev video",
   "火山方舟 / 内容生成": "Volcano Ark / Content Generation",
@@ -327,6 +328,17 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     },
   },
 
+  {
+    id: "ark-video",
+    logoOrganization: "ByteDance-Seed",
+    name: "火山方舟 / Seedance 2.6",
+    kinds: ["video"],
+    url: "https://ark.cn-beijing.volces.com/api/v3",
+    protocol: "volcengine",
+    connectionType: "api",
+    authMode: "bearer",
+    modelsByKind: { video: ["doubao-seedance-2-6-261215"] },
+  },
   {
     id: "ark",
     logoOrganization: "ByteDance-Seed",
