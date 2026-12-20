@@ -1,8 +1,8 @@
 # OpenDirector Connector / OpenDirector 连接器
 
-Local macOS preview for DSH Desktop 0.3.0-rc.4. Choose OpenDirector in the sidebar, connect, then ask DSH to use `opendirector_connection` to discover the CLI and run a read-only project list. The host controls shell execution. Disconnecting does not stop OpenDirector. Use a new session after switching services.
+Preview for DSH Desktop 0.3.0-rc.4. The managed local service requires macOS. Choose OpenDirector in the sidebar, connect, then ask DSH to use `opendirector_connection` to discover the CLI and run a read-only project list. The host controls shell execution. Disconnecting does not stop OpenDirector. Use a new session after switching services.
 
-macOS 本地预览版，适配 DSH Desktop 0.3.0-rc.4。在侧栏打开 OpenDirector，连接后让 DSH 调用 `opendirector_connection` 发现 CLI，再通过宿主终端只读列出工程。断开不停止服务，切换服务请使用新会话。
+适配 DSH Desktop 0.3.0-rc.4 的预览版。插件管理的本地服务需要 macOS。在侧栏打开 OpenDirector，连接后让 DSH 调用 `opendirector_connection` 发现 CLI，再通过宿主终端只读列出工程。断开不停止服务，切换服务请使用新会话。
 
 - Desktop / 桌面版 — Start OpenDirector Desktop first. 先启动桌面版，按工作区发现端口。
 - Local service / 本地服务 — Requires uv, ffmpeg and ffprobe. Installs the PyPI wheel into `$DSH_HOME/opendirector-connector/runtime` (default `~/.dsh` home). Project data is under `workspace`. 需要 uv、ffmpeg、ffprobe。本地服务单独保存工程，退出 DSH 不会停止本地服务。
@@ -33,3 +33,25 @@ The local service switch starts and connects the managed PyPI service. Turning i
 On macOS, starting a new local service tries 127.0.0.1:18000 and then each higher port until one is free. Reopening DSH reuses a healthy instance in its workspace. The service runs under the current user's launchd session independently of DSH. Closing DSH leaves it running. Use the local service switch to shut it down. There is no login item or automatic restart after logout or reboot.
 
 macOS 每次新启动本地服务都从 127.0.0.1:18000 开始，端口被占用时依次顺延。重新打开 DSH 会复用该工作区中已有的健康实例。服务由当前用户会话的 launchd 管理，退出 DSH 后继续运行。需要关闭时使用本地服务开关。不会添加登录启动项，注销或重启系统后不会自动启动。
+
+## Update notices / 更新提醒
+
+While the panel is open, the service menu shows new versions for both services. Select one to see the installed and available versions and open the official release page. Desktop must be running. The connector follows its update badge, including platform compatibility and skipped versions. For an installed local service, even when stopped, the connector uses uv to check PyPI for a stable wheel compatible with its Python environment. It checks once per day per DSH process and retries after 30 minutes on failure. No project data or service addresses are sent to PyPI. Checks never install software, restart services or check remote servers.
+
+打开面板后，服务菜单会标出有新版本的服务。选中后可对照当前版本和新版，点击链接查看官方发布页。桌面版需保持运行，提醒沿用桌面版的兼容性判断和跳过设置。已安装的本地服务即使关闭也会检查，连接器通过 uv 在 PyPI 查询适配当前 Python 环境的稳定版安装包。同一 DSH 进程每天检查一次，失败后 30 分钟重试。检查不会向 PyPI 发送工程内容或服务地址，不会自动安装、重启服务，也不检查远程服务。
+
+The connector matches the host OS and architecture to the desktop update offer. Apple Silicon Macs use a DMG and Windows x64 uses an EXE. The DSH language at the time of the click selects the download source. Chinese prefers the project's AtomGit mirror and retries GitHub on a transfer error. English uses GitHub. A checksum mismatch stops the upgrade. Version discovery and release notes still use GitHub.
+
+连接器核对本机系统、架构和桌面版提供的更新信息。Apple 芯片的 Mac 使用 DMG，Windows x64 使用 EXE。下载来源跟随点击时的 DSH 界面语言。中文优先使用项目的 AtomGit 镜像，传输失败时回退到 GitHub。英文使用 GitHub。校验值不符时终止升级。版本检查和发布说明仍使用 GitHub。
+
+On Windows x64, **Update and restart** requires a registered per-user OpenDirector installation. DSH verifies the running app, requests a normal exit, runs the installer silently in the existing location, then checks the restarted version and workspace. If an older version stays open, press Ctrl+Q in OpenDirector. If installation fails and the app is no longer running, DSH attempts to download and reinstall the previous version.
+
+Windows x64 上的「升级并重启」适用于已登记的当前用户安装。DSH 会核对进程，请求桌面版正常退出，在原目录静默安装，并核对重启后的版本和工作区。如果旧版仍在运行，请在 OpenDirector 中按 Ctrl+Q 退出。若安装失败且应用已退出，DSH 会尝试下载并重新安装原版本。
+
+On Apple Silicon, select **Update and restart** for a running `/Applications/OpenDirector.app`. DSH downloads the official DMG and SHA-256 file, verifies the image, bundle identity, version and ad-hoc signature, then requests a normal quit. Respond to any macOS or running-job prompts. The Applications folder must be writable. DSH swaps the app bundles and checks the version in the same workspace. If the new app exits before verification, DSH attempts to restore and reopen the old app. If it may still be running, DSH retains the backup under `/Applications/.opendirector-update-*` without forcing a quit. Other configurations keep the installer link.
+
+ For the local service, choose **Upgrade now** and confirm the version. DSH prepares a separate environment before switching. A running service restarts and jobs may be interrupted. A stopped service stays off. The workspace and previous environment are kept. If startup fails, DSH attempts to restore the old service when it can verify the new one has exited.
+
+在 Apple 芯片的 Mac 上，运行位于 `/Applications/OpenDirector.app` 的桌面版，点击「升级并重启」。DSH 会下载官方 DMG 和 SHA-256 文件，校验镜像、应用标识、版本及临时签名，再请求桌面版正常退出。请留意系统和运行中任务的确认提示。“应用程序”目录需要写入权限。替换后会在同一工作区核对新版。若新版在验证前退出，DSH 会尝试恢复并重新打开原应用。若新版可能仍在运行，DSH 会保留 `/Applications/.opendirector-update-*` 中的备份，不强制退出。其他配置保留安装包链接。
+
+本地服务点击「立即升级」并确认版本。DSH 会先在独立环境安装新版，再切换版本。运行中的服务会重启，可能中断任务。已关闭的服务保持关闭。工作区和原运行环境均会保留。新版启动失败时，DSH 会在确认新版进程已退出后尝试恢复原服务。

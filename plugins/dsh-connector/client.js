@@ -19,6 +19,64 @@ window.__ModuleLoader__.load({
       less: ['收起', 'Show fewer'],
 
       title: ['OpenDirector', 'OpenDirector'],
+      upgrade: ['立即升级', 'Upgrade now'],
+      upgradeDesktop: ['升级并重启', 'Update and restart'],
+      desktopDownload: ['正在下载桌面版…', 'Downloading desktop update…'],
+      desktopVerifyProgress: ['正在校验安装包…', 'Verifying update…'],
+      windowsQuit: [
+        '正在等待桌面版退出。旧版请在 OpenDirector 中按 Ctrl+Q 退出。',
+        'Waiting for Desktop to quit. On older versions, press Ctrl+Q in OpenDirector.',
+      ],
+      windowsUnconfirmed: [
+        '无法确认 Windows 升级结果，请检查桌面版安装和运行状态。',
+        'Could not confirm the Windows update. Check the installation and whether Desktop is running.',
+      ],
+      desktopQuit: [
+        '正在等待桌面版退出，请查看桌面版提示…',
+        'Waiting for Desktop to quit. Check Desktop for a prompt…',
+      ],
+      desktopRestart: ['正在重启并验证新版…', 'Restarting and checking the new version…'],
+      desktopSuccess: ['桌面版已升级至', 'Desktop updated to'],
+      desktopPermission: [
+        '无法写入“应用程序”目录，请检查权限。',
+        'Check write access to the Applications folder.',
+      ],
+      desktopVerify: [
+        '安装包或版本校验失败，未安装更新。',
+        'Could not verify the app or update. Nothing was installed.',
+      ],
+      desktopCancelled: ['桌面版未退出，已取消此次升级。', 'Desktop did not quit. Update cancelled.'],
+      desktopRestored: [
+        '新版未能启动，已恢复原版本。',
+        'The update failed to launch. Restored the previous version.',
+      ],
+      desktopUnconfirmed: [
+        '尚未确认新版启动，已保留原应用备份。请检查桌面版。',
+        'Startup is unconfirmed. The previous app is backed up. Check Desktop.',
+      ],
+      desktopFailed: [
+        '升级未完成，请检查网络、应用位置和系统提示后重新检测。',
+        'Update incomplete. Check the network, app location and system prompts, then check again.',
+      ],
+      downloadUpgrade: ['下载升级包', 'Download update'],
+      upgradeRunning: [
+        '升级会重启本地服务，正在执行的任务可能中断。工程和设置会保留。',
+        'Upgrading restarts the local service and may interrupt jobs. Projects and settings will be kept.',
+      ],
+      upgradeStopped: ['升级后本地服务仍将保持关闭。', 'The local service will stay off after the upgrade.'],
+      confirmUpgrade: ['确认升级', 'Confirm upgrade'],
+      upgraded: ['本地服务已升级至', 'Local service upgraded to'],
+      upgradeFailed: [
+        '升级失败，已保留原版本。请检查网络和磁盘空间后重试。',
+        'Upgrade failed. The previous version was kept. Check your network and disk space, then retry.',
+      ],
+      recoveryFailed: [
+        '无法确认重启状态。请重新检测本地服务。',
+        'Could not verify the restart. Check the local service again.',
+      ],
+      updateAvailable: ['有新版本', 'Update available'],
+      releaseNotes: ['查看发布说明', 'View release notes'],
+      viewPackage: ['在 PyPI 查看', 'View on PyPI'],
       services: ['服务连接', 'Services'],
       desktop: ['OpenDirector 桌面版', 'OpenDirector Desktop'],
       local: ['本地服务', 'Local service'],
@@ -127,6 +185,10 @@ window.__ModuleLoader__.load({
       .odc-stop-actions button:last-child:hover{background:#a63922}
       .odc-service{padding:12px 14px;margin-bottom:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:13px;background:color-mix(in srgb,currentColor 3%,transparent)}
       .odc-bar,.odc-form{flex-wrap:wrap;font-size:13px;color:var(--dsw-alias-label-secondary)}
+      .odc .odc-update .odc-upgrade{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);padding:6px 12px;margin-left:auto;font-weight:500;text-decoration:none}
+      .odc .odc-update .odc-upgrade:hover{opacity:.85}
+      .odc-update{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--dsw-alias-label-secondary)}
+      .odc .odc-update a{text-decoration:underline;padding:0;color:var(--dsw-alias-label-primary);text-underline-offset:3px}
       .odc-actions{margin-left:auto;gap:6px}
       .odc-service p{font-size:13px;margin:8px 8px 0}
       .odc-form{padding:10px 0 0 8px}
@@ -362,7 +424,7 @@ window.__ModuleLoader__.load({
                   ),
           )
         }
-        function ServiceMenu({ kind, data, disabled, onChoose }) {
+        function ServiceMenu({ kind, data, updates, disabled, onChoose }) {
           const [open, toggle] = React.useState(false)
           const root = React.useRef(null)
           const trigger = React.useRef(null)
@@ -432,7 +494,13 @@ window.__ModuleLoader__.load({
                 },
               },
               service && glyph(k),
-              h('span', null, t(k), hint && h('small', null, hint)),
+              h(
+                'span',
+                null,
+                t(k),
+                hint && h('small', null, hint),
+                updates[k] && h('small', null, t('updateAvailable') + ' · v' + updates[k]),
+              ),
               checked && h('span', { 'aria-hidden': true }, '✓'),
             )
           }
@@ -479,7 +547,7 @@ window.__ModuleLoader__.load({
                   ['desktop', 'local', 'remote'].map((k) => {
                     if (k === 'local') {
                       const label = !data.installed ? 'uninstalled' : data.running ? 'running' : 'stopped'
-                      const version = current?.kind === 'local' && current.version
+                      const version = data.local?.version || (current?.kind === 'local' && current.version)
                       return item(k, [version && 'v' + version, t(label)].filter(Boolean).join(' · '))
                     }
                     const source = k === current?.kind ? current : k === 'desktop' ? data.desktop : null
@@ -501,6 +569,8 @@ window.__ModuleLoader__.load({
           )
         }
         function Panel() {
+          const [upgradeTarget, confirmUpgrade] = React.useState(null)
+          const [upgraded, setUpgraded] = React.useState(null)
           const [stopTarget, confirmStop] = React.useState(null)
           const [selection, select] = React.useState(null)
           const [data, set] = React.useState({})
@@ -520,6 +590,11 @@ window.__ModuleLoader__.load({
           async function request(kind = '', action = '', input, opening = false) {
             if (pending.current) return
             const id = ++sequence.current
+            const upgrading = action === 'upgrade' || action === 'upgradeDesktop'
+            if (kind || action) {
+              confirmUpgrade(null)
+              setUpgraded(null)
+            }
             if (kind || action || !data.nonce) fail(null)
             if (action || kind) {
               pending.current = true
@@ -530,7 +605,7 @@ window.__ModuleLoader__.load({
                     ? 'starting'
                     : action === 'stop'
                       ? 'stopping'
-                      : action === 'install'
+                      : ['install', 'upgrade'].includes(action)
                         ? 'preparing'
                         : 'checking',
               })
@@ -542,6 +617,13 @@ window.__ModuleLoader__.load({
               const state = await response.json()
               if (id !== sequence.current) return
               if (!response.ok) {
+                if (upgrading) {
+                  const fresh = await fetch('/api/opendirector-desk/target', { cache: 'no-store' })
+                    .then((r) => r.ok && r.json())
+                    .catch(() => null)
+                  if (id !== sequence.current) return
+                  if (fresh?.nonce && fresh.revision != null) set(fresh)
+                }
                 fail({ kind, code: state.error || 'offline' })
                 return
               }
@@ -563,7 +645,8 @@ window.__ModuleLoader__.load({
                 return
               }
               set(state)
-              if (action) {
+              if (upgrading) setUpgraded({ kind, version: input.update })
+              else if (action) {
                 select(null)
                 edit(null)
               }
@@ -600,13 +683,14 @@ window.__ModuleLoader__.load({
                   if (!stopped && pending.current) wait({ ...busy })
                 }
               },
-              locked ? 1600 : 15000,
+              locked || data.local?.checking ? 1600 : 15000,
             )
             return () => {
               stopped = true
               clearTimeout(timer)
             }
           }, [busy, data, error])
+          const updates = { desktop: data.desktopUpdate, local: data.local?.update }
           const connected = data.connected
           const bound = connected || data.bound
           const button = (label, onClick, primary = false, disabled = false) =>
@@ -616,11 +700,23 @@ window.__ModuleLoader__.load({
               t(label),
             )
           const kind = selection || bound?.kind || (data.desktop ? 'desktop' : 'local')
+          const update = updates[kind]
           const configuring = selection !== null
           const current = kind === bound?.kind
           const remote = kind === 'remote'
           const online = current && connected && !configuring
+          const confirming =
+            upgradeTarget &&
+            kind === 'local' &&
+            update &&
+            upgradeTarget.update === update &&
+            upgradeTarget.version === data.local.version &&
+            upgradeTarget.running?.pid === data.running?.pid &&
+            upgradeTarget.running?.url === data.running?.url &&
+            upgradeTarget.revision === data.revision
           const choose = (k) => {
+            confirmUpgrade(null)
+            setUpgraded(null)
             confirmStop(null)
             if (k === 'refresh') return request('refresh')
             if (k === 'disconnect') return request(bound.kind, 'disconnect')
@@ -718,6 +814,10 @@ window.__ModuleLoader__.load({
                         className: 'odc-service',
                         onKeyDown: (e) => {
                           if (e.key === 'Escape' && !locked) {
+                            if (confirming) {
+                              confirmUpgrade(null)
+                              return
+                            }
                             if (stopping) {
                               e.stopPropagation()
                               cancelStop()
@@ -731,7 +831,7 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { className: 'odc-bar' },
-                        h(ServiceMenu, { kind, data, disabled: locked, onChoose: choose }),
+                        h(ServiceMenu, { kind, data, updates, disabled: locked, onChoose: choose }),
                         hasPower &&
                           h(
                             'div',
@@ -746,9 +846,10 @@ window.__ModuleLoader__.load({
                               'aria-label': t('power'),
                               'aria-checked': powered,
                               title: stopping ? undefined : t(powered ? 'turnOff' : 'powerOn'),
-                              disabled: locked,
+                              disabled: locked || Boolean(confirming),
                               onClick: () => {
                                 fail(null)
+                                confirmUpgrade(null)
                                 if (powered) confirmStop(stopping ? null : data.running)
                                 else request('local', 'local')
                               },
@@ -785,6 +886,7 @@ window.__ModuleLoader__.load({
                           ),
                         state && h(ServiceStatus, { state, busy: localBusy, online: online && !hasPower }),
                         !remoteForm &&
+                          !confirming &&
                           h(
                             'div',
                             { className: 'odc-actions' },
@@ -794,6 +896,120 @@ window.__ModuleLoader__.load({
                                 fail(null)
                               }),
                             action,
+                          ),
+                      ),
+                      fold(
+                        upgraded &&
+                          upgraded.kind === kind &&
+                          upgraded.version === data[kind]?.version &&
+                          h(
+                            'p',
+                            { role: 'status' },
+                            t(kind === 'desktop' ? 'desktopSuccess' : 'upgraded') + ' v' + upgraded.version,
+                          ),
+                      ),
+                      fold(
+                        update &&
+                          !locked &&
+                          h(
+                            'p',
+                            { className: 'odc-update', role: 'status' },
+                            h('span', null, t('updateAvailable')),
+                            'v' +
+                              (kind === 'desktop' ? data.desktop.version : data.local.version) +
+                              ' → v' +
+                              update,
+                            h(
+                              'a',
+                              {
+                                href:
+                                  kind === 'desktop'
+                                    ? 'https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v' + update
+                                    : 'https://pypi.org/project/opendirector/' + update + '/',
+                                target: '_blank',
+                                rel: 'noopener noreferrer',
+                              },
+                              t(kind === 'desktop' ? 'releaseNotes' : 'viewPackage') + ' ↗',
+                            ),
+                            kind === 'desktop' &&
+                              data.desktopCanUpgrade &&
+                              h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  className: 'odc-upgrade',
+                                  onClick: () =>
+                                    request('desktop', 'upgradeDesktop', {
+                                      url: data.desktop.url,
+                                      version: data.desktop.version,
+                                      update,
+                                      locale: t('lang'),
+                                    }),
+                                },
+                                t('upgradeDesktop'),
+                              ),
+                            kind === 'desktop' &&
+                              !data.desktopCanUpgrade &&
+                              data.desktopInstaller &&
+                              h(
+                                'a',
+                                {
+                                  className: 'odc-upgrade',
+                                  href:
+                                    t('lang') === 'zh-CN' && data.desktopMirror
+                                      ? data.desktopMirror
+                                      : data.desktopInstaller,
+                                  target: '_blank',
+                                  rel: 'noopener noreferrer',
+                                },
+                                t('downloadUpgrade') + ' ↗',
+                              ),
+                            kind === 'local' &&
+                              !confirming &&
+                              h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  className: 'odc-upgrade',
+                                  onClick: () => {
+                                    fail(null)
+                                    confirmUpgrade({
+                                      version: data.local.version,
+                                      update,
+                                      running: data.running,
+                                      revision: data.revision,
+                                    })
+                                  },
+                                },
+                                t('upgrade'),
+                              ),
+                          ),
+                      ),
+                      fold(
+                        confirming &&
+                          !locked &&
+                          h(
+                            'div',
+                            {
+                              className: 'odc-update',
+                              role: 'alertdialog',
+                              'aria-label': t('confirmUpgrade'),
+                            },
+                            h('p', null, t(powered ? 'upgradeRunning' : 'upgradeStopped')),
+                            h(
+                              'button',
+                              { type: 'button', autoFocus: true, onClick: () => confirmUpgrade(null) },
+                              t('cancel'),
+                            ),
+                            h(
+                              'button',
+                              {
+                                type: 'button',
+                                className: 'odc-upgrade',
+                                onClick: () => request('local', 'upgrade', upgradeTarget),
+                              },
+                              t('confirmUpgrade'),
+                            ),
                           ),
                       ),
                       fold(

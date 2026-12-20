@@ -33,6 +33,15 @@ export function apply(ctx) {
                     'startFailed',
                     'stopFailed',
                     'installFailed',
+                    'upgradeFailed',
+                    'desktopPermission',
+                    'desktopVerify',
+                    'desktopCancelled',
+                    'desktopRestored',
+                    'desktopUnconfirmed',
+                    'windowsUnconfirmed',
+                    'desktopFailed',
+                    'recoveryFailed',
                   ].includes(e.message)
                     ? e.message
                     : 'invalid',

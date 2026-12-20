@@ -1,6 +1,26 @@
+import { upgradeDesktop } from './desktop-upgrade.js'
+import {
+  desktopInstaller,
+  hostPlatform,
+  installerSources,
+  verifyUpgrade,
+  desktopOffer,
+  installedVersion,
+  localChecker,
+  resolveWheel,
+} from './updates.js'
 import { projectLinks } from './projects.js'
-import { rmSync, realpathSync, existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  mkdtempSync,
+  rmSync,
+  realpathSync,
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+} from 'node:fs'
+import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
@@ -10,7 +30,13 @@ import { createServer } from 'node:net'
 
 const home = homedir()
 const root = join(process.env.DSH_HOME || join(home, '.dsh'), 'opendirector-connector')
-const bin = join(root, 'runtime/bin/opendirector')
+function runtimeRoot() {
+  const id = read(join(root, 'active-runtime.json'))
+  if (id == null) return root
+  if (typeof id !== 'string' || !/^runtime-[a-zA-Z0-9]{6}$/.test(id)) throw Error('invalid')
+  return join(root, id)
+}
+const binary = () => join(runtimeRoot(), 'runtime/bin/opendirector')
 const appBin = '/Applications/OpenDirector.app/Contents/Resources/runtime/bin'
 const desktopCli = [join(appBin, 'opendirector'), join(home, '.local/bin/opendirector')].find((p) =>
   existsSync(p),
@@ -20,6 +46,7 @@ const env = {
   ...process.env,
   PATH: [join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', appBin, process.env.PATH].join(':'),
 }
+const localUpdates = localChecker(() => resolveWheel(runtimeRoot(), env.PATH))
 const read = (file) => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'))
@@ -51,7 +78,9 @@ export function discover() {
   const roots = [
     process.env.OPENDIRECTOR_ROOT,
     join(home, '.opendirector'),
-    join(home, 'Library/Application Support/OpenDirector/workspace'),
+    process.platform === 'win32'
+      ? join(process.env.APPDATA || join(home, 'AppData/Roaming'), 'OpenDirector/workspace')
+      : join(home, 'Library/Application Support/OpenDirector/workspace'),
   ]
   for (const path of roots.filter(Boolean)) {
     try {
@@ -62,7 +91,7 @@ export function discover() {
     } catch {}
   }
 }
-async function probe(target) {
+async function probe(target, includeUpdates = false) {
   if (!target) return null
   try {
     const get = async (path) => {
@@ -81,7 +110,13 @@ async function probe(target) {
     if (health.status !== 'ok') return null
     if (target.kind === 'desktop') {
       if (metadata.installation !== 'desktop' || !metadata.current) return null
-      return { ...target, version: metadata.current }
+      const desktop = { ...target, version: metadata.current }
+      if (includeUpdates && metadata.platform && metadata.platform === hostPlatform()) {
+        desktop.update = desktopOffer(metadata)
+        desktop.platform = metadata.platform
+        desktop.installer = desktopInstaller(metadata)
+      }
+      return desktop
     }
     if (!metadata.info?.title?.includes('OpenDirector') || !metadata.info.version) return null
     return { ...target, version: metadata.info.version }
@@ -127,7 +162,7 @@ export async function status() {
   const saved = binding()
   const desktop = discover()
   const target = boundTarget(saved, desktop)
-  const detected = probe(desktop)
+  const detected = probe(desktop, true)
   const local = probe(target?.kind === 'local' ? target : localRecord())
   const [connected, available, running] = await Promise.all([
     target?.kind === 'local' ? local : target && target === desktop ? detected : probe(target),
@@ -135,6 +170,7 @@ export async function status() {
     local,
   ])
   if (before !== revision) return status()
+  const installed = existsSync(binary())
   return {
     revision,
     autoConnect: saved !== null,
@@ -142,7 +178,14 @@ export async function status() {
     connected: info(connected),
     desktop: info(available),
     remoteUrl: saved?.kind === 'remote' ? saved.url : read(join(root, 'remote.json'))?.url,
-    installed: existsSync(bin),
+    desktopUpdate: available?.update,
+    desktopInstaller: available?.installer,
+    desktopMirror: available?.installer && installerSources(available.update, available.platform, 'zh-CN')[0],
+    desktopCanUpgrade: Boolean(
+      available?.installer && (process.platform === 'win32' || existsSync('/Applications/OpenDirector.app')),
+    ),
+    installed,
+    local: installed && !active ? localUpdates(installedVersion(runtimeRoot())) : undefined,
     running: running && { url: running.url, pid: running.pid },
     phase,
     active,
@@ -172,7 +215,7 @@ function serviceId() {
   return 'app.opendirector.dsh.' + id
 }
 
-async function unloadIdleService() {
+async function unloadIdleService(retries = 0) {
   const service = 'gui/' + process.getuid() + '/' + serviceId()
   let stdout
   try {
@@ -181,8 +224,12 @@ async function unloadIdleService() {
     if (e.code === 113 || e.code === 3) return
     throw e
   }
-  if (!/^\s*state = (not running|exited)\s*$/m.test(stdout) || /^\s*pid = \d+/m.test(stdout))
-    throw Error('startFailed')
+  if (!/^\s*state = (not running|exited)\s*$/m.test(stdout) || /^\s*pid = \d+/m.test(stdout)) {
+    // The launchd parent can outlive the API child briefly after SIGTERM.
+    if (!retries) throw Error('startFailed')
+    await delay(150)
+    return unloadIdleService(retries - 1)
+  }
   await launchctl('bootout', service)
 }
 
@@ -194,7 +241,7 @@ async function launchLocal(port) {
   const file = join(root, label + '.plist')
   const job = {
     Label: label,
-    ProgramArguments: [bin, 'serve', '--port', String(port)],
+    ProgramArguments: [binary(), 'serve', '--port', String(port)],
     WorkingDirectory: root,
     EnvironmentVariables: { OPENDIRECTOR_ROOT: workspace, PATH: env.PATH },
     RunAtLoad: true,
@@ -243,7 +290,7 @@ async function stopLocal(expected) {
   )
     throw Error('stopFailed')
   const launcher = await inspect(parent, 'command=')
-  if (!launcher.endsWith(' ' + bin + ' serve --port ' + port)) throw Error('stopFailed')
+  if (!launcher.endsWith(' ' + binary() + ' serve --port ' + port)) throw Error('stopFailed')
   const { stdout } = await run(
     '/usr/sbin/lsof',
     ['-nP', '-a', '-p', String(pid), '-iTCP:' + port, '-sTCP:LISTEN', '-Fn'],
@@ -264,7 +311,8 @@ async function stopLocal(expected) {
   throw Error('stopFailed')
 }
 
-async function install() {
+async function prepareRuntime(dir, version) {
+  const options = { cwd: dir, env: { HOME: home, PATH: env.PATH } }
   phase = 'preparing'
   mkdirSync(root, { recursive: true, mode: 0o700 })
   for (const tool of ['uv', 'ffmpeg', 'ffprobe']) {
@@ -272,8 +320,8 @@ async function install() {
       throw Error('dependencies')
     })
   }
-  await run('uv', ['venv', '--allow-existing', '--python', '3.12', join(root, 'runtime')], {
-    env,
+  await run('uv', ['venv', '--no-config', '--allow-existing', '--python', '3.12', join(dir, 'runtime')], {
+    ...options,
     timeout: 240000,
   })
   phase = 'downloading'
@@ -283,16 +331,64 @@ async function install() {
       'pip',
       'install',
       '--python',
-      join(root, 'runtime/bin/python'),
+      join(dir, 'runtime/bin/python'),
+      '--no-config',
       '--only-binary',
       ':all:',
       '--index-url',
       'https://pypi.org/simple',
-      'opendirector==0.1.8',
+      'opendirector==' + version,
     ],
-    { env, timeout: 600000 },
+    { ...options, timeout: 600000 },
   )
+  if (installedVersion(dir) !== version) throw Error('installFailed')
+  await run(join(dir, 'runtime/bin/opendirector'), ['--help'], { ...options, timeout: 30000 })
+}
+
+async function install() {
+  await prepareRuntime(root, '0.1.8')
   return startLocal()
+}
+
+async function upgrade(input) {
+  const previous = runtimeRoot()
+  const check = () => {
+    if (runtimeRoot() !== previous || !existsSync(binary())) throw Error('changed')
+    verifyUpgrade(input, localUpdates(installedVersion(previous)), localRecord())
+  }
+  check()
+  // Virtualenv launchers embed absolute paths. Switch a pointer, never move the environment.
+  const dir = mkdtempSync(join(root, 'runtime-'))
+  let switched = false
+  let stopped = false
+  try {
+    await prepareRuntime(dir, input.update)
+    check()
+    if (input.running) {
+      phase = 'stopping'
+      await stopLocal(input.running)
+      stopped = true
+    }
+    await unloadIdleService(stopped ? 40 : 0)
+    save('active-runtime', basename(dir))
+    switched = true
+    if (stopped) await startLocal()
+  } catch (error) {
+    if (switched || stopped) {
+      try {
+        // Do not replace a runtime if launchd may still be running its service.
+        await unloadIdleService()
+        save('active-runtime', previous === root ? null : basename(previous))
+        switched = false
+        if (stopped) await startLocal()
+      } catch {
+        throw Error('recoveryFailed')
+      }
+    }
+    throw error
+  } finally {
+    if (!switched) rmSync(dir, { recursive: true, force: true })
+  }
 }
 async function firstAvailable(saved, desktop) {
   const previous = boundTarget(saved, desktop)
@@ -315,6 +411,56 @@ export async function change(action, input, expected) {
   if (expected !== revision) throw Error('changed')
   if (active) throw Error('busy')
   const saved = binding()
+  if (action === 'upgradeDesktop') {
+    active = 'desktop'
+    phase = 'checking'
+    try {
+      await upgradeDesktop(
+        input,
+        () => probe(discover(), true),
+        (value) => {
+          phase = value
+        },
+      )
+    } catch (error) {
+      throw Error(
+        [
+          'changed',
+          'desktopPermission',
+          'desktopVerify',
+          'desktopCancelled',
+          'desktopRestored',
+          'desktopUnconfirmed',
+          'windowsUnconfirmed',
+        ].includes(error.message)
+          ? error.message
+          : 'desktopFailed',
+      )
+    } finally {
+      revision++
+      phase = ''
+      active = ''
+    }
+    return
+  }
+  if (action === 'upgrade') {
+    active = 'local'
+    phase = 'preparing'
+    try {
+      await upgrade(input)
+      revision++
+    } catch (error) {
+      throw Error(
+        ['changed', 'dependencies', 'recoveryFailed', 'stopFailed'].includes(error.message)
+          ? error.message
+          : 'upgradeFailed',
+      )
+    } finally {
+      active = ''
+      phase = ''
+    }
+    return
+  }
   if (action === 'stop') {
     active = 'local'
     phase = 'stopping'
@@ -338,7 +484,7 @@ export async function change(action, input, expected) {
     return
   }
   if (action === 'auto' && saved === null) return
-  if (action === 'install' && existsSync(bin)) throw Error('changed')
+  if (action === 'install' && existsSync(binary())) throw Error('changed')
   const desktop = discover()
   if (action === 'desktop' && (!desktop || desktop.url !== input)) throw Error('changed')
   if (action === 'remote') input = address(input, true)
@@ -405,7 +551,7 @@ export async function connectionInfo(query, signal) {
   const before = revision
   const t = await probe(boundTarget(binding(), discover()))
   if (!t) return { status: 'not_connected' }
-  const cli = t.kind === 'local' ? bin : desktopCli || (existsSync(bin) ? bin : null)
+  const cli = t.kind === 'local' ? binary() : desktopCli || (existsSync(binary()) ? binary() : null)
   if (!cli) return { status: 'cli_missing' }
   const { stdout } = await run(cli, ['--url', t.url, 'capabilities'], {
     env,

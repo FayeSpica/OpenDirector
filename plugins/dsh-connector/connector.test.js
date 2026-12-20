@@ -1,3 +1,4 @@
+import { desktopOffer, localChecker, installedVersion, hostPlatform, installerSources } from './updates.js'
 import { projectLinks } from './projects.js'
 import { randomUUID } from 'node:crypto'
 import { readFile, mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
@@ -144,13 +145,24 @@ test('opening the panel restores a valid binding, falls back in order and respec
       }),
     )
   }
+  let platform = hostPlatform()
   const live = new Set([desktop, local, remote])
   t.mock.method(globalThis, 'fetch', async (url) => {
     if (!live.has(new URL(url).origin)) throw Error('offline')
     return Response.json(
       url.endsWith('/api/health')
         ? { status: 'ok' }
-        : { installation: 'desktop', current: '1', info: { title: 'OpenDirector', version: '1' } },
+        : url.endsWith('/api/updates')
+          ? {
+              platform,
+              downloadUrl: installerSources('0.1.10', platform, 'en-US')[0],
+              installation: 'desktop',
+              current: '0.1.8',
+              badge: true,
+              compatible: '0.1.10',
+              status: 'available',
+            }
+          : { info: { title: 'OpenDirector', version: '1' } },
     )
   })
   const r = await import('./runtime.js?open-test')
@@ -162,9 +174,18 @@ test('opening the panel restores a valid binding, falls back in order and respec
   assert.equal(await open(), desktop)
   await r.change('remote', remote, 1)
   assert.equal(await open(), remote)
+  const offered = await r.status()
+  assert.equal(offered.desktopUpdate, platform && '0.1.10')
+  assert.equal(offered.desktopInstaller, installerSources('0.1.10', platform, 'en-US')[0])
+  assert.equal(offered.desktopMirror, installerSources('0.1.10', platform, 'zh-CN')[0])
+  platform = platform === 'macOS arm64' ? 'Windows x64' : 'macOS arm64'
+  assert.equal((await r.status()).desktopUpdate, undefined)
+  assert.equal((await r.status()).desktopCanUpgrade, false)
+  platform = hostPlatform()
   live.delete(remote)
   assert.equal(await open(), desktop)
   live.delete(desktop)
+  assert.equal((await r.status()).desktopUpdate, undefined)
   assert.equal(await open(), local)
   live.delete(local)
   assert.equal(await open(), undefined)
@@ -227,4 +248,304 @@ test('managed service always starts at 18000 and advances only on conflicts', as
     }),
     /denied/,
   )
+})
+
+test('only surface a compatible, unskipped desktop release', () => {
+  const snapshot = {
+    installation: 'desktop',
+    current: '0.1.9',
+    compatible: '0.1.10',
+    latest: '0.2.0',
+    status: 'available',
+    badge: true,
+    releaseUrl: 'https://untrusted.test',
+  }
+  assert.equal(desktopOffer(snapshot), '0.1.10')
+  for (const change of [
+    { badge: false },
+    { skipped: '0.1.10' },
+    { status: 'pending' },
+    { installation: 'pip' },
+    { compatible: '0.1.8' },
+    { compatible: '0.1.9' },
+    { compatible: '1.0.0-rc1' },
+    { compatible: '1.0.0/other' },
+  ])
+    assert.equal(desktopOffer({ ...snapshot, ...change }), undefined)
+})
+
+test('read the stopped installation without starting it or guessing an ambiguous version', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'od-versions-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const site = join(dir, 'runtime/lib/python3.12/site-packages')
+  assert.equal(installedVersion(dir), undefined)
+  await mkdir(join(site, 'opendirector-0.1.8.dist-info'), { recursive: true })
+  assert.equal(installedVersion(dir), '0.1.8')
+  await mkdir(join(site, 'opendirector-0.1.10.dist-info'))
+  assert.equal(installedVersion(dir), undefined)
+})
+
+test('local polling coalesces checks, backs off offline and compares with the installed version', async () => {
+  let time = 0
+  let calls = 0
+  const check = localChecker(
+    async () => {
+      if (++calls === 1) throw Error('offline')
+      return '0.1.10'
+    },
+    () => time,
+  )
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(check(undefined), {})
+  assert.equal(calls, 0)
+  assert.equal(check('0.1.9').checking, true)
+  assert.equal(check('0.1.9').update, undefined)
+  await flush()
+  time += 1799999
+  assert.equal(check('0.1.9').checking, false)
+  assert.equal(calls, 1)
+  time++
+  check('0.1.9')
+  await flush()
+  assert.equal(check('0.1.9').update, '0.1.10')
+  assert.equal(check('0.1.10').update, undefined)
+  assert.equal(check('0.2.0').update, undefined)
+  assert.equal(calls, 2)
+  time += 86400000
+  check('0.1.9')
+  assert.equal(calls, 3)
+})
+
+test('desktop download requires the specific official asset for the offered version and platform', async () => {
+  const { desktopInstaller } = await import('./updates.js')
+  const url =
+    'https://github.com/ThinkFlowLab/OpenDirector/releases/download/v0.1.10/OpenDirector-v0.1.10-mac-arm64-adhoc.dmg'
+  const snapshot = {
+    installation: 'desktop',
+    platform: 'macOS arm64',
+    status: 'available',
+    badge: true,
+    current: '0.1.8',
+    compatible: '0.1.10',
+    downloadUrl: url,
+  }
+  assert.equal(desktopInstaller(snapshot), url)
+  for (const change of [
+    { platform: 'Windows x64' },
+    { badge: false },
+    { compatible: '0.1.11' },
+    { downloadUrl: url.replace('github.com', 'example.org') },
+    { downloadUrl: url + '?other' },
+  ])
+    assert.equal(desktopInstaller({ ...snapshot, ...change }), undefined)
+})
+
+test('upgrade rejects stale, missing, downgraded or unoffered targets before any service change', async () => {
+  const { verifyUpgrade } = await import('./updates.js')
+  const running = { pid: 22, url: 'http://127.0.0.1:18000' }
+  const offer = { version: '0.1.8', update: '0.1.10' }
+  verifyUpgrade(offer, offer, null)
+  verifyUpgrade({ ...offer, running }, offer, running)
+  for (const change of [
+    { running: null },
+    { running: { ...running, pid: 23 } },
+    { version: '0.1.7' },
+    { update: '0.1.11' },
+    { update: '0.1.7' },
+    { update: '1.2.3 --index-url' },
+  ])
+    assert.throws(() => verifyUpgrade({ ...offer, running, ...change }, offer, running), /changed/)
+  assert.throws(() => verifyUpgrade({ ...offer, running }, offer, null), /changed/)
+  assert.throws(() => verifyUpgrade(offer, {}, null), /changed/)
+  assert.throws(() => verifyUpgrade(offer, { ...offer, update: '0.1.7' }, null), /changed/)
+})
+
+test('desktop checksum binds both the exact image and the release filename', async (t) => {
+  const { verifyImage } = await import('./desktop-upgrade.js')
+  const dir = await mkdtemp(join(tmpdir(), 'od-dmg-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'sample.dmg')
+  const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+  await writeFile(file, 'abc')
+  await verifyImage(file, digest + '  sample.dmg\n')
+  await assert.rejects(verifyImage(file, digest + '  another.dmg'), /desktopVerify/)
+  await writeFile(file, 'abcd')
+  await assert.rejects(verifyImage(file, digest + '  sample.dmg'), /desktopVerify/)
+})
+
+test('desktop upgrades reject stale proposals and missing offers before touching the app', async () => {
+  const { upgradeDesktop } = await import('./desktop-upgrade.js')
+  const target = {
+    url: 'http://127.0.0.1:18000',
+    version: '0.1.8',
+    update: '0.1.9',
+    platform: hostPlatform(),
+    installer: installerSources('0.1.9', hostPlatform(), 'en-US')[0],
+  }
+  for (const fresh of [
+    null,
+    { ...target, installer: undefined },
+    { ...target, installer: 'https://example.invalid/test-mac-arm64-adhoc.dmg' },
+    { ...target, url: 'http://127.0.0.1:18001' },
+    { ...target, update: '0.1.10' },
+  ])
+    await assert.rejects(
+      upgradeDesktop(
+        target,
+        async () => fresh,
+        () => assert.fail('unexpected install'),
+      ),
+      /changed/,
+    )
+})
+
+test(
+  'macOS bundle exchange is reversible with spaces and Unicode in both paths',
+  {
+    skip: process.platform !== 'darwin',
+  },
+  async (t) => {
+    const { swapBundles } = await import('./desktop-upgrade.js')
+    const dir = await mkdtemp(join(tmpdir(), 'od-swap-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const first = join(dir, 'App 一.app')
+    const second = join(dir, 'App 二.app')
+    await Promise.all([mkdir(first), mkdir(second)])
+    const marker = (path) => join(path, 'version')
+    await writeFile(marker(first), 'old')
+    await writeFile(marker(second), 'new')
+    await swapBundles(first, second)
+    assert.equal(await readFile(marker(first), 'utf8'), 'new')
+    assert.equal(await readFile(marker(second), 'utf8'), 'old')
+    await swapBundles(first, second)
+    assert.equal(await readFile(marker(first), 'utf8'), 'old')
+  },
+)
+
+test('platform and interface language select only official compatible installers', async () => {
+  const { fetchInstaller } = await import('./desktop-upgrade.js')
+  assert.equal(hostPlatform('linux', 'x64'), undefined)
+  assert.equal(hostPlatform('win32', 'arm64'), undefined)
+  assert.equal(hostPlatform('darwin', 'x64'), undefined)
+  assert.deepEqual(installerSources('../other', 'macOS arm64', 'zh-CN'), [])
+  assert.deepEqual(installerSources('0.1.8', 'Linux x64', 'en-US'), [])
+  for (const [os, arch, platform, suffix] of [
+    ['darwin', 'arm64', 'macOS arm64', 'mac-arm64-adhoc.dmg'],
+    ['win32', 'x64', 'Windows x64', 'win-x64-unsigned.exe'],
+  ]) {
+    assert.equal(hostPlatform(os, arch), platform)
+    const tail = '/releases/download/v0.1.8/OpenDirector-v0.1.8-' + suffix
+    const original = 'https://github.com/ThinkFlowLab/OpenDirector' + tail
+    assert.deepEqual(installerSources('0.1.8', platform, 'zh-CN'), [
+      'https://atomgit.com/Allen23333/OpenDirector' + tail,
+      original,
+    ])
+    assert.deepEqual(installerSources('0.1.8', platform, 'en-US'), [original])
+    assert.deepEqual(installerSources('0.1.8', platform, 'https://invalid.test/'), [original])
+    const downloads = []
+    await assert.rejects(
+      fetchInstaller(
+        '',
+        '0.1.8',
+        platform,
+        'en-US',
+        () => {},
+        async (url) => {
+          downloads.push(url)
+          throw Error('offline')
+        },
+      ),
+      /offline/,
+    )
+    assert.deepEqual(downloads, [original + '.sha256'])
+  }
+})
+
+test('mirror transport failures restart with GitHub, invalid digests stop installation', async (t) => {
+  const { fetchInstaller } = await import('./desktop-upgrade.js')
+  const dir = await mkdtemp(join(tmpdir(), 'od-download-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const hosts = []
+  let bad = false
+  const get = async (url, file) => {
+    const host = new URL(url).hostname
+    hosts.push(host)
+    if (host === 'atomgit.com' && !bad) throw Error('offline')
+    const name = 'OpenDirector-v0.1.8-win-x64-unsigned.exe'
+    await writeFile(
+      file,
+      url.endsWith('.sha256')
+        ? 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  ' + name
+        : bad
+          ? 'bad'
+          : 'abc',
+    )
+  }
+  const attempt = () => fetchInstaller(dir, '0.1.8', 'Windows x64', 'zh-CN', () => {}, get)
+  await attempt()
+  assert.deepEqual(hosts, ['atomgit.com', 'github.com', 'github.com'])
+  hosts.length = 0
+  bad = true
+  await assert.rejects(attempt(), /desktopVerify/)
+  assert.deepEqual(hosts, ['atomgit.com', 'atomgit.com'])
+})
+
+test('Windows upgrade checks process identity, respects quit cancellation and verifies restart or recovery', async () => {
+  const { upgradeWindows } = await import('./windows-upgrade.js')
+  const target = {
+    url: 'http://127.0.0.1:8000',
+    workspace: 'C:/项目',
+    version: '0.1.7',
+    update: '0.1.8',
+    installer: 'installer',
+  }
+  const exe = 'C:/Users/Test Name/软件/OpenDirector.exe'
+  for (const mode of ['ok', 'cancel', 'changed', 'failed', 'unconfirmed']) {
+    let running = true
+    let count = 0
+    let version = target.version
+    const installs = []
+    const ops = {
+      owner: async () => ({ exe, pid: 10, started: mode === 'changed' ? ++count : 1 }),
+      delay: async () => {},
+      running: async () => running,
+      launch: async (path, args) => {
+        assert.equal(path, exe)
+        if (args) assert.deepEqual(args, ['--opendirector-update-quit=10'])
+        running = !args || mode === 'cancel'
+      },
+      install: async (file, path) => {
+        assert.equal(path, exe)
+        assert.equal(running, false)
+        installs.push(file)
+        if (mode === 'failed' && file === target.update) throw Error('failed')
+        version = file
+      },
+    }
+    const task = upgradeWindows(
+      target,
+      async () => (mode === 'unconfirmed' && installs.length ? null : { ...target, version }),
+      () => {},
+      async (_, v) => v,
+      ops,
+    )
+    if (mode === 'ok') await task
+    else
+      await assert.rejects(
+        task,
+        new RegExp(
+          {
+            cancel: 'desktopCancelled',
+            changed: 'changed',
+            failed: 'desktopRestored',
+            unconfirmed: 'windowsUnconfirmed',
+          }[mode],
+        ),
+      )
+    assert.deepEqual(
+      installs,
+      mode === 'failed' ? ['0.1.8', '0.1.7'] : ['ok', 'unconfirmed'].includes(mode) ? ['0.1.8'] : [],
+    )
+    assert.equal(running, true)
+  }
 })
