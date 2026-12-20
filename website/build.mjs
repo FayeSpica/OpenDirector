@@ -67,14 +67,18 @@ function renderFeatures(features) {
           </article>`).join("");
 }
 
-function renderNews(items, label) {
-  return items.map(({ version, date, iso, body }) => `
-          <a class="news-card" href="${repository}/releases/tag/${encodeURIComponent(version)}">
+function renderNews(items, label, latest) {
+  return items.map(({ version, date, iso, body }) => {
+    const published = latest && versionOrder.compare(version, latest.version) <= 0;
+    const path = published ? `/tag/${encodeURIComponent(version)}` : "";
+    return `
+          <a class="news-card" href="${repository}/releases${path}">
             <span class="version">${escapeHtml(version)}</span>
             <time datetime="${escapeHtml(iso)}">${escapeHtml(date)}</time>
             <p>${escapeHtml(body)}</p>
             <span class="news-more">${escapeHtml(label)}</span>
-          </a>`).join("");
+          </a>`;
+  }).join("");
 }
 
 function renderDocs(docs) {
@@ -152,7 +156,7 @@ export function renderDownloadPage(template, installers, locale = "en-US") {
     reel: renderReel(copy.reel),
     features: renderFeatures(copy.features),
     motionPoints: copy.motionPoints.map(point => `<li>${escapeHtml(point)}</li>`).join(""),
-    newsItems: renderNews(copy.news, copy.releaseNotes),
+    newsItems: renderNews(copy.news, copy.releaseNotes, latest),
     docs: renderDocs(copy.docs),
   };
   return renderPage(template, values, html);

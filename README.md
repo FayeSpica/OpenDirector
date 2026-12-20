@@ -85,6 +85,7 @@ OpenDirector’s creative harness connects the app and CLI to a local Project Ho
 
 ## News 🔥
 
+- [2026/12/21] **v0.1.9** Preview a DOCX script as a text storyboard in chat. After you confirm the storyboard, ask the assistant to place the shots on the canvas as editable text. You can also use one OpenRouter connection for chat, image generation, and video generation.
 - [2026/12/11] We released [v0.1.8](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.8), adding structure references and video blockouts to guide the motion and camera of a regenerated clip. It also adds local MiniMax H3 Lite deployment, targeted edits in Motion Studio, and Seed Audio 1.5 text-to-audio generation.
 - [2026/12/04] We released [v0.1.7](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.7), introducing **Motion Studio**, a declarative web motion graphics editor with headless MP4 rendering and a CLI. It also adds Chat and Canvas modes, video import from links, version comparison and export, and local video compression.
 - [2026/11/21] We released [v0.1.5](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.5), adding desktop installers for macOS (Apple Silicon) and Windows (x64), plus downloadable example canvases.

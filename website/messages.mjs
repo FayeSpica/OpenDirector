@@ -105,6 +105,7 @@ export const messages = {
     newsTitle: "Releases",
     releaseNotes: "Release notes",
     news: [
+      { version: "v0.1.9", date: "2026/12/21", iso: "2026-12-21", body: "Preview a DOCX script as a text storyboard in chat. After you confirm the storyboard, ask the assistant to place the shots on the canvas as editable text. OpenRouter supports chat, image generation, and video generation." },
       { version: "v0.1.8", date: "2026/12/11", iso: "2026-12-11", body: "Video structure references and blockouts, local MiniMax H3 Lite on Windows, targeted Motion Studio edits, and Seed Audio 1.5 text-to-audio." },
       { version: "v0.1.7", date: "2026/12/04", iso: "2026-12-04", body: "Motion Studio with its headless MP4 renderer and CLI, video import from a web link, video version comparison and export, local video compression, and Chat / Canvas creation modes." },
       { version: "v0.1.5", date: "2026/11/21", iso: "2026-11-21", body: "Native installers for macOS (Apple silicon) and Windows (x64), plus downloadable example canvases." },
@@ -247,6 +248,7 @@ export const messages = {
     newsTitle: "版本发布",
     releaseNotes: "发布说明",
     news: [
+      { version: "v0.1.9", date: "2026/12/21", iso: "2026-12-21", body: "在对话中上传 DOCX 剧本，按场次预览文字分镜。确认后，可以让助手把各镜头的文字放到画布上继续编辑。新增 OpenRouter 对话、图像和视频生成支持。" },
       { version: "v0.1.8", date: "2026/12/11", iso: "2026-12-11", body: "新增视频结构参考和脱模、Windows 本地 MiniMax H3 轻量版、Motion Studio 局部编辑，以及 Seed Audio 1.5 文生音频。" },
       { version: "v0.1.7", date: "2026/12/04", iso: "2026-12-04", body: "推出 Motion Studio（声明式 Web 动效工作台、无头渲染与 CLI），并新增网页链接导入视频、视频版本对比与导出、本地视频压缩，以及对话 / 画布双创作模式。" },
       { version: "v0.1.5", date: "2026/11/21", iso: "2026-11-21", body: "发布 macOS（Apple 芯片）与 Windows（x64）桌面端安装包，以及可一键导入的官方示例画布。" },

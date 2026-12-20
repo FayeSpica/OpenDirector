@@ -238,7 +238,6 @@ try {
     assert.equal(await staticPage.locator(`.hero-cta > a[href="${repository}"]`).count(), 1);
     assert.equal(await staticPage.locator("#workflow-heading, .steps").count(), 0);
     assert.equal(await staticPage.locator(".card").count(), 8);
-    assert.equal(await staticPage.locator(".news-card").count(), messages[locale.lang].news.length);
     assert.equal(await staticPage.locator(".doc-list a").count(), messages[locale.lang].docs.length);
     const documents = await staticPage.locator(".doc-list a").evaluateAll(links => links.map(link => ({
       href: link.getAttribute("href"),
@@ -269,9 +268,6 @@ try {
     assert.equal(await staticPage.locator(".studio-points li").count(), 4);
     assert.equal(await staticPage.locator(".join h3").innerText(), locale.contact);
     assert.equal(await staticPage.locator(".footer-links h3").nth(2).innerText(), locale.contact);
-    for (const card of await staticPage.locator(".news-card").all()) {
-      assert.match(await card.getAttribute("href"), /^https:\/\/github\.com\/ThinkFlowLab\/OpenDirector\/releases\/tag\/v\d+\.\d+\.\d+$/);
-    }
     const heroPosterSize = await staticPage.locator(".hero-backdrop img").evaluate(image => [image.naturalWidth, image.naturalHeight]);
     assert.deepEqual(heroPosterSize, [2720, 1530]);
     assert.equal(await staticPage.locator(".film-player video").evaluate(video => video.src), filmUrl);
@@ -290,11 +286,17 @@ try {
     }
     const { downloads, latest } = await checkStaticDownloads(staticPage, locale);
     staticDownloads.set(locale.lang, downloads);
-    if (latest) {
-      const newest = messages[locale.lang].news[0].version;
-      assert.ok(versionOrder.compare(newest, latest) <= 0, `Releases lists ${newest} but the latest release is ${latest}`);
-      if (versionOrder.compare(newest, latest) < 0) {
-        console.warn(`website: the Releases list starts at ${newest}; the latest published release is ${latest}`);
+    const news = messages[locale.lang].news;
+    const cards = staticPage.locator(".news-card");
+    assert.deepEqual(await cards.locator(".version").allTextContents(), news.map(item => item.version));
+    assert.deepEqual(await cards.locator("p").allTextContents(), news.map(item => item.body));
+    for (const [index, { version }] of news.entries()) {
+      assert.match(version, /^v\d+\.\d+\.\d+$/);
+      const href = await cards.nth(index).getAttribute("href");
+      if (latest && versionOrder.compare(version, latest) <= 0) {
+        assert.equal(href, `${repository}/releases/tag/${version}`);
+      } else {
+        assert.equal(href, `${repository}/releases`);
       }
     }
     const switchLink = languageLink(staticPage, otherLocale);
@@ -637,6 +639,10 @@ try {
         body: renderDownloadPage(template, installers, locale.lang),
       }));
       await empty.goto(locale.url);
+      const firstNews = empty.locator(".news-card").first();
+      const newest = messages[locale.lang].news[0].version;
+      assert.equal(await firstNews.locator(".version").textContent(), newest);
+      assert.equal(await firstNews.getAttribute("href"), latest ? `${repository}/releases/tag/${newest}` : `${repository}/releases`);
       if (latest) {
         assert.equal(await empty.locator(".hero .eyebrow").getAttribute("href"), latest.notes);
         assert.ok((await empty.locator(".hero .eyebrow").innerText()).includes(latest.version));
