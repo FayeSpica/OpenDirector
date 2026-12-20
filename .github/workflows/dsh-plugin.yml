@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.scope.outputs.run-dsh != 'false'
         with:
-          node-version-file: .nvmrc
+          node-version-file: plugins/deepseek-harness/.nvmrc
           cache: npm
           cache-dependency-path: plugins/deepseek-harness/package-lock.json
       - name: Install DSH plugin dependencies
@@ -45,3 +45,10 @@ jobs:
         if: steps.scope.outputs.run-dsh != 'false'
         working-directory: plugins/deepseek-harness
         run: npm test
+      - name: Install and check the packed plugin
+        if: steps.scope.outputs.run-dsh != 'false'
+        working-directory: plugins/deepseek-harness
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          bash ../../scripts/ci/verify_dsh_install.sh "$RUNNER_TEMP/dsh-opendirector-$version.tgz" "$version"
