@@ -1013,20 +1013,21 @@ test("kling_video", async () => {
         }
         await route.continue();
       });
-      const available = (await call("/api/model-configs"))
+      const available = configs
         .filter((model) => model.kind === "video")
         .sort(
           (a, b) =>
             a.modelId.localeCompare(b.modelId) || a.id.localeCompare(b.id),
         );
       const expectedDefault = available[0].id;
-      // Force the API-first row to differ from the declared deterministic
-      // fallback, so restoring the old picker rule cannot pass by coincidence.
-      assert.notEqual(
-        (await call("/api/model-configs")).find((model) => model.kind === "video")
-          .id,
-        expectedDefault,
-      );
+      const catalog = configs.filter((model) => model.id !== expectedDefault);
+      catalog.push(available[0]);
+      let firstVideoId;
+      await unopened.route("**/api/model-configs", (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        firstVideoId = catalog.find((model) => model.kind === "video").id;
+        return route.fulfill({ json: catalog });
+      });
       try {
         await unopened.goto(
           `${base}/ai-tool/ai-canvas/${unopenedId}?creation=unified`,
@@ -1046,6 +1047,8 @@ test("kling_video", async () => {
           (value) => value.generationSpecs.length === 1,
           "unopened assistant default after adding Kling",
         );
+        assert.ok(firstVideoId);
+        assert.notEqual(firstVideoId, expectedDefault);
         assert.equal(
           defaultAfterAdding.generationSpecs[0].modelConfigId,
           expectedDefault,
