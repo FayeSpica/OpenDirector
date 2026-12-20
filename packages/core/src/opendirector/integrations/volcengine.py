@@ -465,10 +465,17 @@ class VolcengineGeneration:
         path = os.path.join(tempfile.gettempdir(), f"{uuid4()}.{suffix}")
         with open(path, "wb") as handle:
             handle.write(data)
+        if cleanup is not None:
+            cleanup.push_async_callback(self._remove_reference, config, key)
         try:
-            await asyncio.to_thread(tos_transfer.put, config, storage["bucket"], storage["region"], key, path,
-                                    storage["accessKey"], storage["secretKey"], content_type=content_type,
-                                    transport=self.transport)
+            upload = asyncio.create_task(asyncio.to_thread(
+                tos_transfer.put, config, storage["bucket"], storage["region"], key, path,
+                storage["accessKey"], storage["secretKey"], content_type=content_type, transport=self.transport))
+            try:
+                await asyncio.shield(upload)
+            except asyncio.CancelledError:
+                await asyncio.gather(upload, return_exceptions=True)
+                raise
         except tos_transfer.TransferError as error:
             raise ProjectError(f"{noun}上传失败，请检查对象存储配置后重试。", 502,
                                code=f"seed_audio_{error.code}") from error
@@ -477,8 +484,6 @@ class VolcengineGeneration:
                 os.unlink(path)
             except OSError:
                 pass
-        if cleanup is not None:
-            cleanup.push_async_callback(self._remove_reference, config, key)
         return tos_transfer.presign(storage["bucket"], storage["region"], key,
                                     storage["accessKey"], storage["secretKey"], expires=3600)
 

@@ -178,3 +178,39 @@ async def test_local_video_staged_once_and_removed_after_request(accepted):
             await adapter.generate(config, task, record)
         assert not submitted
     assert objects == [('PUT', objects[0][1]), ('DELETE', objects[0][1])]
+
+
+@pytest.mark.anyio
+async def test_cancellation_waits_for_upload_before_cleanup():
+    from contextlib import AsyncExitStack
+    import threading
+    from opendirector.integrations.volcengine import VolcengineGeneration
+
+    started, release = threading.Event(), threading.Event()
+    events = []
+
+    def handle(request):
+        if request.method == 'PUT':
+            started.set()
+            assert release.wait(5)
+        events.append(request.method)
+        return httpx.Response(200)
+
+    adapter = VolcengineGeneration(None, httpx.MockTransport(handle))
+    config = dict(storage=dict(accessKey='fixture', secretKey='fixture', bucket='unit-test', region='cn-beijing'))
+
+    async def stage():
+        async with AsyncExitStack() as cleanup:
+            await adapter._publish_media(config, 'mock', b'fixture', 'mp4', 'video/mp4', cleanup=cleanup)
+
+    worker = asyncio.create_task(stage())
+    try:
+        assert await asyncio.to_thread(started.wait, 5)
+        worker.cancel()
+        await asyncio.sleep(0)
+        assert not events and not worker.done()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await worker
+    assert events == ['PUT', 'DELETE']
