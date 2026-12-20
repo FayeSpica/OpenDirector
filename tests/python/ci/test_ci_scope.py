@@ -265,7 +265,8 @@ def test_plugin_paths_use_the_full_range(tmp_path_factory):
     for event in ['pull_request', 'push', 'merge_group']:
         for name, relevant in [
         ('plugins/deepseek-harness/test/example.mjs', True),
-        ('.github/workflows/dsh-plugin.yml', True), ('.nvmrc', True),
+        ('.github/workflows/dsh-plugin.yml', True), ('.github/workflows/dsh-npm-release.yml', True),
+        ('scripts/ci/verify_dsh_install.sh', True), ('plugins/deepseek-harness/.nvmrc', True),
         ('scripts/ci/select_checks.py', True), ('docs/guide.md', False), ('src/app.py', False),
     ]:
             tmp_path = tmp_path_factory.mktemp('case')
@@ -300,7 +301,7 @@ def test_plugin_cannot_skip_without_nonempty_proven_diff(tmp_path_factory):
 
 
 def test_actual_plugin_command_reports_scope(tmp_path_factory):
-    for name, relevant in [('docs/guide.md', 'false'), ('.nvmrc', 'true')]:
+    for name, relevant in [('docs/guide.md', 'false'), ('plugins/deepseek-harness/.nvmrc', 'true')]:
         for event in ['pull_request', 'merge_group', 'push']:
             tmp_path = tmp_path_factory.mktemp('case')
             repository = make_repository_case(tmp_path)

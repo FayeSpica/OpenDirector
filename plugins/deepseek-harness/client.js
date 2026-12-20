@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/opendirector-desk',
+  id: 'dsh-opendirector',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -280,7 +280,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'layout'],
       apply(ctx) {
-        const ns = 'opendirector-desk'
+        const ns = 'dsh-opendirector'
         ctx.effect(
           () => ctx.locale.register(ns, { zh: language(0), en: language(1) }),
           'OpenDirector locales',
@@ -381,7 +381,7 @@ window.__ModuleLoader__.load({
             const { signal } = controller
             setLoading(true)
             setFailed(false)
-            fetch('/api/opendirector-desk/target', {
+            fetch('/api/dsh-opendirector/target', {
               method: 'POST',
               signal,
               headers: { 'Content-Type': 'application/json', 'X-OD-Connector': nonce },
@@ -710,7 +710,7 @@ window.__ModuleLoader__.load({
           const url = draft ?? data.remoteUrl ?? ''
           const locked = Boolean(busy || data.active)
           const post = (snapshot, action, input) =>
-            fetch('/api/opendirector-desk/target', {
+            fetch('/api/dsh-opendirector/target', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'X-OD-Connector': snapshot.nonce },
               body: JSON.stringify({ action, input, revision: snapshot.revision }),
@@ -741,12 +741,12 @@ window.__ModuleLoader__.load({
             try {
               const response = await (action
                 ? post(data, action, input)
-                : fetch('/api/opendirector-desk/target', { cache: 'no-store' }))
+                : fetch('/api/dsh-opendirector/target', { cache: 'no-store' }))
               const state = await response.json()
               if (id !== sequence.current) return
               if (!response.ok) {
                 if (upgrading || ['installDesktop', 'startDesktop'].includes(action)) {
-                  const fresh = await fetch('/api/opendirector-desk/target', { cache: 'no-store' })
+                  const fresh = await fetch('/api/dsh-opendirector/target', { cache: 'no-store' })
                     .then((r) => r.ok && r.json())
                     .catch(() => null)
                   if (id !== sequence.current) return
@@ -802,7 +802,7 @@ window.__ModuleLoader__.load({
               async () => {
                 if (!busy) return request()
                 try {
-                  const response = await fetch('/api/opendirector-desk/target', { cache: 'no-store' })
+                  const response = await fetch('/api/dsh-opendirector/target', { cache: 'no-store' })
                   const state = await response.json()
                   if (!stopped && state.active && pending.current)
                     wait({ kind: busy.kind, phase: state.phase, downloadProgress: state.downloadProgress })

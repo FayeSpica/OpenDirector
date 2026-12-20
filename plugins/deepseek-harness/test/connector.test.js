@@ -1,13 +1,13 @@
-import { desktopOffer, localChecker, installedVersion, hostPlatform, installerSources } from './updates.js'
-import { projectLinks } from './projects.js'
+import { desktopOffer, localChecker, installedVersion, hostPlatform, installerSources } from '../updates.js'
+import { projectLinks } from '../projects.js'
 import { randomUUID } from 'node:crypto'
 import { readFile, mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { address, boundTarget } from './runtime.js'
-import { apply } from './index.js'
+import { address, boundTarget } from '../runtime.js'
+import { apply } from '../index.js'
 
 test('accept HTTPS origins and loopback tunnels only', () => {
   for (const url of [
@@ -90,7 +90,7 @@ test('switch only after probing, preserve original on failure and reject stale c
   t.after(() => rm(home, { recursive: true, force: true }))
   let runtime
   try {
-    runtime = await import('./runtime.js?switch-test')
+    runtime = await import('../runtime.js?switch-test')
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previous
@@ -169,7 +169,7 @@ test('opening the panel restores a valid binding, falls back in order and respec
           : { info: { title: 'OpenDirector', version: '1' } },
     )
   })
-  const r = await import('./runtime.js?open-test')
+  const r = await import('../runtime.js?open-test')
   const open = async () => {
     await r.change('auto', undefined, (await r.status()).revision)
     return (await r.status()).connected?.url
@@ -209,7 +209,7 @@ test('stop refuses a stale or foreign local service record without changing the 
   await mkdir(folder, { recursive: true })
   const old = process.env.DSH_HOME
   process.env.DSH_HOME = dir
-  const r = await import('./runtime.js?stop-test').finally(() => {
+  const r = await import('../runtime.js?stop-test').finally(() => {
     if (old === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = old
   })
@@ -237,7 +237,7 @@ test('stop refuses a stale or foreign local service record without changing the 
 })
 
 test('managed service always starts at 18000 and advances only on conflicts', async () => {
-  const { freePort } = await import('./runtime.js')
+  const { freePort } = await import('../runtime.js')
   const attempts = []
   const check = async (port) => {
     attempts.push(port)
@@ -321,7 +321,7 @@ test('local polling coalesces checks, backs off offline and compares with the in
 })
 
 test('desktop download requires the specific official asset for the offered version and platform', async () => {
-  const { desktopInstaller } = await import('./updates.js')
+  const { desktopInstaller } = await import('../updates.js')
   const url =
     'https://github.com/ThinkFlowLab/OpenDirector/releases/download/v0.1.10/OpenDirector-v0.1.10-mac-arm64-adhoc.dmg'
   const snapshot = {
@@ -345,7 +345,7 @@ test('desktop download requires the specific official asset for the offered vers
 })
 
 test('upgrade rejects stale, missing, downgraded or unoffered targets before any service change', async () => {
-  const { verifyUpgrade } = await import('./updates.js')
+  const { verifyUpgrade } = await import('../updates.js')
   const running = { pid: 22, url: 'http://127.0.0.1:18000' }
   const offer = { version: '0.1.8', update: '0.1.10' }
   verifyUpgrade(offer, offer, null)
@@ -365,7 +365,7 @@ test('upgrade rejects stale, missing, downgraded or unoffered targets before any
 })
 
 test('desktop checksum binds both the exact image and the release filename', async (t) => {
-  const { verifyImage } = await import('./desktop-upgrade.js')
+  const { verifyImage } = await import('../desktop-upgrade.js')
   const dir = await mkdtemp(join(tmpdir(), 'od-dmg-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const file = join(dir, 'sample.dmg')
@@ -378,7 +378,7 @@ test('desktop checksum binds both the exact image and the release filename', asy
 })
 
 test('desktop upgrades reject stale proposals and missing offers before touching the app', async () => {
-  const { upgradeDesktop } = await import('./desktop-upgrade.js')
+  const { upgradeDesktop } = await import('../desktop-upgrade.js')
   const target = {
     url: 'http://127.0.0.1:18000',
     version: '0.1.8',
@@ -409,7 +409,7 @@ test(
     skip: process.platform !== 'darwin',
   },
   async (t) => {
-    const { swapBundles } = await import('./desktop-upgrade.js')
+    const { swapBundles } = await import('../desktop-upgrade.js')
     const dir = await mkdtemp(join(tmpdir(), 'od-swap-'))
     t.after(() => rm(dir, { recursive: true, force: true }))
     const first = join(dir, 'App 一.app')
@@ -427,7 +427,7 @@ test(
 )
 
 test('platform and interface language select only official compatible installers', async () => {
-  const { fetchInstaller } = await import('./desktop-upgrade.js')
+  const { fetchInstaller } = await import('../desktop-upgrade.js')
   assert.equal(hostPlatform('linux', 'x64'), undefined)
   assert.equal(hostPlatform('win32', 'arm64'), undefined)
   assert.equal(hostPlatform('darwin', 'x64'), undefined)
@@ -466,7 +466,7 @@ test('platform and interface language select only official compatible installers
 })
 
 test('mirror transport failures restart with GitHub, invalid digests stop installation', async (t) => {
-  const { fetchInstaller } = await import('./desktop-upgrade.js')
+  const { fetchInstaller } = await import('../desktop-upgrade.js')
   const dir = await mkdtemp(join(tmpdir(), 'od-download-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const hosts = []
@@ -495,7 +495,7 @@ test('mirror transport failures restart with GitHub, invalid digests stop instal
 })
 
 test('Windows upgrade checks process identity, respects quit cancellation and verifies restart or recovery', async () => {
-  const { upgradeWindows } = await import('./windows-upgrade.js')
+  const { upgradeWindows } = await import('../windows-upgrade.js')
   const target = {
     url: 'http://127.0.0.1:8000',
     workspace: 'C:/项目',
@@ -558,7 +558,7 @@ test('Windows upgrade checks process identity, respects quit cancellation and ve
   }
 })
 
-import { ensureDesktop, latestDesktopVersion } from './desktop-upgrade.js'
+import { ensureDesktop, latestDesktopVersion } from '../desktop-upgrade.js'
 
 test('first install resolves only official stable tags and never guesses a version', async () => {
   const prefix = 'https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v'
@@ -620,7 +620,7 @@ test('desktop first use waits for readiness, reuses installed and running apps, 
 })
 
 test('download progress uses final response length only, retaining bytes without a usable length', async () => {
-  const { transferProgress } = await import('./desktop-upgrade.js')
+  const { transferProgress } = await import('../desktop-upgrade.js')
   const redirect = 'HTTP/1.1 302 Found\r\nContent-Length: 120\r\n\r\n'
   assert.deepEqual(transferProgress(redirect + 'HTTP/2 200\r\ncontent-length: 800\r\n\r\n', 400), {
     bytes: 400,
@@ -633,7 +633,7 @@ test('download progress uses final response length only, retaining bytes without
 })
 
 test('Windows setup creates missing parents and retries only into an empty directory', async (t) => {
-  const { prepareInstallDirectory } = await import('./windows-upgrade.js')
+  const { prepareInstallDirectory } = await import('../windows-upgrade.js')
   const root = await mkdtemp(join(tmpdir(), 'od-setup-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const dir = join(root, 'Programs', 'OpenDirector')
@@ -648,7 +648,7 @@ test('Windows setup creates missing parents and retries only into an empty direc
 })
 
 test('uv network configuration survives without leaking unrelated credentials or overriding package sources', async () => {
-  const { uvEnvironment } = await import('./updates.js')
+  const { uvEnvironment } = await import('../updates.js')
   const network = {
     HTTPS_PROXY: 'https://proxy',
     http_proxy: 'http://proxy',
@@ -668,7 +668,7 @@ test('uv network configuration survives without leaking unrelated credentials or
 })
 
 test('Windows requires registered running ownership for the restart action', async () => {
-  const { canUpgradeWindows } = await import('./windows-upgrade.js')
+  const { canUpgradeWindows } = await import('../windows-upgrade.js')
   const target = { installer: 'release' }
   assert.equal(await canUpgradeWindows(target, async () => ({ pid: 1, exe: 'OpenDirector.exe' })), true)
   assert.equal(
@@ -681,7 +681,7 @@ test('Windows requires registered running ownership for the restart action', asy
 })
 
 test('unhealthy local services remain stoppable only with verified ownership', async () => {
-  const { localPower } = await import('./runtime.js')
+  const { localPower } = await import('../runtime.js')
   const record = { url: 'http://127.0.0.1:18000', pid: 42 }
   assert.deepEqual(await localPower(record, null, async (value) => assert.equal(value, record)), {
     ...record,
@@ -704,7 +704,7 @@ test('search all projects without opening one or leaking paths across connection
   process.env.DSH_HOME = home
   let runtime
   try {
-    runtime = await import('./runtime.js?search')
+    runtime = await import('../runtime.js?search')
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previous

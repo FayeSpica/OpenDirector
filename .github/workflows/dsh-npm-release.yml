@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         id: node
         with:
-          node-version-file: .nvmrc
+          node-version-file: plugins/deepseek-harness/.nvmrc
           package-manager-cache: false
       - name: Verify the plugin release tag
         id: release
