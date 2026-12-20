@@ -104,12 +104,16 @@ flowchart LR
 
 Actions installs the tarball in a clean DSH `0.3.0-rc.4` Web profile. The check verifies the package version, the Web client ID and the single `opendirector_connection` tool. Actions publishes the same tarball to `next` using OIDC and repeats the check with `dsh-opendirector@next`. It promotes the release to `latest` only after the checks pass and the registry integrity matches the tarball.
 
+The temporary DSH profile exempts only the expected plugin version from pnpm's release age check. If verification fails after publication, run **DSH npm release** manually on `main` after fixing the check. Recovery requires the tagged plugin directory to match `main` and the rebuilt tarball to match npm. It cannot publish a missing version or move an existing Git tag.
+
 ### DSH 插件发布
 
 1. 在 [npm 包设置](https://www.npmjs.com/package/dsh-opendirector/access) 添加 GitHub Actions Trusted Publisher，填写 `ThinkFlowLab/OpenDirector` 和 `dsh-npm-release.yml`，**Environment name** 留空。勾选 **Allow npm publish** 和 **Allow npm dist-tag**。
 2. 更新 `plugins/deepseek-harness/package.json` 和锁文件里的版本。在 `main` 的发布提交上打对应标签，例如 `dsh-opendirector-v0.2.0`，然后推送标签。[DSH npm release](../../.github/workflows/dsh-npm-release.yml) 会自动跑完整个发布流程。
 
 Actions 在全新的 DSH `0.3.0-rc.4` Web 配置中安装压缩包，核对包版本、Web 客户端 ID 和唯一注册的工具 `opendirector_connection`。随后通过 OIDC 将同一压缩包发布到 `next`，再安装 `dsh-opendirector@next` 并重复检查。检查通过且 npm 上的包与本地压缩包完整性一致后，才会更新 `latest`。
+
+临时 DSH 配置只对预期的插件版本豁免 pnpm 的新包等待期。如果发布后验证失败，修复检查后在 `main` 上手动运行 **DSH npm release**。恢复时，插件目录须与对应标签一致，重新打包的文件须与 npm 上的包一致。手动运行不会发布缺失的版本或移动 Git 标签。
 
 ## When to cut
 

@@ -11,6 +11,10 @@ export PATH="$smoke_root/tooling/node_modules/.bin:$PATH"
 export DSH_HOME="$smoke_root/dsh-home"
 dsh --version
 dsh --profile publish-smoke --from-default-profile web --dump-config > /dev/null
+if [[ "$package_spec" == dsh-opendirector@next ]]; then
+  # pnpm 11 otherwise resolves a fresh dist-tag to an older release for 24 hours.
+  printf "\nminimumReleaseAgeExclude:\n  - 'dsh-opendirector@%s'\n" "$expected_version" >> "$DSH_HOME/profiles/publish-smoke/pnpm-workspace.yaml"
+fi
 dsh plugin --profile publish-smoke add "$package_spec" --registry=https://registry.npmjs.org/
 dsh --profile publish-smoke --dump-config | grep -F 'name: dsh-opendirector'
 
