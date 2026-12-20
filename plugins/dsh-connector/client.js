@@ -48,8 +48,8 @@ window.__ModuleLoader__.load({
       turnOff: ['关闭本地服务', 'Turn off local service'],
       running: ['运行中', 'Running'],
       stopConfirm: [
-        '正在执行的任务可能中断，工程和设置将保留。',
-        'Stopping may interrupt running jobs. Projects and settings will be kept.',
+        '任务可能中断，工程和设置会保留。',
+        'Running jobs may stop. Projects and settings will be kept.',
       ],
       stop: ['确认关闭', 'Turn off'],
       stopping: ['正在关闭…', 'Stopping…'],
@@ -114,10 +114,18 @@ window.__ModuleLoader__.load({
       .odc .odc-power{width:34px;height:20px;padding:2px;box-sizing:border-box;border-radius:12px;background:color-mix(in srgb,currentColor 28%,transparent);justify-content:flex-start;flex:none}
       .odc .odc-power[aria-checked=true]{background:#279c63;justify-content:flex-end}
       .odc-power:before{content:'';width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}
-      .odc .odc-stop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}
-      .odc-stop p{flex:1 1 230px;margin:0 8px}
-      .odc-stop strong{color:var(--dsw-alias-label-primary);font-weight:550}
-      .odc-stop button:last-child{color:#dc804a}
+      .odc-bar,.odc-power-wrap{position:relative}
+      .odc-power-wrap{flex:none;line-height:0}
+      .odc-stop{position:absolute;z-index:6;left:50%;transform:translateX(-50%);margin-top:10px;width:296px;box-sizing:border-box;padding:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-base);box-shadow:0 8px 30px #0003;line-height:1.5}
+      @container(max-width:400px){.odc-power-wrap{position:static}.odc-stop{width:min(296px,100%)}}
+      @keyframes odc-stop-in{from{opacity:0;translate:0 -5px}}
+      @media(prefers-reduced-motion:no-preference){.odc-stop{animation:odc-stop-in 150ms ease-out}}
+      .odc .odc-stop p{margin:5px 0 12px;line-height:1.5;text-wrap:balance}
+      .odc-stop strong{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:550}
+      .odc-stop-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+      .odc-stop-actions button{border:1px solid var(--dsw-alias-border-l2);border-radius:8px}
+      .odc-stop-actions button:last-child{color:#fff;background:#bb452b;border-color:transparent}
+      .odc-stop-actions button:last-child:hover{background:#a63922}
       .odc-service{padding:12px 14px;margin-bottom:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:13px;background:color-mix(in srgb,currentColor 3%,transparent)}
       .odc-bar,.odc-form{flex-wrap:wrap;font-size:13px;color:var(--dsw-alias-label-secondary)}
       .odc-actions{margin-left:auto;gap:6px}
@@ -535,6 +543,23 @@ window.__ModuleLoader__.load({
             stopTarget &&
             stopTarget.pid === data.running?.pid &&
             stopTarget.url === data.running?.url
+          const powerButton = React.useRef(null)
+          const cancelStop = () => {
+            confirmStop(null)
+            powerButton.current?.focus()
+          }
+          React.useEffect(() => {
+            if (!stopping) return
+            const dismiss = (event) => {
+              if (!powerButton.current?.parentElement.contains(event.target)) confirmStop(null)
+            }
+            document.addEventListener('pointerdown', dismiss, true)
+            document.addEventListener('focusin', dismiss)
+            return () => {
+              document.removeEventListener('pointerdown', dismiss, true)
+              document.removeEventListener('focusin', dismiss)
+            }
+          }, [stopping])
           const phase = busy?.phase || data.phase || 'checking'
           const localBusy = locked && kind === 'local' && (busy?.kind || data.active) === 'local'
           let state = ''
@@ -600,7 +625,8 @@ window.__ModuleLoader__.load({
                         onKeyDown: (e) => {
                           if (e.key === 'Escape' && !locked) {
                             if (stopping) {
-                              confirmStop(null)
+                              e.stopPropagation()
+                              cancelStop()
                               return
                             }
                             select(null)
@@ -613,20 +639,48 @@ window.__ModuleLoader__.load({
                         { className: 'odc-bar' },
                         h(ServiceMenu, { kind, data, disabled: locked, onChoose: choose }),
                         hasPower &&
-                          h('button', {
-                            type: 'button',
-                            role: 'switch',
-                            className: 'odc-power',
-                            'aria-label': t('power'),
-                            'aria-checked': powered,
-                            title: t(powered ? 'turnOff' : 'powerOn'),
-                            disabled: locked,
-                            onClick: () => {
-                              fail(null)
-                              if (powered) confirmStop(stopping ? null : data.running)
-                              else request('local', 'local')
-                            },
-                          }),
+                          h(
+                            'div',
+                            { className: 'odc-power-wrap' },
+                            h('button', {
+                              type: 'button',
+                              ref: powerButton,
+                              role: 'switch',
+                              'aria-haspopup': 'dialog',
+                              'aria-expanded': Boolean(stopping),
+                              className: 'odc-power',
+                              'aria-label': t('power'),
+                              'aria-checked': powered,
+                              title: stopping ? undefined : t(powered ? 'turnOff' : 'powerOn'),
+                              disabled: locked,
+                              onClick: () => {
+                                fail(null)
+                                if (powered) confirmStop(stopping ? null : data.running)
+                                else request('local', 'local')
+                              },
+                            }),
+                            stopping &&
+                              h(
+                                'div',
+                                {
+                                  className: 'odc-stop',
+                                  role: 'alertdialog',
+                                  'aria-label': t('powerOff'),
+                                  'aria-describedby': 'odc-stop-warning',
+                                },
+                                h('strong', null, t('powerOff')),
+                                h('p', { id: 'odc-stop-warning' }, t('stopConfirm')),
+                                h(
+                                  'div',
+                                  { className: 'odc-stop-actions' },
+                                  h('button', { type: 'button', autoFocus: true, onClick: cancelStop }, t('cancel')),
+                                  button('stop', () => {
+                                    confirmStop(null)
+                                    request('local', 'stop', stopTarget)
+                                  }),
+                                ),
+                              ),
+                          ),
                         state &&
                           h('span', { role: 'status', className: online && !hasPower ? 'ok' : '' }, t(state)),
                         !remoteForm &&
@@ -641,17 +695,6 @@ window.__ModuleLoader__.load({
                             action,
                           ),
                       ),
-                      stopping &&
-                        h(
-                          'div',
-                          { className: 'odc-stop', role: 'alertdialog', 'aria-label': t('powerOff') },
-                          h('p', null, h('strong', null, t('powerOff')), h('br'), t('stopConfirm')),
-                          button('cancel', () => confirmStop(null)),
-                          button('stop', () => {
-                            confirmStop(null)
-                            request('local', 'stop', stopTarget)
-                          }),
-                        ),
                       remoteForm &&
                         h(
                           'div',
