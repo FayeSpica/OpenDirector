@@ -155,6 +155,23 @@ Agent 的 Shell 通过 PATH 使用同一个 `opendirector`。宿主提供受令�
 The `canvasLinks` field of `opendirector capabilities` and `project show --summary` describes the link format for clickable chat references: use `[title](canvas:ITEM_UUID)` for an item in this project and `[title](project:PROJECT_UUID/canvas:ITEM_UUID)` for another project; a delivered file link such as `[name](file.md)` resolves through the originating turn and asset provenance. Links store stable IDs and resolve the current object state when selected.
 
 
+## 创作技能 / Creative skills
+
+安装 [OpenDirector 入口技能](../../skills/opendirector/SKILL.md)时复制整个目录。以下命令可离线使用。要查询工程和工作区技能，请在 `skill` 前加 `--url URL --project UUID`。助手会话按本轮快照读取。
+
+Copy the entire [OpenDirector entry skill](../../skills/opendirector/SKILL.md) directory into your assistant's skills folder. The commands below work offline. Put `--url URL --project UUID` before `skill` to include project and workspace skills. An active assistant turn reads its own snapshot.
+
+```sh
+opendirector skill list
+opendirector skill show character-replacement
+opendirector skill read character-replacement examples/case03-frame-plan.json
+opendirector skill exec character-replacement scripts/validate_frame_plan.py -- plan.json
+```
+
+先把第三条命令返回的 `content` 字符串保存为本机的 `plan.json`，再运行最后一条。只读取清单中的 UTF-8 文本资源，每个文件最多 1 MiB。`exec` 只在本机运行与所选内置技能版本匹配的 Python 脚本，保留标准输入、输出和退出码。
+
+Save the third command's `content` string as a local `plan.json` before running the last command. Read UTF-8 files listed by `show` up to 1 MiB each. `exec` runs only local Python helpers matching the selected built-in skill version. It preserves standard input, output and exit status.
+
 ## 紧凑工程索引与生成前预检
 
 多节点工程中，除了本地精简输出 `--summary` 外，也可以用服务端紧凑摘要 `--view summary` 定位目标画布项、对象版本、活动任务与模型列表，再按 `--item-id` 读取局部对象树，避免在每轮 Agent 上下文中反复装载完整历史与长提示词（不要将 `--summary` 与 `--view summary` 或 `--item-id` 混用；Agent Shell 模式下同样保留 `turnReferences`）。批量或长时长提交前，通过 `generation precheck` 执行无副作用预检（不创建任务、不增加版本），复用提交校验提前检查模型协议、音色选择、已缓存能力状态、锁定状态、排队上限、素材可用性，并输出任务数、预计时长、服务类型及尚未检查项（`uncheckedRequirements`），由授权流程决定是否需要额外确认。

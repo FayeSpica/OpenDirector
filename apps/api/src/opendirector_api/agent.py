@@ -40,6 +40,7 @@ from opendirector.agent.references import TurnReference, resolve_turn_references
 from opendirector.agent.citations import referenced_sources, with_trace_sources
 from opendirector.agent.runtime import AgentRuntimes, runtime_available, configured_runtimes, runtime_spec, runtime_catalog_cached, runtime_status
 from opendirector.agent.skills import skills
+from opendirector.agent.skill_resources import present as present_skills
 from opendirector.application.providers.model_availability import requests_for
 from opendirector.domain.creation.base import agent_call_command_id, agent_command_id
 from opendirector.domain.projects import ProjectError
@@ -1438,10 +1439,11 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None, e
         return ChatCanvasLink.model_validate(resolved).model_dump(mode='json')
 
     @router.get('/skills')
-    async def catalog(project_id: UUID):
+    async def catalog(project_id: UUID, name: str | None = None, path: str | None = None):
         directory = await asyncio.to_thread(conversations.path, project_id)
         found = await skills(projects.local.repository, directory)
-        return [{key: item[key] for key in ('name', 'description', 'source')} for item in found]
+        result = await asyncio.to_thread(present_skills, found, name, path)
+        return result['skills'] if name is None else result
 
     async def preferences_for(model_selections: dict) -> dict:
         names = {row['id']: row['modelId'] for row in await asyncio.to_thread(configs.list)}

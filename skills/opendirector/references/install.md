@@ -1,8 +1,3 @@
----
-name: install-opendirector
-description: Install or update OpenDirector. Detect the target OS and architecture, use the latest official desktop installer on macOS or Windows or pip on Linux or WSL, and verify startup.
----
-
 # Install OpenDirector
 
 Use this workflow when the user asks to install or update OpenDirector. Reply
