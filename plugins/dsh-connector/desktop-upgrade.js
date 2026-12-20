@@ -142,6 +142,7 @@ export async function stageImage(image, dir, version) {
 }
 
 const jxa = (script, ...args) => run('osascript', ['-l', 'JavaScript', '-e', script, ...args])
+const RENAME_EXCL = 4
 export const swapBundles = (left, right) => moveBundle(left, right, 2)
 async function moveBundle(left, right, flags) {
   await jxa(
@@ -348,7 +349,7 @@ async function installDesktop(locale, progress) {
     if (await installedDesktop()) throw Error('changed')
     if (windows) return await installWindows(file)
     const staged = await stageImage(file, dir, version)
-    await moveBundle(staged, app, 4) // RENAME_EXCL refuses a concurrent installation.
+    await moveBundle(staged, app, RENAME_EXCL)
   } finally {
     await cleanupStage(dir)
   }
