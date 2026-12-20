@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 
 const home = await mkdtemp(join(tmpdir(), 'dsh local '))
 process.env.DSH_HOME = home
+process.env.PYTHONIOENCODING = 'cp1252'
 const windows = process.platform === 'win32'
 process.env[windows ? 'USERPROFILE' : 'HOME'] = home
 const bin = join(home, '.local', 'bin')
@@ -64,6 +65,7 @@ try {
     const info = JSON.parse(await tool.execute({}, { signal: AbortSignal.timeout(30000) }))
     assert.equal(info.status, 'connected')
     assert.ok(info.catalog.length)
+    assert.equal(process.env.PYTHONIOENCODING, 'cp1252')
     const stopped = await request('stop', state.running)
     assert.equal(stopped.running, null)
     assert.equal(stopped.connected, null)

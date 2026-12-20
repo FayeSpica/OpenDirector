@@ -44,6 +44,13 @@ const appBin = '/Applications/OpenDirector.app/Contents/Resources/runtime/bin'
 const desktopCli = () =>
   [join(appBin, 'opendirector'), join(home, '.local/bin/opendirector')].find((p) => existsSync(p))
 const run = promisify(execFile)
+function pythonEnv(source) {
+  const child = { ...source }
+  for (const key of Object.keys(child)) {
+    if (key.toUpperCase() === 'PYTHONIOENCODING') delete child[key]
+  }
+  return { ...child, PYTHONIOENCODING: 'utf-8' }
+}
 const env = { ...process.env }
 for (const key of Object.keys(env)) {
   if (key.toUpperCase() === 'PATH') delete env[key]
@@ -258,7 +265,7 @@ async function launchLocal(port) {
   mkdirSync(workspace, { recursive: true, mode: 0o700 })
   if (process.platform === 'win32') {
     const childEnv = uvEnvironment(env.PATH, home)
-    return launchWindowsService(binary(), workspace, port, childEnv)
+    return launchWindowsService(binary(), workspace, port, pythonEnv(childEnv))
   }
   await unloadIdleService()
   const label = serviceId()
@@ -267,7 +274,7 @@ async function launchLocal(port) {
     Label: label,
     ProgramArguments: [binary(), 'serve', '--port', String(port)],
     WorkingDirectory: root,
-    EnvironmentVariables: { OPENDIRECTOR_ROOT: workspace, PATH: env.PATH },
+    EnvironmentVariables: pythonEnv({ OPENDIRECTOR_ROOT: workspace, PATH: env.PATH }),
     RunAtLoad: true,
     KeepAlive: false,
   }
@@ -394,7 +401,7 @@ async function prepareRuntime(dir, version) {
   )
   phase = 'checkingRuntime'
   if (installedVersion(dir) !== version) throw Error('installFailed')
-  await run(layout(dir).cli, ['--help'], { ...options, timeout: 30000 })
+  await run(layout(dir).cli, ['--help'], { ...options, env: pythonEnv(options.env), timeout: 30000 })
 }
 
 async function install() {
@@ -643,7 +650,7 @@ export async function connectionInfo(query, signal) {
   const cli = t.kind === 'local' ? binary() : desktopCli() || (existsSync(binary()) ? binary() : null)
   if (!cli) return { status: 'cli_missing' }
   const { stdout } = await run(cli, ['--url', t.url, 'capabilities'], {
-    env,
+    env: pythonEnv(env),
     signal,
     timeout: 15000,
     maxBuffer: 8388608,
