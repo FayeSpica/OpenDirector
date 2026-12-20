@@ -4,31 +4,23 @@
 
 Create media from a DSH conversation, follow generation progress, and open the same project in OpenDirector to keep editing. Generated files, editable generation settings, references, and candidate results stay together in the OpenDirector project.
 
-## Install and connect
+## Install in DeepSeek Harness Desktop
 
-Use DSH **0.2.2-rc.1 or newer** with Node.js **24.9.0 or newer** and `pnpm` on `PATH`. Start OpenDirector using the [installation guide](../../docs/guides/installation.md). From this plugin directory, package it and create a Web profile before adding the bundle:
+1. [Start OpenDirector](../../docs/guides/installation.md).
+2. In DeepSeek Harness Desktop, open **Plugins** and select **Add plugin**.
+3. Enter `dsh-opendirector` and select **Install**.
 
-```sh
-npm pack
-dsh --profile studio --from-default-profile web --dump-config
-dsh plugin --profile studio add ./dsh-opendirector-0.1.0.tgz
-dsh --profile studio
-```
+<img src="https://raw.githubusercontent.com/ThinkFlowLab/OpenDirector/3a198ba61cbc3754e6afb5e4da87ca9735269760/docs/guides/assets/dsh-plugin-install.jpg" alt="The Add plugin dialog in DeepSeek Harness Desktop with dsh-opendirector entered" width="900" />
 
-Open the full DSH Web address printed at startup, then choose a workspace and a configured DSH conversation model. Initializing from `web` supplies the chat interface. For an existing Web profile, just run the `plugin ... add` command with its name. Tarball installation, Web chat, and the canvas handoff were verified with DSH 0.2.2-rc.1.
+### Check the connection
 
-When upgrading a profile that installed `@opendirector/dsh-plugin`, run `dsh plugin --profile studio remove @opendirector/dsh-plugin` before adding the new tarball. Use that profile's name in both commands.
+Choose a workspace and a chat model in DSH. Send this request before you configure a generation model.
 
-When `baseUrl` is left empty (the default), the plugin automatically discovers a running OpenDirector Desktop instance from `<workspace>/.opendirector/server.json` (defaulting to `http://127.0.0.1:18000` or its stepped port) and falls back to `http://127.0.0.1:8000` for standalone `opendirector serve`. The plugin row is named `opendirector`. DSH calls its eight native tools as part of its own agent loop.
+> List the names and IDs of projects in the current OpenDirector workspace. Leave all projects unchanged.
 
-For development, install this checkout's dependencies before linking it into an existing profile:
+An empty list is a valid response for a new workspace. If you see unexpected projects, check `baseUrl`. When you leave it blank, the plugin reads the Desktop address from `.opendirector/server.json` in the workspace. Desktop starts at `http://127.0.0.1:18000` and tries higher ports if needed. If the plugin cannot find a running Desktop instance, it tries `http://127.0.0.1:8000`.
 
-```sh
-npm install
-dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-harness
-```
-
-The bundle ships ready-to-run JavaScript and needs no build. Tarball installation installs its dependencies; a linked checkout keeps its own `node_modules`. Neither route requires an npm release or a marketplace listing.
+The npm release `0.1.0` supports project queries, media generation, and candidate selection in chat. It does not include sidebar search, service switching, background service controls, or upgrades.
 
 ## Try a complete workflow
 
@@ -38,10 +30,10 @@ In DSH Web, choose **Create media** in the composer and describe what you want:
 
 > Create a project called “Moonlit studio”. Use one of my configured image models to make a cinematic moonlit room. Show me the candidate before adopting it.
 
-1. DSH uses `opendirector_projects` and `opendirector_project` to create the project and find its image model. It saves a node with `opendirector_create_generation`, submits it with `opendirector_submit`, then checks the job ID with `opendirector_job`.
-2. Once the job succeeds, inspect the saved candidate right in DSH Web. You can also open the project link and find the candidate under **Generation history**. Close the canvas tab before asking DSH to write to the project.
-3. Choose **Adopt** on the candidate card. The action prepares a draft in the same DSH conversation. Review and send it. DSH reads the current revisions and calls `opendirector_adopt_result`.
-4. Follow the `/ai-canvas/<projectId>` link back to the same project. Double-click the image node's title, rename it, and reopen the project to check that the new name and the selected image are still there.
+1. DSH creates the project, saves a generation node, and submits the job. When the job finishes, preview the candidate on its card in chat.
+2. If the canvas is open, save your changes and close it to release the edit session.
+3. Select **Adopt** on the candidate card. Review and send the draft in DSH. Wait for confirmation.
+4. Follow the project link in the confirmation to edit the prompt, change references, or select another candidate on the canvas.
 
 To revise an image, choose **Edit** on its result card. Describe the change on the card and choose **Send request**. Use a model that accepts reference images. DSH uses `sourceResultId` to pin the exact saved image, then creates a separate generation node in the same project. The result card shows the source and candidate together. Both remain available on the canvas. Card actions preserve your current draft and attachments.
 
@@ -50,6 +42,18 @@ To revise an image, choose **Edit** on its result card. Describe the change on t
 With a configured MiniMax-H3 vLLM-Omni connection, choose **Animate** on an image result, describe the shot on the card, and send the request. Once the clip is ready, play it in the result card. Choose **Continue** and describe what should happen next. DSH shows the source clip and the continuation together before you decide whether to adopt the new candidate.
 
 The first job uses `videoMode: first_frame` with the saved image's `sourceResultId`. The next uses `videoMode: continuation` with the saved clip's result ID. The configured backend must still hold that clip's continuation cache. If the cache has expired, DSH shows the job's recovery guidance. Regenerate the source on that backend or choose first-frame or reference mode. Both the existing clip and the failed attempt's inputs stay in the project.
+
+## Install in DSH Web
+
+Use DSH `0.2.2-rc.1` or later and Node.js `24.9.0` or later. Put `pnpm` on your `PATH`. If you have a Web profile, skip the first command and replace `studio` with your profile name.
+
+```sh
+dsh --profile studio --from-default-profile web --dump-config
+dsh plugin --profile studio add dsh-opendirector
+dsh --profile studio
+```
+
+Open the full address printed in the terminal. Choose a workspace and a chat model.
 
 ## Configuration
 
@@ -82,15 +86,15 @@ Disable the plugin with this profile override:
   disabled: true
 ```
 
-Set `disabled: false` to enable it again. Live profiles apply the change when they reload; profiles without hot reload need a restart. To uninstall:
+Set `disabled: false` to enable it again. Live profiles apply the change when they reload; profiles without hot reload need a restart. To uninstall, replace `studio` with your profile name.
 
 ```sh
-dsh plugin --profile <profile> remove dsh-opendirector
+dsh plugin --profile studio remove dsh-opendirector
 ```
 
 Accepted OpenDirector jobs keep running when the DSH plugin is disabled or an agent stops waiting. Re-enable it and use `opendirector_job` to read their saved results.
 
-## Native tools
+## Native tools in `dsh-opendirector@0.1.0`
 
 | Tool | Example request in DSH | What to expect |
 | --- | --- | --- |

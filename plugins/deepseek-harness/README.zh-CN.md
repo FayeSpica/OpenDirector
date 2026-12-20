@@ -4,31 +4,23 @@
 
 直接在 DSH 对话中生成素材、跟踪任务，再打开同一个 OpenDirector 工程继续编辑。生成的文件、可编辑的提示词与参数、参考素材和候选结果都保存在该工程中。
 
-## 安装并连接
+## 在 DeepSeek Harness 桌面版安装
 
-使用 **DSH 0.2.2-rc.1 或更新版本**、**Node.js 24.9.0 或更新版本**，并确保 `pnpm` 在 `PATH` 中。先按[安装指南](../../docs/guides/installation.zh-CN.md)启动 OpenDirector，再从本插件目录打包，并先创建带对话界面的 Web profile，再加入插件包：
+1. [启动 OpenDirector](../../docs/guides/installation.zh-CN.md)。
+2. 在 DeepSeek Harness 桌面版打开**插件**，点击**添加插件**。
+3. 输入 `dsh-opendirector`，点击**安装**。
 
-```sh
-npm pack
-dsh --profile studio --from-default-profile web --dump-config
-dsh plugin --profile studio add ./dsh-opendirector-0.1.0.tgz
-dsh --profile studio
-```
+<img src="https://raw.githubusercontent.com/ThinkFlowLab/OpenDirector/3a198ba61cbc3754e6afb5e4da87ca9735269760/docs/guides/assets/dsh-plugin-install.jpg" alt="DeepSeek Harness 桌面版的添加插件对话框，已输入 dsh-opendirector" width="900" />
 
-打开启动时打印的完整 DSH Web 地址，选择工作区和已配置的 DSH 对话模型。先从 `web` 初始化才能得到聊天界面；直接向全新 profile 安装插件只会创建基础组合。已有 Web profile 则只需将 `plugin ... add` 命令中的名称换成它。压缩包安装、Web 对话和画布交接已使用 DSH 0.2.2-rc.1 验证。
+### 确认连接
 
-如果旧 profile 装过 `@opendirector/dsh-plugin`，先执行 `dsh plugin --profile studio remove @opendirector/dsh-plugin`，再安装新的 tarball。两条命令都用同一个 profile 名称。
+在 DSH 中选择工作区和对话模型，发送以下请求。列出工程无需配置生成模型。
 
-当 `baseUrl` 留空（默认）时，插件会自动从 `<workspace>/.opendirector/server.json` 发现运行中的 OpenDirector Desktop 实例（默认 `http://127.0.0.1:18000` 或冲突顺延后的端口），未发现时回退到独立 `opendirector serve` 默认的 `http://127.0.0.1:8000`。插件行名为 `opendirector`，DSH 在自己的对话与规划流程中调用它提供的八个原生工具。
+> 列出当前 OpenDirector 工作区的工程名称和 ID。不要创建或修改工程。
 
-开发时，也可以先安装本检出的依赖，再链接到已有 profile：
+如果工作区还没有工程，返回空列表也表示连接成功。若列表与预期不符，先检查 `baseUrl`。留空时，插件从工作区的 `.opendirector/server.json` 读取桌面版地址。桌面版默认使用 `http://127.0.0.1:18000`，端口占用时会顺延。找不到运行中的桌面版时，插件会尝试 `http://127.0.0.1:8000`。
 
-```sh
-npm install
-dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-harness
-```
-
-包内 JavaScript 可直接运行，无需构建。压缩包安装会安装依赖；链接源码目录则使用该目录自己的 `node_modules`。两种方式都不依赖 npm 发布或市场收录。
+npm 版 `0.1.0` 支持在对话中查询工程、生成素材和采用候选结果。侧栏的工程搜索、服务切换、后台服务管理和升级功能尚未包含在这个版本中。
 
 ## 试一次完整创作
 
@@ -38,12 +30,10 @@ dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-
 
 > 新建一个叫“月光工作室”的工程，用已配置的图片模型生成一个有电影感的月光房间。先给我看候选，再给我画布链接。
 
-1. DSH 使用 `opendirector_projects` 和 `opendirector_project` 创建工程并找到它的图片模型。随后用 `opendirector_create_generation` 保存节点、用 `opendirector_submit` 提交，再用 `opendirector_job` 查询任务 ID。
-2. 任务成功后，直接在 DSH 网页对话里预览已保存的候选。也可以打开工程链接，在**生成历史**中查看。让 DSH 写入工程前，请关闭画布标签页。
-3. 点候选卡片上的**采用**，在同一 DSH 对话中检查草稿并发送。DSH 会读取当前版本并调用 `opendirector_adopt_result`。
-4. 通过 `/ai-canvas/<projectId>` 链接回到同一工程。双击图像节点标题重命名，然后重新打开该工程，确认新名称和所选图片仍然存在。
-
-工程链接打开后，还可以修改提示词、查看参考、切换候选，并继续编辑同一个工程。
+1. DSH 创建工程，保存生成节点并提交任务。任务完成后，在对话卡片中预览候选图片。
+2. 如果已在画布中打开工程，先保存修改并关闭画布，释放编辑权。
+3. 点击候选卡片上的**采用**。检查 DSH 生成的草稿，发送后等待采用成功的回执。
+4. 点击回执中的工程链接，在画布上继续调整提示词、参考图或候选结果。
 
 要修改某张图，点结果卡片上的**改图**，在卡片里描述修改，再点**发送请求**。请选择支持参考图的图片模型。DSH 用 `sourceResultId` 锁定那张已保存的图，再在同一工程内建立独立的生成节点。结果卡片会并排显示原图和修改候选，两张图都可以在画布继续使用。卡片操作会保留已有草稿和附件。
 
@@ -52,6 +42,18 @@ dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-
 在 OpenDirector 配置 MiniMax-H3 的 vLLM-Omni 连接后，点图片结果上的**转成视频**，在卡片里描述镜头并发送请求。生成后可直接在结果卡片播放。点**续写**并补充下一段要发生什么。续写完成后，DSH 并排显示源片段和续写候选，由你决定是否采用。
 
 首段使用 `videoMode: first_frame` 和原图的 `sourceResultId`，下一段使用 `videoMode: continuation` 和源片段的结果 ID。后端必须保有该片段的接续缓存。缓存失效时，任务会给出恢复建议，可以在该后端重生成源片段，或改用首帧或素材参考模式。已有片段和失败任务的输入仍保存在工程里。
+
+## 在 DSH Web 中安装
+
+使用 DSH `0.2.2-rc.1` 或更高版本和 Node.js `24.9.0` 或更高版本。确保终端能找到 `pnpm`。已有 Web 配置时，跳过第一条命令，把 `studio` 换成配置名。
+
+```sh
+dsh --profile studio --from-default-profile web --dump-config
+dsh plugin --profile studio add dsh-opendirector
+dsh --profile studio
+```
+
+打开终端打印的完整地址，选择工作区和对话模型。
 
 ## 配置
 
@@ -84,15 +86,15 @@ dsh plugin --profile studio add /absolute/path/to/OpenDirector/plugins/deepseek-
   disabled: true
 ```
 
-改为 `disabled: false` 可重新启用。支持热重载的 profile 会在重载时应用变更，其他 profile 需要重启。卸载命令：
+改为 `disabled: false` 可重新启用。支持热重载的 profile 会在重载时应用变更，其他 profile 需要重启。卸载时将 `studio` 换成你的配置名。
 
 ```sh
-dsh plugin --profile <profile> remove dsh-opendirector
+dsh plugin --profile studio remove dsh-opendirector
 ```
 
 停用插件或停止等待不会中断 OpenDirector 已接受的任务。重新启用后，用 `opendirector_job` 可以继续查询已保存的结果。
 
-## 原生工具
+## `dsh-opendirector@0.1.0` 的原生工具
 
 | 工具 | 在 DSH 中可以这样说 | 预期结果 |
 | --- | --- | --- |

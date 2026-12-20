@@ -152,11 +152,9 @@ opendirector serve
 
 #### 安装 DeepSeek Harness 插件
 
-先启动 OpenDirector。在 DeepSeek Harness 桌面版中打开**插件**，点击**添加插件**。输入 `dsh-opendirector`，安装源选择 **npm 官方源**，再点击**安装**。
+先启动 OpenDirector。在 DeepSeek Harness 桌面版中打开**插件**，点击**添加插件**。输入 `dsh-opendirector`，点击**安装**。
 
 <img src="docs/guides/assets/dsh-plugin-install.jpg" alt="DeepSeek Harness 桌面版的添加插件对话框，已输入 dsh-opendirector" width="900" />
-
-*添加插件对话框。安装源请选择 **npm 官方源**。*
 
 #### 从源码安装
 
