@@ -112,14 +112,13 @@ window.__ModuleLoader__.load({
       .odc-desk{container-type:inline-size;padding:30px 0 24px}
       .odc-bar,.odc-form,.odc-actions,.odc-heading,.odc-columns,.odc a.odc-project{display:flex;align-items:center;gap:12px}
       .odc .odc-power{width:34px;height:20px;padding:2px;box-sizing:border-box;border-radius:12px;background:color-mix(in srgb,currentColor 28%,transparent);justify-content:flex-start;flex:none}
-      .odc .odc-power[aria-checked=true]{background:#279c63;justify-content:flex-end}
+      .odc .odc-power[aria-checked=true]{background:#279c63}
       .odc-power:before{content:'';width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}
+      .odc .odc-power[aria-checked=true]:before{transform:translateX(14px)}
       .odc-bar,.odc-power-wrap{position:relative}
       .odc-power-wrap{flex:none;line-height:0}
       .odc-stop{position:absolute;z-index:6;left:50%;transform:translateX(-50%);margin-top:10px;width:296px;box-sizing:border-box;padding:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-base);box-shadow:0 8px 30px #0003;line-height:1.5}
       @container(max-width:400px){.odc-power-wrap{position:static}.odc-stop{width:min(296px,100%)}}
-      @keyframes odc-stop-in{from{opacity:0;translate:0 -5px}}
-      @media(prefers-reduced-motion:no-preference){.odc-stop{animation:odc-stop-in 150ms ease-out}}
       .odc .odc-stop p{margin:5px 0 12px;line-height:1.5;text-wrap:balance}
       .odc-stop strong{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:550}
       .odc-stop-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
@@ -152,6 +151,39 @@ window.__ModuleLoader__.load({
       .odc-project svg,.odc-project span:last-child{color:var(--dsw-alias-label-secondary);flex:none;width:18px}
       .odc-project span:first-of-type{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .odc .odc-more{display:block;margin:12px auto}
+      .odc .odc-refresh,.odc .odc-busy{gap:6px;display:inline-flex;align-items:center}
+      .odc-refresh:before{content:'↻';font-size:16px;line-height:1}
+      .odc-busy:before{content:'';width:11px;height:11px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%}
+      .odc-status{position:relative}
+      .odc-status [aria-hidden]{position:absolute;left:0;white-space:nowrap;pointer-events:none;opacity:0}
+      .odc-fold>div{display:flow-root}
+      .odc-menu{transform-origin:top left}
+      .odc-stop{transform-origin:top center}
+      @keyframes odc-spin{to{rotate:360deg}}
+      @keyframes odc-fade{from{opacity:0}to{opacity:1}}
+      @media(prefers-reduced-motion:no-preference){
+        .odc{--od-fast:100ms;--od-normal:150ms;--od-slow:200ms;--od-ease:cubic-bezier(.2,0,0,1)}
+        .odc button,.odc a{transition:background-color var(--od-fast),opacity var(--od-fast),scale var(--od-fast)}
+        .odc button:enabled:active,.odc a.primary:active{scale:.97}
+        .odc .odc-power{transition:background-color var(--od-slow)}
+        .odc-power:before{transition:transform var(--od-slow) var(--od-ease)}
+        .odc-trigger svg:last-child{transition:rotate var(--od-normal) var(--od-ease)}
+        .odc-trigger[aria-expanded=true] svg:last-child{rotate:180deg}
+        .odc-project span:last-child{transition:translate var(--od-fast)}
+        .odc-project:is(:hover,:focus-visible) span:last-child{translate:2px -2px}
+        .odc-refresh[aria-busy=true]:before,.odc-busy:before{animation:odc-spin .8s linear infinite}
+        .odc-rows,.odc-status>span,.odc [role=alert]{animation:odc-fade var(--od-normal) ease-out}
+        .odc-status [aria-hidden]{animation-direction:reverse}
+        .odc-menu,.odc-stop{transition:opacity var(--od-normal),translate var(--od-normal) var(--od-ease),scale var(--od-normal) var(--od-ease)}
+        .odc-fold{display:grid;grid-template-rows:1fr;transition:opacity var(--od-normal),grid-template-rows var(--od-slow) var(--od-ease)}
+        .odc-fold>div{min-height:0;overflow:clip;overflow-clip-margin:3px}
+        .odc [inert]:is(.odc-menu,.odc-stop){opacity:0;translate:0 -5px;scale:.98;transition-duration:var(--od-fast)}
+        .odc-fold[inert]{opacity:0;grid-template-rows:0fr}
+        @starting-style{
+          .odc-menu,.odc-stop{opacity:0;translate:0 -5px;scale:.98}
+          .odc-fold{opacity:0;grid-template-rows:0fr}
+        }
+      }
       @container(max-width:560px){.odc-actions{justify-content:flex-end;flex-wrap:wrap}.odc-columns{display:none}.odc a.odc-project{display:grid;grid-template-columns:18px minmax(0,1fr) 18px;gap:4px 10px}.odc-project time{grid-area:2/2}.odc-project svg,.odc-project span:last-child{grid-row:1/3}}
     `
     return {
@@ -163,14 +195,66 @@ window.__ModuleLoader__.load({
           'OpenDirector locales',
         )
         const t = ctx.locale.bind(ns)
+        function Presence({ children }) {
+          const last = React.useRef(null)
+          const element = React.useRef(null)
+          const [, clear] = React.useReducer((n) => n + 1, 0)
+          React.useLayoutEffect(() => {
+            if (children) {
+              last.current = children
+              if (element.current.inert) {
+                element.current.inert = false
+                element.current.querySelector('input,button')?.focus()
+              }
+              return
+            }
+            if (!element.current) return
+            const node = element.current
+            node.inert = true
+            let cancelled = false
+            const remove = () => {
+              if (!cancelled) {
+                last.current = null
+                clear()
+              }
+            }
+            const animations = node.getAnimations()
+            if (animations.length) Promise.allSettled(animations.map((a) => a.finished)).then(remove)
+            else remove()
+            return () => {
+              cancelled = true
+            }
+          }, [children])
+          const child = children || last.current
+          return child && React.cloneElement(child, { ref: element, 'aria-hidden': !children || undefined })
+        }
+        const fold = (child) =>
+          h(Presence, null, child && h('div', { className: 'odc-fold' }, h('div', null, child)))
+        function ServiceStatus({ state, busy, online }) {
+          const label = t(state)
+          const previous = React.useRef(null)
+          React.useLayoutEffect(() => {
+            previous.current = label
+          }, [label])
+          return h(
+            'span',
+            { className: 'odc-status', role: 'status' },
+            previous.current &&
+              previous.current !== label &&
+              h('span', { key: 'old-' + label, 'aria-hidden': true }, previous.current),
+            h('span', { key: label, className: busy ? 'odc-busy' : online ? 'ok' : '' }, label),
+          )
+        }
         function Projects({ connection, nonce, showSource }) {
           const [rows, setRows] = React.useState(null)
           const [retry, refresh] = React.useReducer((n) => n + 1, 0)
+          const [loading, setLoading] = React.useState(true)
           const [failed, setFailed] = React.useState(false)
           const [all, expand] = React.useState(false)
           React.useEffect(() => {
             const controller = new AbortController()
             const { signal } = controller
+            setLoading(true)
             setFailed(false)
             fetch('/api/opendirector-desk/target', {
               method: 'POST',
@@ -187,8 +271,10 @@ window.__ModuleLoader__.load({
               .catch(() => {
                 if (!signal.aborted) {
                   setFailed(true)
-                  setRows(null)
                 }
+              })
+              .finally(() => {
+                if (!signal.aborted) setLoading(false)
               })
             return () => controller.abort()
           }, [connection.url, nonce, retry])
@@ -229,48 +315,51 @@ window.__ModuleLoader__.load({
                 null,
                 t(recent && !all ? 'recent' : 'projects') + (showSource ? ' · ' + t(connection.kind) : ''),
               ),
-              h('button', { onClick: refresh }, t('refreshList')),
+              h(
+                'button',
+                { className: 'odc-refresh', onClick: refresh, disabled: loading, 'aria-busy': loading },
+                t('refreshList'),
+              ),
             ),
-            failed
-              ? h('p', { role: 'alert' }, t('listError'))
-              : !rows
-                ? h('p', { role: 'status' }, t('loadingList'))
-                : !rows.length
-                  ? h('p', null, t('emptyList'))
-                  : h(
-                      'div',
-                      null,
-                      recent &&
-                        h(
-                          'div',
-                          { className: 'odc-columns' },
-                          h('span', null, t('projectName')),
-                          h('span', null, t('modified')),
-                        ),
-                      visible.map((p) =>
-                        h(
-                          'a',
-                          {
-                            key: p.id,
-                            className: 'odc-project',
-                            target: '_blank',
-                            rel: 'noreferrer',
-                            title: p.name,
-                            href: connection.url + '/ai-tool/ai-canvas/' + p.id,
-                          },
-                          folder,
-                          h('span', null, p.name),
-                          h('time', null, p.modified ? date.format(p.modified) : ''),
-                          h('span', { 'aria-hidden': true }, '↗'),
-                        ),
+            fold(failed && h('p', { role: 'alert' }, t('listError'))),
+            !rows
+              ? loading && h('p', { role: 'status' }, t('loadingList'))
+              : !rows.length
+                ? h('p', null, t('emptyList'))
+                : h(
+                    'div',
+                    { className: 'odc-rows' },
+                    recent &&
+                      h(
+                        'div',
+                        { className: 'odc-columns' },
+                        h('span', null, t('projectName')),
+                        h('span', null, t('modified')),
                       ),
-                      rows.length > 8 &&
-                        h(
-                          'button',
-                          { className: 'odc-more', onClick: () => expand(!all) },
-                          all ? t('less') : t('showAll') + ' (' + rows.length + ')',
-                        ),
+                    visible.map((p) =>
+                      h(
+                        'a',
+                        {
+                          key: p.id,
+                          className: 'odc-project',
+                          target: '_blank',
+                          rel: 'noreferrer',
+                          title: p.name,
+                          href: connection.url + '/ai-tool/ai-canvas/' + p.id,
+                        },
+                        folder,
+                        h('span', null, p.name),
+                        h('time', null, p.modified ? date.format(p.modified) : ''),
+                        h('span', { 'aria-hidden': true }, '↗'),
+                      ),
                     ),
+                    rows.length > 8 &&
+                      h(
+                        'button',
+                        { className: 'odc-more', onClick: () => expand(!all) },
+                        all ? t('less') : t('showAll') + ' (' + rows.length + ')',
+                      ),
+                  ),
           )
         }
         function ServiceMenu({ kind, data, disabled, onChoose }) {
@@ -380,31 +469,35 @@ window.__ModuleLoader__.load({
               t(kind),
               glyph('arrow'),
             ),
-            open &&
-              h(
-                'div',
-                { className: 'odc-menu', role: 'menu', 'aria-label': t('services'), onKeyDown: navigate },
-                ['desktop', 'local', 'remote'].map((k) => {
-                  if (k === 'local') {
-                    const label = !data.installed ? 'uninstalled' : data.running ? 'running' : 'stopped'
-                    const version = current?.kind === 'local' && current.version
-                    return item(k, [version && 'v' + version, t(label)].filter(Boolean).join(' · '))
-                  }
-                  const source = k === current?.kind ? current : k === 'desktop' ? data.desktop : null
-                  return item(
-                    k,
-                    source
-                      ? [source.version && 'v' + source.version, source.url].filter(Boolean).join(' · ')
-                      : k === 'desktop'
-                        ? t('missing')
-                        : data.remoteUrl,
-                  )
-                }),
-                h('hr'),
-                item('refresh'),
-                current && item('disconnect'),
-                current && h('small', null, t('disconnectInfo')),
-              ),
+            h(
+              Presence,
+              null,
+              open &&
+                h(
+                  'div',
+                  { className: 'odc-menu', role: 'menu', 'aria-label': t('services'), onKeyDown: navigate },
+                  ['desktop', 'local', 'remote'].map((k) => {
+                    if (k === 'local') {
+                      const label = !data.installed ? 'uninstalled' : data.running ? 'running' : 'stopped'
+                      const version = current?.kind === 'local' && current.version
+                      return item(k, [version && 'v' + version, t(label)].filter(Boolean).join(' · '))
+                    }
+                    const source = k === current?.kind ? current : k === 'desktop' ? data.desktop : null
+                    return item(
+                      k,
+                      source
+                        ? [source.version && 'v' + source.version, source.url].filter(Boolean).join(' · ')
+                        : k === 'desktop'
+                          ? t('missing')
+                          : data.remoteUrl,
+                    )
+                  }),
+                  h('hr'),
+                  item('refresh'),
+                  current && item('disconnect'),
+                  current && h('small', null, t('disconnectInfo')),
+                ),
+            ),
           )
         }
         function Panel() {
@@ -572,7 +665,8 @@ window.__ModuleLoader__.load({
           else if (current && !configuring) state = 'lost'
           else if (kind === 'desktop') state = data.desktop ? 'found' : 'missing'
           let action
-          if (locked) action = localBusy ? null : h('span', { role: 'status' }, t(phase))
+          if (locked)
+            action = localBusy ? null : h('span', { role: 'status', className: 'odc-busy' }, t(phase))
           else if (hasPower && !powered) action = null
           else if (hasPower && !online) action = button('connect', () => request(kind, 'local'), true)
           else if (online)
@@ -613,7 +707,7 @@ window.__ModuleLoader__.load({
                           h('p', { role: 'alert' }, t(error.code)),
                           button('refresh', () => request('refresh')),
                         )
-                      : h('p', { role: 'status' }, t('checking')),
+                      : h('p', { role: 'status', className: 'odc-busy' }, t('checking')),
                   )
                 : h(
                     React.Fragment,
@@ -659,30 +753,37 @@ window.__ModuleLoader__.load({
                                 else request('local', 'local')
                               },
                             }),
-                            stopping &&
-                              h(
-                                'div',
-                                {
-                                  className: 'odc-stop',
-                                  role: 'alertdialog',
-                                  'aria-label': t('powerOff'),
-                                  'aria-describedby': 'odc-stop-warning',
-                                },
-                                h('strong', null, t('powerOff')),
-                                h('p', { id: 'odc-stop-warning' }, t('stopConfirm')),
+                            h(
+                              Presence,
+                              null,
+                              stopping &&
                                 h(
                                   'div',
-                                  { className: 'odc-stop-actions' },
-                                  h('button', { type: 'button', autoFocus: true, onClick: cancelStop }, t('cancel')),
-                                  button('stop', () => {
-                                    confirmStop(null)
-                                    request('local', 'stop', stopTarget)
-                                  }),
+                                  {
+                                    className: 'odc-stop',
+                                    role: 'alertdialog',
+                                    'aria-label': t('powerOff'),
+                                    'aria-describedby': 'odc-stop-warning',
+                                  },
+                                  h('strong', null, t('powerOff')),
+                                  h('p', { id: 'odc-stop-warning' }, t('stopConfirm')),
+                                  h(
+                                    'div',
+                                    { className: 'odc-stop-actions' },
+                                    h(
+                                      'button',
+                                      { type: 'button', autoFocus: true, onClick: cancelStop },
+                                      t('cancel'),
+                                    ),
+                                    button('stop', () => {
+                                      confirmStop(null)
+                                      request('local', 'stop', stopTarget)
+                                    }),
+                                  ),
                                 ),
-                              ),
+                            ),
                           ),
-                        state &&
-                          h('span', { role: 'status', className: online && !hasPower ? 'ok' : '' }, t(state)),
+                        state && h(ServiceStatus, { state, busy: localBusy, online: online && !hasPower }),
                         !remoteForm &&
                           h(
                             'div',
@@ -695,40 +796,51 @@ window.__ModuleLoader__.load({
                             action,
                           ),
                       ),
-                      remoteForm &&
-                        h(
-                          'div',
-                          { className: 'odc-form' },
-                          h('input', {
-                            autoFocus: true,
-                            type: 'url',
-                            placeholder: 'https://studio.example.com',
-                            value: url,
-                            disabled: locked,
-                            'aria-label': t('remote'),
-                            onChange: (e) => edit(e.target.value),
-                            onKeyDown: (e) => {
-                              if (e.key === 'Enter' && !e.nativeEvent.isComposing && !locked && url.trim())
-                                submit()
-                            },
-                          }),
+                      fold(
+                        remoteForm &&
                           h(
-                            'div',
-                            { className: 'odc-actions' },
-                            button('cancel', () => {
-                              select(null)
-                              fail(null)
-                            }),
-                            action,
+                            React.Fragment,
+                            null,
+                            h(
+                              'div',
+                              { className: 'odc-form' },
+                              h('input', {
+                                autoFocus: true,
+                                type: 'url',
+                                placeholder: 'https://studio.example.com',
+                                value: url,
+                                disabled: locked,
+                                'aria-label': t('remote'),
+                                onChange: (e) => edit(e.target.value),
+                                onKeyDown: (e) => {
+                                  if (
+                                    e.key === 'Enter' &&
+                                    !e.nativeEvent.isComposing &&
+                                    !locked &&
+                                    url.trim()
+                                  )
+                                    submit()
+                                },
+                              }),
+                              h(
+                                'div',
+                                { className: 'odc-actions' },
+                                button('cancel', () => {
+                                  select(null)
+                                  fail(null)
+                                }),
+                                action,
+                              ),
+                            ),
+                            h('p', null, t('remoteInfo')),
                           ),
-                        ),
-                      remoteForm && h('p', null, t('remoteInfo')),
+                      ),
                       kind === 'desktop' && !current && !data.desktop && h('p', null, t('notFound')),
                       kind === 'local' &&
                         !current &&
                         !data.installed &&
                         h('p', null, t(configuring ? 'notice' : 'setup')),
-                      error && h('p', { role: 'alert' }, t(error.code)),
+                      fold(error && h('p', { role: 'alert' }, t(error.code))),
                     ),
                     connected &&
                       h(Projects, {
