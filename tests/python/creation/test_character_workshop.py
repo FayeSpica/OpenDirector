@@ -1,7 +1,10 @@
 """Real media and durable project contracts; generation/analysis are explicit doubles."""
 from test_creation_canvas_service import make_project_case
 import asyncio
+import functools
 import json
+from pathlib import Path
+import tempfile
 from uuid import uuid5, uuid4, UUID
 from unittest.mock import AsyncMock
 
@@ -388,18 +391,34 @@ def test_scene_detection_rejects_unaligned_frame_counts(tmp_path):
         assert exc.value.code == 'workshop_media'
 
 
+@functools.lru_cache(maxsize=16)
+def fixture_media_bytes(seconds: float) -> bytes:
+    with tempfile.TemporaryDirectory() as directory:
+        target = Path(directory) / 'fixture.mp4'
+        media.ffmpeg('-f','lavfi','-i','testsrc2=size=160x96:rate=25','-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
+            '-t',seconds,'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',target)
+        return target.read_bytes()
+
+
 def fixture_media(path,seconds=.8):
-    media.ffmpeg('-f','lavfi','-i','testsrc2=size=160x96:rate=25','-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
-        '-t',seconds,'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',path)
+    Path(path).write_bytes(fixture_media_bytes(float(seconds)))
+
+
+@functools.lru_cache(maxsize=16)
+def scene_colors_bytes(audio: bool) -> bytes:
+    with tempfile.TemporaryDirectory() as directory:
+        target = Path(directory) / 'scene.mp4'
+        media.ffmpeg('-f','lavfi','-i','color=c=red:s=160x96:r=30:d=0.5',
+            '-f','lavfi','-i','color=c=blue:s=160x96:r=30:d=0.5',
+            '-f','lavfi','-i','color=c=green:s=160x96:r=30:d=0.5',
+            *(['-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=1.5'] if audio else []),
+            '-filter_complex','[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map','[v]',
+            *(['-map','3:a','-c:a','aac'] if audio else []), '-c:v','libx264','-pix_fmt','yuv420p',target)
+        return target.read_bytes()
 
 
 def scene_colors(path, *, audio=False):
-    media.ffmpeg('-f','lavfi','-i','color=c=red:s=160x96:r=30:d=0.5',
-        '-f','lavfi','-i','color=c=blue:s=160x96:r=30:d=0.5',
-        '-f','lavfi','-i','color=c=green:s=160x96:r=30:d=0.5',
-        *(['-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=1.5'] if audio else []),
-        '-filter_complex','[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map','[v]',
-        *(['-map','3:a','-c:a','aac'] if audio else []), '-c:v','libx264','-pix_fmt','yuv420p',path)
+    Path(path).write_bytes(scene_colors_bytes(bool(audio)))
 
 
 def center_color(path):
