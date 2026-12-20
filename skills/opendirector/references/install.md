@@ -1,24 +1,24 @@
-# Install OpenDirector
+# Standalone installation and updates
 
-Use this workflow when the user asks to install or update OpenDirector. Reply
-in the user's language. For a download-only request, stop after verifying the
-download. Editing or explaining this skill leaves installation to a separate
-request.
+For DSH, use only [dsh-opendirector](dsh.md) and stop here.
+For download only, verify the artifact and stop before installation.
+For updates, stay on the existing distribution and check for a newer
+compatible version before replacing anything.
 
-## Detect the target platform
+## Choose the standalone distribution
 
-Check the OS version and native hardware architecture before choosing an asset.
+For a CLI or server, go directly to [Python](#python-cli-or-server).
+For a desktop app, check the OS and native hardware architecture.
 
 | Platform | Check | Installation method |
 | --- | --- | --- |
 | macOS | Check `sw_vers` and `uname -m`. If the shell reports `x86_64`, check `sysctl -n hw.optional.arm64` (`1` means Apple silicon under Rosetta) or About This Mac for the native chip. | Apple silicon: `OpenDirector-<tag>-mac-arm64-adhoc.dmg` |
 | Native Windows | In PowerShell use `Get-CimInstance Win32_OperatingSystem` for the OS version and bitness and `Get-CimInstance Win32_Processor` for native `Architecture` (`9` is x64, `12` is ARM64). | 64-bit Windows on x64: `OpenDirector-<tag>-win-x64-unsigned.exe` |
-| Linux or WSL | Use `uname -sm` and check `/proc/sys/kernel/osrelease` for Microsoft or WSL. For an explicitly requested Windows host installation from WSL, check the host from native PowerShell. | No desktop installer is currently published. [Install with pip](#install-on-linux-or-wsl-with-pip). |
+| Linux or WSL | Use `uname -sm` and check `/proc/sys/kernel/osrelease` for Microsoft or WSL. For an explicitly requested Windows host installation from WSL, check the host from native PowerShell. | No desktop installer is currently published. Offer the Python service if suitable. |
 
-## Install on Linux or WSL with pip
+## Python CLI or server
 
-Run these steps inside Linux or the WSL distribution. Check Python 3.11+ with
-`venv` support, `ffmpeg` with the `libx264` encoder, and `ffprobe`. Create or
+Check Python 3.11+ with `venv` support, `ffmpeg` with the `libx264` encoder, and `ffprobe`. Create or
 reuse a dedicated virtual environment and use its Python and CLI throughout.
 
 1. If the official `opendirector` project on PyPI has a stable wheel compatible
@@ -28,17 +28,18 @@ reuse a dedicated virtual environment and use its Python and CLI throughout.
    version explicitly. If the official GitHub Release instead provides a matching
    wheel, verify its SHA-256 against the release and install the local wheel
    with `python -m pip install <wheel-path>`.
-2. If neither source has a compatible wheel, use pip to build from the latest
+2. If neither source has a compatible wheel, report that first. Only if the
+   user wants a source build, use pip to build from the latest
    official stable GitHub tag. Check Git, Node.js, and npm first. Read the
    selected tag's `.nvmrc` and installation guide for its build requirements.
    Install from that tag using
    `python -m pip install "git+https://github.com/ThinkFlowLab/OpenDirector.git@<tag>"`,
    substituting the resolved tag, including its `v` prefix.
 3. Run `python -m pip check` and `opendirector serve` from the virtual
-   environment. Confirm the workspace or welcome page responds at
-   `http://127.0.0.1:8000`, or at the selected port. Report the package version,
+   environment. Verify the printed address with the
+   [health check](setup.md#find-an-instance). Report the package version,
    installation source, and startup result. Stop a test server you started
-   unless the user requested a running instance.
+   unless the user requested a running instance. Stop here for Python installs.
 
 ## Find and verify the desktop installer
 

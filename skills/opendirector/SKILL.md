@@ -1,6 +1,6 @@
 ---
 name: opendirector
-description: Install, update, launch, connect to, or repair OpenDirector. Use its CLI to plan and edit videos, generate media, replace characters, optimize prompts, manage assets, arrange timelines and export. 用于安装、更新、启动、连接、修复 OpenDirector，以及视频创作、人物替换、提示词优化、素材管理、时间线编排和导出。
+description: Install, update, launch, connect to, or repair OpenDirector, including the dsh-opendirector plugin for DeepSeek Harness (DSH). Use its CLI to plan and edit videos, generate media, replace characters, optimize prompts, manage assets, arrange timelines and export. 用于安装、更新、启动、连接、修复 OpenDirector 和 DSH 插件，以及视频创作、人物替换、提示词优化、素材管理、时间线编排和导出。
 ---
 
 # OpenDirector
@@ -8,8 +8,14 @@ description: Install, update, launch, connect to, or repair OpenDirector. Use it
 Reply in the user's language. Follow only the steps their goal needs.
 Discussing installation or planning a video grants no permission to change the machine or submit jobs.
 
-- **Install, update, launch, connect or repair.** Follow [setup](references/setup.md).
-  Respect the selected machine, installation and project. Reuse a working instance.
+Choose the host before the OS. When reading this skill by URL, follow relative
+links at the same revision.
+
+- **DeepSeek Harness (DSH).** If the user targets DSH or is working in DSH,
+  use only [dsh-opendirector](references/dsh.md) for setup, updates and repair.
+  Use the plugin's tools for project work. Skip the standalone steps below.
+- **Standalone OpenDirector.** For desktop, CLI or an existing service,
+  follow [setup](references/setup.md). Reuse a working instance.
 - **Browse creative skills.** With the local CLI, run `opendirector skill list`.
   For an existing project, use the project commands below.
 - **Create or edit.** Keep the active agent connection. If you need a service or

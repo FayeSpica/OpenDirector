@@ -1,4 +1,8 @@
-# Connect or set up OpenDirector
+# Standalone OpenDirector setup
+
+For DeepSeek Harness, follow [dsh-opendirector](dsh.md) exclusively.
+If the intended host is unclear, ask before installing. A local `dsh` binary
+alone does not identify the active host.
 
 ## Find an instance
 
@@ -31,8 +35,17 @@ Preserve projects, credentials and unrelated processes.
 
 ## Install or update
 
-Follow [installation and update](install.md) for the requested platform.
-When reading this skill by URL, fetch its linked references from the same
-revision. Respect download-only requests. Keep an explicitly requested
-running instance available after verification. Installation alone does not
-authorize configuring models, submitting jobs or opening public ports.
+For updates, identify the existing installation first. Keep its distribution,
+settings and projects. In a standalone CLI environment, check
+`opendirector version` and `opendirector update --dry-run`. These checks
+do not apply an update.
+
+- For a desktop app, use the platform installer.
+- For a shell CLI or headless service, use a dedicated Python environment.
+- For an existing source checkout, preserve local edits and follow the
+  [source guide](https://github.com/ThinkFlowLab/OpenDirector/blob/main/docs/guides/installation.md#source-installation).
+
+Use the [standalone installation steps](install.md) for desktop and Python.
+Keep an explicitly requested running instance available after verification.
+Installation alone does not authorize configuring models, submitting jobs or
+opening public ports.
