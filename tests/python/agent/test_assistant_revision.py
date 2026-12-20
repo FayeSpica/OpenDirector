@@ -4,16 +4,18 @@ import shutil
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from capabilities import requires_posix
 from fastapi.testclient import TestClient
 from opendirector.agent.cli_transport import start_server
 from opendirector.agent.gateway import ToolResult, wait_outcome
+from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector_api import agent
 from opendirector_api.main import create_app
@@ -40,13 +42,25 @@ async def empty_skills(*args):
 
 
 @pytest.fixture
-def assistant(tmp_path, monkeypatch):
+def tool_emitted():
+    return threading.Event()
+
+
+@pytest.fixture
+def assistant(tmp_path, monkeypatch, tool_emitted):
+    with new_assistant(tmp_path, monkeypatch, tool_emitted) as opened:
+        yield opened
+
+
+@contextmanager
+def new_assistant(tmp_path, monkeypatch, tool_emitted):
     contexts = []
     release = threading.Event()
 
     async def stream(self, run):
         contexts.append(run.messages)
         yield {'type': 'tool', 'id': 'call-known', 'name': 'run_command', 'status': 'complete'}
+        tool_emitted.set()
         while not release.is_set():
             import asyncio
             await asyncio.sleep(0.01)
@@ -201,10 +215,11 @@ def test_expected_revision_blocks_a_concurrent_write(assistant):
     assert error_of(stale), 'a stale expectedRevision must not overwrite'
 
 
-def test_revision_snapshots_the_stopped_turns_tool_records(assistant):
+def test_revision_snapshots_the_stopped_turns_tool_records(assistant, tool_emitted):
     client, path, contexts, release = assistant
     active = conversation(client, path)['conversationId']
     thread, original, captured = open_turn(client, path, active, 'OLD-标记')
+    assert tool_emitted.wait(5)
     finish(client, path, thread, original, captured)
     assert conversation(client, path)['messages'][-1]['status'] == 'stopped'
 
@@ -220,7 +235,7 @@ def test_revision_snapshots_the_stopped_turns_tool_records(assistant):
     assert [job['commandId'] for job in new_turn['inheritedJobs']] == [expected]
 
 
-def test_revision_resolves_legacy_non_job_cli_receipt_for_inherited_jobs(assistant, monkeypatch):
+def test_revision_resolves_legacy_non_job_cli_receipt_for_inherited_jobs(assistant, monkeypatch, tool_emitted):
     import asyncio
     from uuid import UUID
 
@@ -231,12 +246,14 @@ def test_revision_resolves_legacy_non_job_cli_receipt_for_inherited_jobs(assista
 
     async def stream(self, run):
         yield {'type': 'tool', 'id': call_id, 'name': 'opendirector asset write-text', 'status': 'complete'}
+        tool_emitted.set()
         while not release.is_set():
             await asyncio.sleep(0.01)
         yield {'type': 'delta', 'text': 'ok'}
 
     monkeypatch.setattr(agent.AgentRuntimes, 'stream', stream)
     thread, original, captured = open_turn(client, path, active, 'OLD')
+    assert tool_emitted.wait(5)
     finish(client, path, thread, original, captured)
     root = path.removesuffix('/assistant')
     pid = root.rsplit('/', 1)[-1]
@@ -325,13 +342,43 @@ def test_inherited_jobs_resolves_the_job_receipt_by_call_id():
         assert set(item) == {'commandId', 'callId', 'name', 'jobId'}, item
 
 
-def test_a_running_turn_rejects_a_concurrent_submission(assistant):
+@pytest.mark.parametrize('endpoint', ['turns', 'messages'])
+def test_revision_after_restart_accepts_the_interrupted_reply(tmp_path, monkeypatch, tool_emitted, endpoint):
+    original = str(uuid4())
+    with new_assistant(tmp_path, monkeypatch, tool_emitted) as (client, path, contexts, release):
+        root = path.removesuffix('/assistant')
+        pid = UUID(root.rsplit('/', 1)[-1])
+        store = agent.Conversations(CreationProjects(LocalProjects(tmp_path)))
+        store.update(pid, client.headers['X-OpenDirector-Session'], begin={
+            'id': original, 'role': 'user', 'text': 'Old request', 'status': 'complete',
+            'mode': 'ask', 'runtime': 'default', 'model': 'test-model',
+        })
+    release.set()
+    with TestClient(create_app(LocalProjects(tmp_path)), headers=client.headers) as reopened:
+        reopened.post(root + '/open').raise_for_status()
+        state = conversation(reopened, path)
+        assert state['messages'][-1]['status'] == 'interrupted'
+        assert store.update(pid)['messages'][-1]['status'] == 'streaming'
+        response = reopened.post(f'{path}/{endpoint}', json={
+            'id': str(uuid4()), 'mode': 'ask', 'text': 'New request', 'revisionOf': original,
+            'conversationId': state['conversationId'], 'expectedRevision': state['revision'],
+        })
+        assert response.status_code == 200, response.text
+        assert error_of(response) is None
+        _, previous, revised, reply = store.update(pid)['messages']
+        assert previous['status'] == 'interrupted'
+        assert revised['revisionOf'] == original and reply['status'] == 'complete'
+        assert len(contexts) == 1 and 'Old request' not in json.dumps(contexts[0])
+
+
+@pytest.mark.parametrize('endpoint', ['turns', 'messages'])
+def test_a_running_turn_rejects_a_concurrent_submission(assistant, endpoint):
     """A second submit while a turn is running is refused before it streams."""
     client, path, contexts, release = assistant
     active = conversation(client, path)['conversationId']
     thread, original, captured = open_turn(client, path, active, 'OLD-标记')
     try:
-        blocked = client.post(path + '/turns', json={'id': str(uuid4()), 'runtime': 'default',
+        blocked = client.post(f'{path}/{endpoint}', json={'id': str(uuid4()), 'runtime': 'default',
             'conversationId': active, 'text': 'concurrent', 'revisionOf': original})
         assert blocked.status_code == 409, blocked.text
     finally:
