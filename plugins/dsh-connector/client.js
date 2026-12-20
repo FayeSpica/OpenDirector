@@ -229,7 +229,9 @@ window.__ModuleLoader__.load({
       .odc .odc-more{display:block;margin:12px auto}
       .odc .odc-refresh,.odc .odc-busy{gap:6px;display:inline-flex;align-items:center}
       .odc-refresh:before{content:'↻';font-size:16px;line-height:1}
-      .odc-busy:before{content:'';width:11px;height:11px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%}
+      .odc .odc-ring{width:16px;height:16px;flex:0 0 16px;display:block;transform:rotate(-90deg)}
+      .odc .odc-busy{font-variant-numeric:tabular-nums}
+      .odc-ring circle{transition:stroke-dasharray .3s ease}
       .odc-status{position:relative}
       .odc-status [aria-hidden]{position:absolute;left:0;white-space:nowrap;pointer-events:none;opacity:0}
       .odc-fold>div{display:flow-root}
@@ -247,7 +249,7 @@ window.__ModuleLoader__.load({
         .odc-trigger[aria-expanded=true] svg:last-child{rotate:180deg}
         .odc-project span:last-child{transition:translate var(--od-fast)}
         .odc-project:is(:hover,:focus-visible) span:last-child{translate:2px -2px}
-        .odc-refresh[aria-busy=true]:before,.odc-busy:before{animation:odc-spin .8s linear infinite}
+        .odc-refresh[aria-busy=true]:before,.odc-ring.indeterminate{animation:odc-spin .8s linear infinite}
         .odc-rows,.odc-status>span,.odc [role=alert]{animation:odc-fade var(--od-normal) ease-out}
         .odc-status [aria-hidden]{animation-direction:reverse}
         .odc-menu,.odc-stop{transition:opacity var(--od-normal),translate var(--od-normal) var(--od-ease),scale var(--od-normal) var(--od-ease)}
@@ -306,6 +308,32 @@ window.__ModuleLoader__.load({
         }
         const fold = (child) =>
           h(Presence, null, child && h('div', { className: 'odc-fold' }, h('div', null, child)))
+        function Loading({ label, progress }) {
+          const percent = progress?.total ? Math.floor((100 * progress.bytes) / progress.total) : null
+          const detail =
+            percent != null ? percent + '%' : progress ? (progress.bytes / 1e6).toFixed(1) + ' MB' : ''
+          const circle = { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }
+          return h(
+            'span',
+            { className: 'odc-busy' },
+            h(
+              'svg',
+              {
+                className: 'odc-ring' + (percent == null ? ' indeterminate' : ''),
+                viewBox: '0 0 20 20',
+                'aria-hidden': true,
+              },
+              h('circle', { ...circle, opacity: 0.2 }),
+              h('circle', {
+                ...circle,
+                pathLength: 100,
+                strokeLinecap: 'round',
+                strokeDasharray: (percent ?? 68) + ' 100',
+              }),
+            ),
+            detail ? label.replace(/…$/, '') + ' ' + detail : label,
+          )
+        }
         function ServiceStatus({ state, busy, online }) {
           const label = t(state)
           const previous = React.useRef(null)
@@ -318,7 +346,9 @@ window.__ModuleLoader__.load({
             previous.current &&
               previous.current !== label &&
               h('span', { key: 'old-' + label, 'aria-hidden': true }, previous.current),
-            h('span', { key: label, className: busy ? 'odc-busy' : online ? 'ok' : '' }, label),
+            busy
+              ? h(Loading, { key: label, label })
+              : h('span', { key: label, className: online ? 'ok' : '' }, label),
           )
         }
         function Projects({ connection, nonce, showSource }) {
@@ -691,13 +721,17 @@ window.__ModuleLoader__.load({
                   const response = await fetch('/api/opendirector-desk/target', { cache: 'no-store' })
                   const state = await response.json()
                   if (!stopped && state.active && pending.current)
-                    wait({ kind: busy.kind, phase: state.phase })
+                    wait({ kind: busy.kind, phase: state.phase, downloadProgress: state.downloadProgress })
                   else if (!stopped && pending.current) wait({ ...busy })
                 } catch {
                   if (!stopped && pending.current) wait({ ...busy })
                 }
               },
-              locked || data.local?.checking ? 1600 : 15000,
+              busy?.kind === 'desktop' || data.active === 'desktop'
+                ? 650
+                : locked || data.local?.checking
+                  ? 1600
+                  : 15000,
             )
             return () => {
               stopped = true
@@ -777,7 +811,16 @@ window.__ModuleLoader__.load({
           else if (current && !configuring) state = 'lost'
           let action
           if (locked)
-            action = localBusy ? null : h('span', { role: 'status', className: 'odc-busy' }, t(phase))
+            action = localBusy
+              ? null
+              : h(
+                  'span',
+                  { role: 'status' },
+                  h(Loading, {
+                    label: t(phase),
+                    progress: phase === 'desktopDownload' ? (busy || data).downloadProgress : undefined,
+                  }),
+                )
           else if (hasPower && !powered) action = null
           else if (hasPower && !online) action = button('connect', () => request(kind, 'local'), true)
           else if (online)
@@ -826,7 +869,7 @@ window.__ModuleLoader__.load({
                           h('p', { role: 'alert' }, t(error.code)),
                           button('refresh', () => request('refresh')),
                         )
-                      : h('p', { role: 'status', className: 'odc-busy' }, t('checking')),
+                      : h('p', { role: 'status' }, h(Loading, { label: t('checking') })),
                   )
                 : h(
                     React.Fragment,
@@ -914,6 +957,7 @@ window.__ModuleLoader__.load({
                             'div',
                             { className: 'odc-actions' },
                             configuring &&
+                              !locked &&
                               button('cancel', () => {
                                 select(null)
                                 fail(null)

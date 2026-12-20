@@ -9,7 +9,7 @@ import {
 } from './windows-upgrade.js'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, statSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -30,8 +30,15 @@ export async function verifyImage(image, checksum) {
 const curl =
   process.platform === 'win32' ? join(process.env.SystemRoot, 'System32/curl.exe') : '/usr/bin/curl'
 
-async function download(url, file, limit) {
-  await exec(
+export function transferProgress(headers, bytes) {
+  const response = headers.split(/^HTTP\/[\d.]+ /m).at(-1)
+  const total = Number(response.match(/^content-length:\s*(\d+)\s*$/im)?.[1])
+  return Number.isSafeInteger(total) && total > 0 && bytes <= total ? { bytes, total } : { bytes }
+}
+
+async function download(url, file, limit, report) {
+  if (report) await rm(file, { force: true })
+  const transfer = exec(
     curl,
     [
       '-q',
@@ -50,12 +57,34 @@ async function download(url, file, limit) {
       '15',
       '--max-time',
       '600',
+      ...(report ? ['--dump-header', '-'] : []),
       '--output',
       file,
       url,
     ],
     { timeout: 610000 },
   )
+  if (!report) return transfer
+  let headers = ''
+  transfer.child.stdout.on('data', (chunk) => {
+    headers += chunk
+  })
+  const sample = () => {
+    let bytes
+    try {
+      bytes = statSync(file).size
+    } catch {
+      return
+    }
+    if (bytes != null) report(transferProgress(headers, bytes))
+  }
+  const timer = setInterval(sample, 400)
+  try {
+    await transfer
+    sample()
+  } finally {
+    clearInterval(timer)
+  }
 }
 
 export async function fetchInstaller(dir, version, platform, locale, progress, get = download) {
@@ -66,7 +95,7 @@ export async function fetchInstaller(dir, version, platform, locale, progress, g
     progress('desktopDownload')
     try {
       await get(url + '.sha256', file + '.sha256', 1024)
-      await get(url, file, 2 ** 31)
+      await get(url, file, 2 ** 31, (data) => progress('desktopDownload', data))
     } catch (error) {
       if (url === sources.at(-1)) throw error
       continue

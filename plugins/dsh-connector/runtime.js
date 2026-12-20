@@ -152,6 +152,11 @@ function localRecord() {
     return undefined
   }
 }
+let downloadProgress
+function desktopProgress(value, progress) {
+  phase = value
+  downloadProgress = progress
+}
 let phase = '',
   active = '',
   revision = 0
@@ -189,6 +194,7 @@ export async function status() {
     local: installed && !active ? localUpdates(installedVersion(runtimeRoot())) : undefined,
     running: running && { url: running.url, pid: running.pid },
     phase,
+    downloadProgress: active === 'desktop' && phase === 'desktopDownload' ? downloadProgress : undefined,
     active,
   }
 }
@@ -413,13 +419,7 @@ export async function change(action, input, expected) {
     active = 'desktop'
     phase = 'checking'
     try {
-      await upgradeDesktop(
-        input,
-        () => probe(discover(), true),
-        (value) => {
-          phase = value
-        },
-      )
+      await upgradeDesktop(input, () => probe(discover(), true), desktopProgress)
     } catch (error) {
       throw Error(
         [
@@ -508,14 +508,7 @@ export async function change(action, input, expected) {
         break
       case 'installDesktop':
       case 'startDesktop':
-        target = await ensureDesktop(
-          action,
-          input?.locale,
-          (value) => {
-            phase = value
-          },
-          () => probe(discover()),
-        )
+        target = await ensureDesktop(action, input?.locale, desktopProgress, () => probe(discover()))
         break
       case 'desktop':
         target = desktop

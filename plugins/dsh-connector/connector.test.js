@@ -610,3 +610,16 @@ test('desktop first use waits for readiness, reuses installed and running apps, 
   }
   await assert.rejects(run('installDesktop'), /desktopInstallFailed/)
 })
+
+test('download progress uses final response length only, retaining bytes without a usable length', async () => {
+  const { transferProgress } = await import('./desktop-upgrade.js')
+  const redirect = 'HTTP/1.1 302 Found\r\nContent-Length: 120\r\n\r\n'
+  assert.deepEqual(transferProgress(redirect + 'HTTP/2 200\r\ncontent-length: 800\r\n\r\n', 400), {
+    bytes: 400,
+    total: 800,
+  })
+  assert.deepEqual(transferProgress(redirect + 'HTTP/2 200\r\nTransfer-Encoding: chunked\r\n', 50), {
+    bytes: 50,
+  })
+  assert.deepEqual(transferProgress('HTTP/2 200\r\nContent-Length: 1\r\n', 50), { bytes: 50 })
+})
