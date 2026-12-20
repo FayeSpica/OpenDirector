@@ -137,19 +137,6 @@ Send this prompt to an assistant with terminal access.
 Install and start OpenDirector using https://github.com/ThinkFlowLab/OpenDirector/blob/main/skills/opendirector/SKILL.md
 ```
 
-To reuse the [OpenDirector skill](skills/opendirector/SKILL.md), copy the entire `skills/opendirector` directory into your assistant's skills directory. Ask it to connect to an existing instance or use a creative skill. For example, ask it to plan a video edit with H3 without submitting a job.
-
-With the CLI installed, browse local skills without starting a server.
-
-```sh
-opendirector skill list
-opendirector skill show character-replacement
-opendirector skill read character-replacement workflow.md
-opendirector skill exec character-replacement scripts/validate_frame_plan.py -- --help
-```
-
-The first three commands return JSON. Use the `content` field of `read` for UTF-8 text. For project and workspace skills, put `--url URL --project UUID` before `skill`. Within an assistant turn, commands use the current skill snapshot. `exec` runs a matching built-in Python helper on the CLI machine and forwards its output and exit status. Project and workspace scripts cannot run through `exec`.
-
 ### Manual installation
 
 #### Install with pip

@@ -137,19 +137,6 @@ https://github.com/user-attachments/assets/11babc03-e35c-40e7-b5f6-7d476b6bf11a
 请按这个技能安装并启动 OpenDirector。https://github.com/ThinkFlowLab/OpenDirector/blob/main/skills/opendirector/SKILL.md
 ```
 
-要长期使用 [OpenDirector 入口技能](skills/opendirector/SKILL.md)，将整个 `skills/opendirector` 文件夹复制到助手的技能目录。之后可以让助手连接已有实例，或直接提出创作需求，例如“用 H3 规划视频编辑，先别提交任务”。
-
-安装 CLI 后，无需启动服务即可查看本机内置技能。
-
-```sh
-opendirector skill list
-opendirector skill show character-replacement
-opendirector skill read character-replacement workflow.md
-opendirector skill exec character-replacement scripts/validate_frame_plan.py -- --help
-```
-
-前三条命令返回 JSON，`read` 的 `content` 字段包含 UTF-8 文本。要查看工程和工作区技能，在 `skill` 前加 `--url URL --project UUID`。在助手会话中，命令读取本轮技能快照。`exec` 只在 CLI 所在机器运行版本匹配的内置 Python 脚本，保留脚本输出和退出码，不执行工程或工作区脚本。
-
 ### 手动安装
 
 #### 用 pip 安装
