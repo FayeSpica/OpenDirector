@@ -156,7 +156,40 @@ window.__ModuleLoader__.load({
         '服务未响应或接口不兼容。请检查地址、网络和 OpenDirector 运行状态。',
         'Service unreachable or incompatible. Check the address, network and server.',
       ],
-      dependencies: ['请先安装 uv、FFmpeg 和 ffprobe。', 'Install uv, FFmpeg and ffprobe first.'],
+      missingUv: [
+        '无法运行 uv。请安装 uv 并重启 DSH 后重试。',
+        'Cannot run uv. Install uv and restart DSH, then try again.',
+      ],
+      missingFfmpeg: [
+        '无法运行 ffmpeg。请将 FFmpeg 加入 PATH 并重启 DSH。',
+        'Cannot run ffmpeg. Add FFmpeg to PATH and restart DSH.',
+      ],
+      missingFfprobe: [
+        '无法运行 ffprobe。请将 ffprobe 加入 PATH 并重启 DSH。',
+        'Cannot run ffprobe. Add ffprobe to PATH and restart DSH.',
+      ],
+      creatingRuntime: ['正在创建 Python 3.12 环境…', 'Creating the Python 3.12 environment…'],
+      checkingRuntime: ['正在检查本地服务…', 'Checking the local service…'],
+      runtimeFailed: [
+        '无法创建 Python 3.12 环境。请检查 Python 下载连接和目录写入权限。',
+        'Could not create the Python 3.12 environment. Check Python download access and directory permissions.',
+      ],
+      downloadFailed: [
+        '从 PyPI 安装 OpenDirector 失败。请检查网络、代理设置和磁盘空间后重试。',
+        'Could not install OpenDirector from PyPI. Check network access, proxy settings and free disk space.',
+      ],
+      runtimeInvalid: [
+        '安装后无法运行 OpenDirector 命令。请重新安装本地服务。',
+        'The OpenDirector command failed after installation. Reinstall the local service.',
+      ],
+      serviceExited: [
+        '本地服务在启动期间退出了。请检查工作区权限和端口占用后重试。',
+        'The local service exited during startup. Check workspace permissions and port availability, then retry.',
+      ],
+      startTimeout: [
+        '本地服务尚未就绪。请稍后刷新，查看服务是否已启动。',
+        'The local service is not ready yet. Refresh in a moment to check its status.',
+      ],
       installFailed: [
         '安装中断，请检查网络和磁盘空间后重试。',
         'Installation interrupted. Check network and disk space, then retry.',
@@ -745,7 +778,8 @@ window.__ModuleLoader__.load({
               const state = await response.json()
               if (id !== sequence.current) return
               if (!response.ok) {
-                if (upgrading || ['installDesktop', 'startDesktop'].includes(action)) {
+                if (kind === 'local') fail({ kind, code: state.error || 'offline' })
+                if (upgrading || kind === 'local' || ['installDesktop', 'startDesktop'].includes(action)) {
                   const fresh = await fetch('/api/dsh-opendirector/target', { cache: 'no-store' })
                     .then((r) => r.ok && r.json())
                     .catch(() => null)
@@ -832,6 +866,7 @@ window.__ModuleLoader__.load({
               t(label),
             )
           const kind = selection || bound?.kind || (data.desktop ? 'desktop' : 'local')
+          const problem = error?.code || (!locked && kind === 'local' && data.localError)
           const update = updates[kind]
           const configuring = selection !== null
           const current = kind === bound?.kind
@@ -857,7 +892,8 @@ window.__ModuleLoader__.load({
           }
           const submit = () => request('remote', 'remote', url.trim())
           const remoteForm = remote && (configuring || !current)
-          const hasPower = kind === 'local' && data.installed
+          const installed = data.installed
+          const hasPower = kind === 'local' && installed
           const powered = Boolean(data.running)
           const stopping =
             hasPower &&
@@ -886,7 +922,7 @@ window.__ModuleLoader__.load({
           let state = ''
           if (localBusy) state = phase
           else if (kind === 'local') {
-            if (!data.installed) state = 'uninstalled'
+            if (!installed) state = 'uninstalled'
             else if (!powered) state = 'stopped'
             else state = data.running?.unhealthy ? 'unhealthy' : online ? 'running' : 'detached'
           } else if (online) state = 'linked'
@@ -1050,6 +1086,7 @@ window.__ModuleLoader__.load({
                             action,
                           ),
                       ),
+                      problem && h('p', { role: 'alert' }, t(problem)),
                       fold(
                         upgraded &&
                           upgraded.kind === kind &&
@@ -1208,9 +1245,8 @@ window.__ModuleLoader__.load({
                         h('p', null, t(state === 'missing' ? 'notFound' : 'desktopSetup')),
                       kind === 'local' &&
                         !current &&
-                        !data.installed &&
+                        !installed &&
                         h('p', null, t(configuring ? 'notice' : 'setup')),
-                      fold(error && h('p', { role: 'alert' }, t(error.code))),
                     ),
                     connected &&
                       h(Projects, {

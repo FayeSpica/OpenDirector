@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   tests:
+    outputs:
+      smoke: ${{ steps.scope.outputs.run-dsh }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -52,3 +54,15 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
           bash ../../scripts/ci/verify_dsh_install.sh "$RUNNER_TEMP/dsh-opendirector-$version.tgz" "$version"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.scope.outputs.run-dsh != 'false'
+        with:
+          name: dsh-npm-release
+          path: ${{ runner.temp }}/dsh-opendirector-*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  smoke:
+    needs: tests
+    if: needs.tests.outputs.smoke != 'false'
+    uses: ./.github/workflows/dsh-local-smoke.yml

@@ -502,3 +502,9 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** A runner left a durable generation dispatch reservation, and the next runner still cannot record the interrupted job.
 - **Lesson:** Leave the reservation in place to prevent a second submission, but defer that job's reconciliation rather than failing the entire API startup.
 - **Check:** Inject a failure in the same job checkpoint across two runners. Verify API health, successful generation in another project, no repeat provider call for the affected job, and reconciliation after storage recovers.
+
+## DSH local installation and desktop installation use different launchers
+
+- **Trigger / 触发** — Offering local installation on Windows. / 在 Windows 上提供本地服务安装。
+- **Evidence / 证据** — The local installer in 0.2.1 used POSIX virtual environment paths and macOS launchctl even when Desktop used a Windows installer. A failed install could leave a CLI file behind. / 0.2.1 的本地服务安装流程仍使用 POSIX 虚拟环境路径和 macOS 的 launchctl。安装失败后可能留下命令行文件。
+- **Check / 检查** — Start with a clean Windows profile. Check a missing dependency, reopen the panel, retry installation and confirm that the local workspace connects and stops independently of Desktop. / 使用全新 Windows 配置，检查缺少依赖时的提示，重新打开面板后重试安装，确认独立工作区可以在不影响桌面版的情况下连接和停止。

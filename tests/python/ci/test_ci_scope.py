@@ -265,6 +265,7 @@ def test_plugin_paths_use_the_full_range(tmp_path_factory):
     for event in ['pull_request', 'push', 'merge_group']:
         for name, relevant in [
         ('plugins/deepseek-harness/test/example.mjs', True),
+        ('.github/workflows/dsh-local-smoke.yml', True),
         ('.github/workflows/dsh-plugin.yml', True), ('.github/workflows/dsh-npm-release.yml', True),
         ('scripts/ci/verify_dsh_install.sh', True), ('plugins/deepseek-harness/.nvmrc', True),
         ('scripts/ci/select_checks.py', True), ('docs/guide.md', False), ('src/app.py', False),

@@ -281,7 +281,8 @@ test('only surface a compatible, unskipped desktop release', () => {
 test('read the stopped installation without starting it or guessing an ambiguous version', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'od-versions-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  const site = join(dir, 'runtime/lib/python3.12/site-packages')
+  const { layout } = await import('../local-runtime.js')
+  const site = layout(dir).site
   assert.equal(installedVersion(dir), undefined)
   await mkdir(join(site, 'opendirector-0.1.8.dist-info'), { recursive: true })
   assert.equal(installedVersion(dir), '0.1.8')
@@ -743,4 +744,18 @@ test('search all projects without opening one or leaking paths across connection
   const pending = search('鲸鱼')
   await runtime.change('disconnect', null, 0)
   assert.equal((await pending).status, 'changed')
+})
+
+test('local installation uses native Python and CLI paths on Windows and macOS', async () => {
+  const { layout } = await import('../local-runtime.js')
+  assert.deepEqual(layout('C:/User Data/DSH', 'win32'), {
+    python: 'C:\\User Data\\DSH\\runtime\\Scripts\\python.exe',
+    cli: 'C:\\User Data\\DSH\\runtime\\Scripts\\opendirector.exe',
+    site: 'C:\\User Data\\DSH\\runtime\\Lib\\site-packages',
+  })
+  assert.deepEqual(layout('/DSH', 'darwin'), {
+    python: '/DSH/runtime/bin/python',
+    cli: '/DSH/runtime/bin/opendirector',
+    site: '/DSH/runtime/lib/python3.12/site-packages',
+  })
 })

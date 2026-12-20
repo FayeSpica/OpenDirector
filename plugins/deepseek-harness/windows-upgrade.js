@@ -188,3 +188,5 @@ export async function installWindows(file) {
 export async function startWindows(exe) {
   if (!(await running())) await launch(exe)
 }
+
+export { system as windowsShell }

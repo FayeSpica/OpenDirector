@@ -81,8 +81,12 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  publish:
+  smoke:
     needs: package
+    uses: ./.github/workflows/dsh-local-smoke.yml
+
+  publish:
+    needs: [package, smoke]
     runs-on: ubuntu-22.04
     permissions:
       contents: read

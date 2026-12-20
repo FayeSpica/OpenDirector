@@ -1,3 +1,4 @@
+import { layout, servicePath, launchWindowsService, windowsService } from './local-runtime.js'
 import { canUpgradeWindows } from './windows-upgrade.js'
 import { upgradeDesktop, desktopState, ensureDesktop } from './desktop-upgrade.js'
 import {
@@ -38,15 +39,16 @@ function runtimeRoot() {
   if (typeof id !== 'string' || !/^runtime-[a-zA-Z0-9]{6}$/.test(id)) throw Error('invalid')
   return join(root, id)
 }
-const binary = () => join(runtimeRoot(), 'runtime/bin/opendirector')
+const binary = () => layout(runtimeRoot()).cli
 const appBin = '/Applications/OpenDirector.app/Contents/Resources/runtime/bin'
 const desktopCli = () =>
   [join(appBin, 'opendirector'), join(home, '.local/bin/opendirector')].find((p) => existsSync(p))
 const run = promisify(execFile)
-const env = {
-  ...process.env,
-  PATH: [join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', appBin, process.env.PATH].join(':'),
+const env = { ...process.env }
+for (const key of Object.keys(env)) {
+  if (key.toUpperCase() === 'PATH') delete env[key]
 }
+env.PATH = servicePath(home, appBin)
 const localUpdates = localChecker(() => resolveWheel(runtimeRoot(), env.PATH))
 const read = (file) => {
   try {
@@ -159,6 +161,7 @@ function desktopProgress(value, progress) {
   phase = value
   downloadProgress = progress
 }
+let localError
 let phase = '',
   active = '',
   revision = 0
@@ -199,6 +202,7 @@ export async function status() {
     desktopCanUpgrade,
     desktopManualQuit: desktopCanUpgrade && process.platform === 'win32',
     installed,
+    localError: healthy ? undefined : localError,
     local: installed && !active ? localUpdates(installedVersion(runtimeRoot())) : undefined,
     running,
     phase,
@@ -231,6 +235,7 @@ function serviceId() {
 }
 
 async function unloadIdleService(retries = 0) {
+  if (process.platform === 'win32') return
   const service = 'gui/' + process.getuid() + '/' + serviceId()
   let stdout
   try {
@@ -250,6 +255,10 @@ async function unloadIdleService(retries = 0) {
 async function launchLocal(port) {
   const workspace = join(root, 'workspace')
   mkdirSync(workspace, { recursive: true, mode: 0o700 })
+  if (process.platform === 'win32') {
+    const childEnv = uvEnvironment(env.PATH, home)
+    return launchWindowsService(binary(), workspace, port, childEnv)
+  }
   await unloadIdleService()
   const label = serviceId()
   const file = join(root, label + '.plist')
@@ -281,16 +290,18 @@ async function startLocal() {
   phase = 'starting'
   try {
     const port = await freePort()
-    await launchLocal(port)
+    const child = await launchLocal(port)
     for (let i = 0; i < 80; i++) {
       await delay(350)
+      if (child && (child.exitCode !== null || child.signalCode)) throw Error('serviceExited')
       const target = localRecord()
       if (target?.url === 'http://127.0.0.1:' + port && (await probe(target))) return target
     }
-  } catch {
+  } catch (error) {
+    if (error.message === 'serviceExited') throw error
     throw Error('startFailed')
   }
-  throw Error('startFailed')
+  throw Error('startTimeout')
 }
 export async function localPower(record, healthy, verify = verifyLocalProcess) {
   if (!record) return null
@@ -305,6 +316,7 @@ export async function localPower(record, healthy, verify = verifyLocalProcess) {
 }
 
 async function verifyLocalProcess({ pid, port }) {
+  if (process.platform === 'win32') return windowsService(binary(), { pid, port })
   const inspect = async (id, format) =>
     (await run('/bin/ps', ['-ww', '-p', String(id), '-o', format], { timeout: 2500 })).stdout.trim()
   const server = await inspect(pid, 'ppid=,command=')
@@ -329,6 +341,10 @@ async function verifyLocalProcess({ pid, port }) {
 async function stopLocal(expected) {
   const record = localRecord()
   if (!record || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
+  if (process.platform === 'win32') {
+    await windowsService(binary(), record, true)
+    return
+  }
   await verifyLocalProcess(record)
   const { pid } = record
   process.kill(pid, 'SIGTERM')
@@ -350,9 +366,10 @@ async function prepareRuntime(dir, version) {
   mkdirSync(root, { recursive: true, mode: 0o700 })
   for (const tool of ['uv', 'ffmpeg', 'ffprobe']) {
     await run(tool, [tool === 'uv' ? '--version' : '-version'], { env, timeout: 10000 }).catch(() => {
-      throw Error('dependencies')
+      throw Error({ uv: 'missingUv', ffmpeg: 'missingFfmpeg', ffprobe: 'missingFfprobe' }[tool])
     })
   }
+  phase = 'creatingRuntime'
   await run('uv', ['venv', '--no-config', '--allow-existing', '--python', '3.12', join(dir, 'runtime')], {
     ...options,
     timeout: 240000,
@@ -364,7 +381,7 @@ async function prepareRuntime(dir, version) {
       'pip',
       'install',
       '--python',
-      join(dir, 'runtime/bin/python'),
+      layout(dir).python,
       '--no-config',
       '--only-binary',
       ':all:',
@@ -374,12 +391,21 @@ async function prepareRuntime(dir, version) {
     ],
     { ...options, timeout: 600000 },
   )
+  phase = 'checkingRuntime'
   if (installedVersion(dir) !== version) throw Error('installFailed')
-  await run(join(dir, 'runtime/bin/opendirector'), ['--help'], { ...options, timeout: 30000 })
+  await run(layout(dir).cli, ['--help'], { ...options, timeout: 30000 })
 }
 
 async function install() {
-  await prepareRuntime(root, '0.1.8')
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  const dir = mkdtempSync(join(root, 'runtime-'))
+  try {
+    await prepareRuntime(dir, '0.1.8')
+    save('active-runtime', basename(dir))
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
   return startLocal()
 }
 
@@ -476,7 +502,9 @@ export async function change(action, input, expected) {
       revision++
     } catch (error) {
       throw Error(
-        ['changed', 'dependencies', 'recoveryFailed', 'stopFailed'].includes(error.message)
+        ['changed', 'missingUv', 'missingFfmpeg', 'missingFfprobe', 'recoveryFailed', 'stopFailed'].includes(
+          error.message,
+        )
           ? error.message
           : 'upgradeFailed',
       )
@@ -520,6 +548,8 @@ export async function change(action, input, expected) {
   )
     throw Error('invalid')
   if (action === 'retry' && !saved) throw Error('changed')
+  const localAction = ['install', 'restart', 'local'].includes(action)
+  if (localAction) localError = undefined
   active = openingDesktop
     ? 'desktop'
     : ['install', 'restart'].includes(action)
@@ -584,12 +614,21 @@ export async function change(action, input, expected) {
       'changed',
       'offline',
       'startFailed',
-      'dependencies',
+      'serviceExited',
+      'startTimeout',
+      'missingUv',
+      'missingFfmpeg',
+      'missingFfprobe',
     ].includes(e.message)
       ? e.message
       : action === 'install'
-        ? 'installFailed'
+        ? {
+            creatingRuntime: 'runtimeFailed',
+            downloading: 'downloadFailed',
+            checkingRuntime: 'runtimeInvalid',
+          }[phase] || 'installFailed'
         : 'offline'
+    if (localAction) localError = phase
     throw Error(phase)
   } finally {
     active = ''

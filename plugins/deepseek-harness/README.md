@@ -19,7 +19,7 @@ If the panel already lists your projects, start searching. To switch workspaces,
 | Workspace | How to connect |
 | --- | --- |
 | Projects in the desktop app | Select **OpenDirector Desktop**. If the app is closed, select **Start and connect**. On Apple Silicon Macs and Windows x64, you can also select **Download and install**. |
-| A separate workspace on your Mac | Install `uv`, `ffmpeg`, and `ffprobe`. Select **Local service**, then **Install and start**. |
+| A separate workspace on macOS or Windows | Install `uv`, `ffmpeg`, and `ffprobe`. Select **Local service**, then **Install and start**. |
 | Projects on another device | Select **Remote**. Enter an authorized HTTPS service address or a local tunnel address such as `http://127.0.0.1:18000`. Select **Connect**. |
 
 After the switch succeeds, the project list refreshes. Start a new DSH chat for the new workspace. Jobs on the previous service keep running.
@@ -40,6 +40,6 @@ DSH uses `opendirector_connection` to discover the current service and its comma
 
 ## Manage the local service
 
-The local service on your Mac keeps running when you quit DSH or select **Disconnect DSH**. You can reuse it when you reopen DSH. To stop the service, wait for jobs to finish, then turn off the local service switch and confirm. Your projects and settings stay on disk.
+The local service keeps running when you quit DSH or select **Disconnect DSH**. You can reuse it when you reopen DSH. To stop the service, wait for jobs to finish, then turn off the local service switch and confirm. Your projects and settings stay on disk.
 
 The service menu shows available updates. Wait for jobs to finish before an update that restarts the service. For the local service, select **Upgrade now**. For Desktop, follow the prompts to quit and restart. On Windows, press **Ctrl+Q** to quit Desktop. Closing the window only hides it.

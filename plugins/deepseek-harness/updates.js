@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { layout } from './local-runtime.js'
 
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
@@ -27,7 +28,7 @@ export function desktopOffer(snapshot) {
 
 export function installedVersion(root) {
   try {
-    const entries = readdirSync(join(root, 'runtime/lib/python3.12/site-packages')).filter((name) =>
+    const entries = readdirSync(layout(root).site).filter((name) =>
       /^opendirector-[^-]+\.dist-info$/.test(name),
     )
     if (entries.length === 1) return entries[0].slice('opendirector-'.length, -'.dist-info'.length)
@@ -38,6 +39,10 @@ export function uvEnvironment(path, home, source = process.env) {
   const env = { PATH: path, HOME: home }
   for (const [key, value] of Object.entries(source)) {
     if (
+      (process.platform === 'win32' &&
+        /^(SystemRoot|WINDIR|USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|PATHEXT|COMSPEC|ProgramFiles|ProgramData)$/i.test(
+          key,
+        )) ||
       /^(https?_proxy|all_proxy|no_proxy|ssl_cert_file|ssl_cert_dir|requests_ca_bundle|curl_ca_bundle|uv_native_tls|uv_system_certs)$/i.test(
         key,
       )
@@ -67,9 +72,9 @@ export function resolveWheel(root, path) {
         '--index-url',
         'https://pypi.org/simple',
         '--python',
-        join(root, 'runtime/bin/python'),
+        layout(root).python,
       ],
-      { cwd: root, env: uvEnvironment(path, process.env.HOME), timeout: 15000, maxBuffer: 65536 },
+      { cwd: root, env: uvEnvironment(path, homedir()), timeout: 15000, maxBuffer: 65536 },
       (error, stdout) => {
         const version = /^opendirector==([^\s]+)$/.exec(stdout.trim())?.[1]
         if (error || !version || !stable.test(version)) reject(Error('unavailable'))
