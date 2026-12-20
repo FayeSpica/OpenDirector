@@ -237,6 +237,7 @@ export function openExampleWorkspaceProject(
 }
 
 let routedOpening: Promise<CanvasDocument> | undefined;
+let primedOpening: Promise<CanvasDocument> | undefined;
 
 export function workspaceProjectPath(id: string) {
   return `/projects/${encodeURIComponent(id)}`;
@@ -259,8 +260,20 @@ export function primeRoutedWorkspace() {
   return routedOpening;
 }
 
+export function primeInitialWorkspace() {
+  if (primedOpening) return primedOpening;
+  primedOpening = initializeWorkspace();
+  void primedOpening.catch(() => {});
+  return primedOpening;
+}
+
 let initialization: Promise<CanvasDocument> | undefined;
 export function initializeWorkspace() {
+  if (primedOpening) {
+    const primed = primedOpening;
+    primedOpening = undefined;
+    return primed;
+  }
   // StrictMode's concurrent mount effects share in-flight work. A later mount
   // must reread the current project, not reinstall the first empty document.
   initialization ??= (async () => {

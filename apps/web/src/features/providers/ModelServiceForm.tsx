@@ -1,4 +1,5 @@
 import { ProviderPicker } from "./ProviderPicker";
+import "./model-settings.css";
 import {
   useEffect,
   useId,

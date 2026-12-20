@@ -10,14 +10,13 @@ import { Background, BackgroundVariant, MiniMap, SelectionMode, ViewportPortal }
 
 import "@xyflow/react/dist/style.css";
 import { resolveComposite, videoOrigins, videoSelection, type CompositeBinding } from "../../media-tools/videoSelection";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { NodeConflictResolution } from "../../../backend/canvasRebase.ts";
 import { checkConflictChoices, getPendingRebase, setPendingRebase, subscribePendingRebase } from "./canvasConflictStore.ts";
 import { NodeConflictOverlay } from "./NodeConflictOverlay.tsx";
 import { resolveCanvasLink as resolveChatCanvasLink, type AssistantModelSelection } from "../../../backend/chat.ts";
 import { settleChatDraft } from "../../../backend/chatDrafts.ts";
 import { createNode, type CanvasNode } from "../../providers/model.ts";
-import { NodeVersionHistory } from "../NodeVersionHistory";
 import { videoDraftSize } from "../videoDraftSize";
 
 import openDirectorLogoAnimation from "../../../assets/open_director_logo_anim.gif";
@@ -36,7 +35,6 @@ import { timelinePublication } from "../../../backend/timelinePublication";
 import { acknowledgeToolPlacement, cancelToolTask } from "../../../backend/tools.ts";
 import { createWorkspaceProject, listWorkspaceProjects, openWorkspaceProject, saveWorkspaceDocument, workspaceProjection, workspaceProjectPath } from "../../../backend/workspace";
 import { studyImage } from "../../library/assets";
-import { ExampleCanvasDialog } from "./example/ExampleCanvasDialog.tsx";
 import {
   VIDEO_EXAMPLE_ID,
   availableExamples,
@@ -52,7 +50,6 @@ import { CanvasActionsContext } from "../CanvasActionsContext";
 import { CanvasConnectionLine, CanvasConnectionPreview, CanvasInteractionOverlay } from "../CanvasConnections";
 
 import { CanvasCreationMenu, CreationMenuContent } from "../CanvasCreationMenu";
-import { VideoLinkDialog } from "../../media-tools/VideoLinkDialog";
 import { CanvasFlowSurface } from "../CanvasFlowSurface";
 
 import { CanvasIcon } from "../CanvasIcon";
@@ -72,18 +69,12 @@ import "../control-theme.css";
 import { CreationAssetList } from "../../library/CreationAssetList.tsx";
 import { CANVAS_CREATION_TOOLS } from "../../media-tools/creationTools";
 import { EditorModal } from "../../media-tools/EditorModal";
-import { GenerationHistoryPanel } from "../GenerationHistoryPanel";
 import { absolutePosition, arrangeNodes } from "../geometry";
 
-import { ImageActionEditor, isImageActionTool } from "../../media-tools/ImageActionEditor";
-import { ImageEditor } from "../../media-tools/ImageEditor";
-import { AssetLibraryDialog } from "../../library/AssetLibraryDialog";
 import "../../library/library.css";
-import { SubjectImportDialog } from "../../library/SubjectImportDialog";
 import { validateNodeActionSource } from "../linkedResults";
 
 import { LocalImageTools } from "../../media-tools/LocalImageTools";
-import { LocalMediaEditor } from "../../media-tools/LocalMediaEditor";
 import { canAddReference, MAX_ZOOM, MIN_ZOOM } from "../../providers/model";
 import { gridSplitImage } from "../nodeActionWorkflow";
 import { NodeComposer } from "../NodeComposer";
@@ -93,7 +84,6 @@ import { pinnedPrecheckNodes, presetReferenceSources } from "../workspaceInterac
 
 import { NodeInfoButton } from "../NodeInfoButton";
 import { NodeSelectionToolbar } from "../NodeSelectionToolbar";
-import { PipelineDrawer } from "../PipelineDrawer";
 import { TextNodeWindow } from "../TextNodeWindow";
 import { SelectionBarAnchor } from "../SelectionBarAnchor";
 import { NodeTaskPanel } from "../NodeTaskPanel";
@@ -115,9 +105,7 @@ import { WelcomeScreen } from "../WelcomeScreen";
 import { firstRunCapabilities, hasFirstCanvasModel } from "../../providers/firstRunModels";
 import { newNodeGenerationSettings } from "../../providers/modelResolution";
 import { UpdateIndicator } from "../DesktopUpdates";
-import { SettingsDialog } from "../SettingsDialog";
 import { alignNodes, type Alignment } from "../snapping";
-import { StackEditor } from "../../media-tools/StackEditor";
 import { subjectImportSelection, subjectTargetIdentity } from "../../library/subjectLibraryImport.ts";
 
 import { TextNodeComposer } from "../TextNodeComposer";
@@ -125,7 +113,7 @@ import "../themes.css";
 import { CharacterWorkshopEditor } from "../CharacterWorkshopEditor";
 import { TimelineEditor } from "../../timeline/TimelineEditor";
 import { TimelineOutputShortcut, useTimelineOutput } from "../../timeline/TimelineOutput";
-import { CANVAS_TOOLS, createCanvasToolTask, initialToolParameters, transcriptionSelection } from "../../media-tools/toolCatalog";
+import { CANVAS_TOOLS, createCanvasToolTask, initialToolParameters, isImageActionTool, transcriptionSelection, type CanvasToolId } from "../../media-tools/toolCatalog";
 import { imagePresetsFromFields } from "../../assistant/promptSkill.ts";
 
 import { translateToolText } from "../../media-tools/toolText.ts";
@@ -142,6 +130,20 @@ import "../../../desktop-chrome.css";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 import { DirectorStage, IconButton, helpShortcuts, nodeKindKeys, nodeTypes, edgeTypes, referenceSideKeys, incomingNodes } from "./workspaceChrome.tsx";
 import { AssetMedia } from "../../library/useAssetMedia.tsx";
+
+const ImageEditor = lazy(() => import("../../media-tools/ImageEditor").then((m) => ({ default: m.ImageEditor })));
+const LocalMediaEditor = lazy(() => import("../../media-tools/LocalMediaEditor").then((m) => ({ default: m.LocalMediaEditor })));
+const StackEditor = lazy(() => import("../../media-tools/StackEditor").then((m) => ({ default: m.StackEditor })));
+const ImageActionEditor = lazy(() => import("../../media-tools/ImageActionEditor").then((m) => ({ default: m.ImageActionEditor })));
+const AssetLibraryDialog = lazy(() => import("../../library/AssetLibraryDialog").then((m) => ({ default: m.AssetLibraryDialog })));
+const SettingsDialog = lazy(() => import("../SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const ExampleCanvasDialog = lazy(() => import("./example/ExampleCanvasDialog.tsx").then((m) => ({ default: m.ExampleCanvasDialog })));
+const PipelineDrawer = lazy(() => import("../PipelineDrawer").then((m) => ({ default: m.PipelineDrawer })));
+const SubjectImportDialog = lazy(() => import("../../library/SubjectImportDialog").then((m) => ({ default: m.SubjectImportDialog })));
+const VideoLinkDialog = lazy(() => import("../../media-tools/VideoLinkDialog").then((m) => ({ default: m.VideoLinkDialog })));
+const NodeVersionHistory = lazy(() => import("../NodeVersionHistory").then((m) => ({ default: m.NodeVersionHistory })));
+const GenerationHistoryPanel = lazy(() => import("../GenerationHistoryPanel").then((m) => ({ default: m.GenerationHistoryPanel })));
+
 
 
 export function WorkspaceView({ rt, editingState, editSession }: {
@@ -1658,8 +1660,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       )}
 
       {versionHistory?.projectId === doc.id && (
-        <NodeVersionHistory
-          key={`${doc.id}:${versionHistory.itemId}`}
+        <Suspense fallback={null}>
+          <NodeVersionHistory
+            key={`${doc.id}:${versionHistory.itemId}`}
           projectId={doc.id}
           itemId={versionHistory.itemId}
           kind={doc.nodes.find((node) => node.id === versionHistory.itemId)?.data.kind}
@@ -1703,6 +1706,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             );
           }}
         />
+        </Suspense>
       )}
       <div className="cw-canvas-tools">
         <CanvasToolRail
@@ -2151,18 +2155,20 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       {pipelineDrawerOpen && activePipeline && (() => {
         const groupId = activePipeline.scope.kind === "group" ? activePipeline.scope.groupId : undefined;
         return (
-          <PipelineDrawer
-            execution={activePipeline}
-            titleForItem={(itemId) => doc.nodes.find((node) => node.id === itemId)?.data.title ?? itemId.slice(0, 8)}
-            busy={Boolean(pipelineControlBusy)}
-            onControl={(action) => void controlPipeline(activePipeline.executionId, action)}
-            onForceRerun={groupId ? () => runWorkflow(groupId, "force_all") : undefined}
-            onFocusNode={(itemId) => {
-              setSelected([itemId]);
-              focusSelection([itemId]);
-            }}
-            onClose={() => setPipelineDrawerOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <PipelineDrawer
+              execution={activePipeline}
+              titleForItem={(itemId) => doc.nodes.find((node) => node.id === itemId)?.data.title ?? itemId.slice(0, 8)}
+              busy={Boolean(pipelineControlBusy)}
+              onControl={(action) => void controlPipeline(activePipeline.executionId, action)}
+              onForceRerun={groupId ? () => runWorkflow(groupId, "force_all") : undefined}
+              onFocusNode={(itemId) => {
+                setSelected([itemId]);
+                focusSelection([itemId]);
+              }}
+              onClose={() => setPipelineDrawerOpen(false)}
+            />
+          </Suspense>
         );
       })()}
       {activeAction && actionNode && (
@@ -2215,8 +2221,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             }
           >
             {isImageActionTool(activeAction.tool) ? (
-              <ImageActionEditor
-                modelSetup={actionSetup}
+              <Suspense fallback={null}>
+                <ImageActionEditor
+                  modelSetup={actionSetup}
                 modelSetupFor={modelSetupFor}
                 key={activeAction.token}
                 node={actionNode}
@@ -2277,6 +2284,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 }
                 onClose={closeAction}
               />
+              </Suspense>
             ) : actionNode.type === "video" && activeAction.tool !== "audio-transcribe" ? (
               <VideoActionEditor
                 key={activeAction.token}
@@ -2895,8 +2903,9 @@ export function WorkspaceView({ rt, editingState, editSession }: {
             </>
           )}
           {panel === "history" && (
-            <GenerationHistoryPanel
-              key={doc.id}
+            <Suspense fallback={null}>
+              <GenerationHistoryPanel
+                key={doc.id}
               jobs={jobs}
               authoritative={true}
               readOnly={readOnly}
@@ -3065,6 +3074,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 })().catch((error) => notify(errorMessage(error)));
               }}
             />
+            </Suspense>
           )}
         </aside>
       )}
@@ -3183,10 +3193,12 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       )}
 
       {linkImportPoint && (
-        <VideoLinkDialog
-          onClose={() => setLinkImportPoint(null)}
-          onSubmit={(url, signal) => importUrl(url, linkImportPoint, signal)}
-        />
+        <Suspense fallback={null}>
+          <VideoLinkDialog
+            onClose={() => setLinkImportPoint(null)}
+            onSubmit={(url, signal) => importUrl(url, linkImportPoint, signal)}
+          />
+        </Suspense>
       )}
       <input
         ref={fileInput}
@@ -3455,18 +3467,20 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         />
       )}
       {editing && editorMode === "default" && editing.type === "stack" && (
-        <StackEditor
-          node={editing}
-          nodes={doc.nodes}
-          onApply={(stack) => {
-            return commitEditorData({ stack });
-          }}
-          onClose={closeEditor}
-          onSelectNode={(id) => {
-            const node = doc.nodes.find((node) => node.id === id);
-            if (node) selectAndFocus(node);
-          }}
-        />
+        <Suspense fallback={null}>
+          <StackEditor
+            node={editing}
+            nodes={doc.nodes}
+            onApply={(stack) => {
+              return commitEditorData({ stack });
+            }}
+            onClose={closeEditor}
+            onSelectNode={(id) => {
+              const node = doc.nodes.find((node) => node.id === id);
+              if (node) selectAndFocus(node);
+            }}
+          />
+        </Suspense>
       )}
       {editing && editorMode === "default" && editing.type === "tool" && (
         <ToolEditor
@@ -3566,28 +3580,30 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       {editing &&
         editing.type === "image" &&
         ["default", "layers"].includes(editorMode) && (
-          <ImageEditor
-            node={editing}
-            initialTab={editorMode === "layers" ? "layers" : "crop"}
-            initialLayers={editing.data.layers}
-            embedSourcesOnApply={false}
-            onClose={closeEditor}
-            onApply={(src, layers, crop) =>
-              commitEditorData({
-                src,
-                mimeType: "image/png",
-                assetState: "ready",
-                layers,
-                imageCrop: crop,
-                media: crop
-                  ? { width: crop.width, height: crop.height }
-                  : layers
-                    ? { width: layers.width, height: layers.height }
-                    : undefined,
-                taskDraft: undefined,
-              })
-            }
-          />
+          <Suspense fallback={null}>
+            <ImageEditor
+              node={editing}
+              initialTab={editorMode === "layers" ? "layers" : "crop"}
+              initialLayers={editing.data.layers}
+              embedSourcesOnApply={false}
+              onClose={closeEditor}
+              onApply={(src, layers, crop) =>
+                commitEditorData({
+                  src,
+                  mimeType: "image/png",
+                  assetState: "ready",
+                  layers,
+                  imageCrop: crop,
+                  media: crop
+                    ? { width: crop.width, height: crop.height }
+                    : layers
+                      ? { width: layers.width, height: layers.height }
+                      : undefined,
+                  taskDraft: undefined,
+                })
+              }
+            />
+          </Suspense>
         )}
       {editing &&
         editing.type === "image" &&
@@ -3646,12 +3662,14 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       {editing &&
         ["video", "audio"].includes(editing.type) &&
         ["trim", "frame", "extract-audio", "crop"].includes(editorMode) && (
-          <LocalMediaEditor
-            node={editing}
-            mode={editorMode as "trim" | "frame" | "extract-audio" | "crop"}
-            onApply={(output, task) => editorOutputs([output], task)}
-            onClose={closeEditor}
-          />
+          <Suspense fallback={null}>
+            <LocalMediaEditor
+              node={editing}
+              mode={editorMode as "trim" | "frame" | "extract-audio" | "crop"}
+              onApply={(output, task) => editorOutputs([output], task)}
+              onClose={closeEditor}
+            />
+          </Suspense>
         )}
       {firstRunArriving && (
         <div className="cw-first-run-arrival" aria-hidden="true" onAnimationEnd={() => setFirstRunArriving(false)} />
@@ -3702,35 +3720,39 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         }}
       />}
       {settingsOpen && (
-        <SettingsDialog
-          catalog={backendCatalog}
-          theme={theme}
-          initialCategory={settingsCategory}
-          initialModelKind={settingsModelKind}
-          focusVideoLimit={focusVideoLimit}
-          canvasEntry={canvasEntry.current ? {
-            ready: canvasModelReady(),
-            onContinue: () => {
-              if (!canvasModelReady()) return;
-              setSettingsOpen(false);
+        <Suspense fallback={null}>
+          <SettingsDialog
+            catalog={backendCatalog}
+            theme={theme}
+            initialCategory={settingsCategory}
+            initialModelKind={settingsModelKind}
+            focusVideoLimit={focusVideoLimit}
+            canvasEntry={canvasEntry.current ? {
+              ready: canvasModelReady(),
+              onContinue: () => {
+                if (!canvasModelReady()) return;
+                setSettingsOpen(false);
+                setSettingsModelKind(null);
+                resolveCanvasEntry(true);
+              },
+            } : undefined}
+            onClose={() => {
+              setFocusVideoLimit(false);
+              resolveCanvasEntry(false);
               setSettingsModelKind(null);
-              resolveCanvasEntry(true);
-            },
-          } : undefined}
-          onClose={() => {
-            setFocusVideoLimit(false);
-            resolveCanvasEntry(false);
-            setSettingsModelKind(null);
-            setSettingsOpen(false);
-          }}
-        />
+              setSettingsOpen(false);
+            }}
+          />
+        </Suspense>
       )}
       {exampleEntries && (
-        <ExampleCanvasDialog
-          entries={exampleEntries}
-          onClose={() => setExampleEntries(null)}
-          onImport={(archive) => importCanvasArchive(archive)}
-        />
+        <Suspense fallback={null}>
+          <ExampleCanvasDialog
+            entries={exampleEntries}
+            onClose={() => setExampleEntries(null)}
+            onImport={(archive) => importCanvasArchive(archive)}
+          />
+        </Suspense>
       )}
       {help && (
         <div className="cw-modal-backdrop" onClick={() => setHelp(false)}>
@@ -3770,52 +3792,56 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     <>
       <EditorModeSwitchContext.Provider value={modeSwitch}>{workspace}</EditorModeSwitchContext.Provider>
       {subjectImport && (
-        <SubjectImportDialog
-          projectId={subjectImport.projectId}
-          targetId={subjectImport.nodeId}
-          initialTab={subjectImport.tab}
-          slot={subjectImport.slot}
-          targetIssue={
-            doc.id !== subjectImport.projectId
-              ? t("canvas.workspace.error.projectSwitched")
-              : (subjectImportSelection(doc, [subjectImport.nodeId]).issue ??
-                (() => {
-                  const target = doc.nodes.find(
-                    (node) => node.id === subjectImport.nodeId,
-                  );
-                  return target &&
-                    subjectTargetIdentity(target) !== subjectImport.identity
-                    ? t("canvas.workspace.error.subjectTargetChanged")
-                    : null;
-                })())
-          }
-          busy={subjectLibraryBusy || switching || projectRenaming}
-          onClose={() => setSubjectImport(null)}
-          onConfirm={confirmSubjectImport}
-        />
+        <Suspense fallback={null}>
+          <SubjectImportDialog
+            projectId={subjectImport.projectId}
+            targetId={subjectImport.nodeId}
+            initialTab={subjectImport.tab}
+            slot={subjectImport.slot}
+            targetIssue={
+              doc.id !== subjectImport.projectId
+                ? t("canvas.workspace.error.projectSwitched")
+                : (subjectImportSelection(doc, [subjectImport.nodeId]).issue ??
+                  (() => {
+                    const target = doc.nodes.find(
+                      (node) => node.id === subjectImport.nodeId,
+                    );
+                    return target &&
+                      subjectTargetIdentity(target) !== subjectImport.identity
+                      ? t("canvas.workspace.error.subjectTargetChanged")
+                      : null;
+                  })())
+            }
+            busy={subjectLibraryBusy || switching || projectRenaming}
+            onClose={() => setSubjectImport(null)}
+            onConfirm={confirmSubjectImport}
+          />
+        </Suspense>
       )}
       {libraryOpen && (
-        <AssetLibraryDialog
-          readOnly={readOnly}
-          currentId={doc.id}
-          liveCanvas={liveCanvas}
-          subjectBusy={subjectLibraryBusy || switching || projectRenaming}
-          backupSubjectIssue={
-            single?.type === "subject" &&
-            single.data.subject?.main?.src &&
-            single.data.assetState !== "missing"
-              ? null
-              : t("canvas.workspace.error.selectSingleSubject")
-          }
-          onImportSubjects={(items) => importLibrarySubjects(items)}
-          onBackupSubject={backupLibrarySubject}
-          onClose={() => {
-            setLibraryOpen(false);
-            referenceTarget.current = null;
-          }}
-          onImportCanvas={importCanvasSource}
-          onInsert={insertLibraryItems}
-        />
+        <Suspense fallback={null}>
+          <AssetLibraryDialog
+            readOnly={readOnly}
+            currentId={doc.id}
+            liveCanvas={liveCanvas}
+            subjectBusy={subjectLibraryBusy || switching || projectRenaming}
+            backupSubjectIssue={
+              single?.type === "subject" &&
+              single.data.subject?.main?.src &&
+              single.data.assetState !== "missing"
+                ? null
+                : t("canvas.workspace.error.selectSingleSubject")
+            }
+            onImportSubjects={(items) => importLibrarySubjects(items)}
+            onBackupSubject={backupLibrarySubject}
+            onClose={() => {
+              setLibraryOpen(false);
+              referenceTarget.current = null;
+            }}
+            onImportCanvas={importCanvasSource}
+            onInsert={insertLibraryItems}
+          />
+        </Suspense>
       )}
       {pendingRebase && pendingRebase.projectId === doc.id && (
         <NodeConflictOverlay
