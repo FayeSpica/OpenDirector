@@ -23,9 +23,11 @@ window.__ModuleLoader__.load({
       upgradeDesktop: ['升级并重启', 'Update and restart'],
       desktopDownload: ['正在下载桌面版…', 'Downloading OpenDirector Desktop…'],
       desktopVerifyProgress: ['正在校验安装包…', 'Verifying installer…'],
+      windowsUpgrade: ['升级（需手动退出）', 'Update (manual quit required)'],
+      unhealthy: ['进程运行中 · 服务无响应', 'Running · Not responding'],
       windowsQuit: [
-        '正在等待桌面版退出。旧版请在 OpenDirector 中按 Ctrl+Q 退出。',
-        'Waiting for Desktop to quit. On older versions, press Ctrl+Q in OpenDirector.',
+        '请在桌面版按 Ctrl+Q 退出，随后将自动安装并重启。',
+        'Press Ctrl+Q in Desktop to continue. Installation and restart will follow.',
       ],
       windowsUnconfirmed: [
         '无法确认 Windows 升级结果，请检查桌面版安装和运行状态。',
@@ -590,7 +592,13 @@ window.__ModuleLoader__.load({
                   { className: 'odc-menu', role: 'menu', 'aria-label': t('services'), onKeyDown: navigate },
                   ['desktop', 'local', 'remote'].map((k) => {
                     if (k === 'local') {
-                      const label = !data.installed ? 'uninstalled' : data.running ? 'running' : 'stopped'
+                      const label = !data.installed
+                        ? 'uninstalled'
+                        : data.running?.unhealthy
+                          ? 'unhealthy'
+                          : data.running
+                            ? 'running'
+                            : 'stopped'
                       const version = data.local?.version || (current?.kind === 'local' && current.version)
                       return item(k, [version && 'v' + version, t(label)].filter(Boolean).join(' · '))
                     }
@@ -804,7 +812,7 @@ window.__ModuleLoader__.load({
           else if (kind === 'local') {
             if (!data.installed) state = 'uninstalled'
             else if (!powered) state = 'stopped'
-            else state = online ? 'running' : 'detached'
+            else state = data.running?.unhealthy ? 'unhealthy' : online ? 'running' : 'detached'
           } else if (online) state = 'linked'
           else if (kind === 'desktop')
             state = locked ? '' : data.desktop ? 'found' : data.desktopState || 'missing'
@@ -821,6 +829,7 @@ window.__ModuleLoader__.load({
                     progress: phase === 'desktopDownload' ? (busy || data).downloadProgress : undefined,
                   }),
                 )
+          else if (hasPower && data.running?.unhealthy) action = button('refresh', () => request('refresh'))
           else if (hasPower && !powered) action = null
           else if (hasPower && !online) action = button('connect', () => request(kind, 'local'), true)
           else if (online)
@@ -1013,7 +1022,7 @@ window.__ModuleLoader__.load({
                                       locale: t('lang'),
                                     }),
                                 },
-                                t('upgradeDesktop'),
+                                t(data.desktopManualQuit ? 'windowsUpgrade' : 'upgradeDesktop'),
                               ),
                             kind === 'desktop' &&
                               !data.desktopCanUpgrade &&

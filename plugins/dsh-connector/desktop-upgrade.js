@@ -249,8 +249,8 @@ export async function upgradeDesktop(input, current, progress) {
       throw Error('changed')
     }
     progress('desktopRestart')
-    keep = true
     await swapBundles(app, staged)
+    keep = true
     quit = false
     try {
       await open()

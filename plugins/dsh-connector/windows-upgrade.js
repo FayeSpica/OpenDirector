@@ -51,6 +51,16 @@ async function owner(target) {
   return JSON.parse(result)
 }
 
+export async function canUpgradeWindows(target, inspect = owner) {
+  if (!target?.installer) return false
+  try {
+    const app = await inspect(target)
+    return Boolean(app?.pid && app.exe)
+  } catch {
+    return false
+  }
+}
+
 async function running() {
   return (
     (await system("if (Get-Process -Name OpenDirector -ErrorAction SilentlyContinue) { 'running' }")) ===
@@ -58,8 +68,8 @@ async function running() {
   )
 }
 
-async function launch(exe, args = []) {
-  const child = spawn(exe, args, { detached: true, stdio: 'ignore', cwd: win32.dirname(exe) })
+async function launch(exe) {
+  const child = spawn(exe, [], { detached: true, stdio: 'ignore', cwd: win32.dirname(exe) })
   await new Promise((resolve, reject) => child.once('spawn', resolve).once('error', reject))
   child.unref()
 }
@@ -106,7 +116,6 @@ export async function upgradeWindows(
     if (live.pid !== original.pid || live.started !== original.started || live.exe !== original.exe)
       throw Error('changed')
     progress('windowsQuit')
-    await ops.launch(live.exe, ['--opendirector-update-quit=' + live.pid])
     for (let i = 0; i < 120; i++) {
       await ops.delay(500)
       if (!(await ops.running())) break

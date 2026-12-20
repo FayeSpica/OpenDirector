@@ -507,12 +507,16 @@ test('Windows upgrade checks process identity, respects quit cancellation and ve
     const installs = []
     const ops = {
       owner: async () => ({ exe, pid: 10, started: mode === 'changed' ? ++count : 1 }),
-      delay: async () => {},
+      delay: async () => {
+        if (!installs.length && mode !== 'cancel') running = false
+      },
       running: async () => running,
       launch: async (path, args) => {
         assert.equal(path, exe)
-        if (args) assert.deepEqual(args, ['--opendirector-update-quit=10'])
-        running = !args || mode === 'cancel'
+        assert.equal(args, undefined)
+        assert.equal(running, false)
+        assert.ok(installs.length)
+        running = true
       },
       install: async (file, path) => {
         assert.equal(path, exe)
@@ -637,4 +641,54 @@ test('Windows setup creates missing parents and retries only into an empty direc
   await writeFile(join(dir, 'existing'), 'keep')
   await assert.rejects(prepareInstallDirectory(dir), /changed/)
   assert.equal(await readFile(join(dir, 'existing'), 'utf8'), 'keep')
+})
+
+test('uv network configuration survives without leaking unrelated credentials or overriding package sources', async () => {
+  const { uvEnvironment } = await import('./updates.js')
+  const network = {
+    HTTPS_PROXY: 'https://proxy',
+    http_proxy: 'http://proxy',
+    ALL_PROXY: 'socks5://proxy',
+    no_proxy: 'localhost',
+    SSL_CERT_FILE: '/private/ca',
+    REQUESTS_CA_BUNDLE: '/private/bundle',
+    UV_NATIVE_TLS: 'true',
+  }
+  const result = uvEnvironment('/bin', '/home/user', {
+    ...network,
+    UV_INDEX_URL: 'https://wrong',
+    TOKEN: 'private',
+    PATH: '/other',
+  })
+  assert.deepEqual(result, { ...network, PATH: '/bin', HOME: '/home/user' })
+})
+
+test('Windows requires registered running ownership for the restart action', async () => {
+  const { canUpgradeWindows } = await import('./windows-upgrade.js')
+  const target = { installer: 'release' }
+  assert.equal(await canUpgradeWindows(target, async () => ({ pid: 1, exe: 'OpenDirector.exe' })), true)
+  assert.equal(
+    await canUpgradeWindows(target, async () => {
+      throw Error('registration')
+    }),
+    false,
+  )
+  assert.equal(await canUpgradeWindows(undefined, async () => assert.fail()), false)
+})
+
+test('unhealthy local services remain stoppable only with verified ownership', async () => {
+  const { localPower } = await import('./runtime.js')
+  const record = { url: 'http://127.0.0.1:18000', pid: 42 }
+  assert.deepEqual(await localPower(record, null, async (value) => assert.equal(value, record)), {
+    ...record,
+    unhealthy: true,
+  })
+  assert.equal(
+    await localPower(record, null, async () => {
+      throw Error('foreign')
+    }),
+    null,
+  )
+  assert.equal(await localPower(undefined, null, async () => assert.fail()), null)
+  assert.deepEqual(await localPower(record, record, async () => assert.fail()), record)
 })

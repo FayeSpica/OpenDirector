@@ -1,3 +1,4 @@
+import { canUpgradeWindows } from './windows-upgrade.js'
 import { upgradeDesktop, desktopState, ensureDesktop } from './desktop-upgrade.js'
 import {
   desktopInstaller,
@@ -8,6 +9,7 @@ import {
   installedVersion,
   localChecker,
   resolveWheel,
+  uvEnvironment,
 } from './updates.js'
 import { projectLinks } from './projects.js'
 import {
@@ -167,13 +169,20 @@ export async function status() {
   const desktop = discover()
   const target = boundTarget(saved, desktop)
   const detected = probe(desktop, true)
-  const local = probe(target?.kind === 'local' ? target : localRecord())
-  const [connected, available, running] = await Promise.all([
+  const record = target?.kind === 'local' ? target : localRecord()
+  const local = probe(record)
+  const [connected, available, healthy] = await Promise.all([
     target?.kind === 'local' ? local : target && target === desktop ? detected : probe(target),
     detected,
     local,
   ])
-  const desktopStatus = available ? 'found' : await desktopState()
+  const [desktopStatus, running, desktopCanUpgrade] = await Promise.all([
+    available ? 'found' : desktopState(),
+    localPower(record, healthy),
+    process.platform === 'win32'
+      ? !active && canUpgradeWindows(available)
+      : Boolean(available?.installer && existsSync('/Applications/OpenDirector.app')),
+  ])
   if (before !== revision) return status()
   const installed = existsSync(binary())
   return {
@@ -187,12 +196,11 @@ export async function status() {
     desktopUpdate: available?.update,
     desktopInstaller: available?.installer,
     desktopMirror: available?.installer && installerSources(available.update, available.platform, 'zh-CN')[0],
-    desktopCanUpgrade: Boolean(
-      available?.installer && (process.platform === 'win32' || existsSync('/Applications/OpenDirector.app')),
-    ),
+    desktopCanUpgrade,
+    desktopManualQuit: desktopCanUpgrade && process.platform === 'win32',
     installed,
     local: installed && !active ? localUpdates(installedVersion(runtimeRoot())) : undefined,
-    running: running && { url: running.url, pid: running.pid },
+    running,
     phase,
     downloadProgress: active === 'desktop' && phase === 'desktopDownload' ? downloadProgress : undefined,
     active,
@@ -266,7 +274,10 @@ async function launchLocal(port) {
 
 async function startLocal() {
   const previous = localRecord()
-  if (previous && (await probe(previous))) return previous
+  if (previous) {
+    if (await probe(previous)) return previous
+    if (await localPower(previous, null)) throw Error('offline')
+  }
   phase = 'starting'
   try {
     const port = await freePort()
@@ -281,10 +292,19 @@ async function startLocal() {
   }
   throw Error('startFailed')
 }
-async function stopLocal(expected) {
-  const record = localRecord()
-  if (!record || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
-  const { pid, port } = record
+export async function localPower(record, healthy, verify = verifyLocalProcess) {
+  if (!record) return null
+  const { url, pid } = record
+  if (healthy) return { url, pid }
+  try {
+    await verify(record)
+    return { url, pid, unhealthy: true }
+  } catch {
+    return null
+  }
+}
+
+async function verifyLocalProcess({ pid, port }) {
   const inspect = async (id, format) =>
     (await run('/bin/ps', ['-ww', '-p', String(id), '-o', format], { timeout: 2500 })).stdout.trim()
   const server = await inspect(pid, 'ppid=,command=')
@@ -304,6 +324,13 @@ async function stopLocal(expected) {
   )
   if (!stdout.split('\n').includes('n127.0.0.1:' + port) || (await inspect(pid, 'ppid=,command=')) !== server)
     throw Error('stopFailed')
+}
+
+async function stopLocal(expected) {
+  const record = localRecord()
+  if (!record || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
+  await verifyLocalProcess(record)
+  const { pid } = record
   process.kill(pid, 'SIGTERM')
   for (let n = 0; n < 80; n++) {
     await delay(150)
@@ -318,7 +345,7 @@ async function stopLocal(expected) {
 }
 
 async function prepareRuntime(dir, version) {
-  const options = { cwd: dir, env: { HOME: home, PATH: env.PATH } }
+  const options = { cwd: dir, env: uvEnvironment(env.PATH, home) }
   phase = 'preparing'
   mkdirSync(root, { recursive: true, mode: 0o700 })
   for (const tool of ['uv', 'ffmpeg', 'ffprobe']) {

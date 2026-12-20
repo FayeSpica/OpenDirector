@@ -44,9 +44,9 @@ The connector matches the host OS and architecture to the desktop update offer. 
 
 连接器核对本机系统、架构和桌面版提供的更新信息。Apple 芯片的 Mac 使用 DMG，Windows x64 使用 EXE。下载来源跟随点击时的 DSH 界面语言。中文优先使用项目的 AtomGit 镜像，传输失败时回退到 GitHub。英文使用 GitHub。校验值不符时终止升级。版本检查和发布说明仍使用 GitHub。
 
-On Windows x64, **Update and restart** requires a registered per-user OpenDirector installation. DSH verifies the running app, requests a normal exit, runs the installer silently in the existing location, then checks the restarted version and workspace. If an older version stays open, press Ctrl+Q in OpenDirector. If installation fails and the app is no longer running, DSH attempts to download and reinstall the previous version.
+On Windows x64, **Update (manual quit required)** requires a registered per-user OpenDirector installation. Once the download is verified, press Ctrl+Q in Desktop when prompted. Closing the window only hides it. DSH waits for exit before installing in the existing location, then checks the restarted version and workspace. Unregistered installations get a download link. If installation fails and the app is no longer running, DSH attempts to download and reinstall the previous version.
 
-Windows x64 上的「升级并重启」适用于已登记的当前用户安装。DSH 会核对进程，请求桌面版正常退出，在原目录静默安装，并核对重启后的版本和工作区。如果旧版仍在运行，请在 OpenDirector 中按 Ctrl+Q 退出。若安装失败且应用已退出，DSH 会尝试下载并重新安装原版本。
+Windows x64 上的「升级（需手动退出）」适用于已登记的当前用户安装。下载校验后，请按提示在桌面版按 Ctrl+Q 退出。关闭窗口只会隐藏应用。DSH 确认退出后在原目录安装，并核对重启后的版本和工作区。未登记的安装仅提供下载链接。若安装失败且应用已退出，DSH 会尝试下载并重新安装原版本。
 
 On Apple Silicon, select **Update and restart** for a running `/Applications/OpenDirector.app`. DSH downloads the official DMG and SHA-256 file, verifies the image, bundle identity, version and ad-hoc signature, then requests a normal quit. Respond to any macOS or running-job prompts. The Applications folder must be writable. DSH swaps the app bundles and checks the version in the same workspace. If the new app exits before verification, DSH attempts to restore and reopen the old app. If it may still be running, DSH retains the backup under `/Applications/.opendirector-update-*` without forcing a quit. Other configurations keep the installer link.
 
@@ -60,3 +60,8 @@ For the local service, choose **Upgrade now** and confirm the version. DSH prepa
 Python launchers store absolute paths. Keep each environment in place and switch the active pointer. On macOS, swap the two bundles atomically and retain the old bundle until verification. On Windows, keep the unquoted NSIS `/D=` argument last, even for paths with spaces.
 
 Python 启动器包含绝对路径，请保留各环境的目录，只切换当前环境的指向。macOS 使用原子交换替换应用，验证完成前保留旧应用。Windows 安装路径即使含空格，也要将 NSIS 的 `/D=` 参数放在最后且不加引号。
+
+
+If the local service stops responding, DSH keeps the power switch available after verifying the process and listener. Check again or turn it off explicitly. Local installation and update checks inherit proxy and CA settings.
+
+本地服务无响应时，DSH 核实进程和监听端口后会保留开关。可以重新检测或手动关闭。本地安装和更新检查会沿用代理及证书设置。

@@ -34,6 +34,19 @@ export function installedVersion(root) {
   } catch {}
 }
 
+export function uvEnvironment(path, home, source = process.env) {
+  const env = { PATH: path, HOME: home }
+  for (const [key, value] of Object.entries(source)) {
+    if (
+      /^(https?_proxy|all_proxy|no_proxy|ssl_cert_file|ssl_cert_dir|requests_ca_bundle|curl_ca_bundle|uv_native_tls|uv_system_certs)$/i.test(
+        key,
+      )
+    )
+      env[key] = value
+  }
+  return env
+}
+
 export function resolveWheel(root, path) {
   return new Promise((resolve, reject) => {
     const child = execFile(
@@ -56,7 +69,7 @@ export function resolveWheel(root, path) {
         '--python',
         join(root, 'runtime/bin/python'),
       ],
-      { cwd: root, env: { PATH: path, HOME: process.env.HOME }, timeout: 15000, maxBuffer: 65536 },
+      { cwd: root, env: uvEnvironment(path, process.env.HOME), timeout: 15000, maxBuffer: 65536 },
       (error, stdout) => {
         const version = /^opendirector==([^\s]+)$/.exec(stdout.trim())?.[1]
         if (error || !version || !stable.test(version)) reject(Error('unavailable'))
