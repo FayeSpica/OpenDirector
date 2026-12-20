@@ -47,6 +47,25 @@ async def empty_skills(*args):
 
 
 @contextmanager
+def queue_client(tmp_path, monkeypatch, stream, name):
+    monkeypatch.setattr(agent.AgentRuntimes, 'stream', stream)
+    monkeypatch.setattr(agent, 'runtime_available', lambda _: True)
+    monkeypatch.setattr(agent, 'skills', empty_skills)
+    from opendirector.infrastructure.model_configs import ModelConfigs
+    config = {'id': str(uuid4()), 'modelId': 'test-model', 'kind': 'agent', 'url': 'http://models.test/v1',
+              'connectionType': 'api', 'protocol': 'openai', 'authMode': 'none', 'apiKey': ''}
+    monkeypatch.setattr(ModelConfigs, 'resolve', lambda *args, **kwargs: dict(config))
+    with TestClient(create_app(LocalProjects(tmp_path)), headers={
+        'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': str(uuid4())}) as client:
+        pid = str(uuid4())
+        root = f'/api/creation/projects/{pid}'
+        assert client.post(root + '/commands', json={'type': 'project.create', 'projectId': pid,
+            'commandId': str(uuid4()), 'payload': {'name': name}}).status_code == 200
+        assert client.post(root + '/open').status_code == 200
+        yield client, root + '/assistant'
+
+
+@contextmanager
 def make_assistant_case(tmp_path, monkeypatch):
     """A project whose first turn blocks until the test lets it finish."""
     contexts = []
@@ -60,22 +79,9 @@ def make_assistant_case(tmp_path, monkeypatch):
         await asyncio.to_thread(gate['release'].wait, 10)
         yield {'type': 'delta', 'text': '｜完'}
 
-    monkeypatch.setattr(agent.AgentRuntimes, 'stream', stream)
-    monkeypatch.setattr(agent, 'runtime_available', lambda _: True)
-    monkeypatch.setattr(agent, 'skills', empty_skills)
-    from opendirector.infrastructure.model_configs import ModelConfigs
-    config = {'id': str(uuid4()), 'modelId': 'test-model', 'kind': 'agent', 'url': 'http://models.test/v1',
-              'connectionType': 'api', 'protocol': 'openai', 'authMode': 'none', 'apiKey': ''}
-    monkeypatch.setattr(ModelConfigs, 'resolve', lambda *args, **kwargs: dict(config))
-    with TestClient(create_app(LocalProjects(tmp_path)), headers={
-        'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': str(uuid4())}) as client:
-        pid = str(uuid4())
-        root = f'/api/creation/projects/{pid}'
-        assert client.post(root + '/commands', json={'type': 'project.create', 'projectId': pid,
-            'commandId': str(uuid4()), 'payload': {'name': '排队'}}).status_code == 200
-        assert client.post(root + '/open').status_code == 200
+    with queue_client(tmp_path, monkeypatch, stream, '排队') as (client, path):
         try:
-            yield client, root + '/assistant', contexts, gate
+            yield client, path, contexts, gate
         finally:
             # A cancelled run is still waiting on this gate in a worker thread;
             # releasing it lets the client shut down without waiting out the wait.
@@ -103,22 +109,9 @@ def gated(tmp_path, monkeypatch):
         assert await asyncio.to_thread(gates[text].wait, 10), text
         yield {'type': 'delta', 'text': '｜完'}
 
-    monkeypatch.setattr(agent.AgentRuntimes, 'stream', stream)
-    monkeypatch.setattr(agent, 'runtime_available', lambda _: True)
-    monkeypatch.setattr(agent, 'skills', empty_skills)
-    from opendirector.infrastructure.model_configs import ModelConfigs
-    config = {'id': str(uuid4()), 'modelId': 'test-model', 'kind': 'agent', 'url': 'http://models.test/v1',
-              'connectionType': 'api', 'protocol': 'openai', 'authMode': 'none', 'apiKey': ''}
-    monkeypatch.setattr(ModelConfigs, 'resolve', lambda *args, **kwargs: dict(config))
-    with TestClient(create_app(LocalProjects(tmp_path)), headers={
-        'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': str(uuid4())}) as client:
-        pid = str(uuid4())
-        root = f'/api/creation/projects/{pid}'
-        assert client.post(root + '/commands', json={'type': 'project.create', 'projectId': pid,
-            'commandId': str(uuid4()), 'payload': {'name': '续读'}}).status_code == 200
-        assert client.post(root + '/open').status_code == 200
+    with queue_client(tmp_path, monkeypatch, stream, '续读') as (client, path):
         try:
-            yield client, root + '/assistant', contexts, gates
+            yield client, path, contexts, gates
         finally:
             for waiting in gates.values():
                 waiting.set()

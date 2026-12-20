@@ -622,13 +622,22 @@ def _require_chrome() -> None:
 
 
 def test_chrome_inspect_visible_clip_under_hidden_ancestor():
-    check_chrome_inspect_visible_clip_under_hidden_ancestor()
-    check_chrome_clip_opacity_uses_overrides_and_inner_css_after_seek()
-    check_chrome_warm_inspect_session_reuse_and_cleanup()
-
-
-def check_chrome_inspect_visible_clip_under_hidden_ancestor():
     _require_chrome()
+    session = MotionInspectSession()
+    try:
+        check_chrome_warm_inspect_session_reuse(session)
+        check_chrome_inspect_visible_clip_under_hidden_ancestor(session)
+        check_chrome_clip_opacity_uses_overrides_and_inner_css_after_seek(session)
+        assert session.boot_count == 1
+        tmp_dir_ref = session._tmp_dir
+    finally:
+        session.close()
+    assert session._chrome is None
+    assert session._tmp_dir is None
+    assert tmp_dir_ref is None or not tmp_dir_ref.exists()
+
+
+def check_chrome_inspect_visible_clip_under_hidden_ancestor(session):
     web = {
         "version": 1,
         "baseWidth": 640,
@@ -651,15 +660,15 @@ def check_chrome_inspect_visible_clip_under_hidden_ancestor():
         ),
         "script": "",
     }
-    result = inspect_web_motion_frames(web=web, width=640, height=360, duration=2, times=[1])
-    assert result["ok"]
+    result = inspect_web_motion_frames(web=web, width=640, height=360, duration=2, times=[1],
+                                      chrome_session=session)
+    assert result["ok"], result
     active, = result["frames"][0]["activeClips"]
     assert (active["id"], active["status"]) == ("visible", "ok")
     assert result["legibility"]["minStageFontPx"] == pytest.approx(32, abs=0.5)
 
 
-def check_chrome_clip_opacity_uses_overrides_and_inner_css_after_seek():
-    _require_chrome()
+def check_chrome_clip_opacity_uses_overrides_and_inner_css_after_seek(session):
     from opendirector.application.motion.motion_web_edit import execute_motion_edit
 
     web = {
@@ -669,32 +678,28 @@ def check_chrome_clip_opacity_uses_overrides_and_inner_css_after_seek():
                '.inner { width:100%;height:100%;background:#ffffff;opacity:0.2; }',
         "script": "",
     }
-    session = MotionInspectSession()
-    try:
-        for css_opacity in ("0.1", "0.8"):
-            web["css"] = web["css"].replace("opacity:0.1", f"opacity:{css_opacity}")
-            result = inspect_web_motion_frames(web=web, width=320, height=180, duration=1.0,
-                                              clip_id="panel", targets=[".inner"], times=[0.3, 0.7],
-                                              chrome_session=session)
-            assert result["ok"], result
-            for frame in result["frames"]:
-                assert frame["clip"]["opacity"] == 1.0
-                assert frame["targets"][0]["opacity"] == pytest.approx(0.2)
-        receipt, updated, _, _, _ = execute_motion_edit(
-            "patch_clips", {"patches": [{"id": "panel", "opacity": 0.4}]},
-            working_web=web, working_duration=1.0, selected_ids=[], connected_texts=[],
-            connected_images=[], connected_videos=[], audio_titles=[],
-        )
-        assert receipt["ok"], receipt
-        result = inspect_web_motion_frames(web=updated, width=320, height=180, duration=1.0,
+    for css_opacity in ("0.1", "0.8"):
+        web["css"] = web["css"].replace("opacity:0.1", f"opacity:{css_opacity}")
+        result = inspect_web_motion_frames(web=web, width=320, height=180, duration=1.0,
                                           clip_id="panel", targets=[".inner"], times=[0.3, 0.7],
                                           chrome_session=session)
         assert result["ok"], result
         for frame in result["frames"]:
-            assert frame["clip"]["opacity"] == pytest.approx(0.4)
-            assert frame["targets"][0]["opacity"] == pytest.approx(0.08)
-    finally:
-        session.close()
+            assert frame["clip"]["opacity"] == 1.0
+            assert frame["targets"][0]["opacity"] == pytest.approx(0.2)
+    receipt, updated, _, _, _ = execute_motion_edit(
+        "patch_clips", {"patches": [{"id": "panel", "opacity": 0.4}]},
+        working_web=web, working_duration=1.0, selected_ids=[], connected_texts=[],
+        connected_images=[], connected_videos=[], audio_titles=[],
+    )
+    assert receipt["ok"], receipt
+    result = inspect_web_motion_frames(web=updated, width=320, height=180, duration=1.0,
+                                      clip_id="panel", targets=[".inner"], times=[0.3, 0.7],
+                                      chrome_session=session)
+    assert result["ok"], result
+    for frame in result["frames"]:
+        assert frame["clip"]["opacity"] == pytest.approx(0.4)
+        assert frame["targets"][0]["opacity"] == pytest.approx(0.08)
 
 
 def test_chrome_range_burst_moving_vs_static_and_canvas_guard():
@@ -961,9 +966,7 @@ def check_chrome_mobile_360px_legibility_16x9_and_9x16():
     assert res_9["legibility"]["minStageFontPx"] == pytest.approx(40.0, abs=1.0)
 
 
-def check_chrome_warm_inspect_session_reuse_and_cleanup():
-    _require_chrome()
-
+def check_chrome_warm_inspect_session_reuse(session):
     web_v1 = {
         "baseWidth": 640,
         "baseHeight": 360,
@@ -975,40 +978,30 @@ def check_chrome_warm_inspect_session_reuse_and_cleanup():
         **web_v1,
         "html": '<div data-clip-id="hero" data-track="text" data-start="0" data-end="3" data-enter="none" style="position:absolute;left:180px;top:120px;font-size:48px;color:#38bdf8;">V2</div>',
     }
-    session = MotionInspectSession()
-    try:
-        r1 = inspect_web_motion_frames(
-            web=web_v1, width=640, height=360, fps=30, duration=3.0, mode="overview", chrome_session=session
-        )
-        assert r1["ok"] is True
-        assert session.boot_count == 1
-        assert session.reuse_count == 0
-        assert session.nav_count == 1
+    r1 = inspect_web_motion_frames(
+        web=web_v1, width=640, height=360, fps=30, duration=3.0, mode="overview", chrome_session=session
+    )
+    assert r1["ok"] is True, r1
+    assert session.boot_count == 1
+    assert session.reuse_count == 0
+    assert session.nav_count == 1
 
-        r2 = inspect_web_motion_frames(
-            web=web_v1, width=640, height=360, fps=30, duration=3.0, mode="range", count=4, chrome_session=session
-        )
-        assert r2["ok"] is True and len(r2["frames"]) == 4
-        assert session.boot_count == 1
-        assert session.reuse_count == 1
-        assert session.nav_count == 1
+    r2 = inspect_web_motion_frames(
+        web=web_v1, width=640, height=360, fps=30, duration=3.0, mode="range", count=4, chrome_session=session
+    )
+    assert r2["ok"] is True and len(r2["frames"]) == 4
+    assert session.boot_count == 1
+    assert session.reuse_count == 1
+    assert session.nav_count == 1
 
-        r3 = inspect_web_motion_frames(
-            web=web_v2, width=640, height=360, fps=30, duration=3.0, mode="overview", chrome_session=session
-        )
-        assert r3["ok"] is True
-        assert session.boot_count == 1
-        assert session.reuse_count == 2
-        assert session.nav_count == 2
-        assert r3["frames"][0]["activeClips"][0]["box"]["x"] > r1["frames"][0]["activeClips"][0]["box"]["x"] + 100.0
-        tmp_dir_ref = session._tmp_dir
-    finally:
-        session.close()
-
-    assert session._chrome is None
-    assert session._tmp_dir is None
-    if tmp_dir_ref is not None:
-        assert not tmp_dir_ref.exists()
+    r3 = inspect_web_motion_frames(
+        web=web_v2, width=640, height=360, fps=30, duration=3.0, mode="overview", chrome_session=session
+    )
+    assert r3["ok"] is True, r3
+    assert session.boot_count == 1
+    assert session.reuse_count == 2
+    assert session.nav_count == 2
+    assert r3["frames"][0]["activeClips"][0]["box"]["x"] > r1["frames"][0]["activeClips"][0]["box"]["x"] + 100.0
 
 
 def test_validate_frame_script_catches_reference_error_and_preserves_working_script():

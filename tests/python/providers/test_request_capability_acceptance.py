@@ -69,15 +69,18 @@ def image_runtime(project, maximum, model='served-image-alias', *, declared_mode
     return runner, config, probe, queries, posts
 
 
-@pytest.mark.parametrize('entry', ['service', 'http', 'agent'])
-@pytest.mark.parametrize('age,pause_age,support,maximum,accepted', [
-    (0, None, 'unsupported', 4, False),
-    (21 * 86400, None, 'unsupported', 4, True),
-    (0, None, 'supported', 1, False),
-    (30, None, 'supported', 1, True),
-    (-3, None, 'supported', 1, True),
-    (0, 0, 'supported', 4, False),
-    (0, 5, 'supported', 4, True),
+@pytest.mark.parametrize('entry,age,pause_age,support,maximum,accepted', [
+    ('service', 0, None, 'unsupported', 4, False),
+    ('service', 21 * 86400, None, 'unsupported', 4, True),
+    ('service', 0, None, 'supported', 1, False),
+    ('service', 30, None, 'supported', 1, True),
+    ('service', -3, None, 'supported', 1, True),
+    ('service', 0, 0, 'supported', 4, False),
+    ('service', 0, 5, 'supported', 4, True),
+    ('http', 0, None, 'unsupported', 4, False),
+    ('http', 21 * 86400, None, 'unsupported', 4, True),
+    ('agent', 0, 0, 'supported', 4, False),
+    ('agent', 0, 5, 'supported', 4, True),
 ])
 def test_only_fresh_evidence_rejects_real_image_submission(project, entry, age, pause_age, support, maximum, accepted):
     store, pid, session = project
@@ -106,8 +109,7 @@ def test_only_fresh_evidence_rejects_real_image_submission(project, entry, age, 
         probe.close()
 
 
-@pytest.mark.parametrize('entry', ['service', 'http', 'agent'])
-@pytest.mark.parametrize('count', [1, 2, 3])
+@pytest.mark.parametrize('entry,count', [('http', 1), ('agent', 1), ('service', 2), ('service', 3)])
 def test_two_image_requirement_matches_catalogue_and_actual_uploads(project, entry, count):
     store, pid, session = project
     runner, config, probe, _, posts = image_runtime(project, 2, minimum=2)
@@ -153,8 +155,7 @@ def test_checked_image_parameters_match_serialized_request(project, model, editi
         probe.close()
 
 
-@pytest.mark.parametrize('entry', ['http', 'agent'])
-@pytest.mark.parametrize('editing', [False, True])
+@pytest.mark.parametrize('entry,editing', [('http', False), ('agent', True)])
 @pytest.mark.parametrize('quality,allowed,accepted', [('auto', ['low'], True), ('high', ['low'], False), ('high', ['high'], True)])
 def test_gpt_quality_checks_actual_request_and_keeps_accepted_execution(project, entry, editing, quality, allowed, accepted):
     store, pid, session = project
@@ -209,8 +210,7 @@ def test_fixed_image_sampling_is_checked_before_acceptance(project, entry):
         probe.close()
 
 
-@pytest.mark.parametrize('entry', ['service', 'http', 'agent'])
-@pytest.mark.parametrize('editing', [False, True])
+@pytest.mark.parametrize('entry,editing', [('service', False), ('http', True), ('agent', False)])
 def test_minimax_fixed_response_format_is_checked_before_acceptance(project, entry, editing):
     store, pid, session = project
     configs = ModelConfigs(store.local.repository)
@@ -336,8 +336,7 @@ def test_metadata_audio_cannot_satisfy_a_required_chat_audio_input(project):
         probe.close()
 
 
-@pytest.mark.parametrize('entry', ['service', 'http', 'agent'])
-@pytest.mark.parametrize('maximum', [1, 4])
+@pytest.mark.parametrize('entry,maximum', [('service', 1), ('http', 4), ('agent', 4)])
 @pytest.mark.parametrize('over_limit', [False, True])
 def test_declared_image_counts_apply_to_every_generation_entry(project, entry, maximum, over_limit):
     store, pid, session = project

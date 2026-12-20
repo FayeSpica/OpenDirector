@@ -72,6 +72,14 @@ def make_assistant_case(tmp_path, monkeypatch):
         yield client, root + '/assistant', contexts
 
 
+@contextmanager
+def isolated_assistant(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp('case')
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        with make_assistant_case(tmp_path, monkeypatch) as assistant:
+            yield assistant, monkeypatch, tmp_path
+
+
 @pytest.fixture
 def assistant(tmp_path, monkeypatch):
     with make_assistant_case(tmp_path, monkeypatch) as value:
@@ -86,18 +94,12 @@ def send(client, path, conversation_id, text, headers=None, turn_id=None):
 
 
 def test_agent_turns_use_the_runtime_work_root(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_agent_turns_use_the_runtime_work_root(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_agent_turns_prune_old_runtime_work(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_a_replaced_reply_streams_and_persists_the_final_text(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_agent_turns_use_the_runtime_work_root(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_agent_turns_prune_old_runtime_work(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_a_replaced_reply_streams_and_persists_the_final_text(assistant, monkeypatch, tmp_path)
 
 
 def check_agent_turns_use_the_runtime_work_root(assistant, monkeypatch, tmp_path):
@@ -171,14 +173,10 @@ def check_a_replaced_reply_streams_and_persists_the_final_text(assistant, monkey
 
 
 def test_conversation_reads_remain_available_during_canvas_publication(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_conversation_reads_remain_available_during_canvas_publication(assistant, monkeypatch)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_http_session_close_serializes_with_draft_save(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_conversation_reads_remain_available_during_canvas_publication(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_http_session_close_serializes_with_draft_save(assistant, monkeypatch)
 
 
 def check_conversation_reads_remain_available_during_canvas_publication(assistant, monkeypatch):
@@ -268,10 +266,8 @@ def check_http_session_close_serializes_with_draft_save(assistant, monkeypatch):
 
 def test_timeline_edit_finishes_in_its_original_conversation_after_switching_projects(tmp_path_factory):
     for lease_state in ['current', 'expired', 'swept']:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                check_timeline_edit_finishes_in_its_original_conversation_after_switching_projects(assistant, monkeypatch, tmp_path, lease_state)
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+            check_timeline_edit_finishes_in_its_original_conversation_after_switching_projects(assistant, monkeypatch, tmp_path, lease_state)
 
 
 def check_timeline_edit_finishes_in_its_original_conversation_after_switching_projects(assistant, monkeypatch, tmp_path, lease_state):
@@ -444,10 +440,8 @@ def test_timeline_reply_uses_committed_tool_versions_and_survives_reopening(assi
 
 def test_direct_publication_identity_survives_deletion_and_reopening(tmp_path_factory):
     for interrupted in [False, True]:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                check_direct_publication_identity_survives_deletion_and_reopening(assistant, monkeypatch, interrupted)
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+            check_direct_publication_identity_survives_deletion_and_reopening(assistant, monkeypatch, interrupted)
 
 
 def check_direct_publication_identity_survives_deletion_and_reopening(assistant, monkeypatch, interrupted):
@@ -528,22 +522,14 @@ def test_citation_metadata_streams_and_persists_without_changing_raw_text_or_off
 
 
 def test_threads_keep_drafts_history_and_independent_context(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_threads_keep_drafts_history_and_independent_context(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_stale_draft_and_stale_turn_cannot_modify_active_thread(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_concurrent_and_archived_replays_cannot_share_a_turn_between_conversations(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_history_identifies_unsent_drafts_and_replays_creation_without_duplicates(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_threads_keep_drafts_history_and_independent_context(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_stale_draft_and_stale_turn_cannot_modify_active_thread(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_concurrent_and_archived_replays_cannot_share_a_turn_between_conversations(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_history_identifies_unsent_drafts_and_replays_creation_without_duplicates(assistant)
 
 
 def check_threads_keep_drafts_history_and_independent_context(assistant):
@@ -568,14 +554,10 @@ def check_threads_keep_drafts_history_and_independent_context(assistant):
 
 
 def test_create_reuses_an_empty_active_session_instead_of_accumulating(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_create_reuses_an_empty_active_session_instead_of_accumulating(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_empty_current_session_can_be_reused_when_history_is_full(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_create_reuses_an_empty_active_session_instead_of_accumulating(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_empty_current_session_can_be_reused_when_history_is_full(assistant)
 
 
 def check_create_reuses_an_empty_active_session_instead_of_accumulating(assistant):
@@ -627,14 +609,10 @@ def test_reused_create_id_stays_bound_after_draft_and_restart(tmp_path_factory):
     with pytest.MonkeyPatch.context() as monkeypatch:
         tmp_path = tmp_path_factory.mktemp('case')
         check_reused_create_id_stays_bound_after_draft_and_restart(tmp_path, monkeypatch)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_whitespace_only_structured_draft_is_reused(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_non_string_draft_content_text_does_not_500_on_new(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_whitespace_only_structured_draft_is_reused(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_non_string_draft_content_text_does_not_500_on_new(assistant)
 
 
 def check_reused_create_id_stays_bound_after_draft_and_restart(tmp_path, monkeypatch):
@@ -864,18 +842,12 @@ def check_history_identifies_unsent_drafts_and_replays_creation_without_duplicat
 
 
 def test_concurrent_turns_are_scoped_to_their_conversation(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_concurrent_turns_are_scoped_to_their_conversation(assistant, monkeypatch)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_inline_skill_position_survives_conversation_switch(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_image_reference_reaches_runtime_with_media_metadata(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_concurrent_turns_are_scoped_to_their_conversation(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_inline_skill_position_survives_conversation_switch(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_image_reference_reaches_runtime_with_media_metadata(assistant)
 
 
 def check_concurrent_turns_are_scoped_to_their_conversation(assistant, monkeypatch):
@@ -1092,14 +1064,10 @@ def test_stop_releases_project_after_saving_partial_reply(assistant, monkeypatch
 
 
 def test_sse_disconnect_keeps_the_run_and_a_new_stream_resumes_it(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_sse_disconnect_keeps_the_run_and_a_new_stream_resumes_it(assistant, monkeypatch)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_explicit_stop_after_disconnect_still_stops_the_run(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_sse_disconnect_keeps_the_run_and_a_new_stream_resumes_it(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_explicit_stop_after_disconnect_still_stops_the_run(assistant, monkeypatch)
 
 
 def check_sse_disconnect_keeps_the_run_and_a_new_stream_resumes_it(assistant, monkeypatch):
@@ -1198,21 +1166,17 @@ def disconnect_turn(client, path, turn_id, *, conversation_id=None):
 def test_plain_request_reaches_each_runtime_without_delivery_instructions(tmp_path_factory):
     for language, text in [('zh-CN', '你好'), ('en-US', 'hello')]:
         for runtime in ['default', 'opencode', 'codex', 'claude', 'jiuwenswarm', 'deepseek']:
-            tmp_path = tmp_path_factory.mktemp('case')
-            with pytest.MonkeyPatch.context() as monkeypatch:
-                with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                    client, path, contexts = assistant
-                    conversation_id = client.get(path).json()['conversationId']
-                    response = client.post(path + '/turns', headers={'Accept-Language': language}, json={
-                        'id': str(uuid4()), 'runtime': runtime, 'conversationId': conversation_id, 'text': text,
-                    })
-                    assert frames(response)[-1]['error'] is None
-                    # Shared behavioral guidance belongs in the system instructions, not in the
-                    # user's request. A greeting must not acquire an invented delivery task.
-                    assert contexts[-1] == [{'role': 'user', 'content': text}]
-                    saved = client.get(path).json()['messages']
-                    assert saved[0]['text'] == text
-                    assert saved[-1]['status'] == 'complete'
+            with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+                client, path, contexts = assistant
+                conversation_id = client.get(path).json()['conversationId']
+                response = client.post(path + '/turns', headers={'Accept-Language': language}, json={
+                    'id': str(uuid4()), 'runtime': runtime, 'conversationId': conversation_id, 'text': text,
+                })
+                assert frames(response)[-1]['error'] is None
+                assert contexts[-1] == [{'role': 'user', 'content': text}]
+                saved = client.get(path).json()['messages']
+                assert saved[0]['text'] == text
+                assert saved[-1]['status'] == 'complete'
 
 
 def test_a_turn_writes_its_timing_beside_its_runtime_state(assistant, monkeypatch, tmp_path):
@@ -1245,10 +1209,8 @@ def test_a_turn_writes_its_timing_beside_its_runtime_state(assistant, monkeypatc
 
 def test_background_turn_keeps_write_session_and_checks_revisions(tmp_path_factory):
     for browser_state in ['closed', 'expired', 'edited']:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                check_background_turn_keeps_write_session_and_checks_revisions(assistant, monkeypatch, browser_state)
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+            check_background_turn_keeps_write_session_and_checks_revisions(assistant, monkeypatch, browser_state)
 
 
 def check_background_turn_keeps_write_session_and_checks_revisions(assistant, monkeypatch, browser_state):
@@ -1355,10 +1317,8 @@ def previous_fold(events):
 
 def test_tool_records_keep_order_status_and_first_offset_across_many_events(tmp_path_factory):
     for calls in [3, 2500]:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                check_tool_records_keep_order_status_and_first_offset_across_many_events(assistant, monkeypatch, calls)
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+            check_tool_records_keep_order_status_and_first_offset_across_many_events(assistant, monkeypatch, calls)
 
 
 def check_tool_records_keep_order_status_and_first_offset_across_many_events(assistant, monkeypatch, calls):
@@ -1388,10 +1348,8 @@ def check_tool_records_keep_order_status_and_first_offset_across_many_events(ass
 
 
 def test_wait_outcome_streams_over_sse_and_persists_across_conversation_reload(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_wait_outcome_streams_over_sse_and_persists_across_conversation_reload(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_wait_outcome_streams_over_sse_and_persists_across_conversation_reload(assistant, monkeypatch)
     with pytest.MonkeyPatch.context() as monkeypatch:
         tmp_path = tmp_path_factory.mktemp('case')
         check_cli_transport_wait_outcome_persists_identically_for_numeric_string_and_number_across_reopen(tmp_path, monkeypatch)
@@ -1565,14 +1523,10 @@ def check_cli_transport_wait_outcome_persists_identically_for_numeric_string_and
 
 
 def test_blocked_lease_renewal_cannot_resurrect_session_after_turn_finishes(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_blocked_lease_renewal_cannot_resurrect_session_after_turn_finishes(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_stop_during_blocked_dispatch_renewal_cannot_resurrect_session(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_blocked_lease_renewal_cannot_resurrect_session_after_turn_finishes(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_stop_during_blocked_dispatch_renewal_cannot_resurrect_session(assistant, monkeypatch, tmp_path)
 
 
 def check_blocked_lease_renewal_cannot_resurrect_session_after_turn_finishes(assistant, monkeypatch, tmp_path):
@@ -1717,10 +1671,8 @@ def check_stop_during_blocked_dispatch_renewal_cannot_resurrect_session(assistan
 
 def test_stop_during_committed_dispatch_settles_queued_turn(tmp_path_factory):
     for slow in [False, True]:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                check_stop_during_committed_dispatch_settles_queued_turn(assistant, monkeypatch, tmp_path, slow)
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+            check_stop_during_committed_dispatch_settles_queued_turn(assistant, monkeypatch, tmp_path, slow)
 
 
 def check_stop_during_committed_dispatch_settles_queued_turn(assistant, monkeypatch, tmp_path, slow):
@@ -1845,18 +1797,12 @@ def listing_items(client, path):
 
 
 def test_rename_stores_a_custom_title_and_clearing_it_restores_the_derived_one(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_rename_stores_a_custom_title_and_clearing_it_restores_the_derived_one(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_rename_rejects_an_unknown_conversation(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_rename_rejects_a_title_over_the_limit(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_rename_stores_a_custom_title_and_clearing_it_restores_the_derived_one(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_rename_rejects_an_unknown_conversation(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_rename_rejects_a_title_over_the_limit(assistant)
 
 
 def check_rename_stores_a_custom_title_and_clearing_it_restores_the_derived_one(assistant):
@@ -1872,7 +1818,6 @@ def check_rename_stores_a_custom_title_and_clearing_it_restores_the_derived_one(
     assert renamed.json() == item, 'A rename returns the row the list shows'
     assert (item['id'], item['title'], item['titleCustom']) == (
         cid, '重命名后的计划', True)
-    assert (item['id'], item['title'], item['titleCustom']) == (cid, '重命名后的计划', True)
 
     assert client.put(path + '/draft', json={'conversationId': cid,
         'draft': '换一个草稿'}).status_code == 200
@@ -1898,22 +1843,14 @@ def check_rename_rejects_a_title_over_the_limit(assistant):
 
 
 def test_delete_an_archived_conversation_keeps_the_active_one(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_delete_an_archived_conversation_keeps_the_active_one(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_delete_the_active_conversation_promotes_an_archived_one(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_delete_the_last_conversation_starts_a_fresh_one(assistant)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_delete_an_unknown_conversation_is_not_found(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_delete_an_archived_conversation_keeps_the_active_one(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_delete_the_active_conversation_promotes_an_archived_one(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_delete_the_last_conversation_starts_a_fresh_one(assistant)
+    with isolated_assistant(tmp_path_factory) as (assistant, _, _):
+        check_delete_an_unknown_conversation_is_not_found(assistant)
 
 
 def check_delete_an_archived_conversation_keeps_the_active_one(assistant):
@@ -2048,14 +1985,10 @@ def test_a_busy_harness_directory_is_reported_and_retried(assistant, tmp_path, m
 
 
 def test_delete_a_generating_conversation_stops_the_run_first(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_delete_a_generating_conversation_stops_the_run_first(assistant, monkeypatch)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_messages_for_a_conversation_being_deleted_are_refused(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_delete_a_generating_conversation_stops_the_run_first(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_messages_for_a_conversation_being_deleted_are_refused(assistant, monkeypatch)
 
 
 def check_delete_a_generating_conversation_stops_the_run_first(assistant, monkeypatch):
@@ -2123,10 +2056,8 @@ def check_messages_for_a_conversation_being_deleted_are_refused(assistant, monke
 
 def test_a_message_sent_while_the_delete_waits_after_the_chain_retired_is_refused(tmp_path_factory):
     for endpoint in ['/messages', '/turns']:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                check_a_message_sent_while_the_delete_waits_after_the_chain_retired_is_refused(assistant, monkeypatch, endpoint)
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+            check_a_message_sent_while_the_delete_waits_after_the_chain_retired_is_refused(assistant, monkeypatch, endpoint)
 
 
 def check_a_message_sent_while_the_delete_waits_after_the_chain_retired_is_refused(
@@ -2209,22 +2140,14 @@ def test_split_index_retains_v1_and_recovers_interrupted_write_and_deletion(tmp_
 
 
 def test_context_budget_returns_a_diagnosable_error(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_context_budget_returns_a_diagnosable_error(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_context_budget_error_is_localized_in_english(assistant, monkeypatch)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_context_budget_drops_old_turns_before_streaming(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_context_budget_omits_the_note_when_only_the_last_message_fits(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_context_budget_returns_a_diagnosable_error(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, _):
+        check_context_budget_error_is_localized_in_english(assistant, monkeypatch)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_context_budget_drops_old_turns_before_streaming(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_context_budget_omits_the_note_when_only_the_last_message_fits(assistant, monkeypatch, tmp_path)
 
 
 def check_context_budget_returns_a_diagnosable_error(assistant, monkeypatch, tmp_path):
@@ -2452,22 +2375,14 @@ def _memory_turn(client, path, conversation_id, text, **extra):
 
 
 def test_memory_off_creates_no_sidecar_and_shadow_matches_off_context(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_off_creates_no_sidecar_and_shadow_matches_off_context(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_shadow_extracts_signals_without_modifying_context_or_conversation(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_shadow_reply_does_not_wait_for_the_memory_lock(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_conversation_delete_waits_for_memory_lock_without_holding_catalog_lock(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_off_creates_no_sidecar_and_shadow_matches_off_context(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_shadow_extracts_signals_without_modifying_context_or_conversation(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_shadow_reply_does_not_wait_for_the_memory_lock(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_conversation_delete_waits_for_memory_lock_without_holding_catalog_lock(assistant, monkeypatch, tmp_path)
 
 
 def check_memory_off_creates_no_sidecar_and_shadow_matches_off_context(assistant, monkeypatch, tmp_path):
@@ -2561,18 +2476,12 @@ def check_memory_shadow_extracts_signals_without_modifying_context_or_conversati
 
 
 def test_memory_auto_injects_envelope_before_user_text_and_does_not_persist_it(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_auto_injects_envelope_before_user_text_and_does_not_persist_it(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_auto_does_not_schedule_injected_event_when_context_budget_fails(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_auto_does_not_schedule_envelope_event_when_prefix_is_empty(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_auto_injects_envelope_before_user_text_and_does_not_persist_it(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_auto_does_not_schedule_injected_event_when_context_budget_fails(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_auto_does_not_schedule_envelope_event_when_prefix_is_empty(assistant, monkeypatch, tmp_path)
 
 
 def check_memory_auto_injects_envelope_before_user_text_and_does_not_persist_it(assistant, monkeypatch, tmp_path):
@@ -2673,22 +2582,14 @@ def check_memory_auto_does_not_schedule_envelope_event_when_prefix_is_empty(
 
 
 def test_memory_conversation_delete_does_not_recreate_a_trashed_project(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_conversation_delete_does_not_recreate_a_trashed_project(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_conversation_delete_removes_journal_and_state_cursor(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_off_conversation_delete_leaves_existing_journal_untouched(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_event_task_does_not_recreate_a_trashed_project(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_conversation_delete_does_not_recreate_a_trashed_project(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_conversation_delete_removes_journal_and_state_cursor(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_off_conversation_delete_leaves_existing_journal_untouched(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_event_task_does_not_recreate_a_trashed_project(assistant, monkeypatch, tmp_path)
 
 
 def check_memory_conversation_delete_does_not_recreate_a_trashed_project(
@@ -2732,18 +2633,12 @@ def check_memory_conversation_delete_does_not_recreate_a_trashed_project(
 
 
 def test_memory_config_change_downgrades_active_record_on_next_extraction(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_config_change_downgrades_active_record_on_next_extraction(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_asset_delete_reconciles_tombstone_and_read_reports_missing(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_off_does_not_compute_config_fingerprint(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_config_change_downgrades_active_record_on_next_extraction(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_asset_delete_reconciles_tombstone_and_read_reports_missing(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_off_does_not_compute_config_fingerprint(assistant, monkeypatch, tmp_path)
 
 
 def check_memory_config_change_downgrades_active_record_on_next_extraction(assistant, monkeypatch, tmp_path):
@@ -3018,41 +2913,31 @@ def test_memory_invalid_sidecar_path_does_not_block_conversation_delete(
 
 def test_memory_symlink_does_not_abort_turn(tmp_path_factory):
     for mode in ['shadow', 'auto']:
-        tmp_path = tmp_path_factory.mktemp('case')
-        with pytest.MonkeyPatch.context() as monkeypatch:
-            with make_assistant_case(tmp_path, monkeypatch) as assistant:
-                client, _, _ = assistant
-                monkeypatch.setenv('OPENDIRECTOR_MEMORY', mode)
-                root = _memory_project(client, f'Memory Symlink {uuid4().hex[:8]}')
-                path = root + '/assistant'
-                directory, _ = _memory_directory(tmp_path, root)
-                cid = client.get(path).json()['conversationId']
-                target = tmp_path / f'outside-{mode}'
-                target.mkdir()
-                (directory / 'memory').symlink_to(target, target_is_directory=True)
-                response = _memory_turn(client, path, cid, f'continue with symlink {mode}')
-                reply = frames(response)[-1]['conversation']['messages'][-1]
-                assert reply['status'] == 'complete'
-                assert list(target.iterdir()) == []
+        with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+            client, _, _ = assistant
+            monkeypatch.setenv('OPENDIRECTOR_MEMORY', mode)
+            root = _memory_project(client, f'Memory Symlink {uuid4().hex[:8]}')
+            path = root + '/assistant'
+            directory, _ = _memory_directory(tmp_path, root)
+            cid = client.get(path).json()['conversationId']
+            target = tmp_path / f'outside-{mode}'
+            target.mkdir()
+            (directory / 'memory').symlink_to(target, target_is_directory=True)
+            response = _memory_turn(client, path, cid, f'continue with symlink {mode}')
+            reply = frames(response)[-1]['conversation']['messages'][-1]
+            assert reply['status'] == 'complete'
+            assert list(target.iterdir()) == []
 
 
 def test_memory_extraction_timeout_preempts_worker_without_late_writes(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_extraction_timeout_preempts_worker_without_late_writes(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_extraction_timeout_does_not_affect_reply(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_extraction_error_does_not_affect_reply(assistant, monkeypatch, tmp_path)
-    tmp_path = tmp_path_factory.mktemp('case')
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        with make_assistant_case(tmp_path, monkeypatch) as assistant:
-            check_memory_extraction_skips_incomplete_turn_records(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_extraction_timeout_preempts_worker_without_late_writes(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_extraction_timeout_does_not_affect_reply(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_extraction_error_does_not_affect_reply(assistant, monkeypatch, tmp_path)
+    with isolated_assistant(tmp_path_factory) as (assistant, monkeypatch, tmp_path):
+        check_memory_extraction_skips_incomplete_turn_records(assistant, monkeypatch, tmp_path)
 
 
 def check_memory_extraction_timeout_preempts_worker_without_late_writes(assistant, monkeypatch, tmp_path):

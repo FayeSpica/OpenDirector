@@ -121,17 +121,22 @@ def test_self_hosted_names_stay_on_their_own_speech_adapter():
         assert not is_moss_speech({**local, 'url': CONFIG['url']})
 
 
-@pytest.mark.parametrize('patch', [
-    {'protocol': 'volcengine'}, {'modelId': 'unofficial-model'},
-    {'modelId': 'OpenMOSS/moss-image-sft-1.0'}, {'modelId': 'moss-tts-1.5-flash-extra'},
-    {'url': 'https://api.mosi.cn.evil.test/v1'}, {'url': 'https://other.test/v1'},
-    {'url': 'https://api.mosi.cn/v2'}, {'url': 'http://api.mosi.cn/v1'},
-    {'url': 'https://api.mosi.cn:8443/v1'},
+@pytest.mark.parametrize('config,patch', [
+    (CONFIG, {'protocol': 'volcengine'}),
+    (SPEECH_CONFIG, {'protocol': 'volcengine'}),
+    (CONFIG, {'modelId': 'unofficial-model'}),
+    (CONFIG, {'modelId': 'OpenMOSS/moss-image-sft-1.0'}),
+    (SPEECH_CONFIG, {'modelId': 'moss-tts-1.5-flash-extra'}),
+    (CONFIG, {'url': 'https://api.mosi.cn.evil.test/v1'}),
+    (SPEECH_CONFIG, {'url': 'https://api.mosi.cn.evil.test/v1'}),
+    (CONFIG, {'url': 'https://other.test/v1'}),
+    (CONFIG, {'url': 'https://api.mosi.cn/v2'}),
+    (SPEECH_CONFIG, {'url': 'http://api.mosi.cn/v1'}),
+    (SPEECH_CONFIG, {'url': 'https://api.mosi.cn:8443/v1'}),
 ])
-def test_lookalikes_do_not_inherit_official_profiles(context, patch):
-    _, configs, config = context
-    private = configs.resolve(config['id'], config['kind'])
-    assert input_rules({**private, **patch})['profile'] not in {'moss-image', 'moss-speech'}
+def test_lookalikes_do_not_inherit_official_profiles(config, patch):
+    assert input_rules(config)['profile'] in {'moss-image', 'moss-speech'}
+    assert input_rules({**config, **patch})['profile'] not in {'moss-image', 'moss-speech'}
 
 
 def test_prompt_limits_reject_blank_and_count_characters():

@@ -754,10 +754,12 @@ async def test_lineage_reads_never_write_or_start_work(project):
 # Assistant admission checks the parameters forwarded by the real model gateway.
 
 
-@pytest.mark.parametrize('locale', ['en-US', 'zh-CN'])
-@pytest.mark.parametrize('scenario', [
-    'limited', 'boundary', 'above', 'expired', 'unknown', 'unknown_with_limit', 'missing', 'failed',
-    'changed', 'narrowed', 'native',
+@pytest.mark.parametrize('locale,scenario', [
+    (locale, scenario) for scenario in ['limited', 'unknown_with_limit', 'narrowed']
+    for locale in ['en-US', 'zh-CN']
+] + [
+    ('en-US', scenario) for scenario in
+    ['boundary', 'above', 'expired', 'unknown', 'missing', 'failed', 'changed', 'native']
 ])
 def test_assistant_parameters_at_admission_and_gateway(tmp_path, monkeypatch, locale, scenario):
     configs = ModelConfigs(tmp_path)

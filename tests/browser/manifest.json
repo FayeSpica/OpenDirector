@@ -694,6 +694,10 @@
       "note": "Compatibility entry point for voice_library.mjs, which runs in the gate with the voice fixture."
     },
     {
+      "file": "timeline/mp4_fixture.mjs",
+      "helper": true
+    },
+    {
       "file": "timeline/mp4_export.mjs",
       "lanes": [
         "gate"

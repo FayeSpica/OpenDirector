@@ -118,17 +118,10 @@ def run_queue(harness, first, *queued):
         return frames(running.result(timeout=20))
 
 
-def test_a_single_turn_sees_only_its_own_message(harness):
-    client, path, turn, queue, seen, *_ = harness
-    frames(turn('一'))
-    assert seen == [('一', [user('一', True)])]
-
-
 def test_a_queued_message_does_not_see_the_placeholder_of_the_running_turn(harness):
     seen = harness[4]
     run_queue(harness, '一', '二')
     assert seen[1][1] == [user('一'), reply('一'), user('二', True)]
-    assert ('assistant', '(empty reply)') not in seen[1][1]
 
 
 def test_three_turns_each_see_only_completed_history_and_themselves(harness):
@@ -153,7 +146,6 @@ def test_later_queued_messages_never_leak_into_earlier_turns(harness):
         expected.append((text, history + [user(text, True)]))
     assert seen == expected
     # Every turn appears once, in dispatch order, and the stored conversation matches.
-    assert [text for text, _ in seen] == order
     assert [event['nextTurnId'] is None for event in events if event['type'] == 'end'] == [False] * 4 + [True]
     assert stored() == [(role, 'complete', text) for earlier in order
                         for role, text in (('user', earlier), ('assistant', '回复' + earlier))]
@@ -189,7 +181,7 @@ def test_an_empty_queue_runs_nothing_extra(harness):
     client, path, turn, queue, seen, started, held, partial, failing, ids, stored = harness
     events = frames(turn('一'))
     assert [event['nextTurnId'] is None for event in events if event['type'] == 'end'] == [True]
-    assert [text for text, _ in seen] == ['一']
+    assert seen == [('一', [user('一', True)])]
     assert stored() == [('user', 'complete', '一'), ('assistant', 'complete', '回复一')]
 
 
@@ -209,7 +201,6 @@ def test_a_turn_submitted_after_stop_treats_the_stopped_reply_as_history(harness
     third = seen[1]
     assert third[0] == '三'
     assert third[1] == [user('一'), ('assistant', '做到一半'), user('三', True)]
-    assert all(text != '(empty reply)' for _, text in third[1])
 
 
 def test_a_stopped_reply_with_no_text_is_an_empty_reply_not_a_placeholder(harness):

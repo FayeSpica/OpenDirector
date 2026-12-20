@@ -32,6 +32,27 @@ import { CreationEditorSession } from "../../../apps/web/src/backend/creationEdi
 import { MediaPublication } from "../../../apps/web/src/backend/mediaPublication.ts";
 import projectFixture from "../../fixtures/creation-project.json" with { type: "json" };
 
+function sessionStore(t: TestContext) {
+  const original = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage",
+  );
+  const saved = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => saved.get(k) ?? null,
+      setItem: (k: string, v: string) => saved.set(k, v),
+      removeItem: (k: string) => saved.delete(k),
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  });
+  return saved;
+}
+
 // Creation Parameters
 {
   const cases = [
@@ -591,26 +612,6 @@ import projectFixture from "../../fixtures/creation-project.json" with { type: "
     }
   });
 
-  function sessionStore(t: TestContext) {
-    const original = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "sessionStorage",
-    );
-    const saved = new Map<string, string>();
-    Object.defineProperty(globalThis, "sessionStorage", {
-      configurable: true,
-      value: {
-        getItem: (k: string) => saved.get(k) ?? null,
-        setItem: (k: string, v: string) => saved.set(k, v),
-        removeItem: (k: string) => saved.delete(k),
-      },
-    });
-    t.after(() => {
-      if (original) Object.defineProperty(globalThis, "sessionStorage", original);
-      else Reflect.deleteProperty(globalThis, "sessionStorage");
-    });
-    return saved;
-  }
 
   test("a lost delivery survives a new editor session and resolves before a changed draft can be submitted", async (t) => {
     const saved = sessionStore(t);
@@ -949,26 +950,6 @@ import projectFixture from "../../fixtures/creation-project.json" with { type: "
       return { ...assetReference(source), assetId: crypto.randomUUID() };
     });
     return { client, snapshot, item, imports: () => imports };
-  }
-  function sessionStore(t: TestContext) {
-    const original = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "sessionStorage",
-    );
-    const saved = new Map<string, string>();
-    Object.defineProperty(globalThis, "sessionStorage", {
-      configurable: true,
-      value: {
-        getItem: (k: string) => saved.get(k) ?? null,
-        setItem: (k: string, v: string) => saved.set(k, v),
-        removeItem: (k: string) => saved.delete(k),
-      },
-    });
-    t.after(() => {
-      if (original) Object.defineProperty(globalThis, "sessionStorage", original);
-      else Reflect.deleteProperty(globalThis, "sessionStorage");
-    });
-    return saved;
   }
   test("unknown publication repeats exact fixed input and identities, acknowledged output does not submit twice", async (t) => {
     const { client, snapshot, item, imports } = setup(t);

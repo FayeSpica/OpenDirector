@@ -240,32 +240,33 @@ import type { ModelAvailability, OperationAvailability } from "../../../apps/web
         /像素|pixel/i,
       );
     }
+    const museConfig = (): ModelConfig => ({
+      ...config,
+      protocol: "openrouter",
+      connectionType: "api",
+      authMode: "bearer",
+      modelId: "meta/muse-video-2",
+      inputRules: {
+        ...config.inputRules,
+        profile: "openrouter-video",
+        allowedKinds: ["text", "image", "video", "audio"],
+        maxImages: 20,
+        maxVideos: 5,
+        maxAudios: 5,
+        videoModes: ["first_frame", "reference"],
+        frameRoles: [],
+        outputResolutions: ["720P"],
+        videoCapabilities: {
+          outputs: [{ resolution: "720P", durations: [4, 5, 6, 7, 8] }],
+          defaultResolution: "720P",
+          defaultDuration: 5,
+          dimensionStep: 2,
+        },
+      },
+    });
     // switching from OpenDev MAGI-2 to OpenRouter Muse Video 2 clears referenceMediaUrls and normalizes videoMode
     {
-      const muse: ModelConfig = {
-        ...config,
-        protocol: "openrouter",
-        connectionType: "api",
-        authMode: "bearer",
-        modelId: "meta/muse-video-2",
-        inputRules: {
-          ...config.inputRules,
-          profile: "openrouter-video",
-          allowedKinds: ["text", "image", "video", "audio"],
-          maxImages: 20,
-          maxVideos: 5,
-          maxAudios: 5,
-          videoModes: ["first_frame", "reference"],
-          frameRoles: [],
-          outputResolutions: ["720P"],
-          videoCapabilities: {
-            outputs: [{ resolution: "720P", durations: [4, 5, 6, 7, 8] }],
-            defaultResolution: "720P",
-            defaultDuration: 5,
-            dimensionStep: 2,
-          },
-        },
-      };
+      const muse = museConfig();
       const updated = serviceVideoSettings(
         {
           ...settings,
@@ -281,31 +282,7 @@ import type { ModelAvailability, OperationAvailability } from "../../../apps/web
     }
     // reopening an agent-created OpenRouter Muse video normalizes first-last to reference before and after image connection
     {
-      const muse: ModelConfig = {
-        ...config,
-        id: crypto.randomUUID(),
-        protocol: "openrouter",
-        connectionType: "api",
-        authMode: "bearer",
-        modelId: "meta/muse-video-2",
-        inputRules: {
-          ...config.inputRules,
-          profile: "openrouter-video",
-          allowedKinds: ["text", "image", "video", "audio"],
-          maxImages: 20,
-          maxVideos: 5,
-          maxAudios: 5,
-          videoModes: ["first_frame", "reference"],
-          frameRoles: [],
-          outputResolutions: ["720P"],
-          videoCapabilities: {
-            outputs: [{ resolution: "720P", durations: [4, 5, 6, 7, 8] }],
-            defaultResolution: "720P",
-            defaultDuration: 5,
-            dimensionStep: 2,
-          },
-        },
-      };
+      const muse = { ...museConfig(), id: crypto.randomUUID() };
       const veo: ModelConfig = {
         ...muse,
         id: crypto.randomUUID(),

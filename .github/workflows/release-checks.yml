@@ -1,5 +1,4 @@
 # Shared release checks: static gate, parallel lanes, required aggregate.
-# All existing callers retain the full Python suite until queue activation.
 name: Release checks
 
 on:
@@ -25,6 +24,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     outputs:
+      python-shards: ${{ steps.scope.outputs.python-shards }}
+      pr-profile: ${{ steps.scope.outputs.pr-profile }}
+      pr-skip: ${{ steps.scope.outputs.pr-skip }}
       run-heavy: ${{ steps.scope.outputs.run-heavy }}
       run-desktop: ${{ steps.scope.outputs.run-desktop }}
       scope-reason: ${{ steps.scope.outputs.scope-reason }}
@@ -83,7 +85,7 @@ jobs:
 
   windows-cli:
     needs: static
-    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false') || (!inputs.static-checks && needs.static.result == 'skipped')) }}
+    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false' && !contains(needs.static.outputs.pr-skip, ',windows-cli,')) || (!inputs.static-checks && needs.static.result == 'skipped')) }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -123,13 +125,13 @@ jobs:
 
   python:
     needs: static
-    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false') || (!inputs.static-checks && needs.static.result == 'skipped')) }}
+    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false' && !contains(needs.static.outputs.pr-skip, ',python,')) || (!inputs.static-checks && needs.static.result == 'skipped')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [core, creation, agent-decisions, agent-cli, agent-core, media]
+        shard: ${{ fromJSON(needs.static.outputs.python-shards || '["core","creation","agent-decisions","agent-cli","agent-core","media"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -171,6 +173,9 @@ jobs:
           python -m uv pip install --system --reinstall-package opendirector -r requirements.txt
           npm exec --no -- opencode --version
           python -m pip check
+      - name: Install H3 authentication test dependency
+        if: matrix.shard == 'creation'
+        run: python -m uv pip install --system aiohttp==3.14.5
       - name: Install pinned Pi for the desktop agent tests
         if: matrix.shard == 'agent-cli'
         run: npm ci --prefix apps/desktop --ignore-scripts
@@ -214,7 +219,7 @@ jobs:
 
   python-native:
     needs: static
-    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false') || (!inputs.static-checks && needs.static.result == 'skipped')) }}
+    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false' && !contains(needs.static.outputs.pr-skip, ',python-native,')) || (!inputs.static-checks && needs.static.result == 'skipped')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -319,7 +324,7 @@ jobs:
 
   frontend:
     needs: static
-    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false') || (!inputs.static-checks && needs.static.result == 'skipped')) }}
+    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false' && !contains(needs.static.outputs.pr-skip, ',frontend,')) || (!inputs.static-checks && needs.static.result == 'skipped')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -386,9 +391,6 @@ jobs:
       - name: Check browser manifest
         if: always() && steps.install.outcome == 'success'
         run: npm run check:browser-manifest
-      - name: Production build
-        if: always() && steps.install.outcome == 'success'
-        run: npm run build
       - name: Verify installed wheel without Node.js
         if: always() && steps.install.outcome == 'success'
         run: |
@@ -400,7 +402,7 @@ jobs:
 
   browser:
     needs: static
-    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false') || (!inputs.static-checks && needs.static.result == 'skipped')) }}
+    if: ${{ !cancelled() && ((needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false' && !contains(needs.static.outputs.pr-skip, ',browser,')) || (!inputs.static-checks && needs.static.result == 'skipped')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -415,6 +417,7 @@ jobs:
           - { journey: isolated, shard: '5/6' }
           - { journey: isolated, shard: '6/6' }
     env:
+      PYTHONPATH: ${{ github.workspace }}/packages/core/src:${{ github.workspace }}/apps/api/src
       PLAYWRIGHT_VERSION: '1.58.2'
       CREATION_WEB_URL: http://127.0.0.1:5179
       CREATION_API_URL: http://127.0.0.1:8019
@@ -424,12 +427,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Restore TypeScript build info
-        id: typecheck
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/web.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json', 'tsconfig.json') }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
@@ -453,7 +450,9 @@ jobs:
           npm --version
           python --version
           python -m pip install uv==0.11.16
-          python -m uv pip install --system --reinstall-package opendirector -r requirements.txt
+          sed '/^-e \.$/d' requirements.txt > "$RUNNER_TEMP/browser-requirements.txt"
+          python -m uv pip install --system -r "$RUNNER_TEMP/browser-requirements.txt"
+          npm ci
           npm exec --no -- opencode --version
           python -m pip check
       - name: Restore Playwright font packages

@@ -13,6 +13,7 @@ import httpx
 from PIL import Image
 import pytest
 
+from test_creation_parameters import form
 from generation_helpers import cancel, new_project, prepared, settled
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.generation_results import GenerationResults
@@ -42,7 +43,9 @@ def anyio_backend():
     return 'asyncio'
 
 
-def make_files_case(tmp_path):
+@pytest.fixture(scope='module')
+def media_bytes(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp('happywan')
     png, jpeg = BytesIO(), BytesIO()
     image = Image.new('RGB', (320, 240), 'navy')
     image.save(png, 'PNG')
@@ -56,8 +59,8 @@ def make_files_case(tmp_path):
 
 
 @pytest.fixture
-def files(tmp_path):
-    return make_files_case(tmp_path)
+def files(media_bytes):
+    return media_bytes.copy()
 
 
 def make_config_case():
@@ -238,11 +241,11 @@ async def test_video_and_requested_tail_are_persisted_as_separate_assets(tmp_pat
 
 
 @pytest.mark.anyio
-async def test_expired_tail_refreshes_original_task_without_partial_publication(tmp_path_factory):
+async def test_expired_tail_refreshes_original_task_without_partial_publication(tmp_path_factory, media_bytes):
     for restart, suffix in [(True, 'mp4'), (False, 'mov')]:
         config = make_config_case()
         tmp_path = tmp_path_factory.mktemp('case')
-        files = make_files_case(tmp_path)
+        files = media_bytes.copy()
         await check_expired_tail_refreshes_original_task_without_partial_publication(tmp_path, config, files, restart, suffix)
 
 
@@ -317,11 +320,11 @@ def test_project_validation_uses_happywan_duration_and_allows_silent_video(confi
 
 
 @pytest.mark.anyio
-async def test_automatic_edit_duration_is_preserved_in_request_not_seconds_contract(tmp_path_factory):
+async def test_automatic_edit_duration_is_preserved_in_request_not_seconds_contract(tmp_path_factory, media_bytes):
     for mixed in [False, True]:
         config = make_config_case()
         tmp_path = tmp_path_factory.mktemp('case')
-        files = make_files_case(tmp_path)
+        files = media_bytes.copy()
         await check_automatic_edit_duration_is_preserved_in_request_not_seconds_contract(tmp_path, config, files, mixed)
 
 
@@ -347,6 +350,16 @@ async def check_automatic_edit_duration_is_preserved_in_request_not_seconds_cont
     assert job.execution.durationSeconds is None
     assert job.execution.generateAudio is mixed
     submission, = transport.submissions
+    if mixed:
+        uploaded = {}
+        for request in transport.uploads:
+            fields, attachments = form(request)
+            (name, content), = attachments
+            assert name == 'file'
+            uploaded['oss://' + fields['key']] = content
+        assert len(transport.uploads) == len(uploaded) == 4
+        for entry, key in zip(submission['input']['media'], ['video', 'image', 'tail', 'audio'], strict=True):
+            assert hashlib.sha256(uploaded[entry['url']]).digest() == hashlib.sha256(files[key]).digest(), key
     assert submission['parameters']['reference_task_type'] == 'edit'
     assert submission['parameters']['ratio'] == 'adaptive'
     expected = ['reference_video']

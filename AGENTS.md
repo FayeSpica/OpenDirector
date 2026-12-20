@@ -158,6 +158,14 @@ Acceptance focuses on output that actually meets creative requirements, recovera
 - Production studios, complete scriptwriting and full-series delivery systems, additional model capabilities, and background rendering engines require explicit requirements; do not expand scope automatically because of the unified project model.
 - When adding or changing user-visible content, follow the new-feature checklist in [Bilingual interface](docs/development/i18n.md) and run `npm run check:i18n`. Automated checks alone are insufficient; switch between both languages and inspect the new flow.
 
+### Adding and maintaining tests
+
+- Before adding a case, identify the observable regression that could still pass the existing tests. Prefer strengthening the closest existing assertion or adding one input to an existing example. Add a separate case when it protects a distinct failure mode or needs independent setup, reporting, or cleanup.
+- Exercise shared rules at their owning service. At UI, HTTP, CLI and agent boundaries, focus on what can diverge there, such as identity translation, permissions, actual request bytes and saved results. Avoid repeating the full rule matrix at every entry point.
+- Keep the behavior under test real. Avoid assertions derived from the implementation, mocks that supply the expected result, and source-string checks for behavior that can be exercised directly. Preserve independent checks for packaging, recovery, races, platforms and real media.
+- Reuse immutable inputs and narrowly scoped setup. Keep mutable project state isolated. Do not reduce counts by hiding unrelated cases in loops or by weakening assertions, skip rules or timeouts.
+- When removing a test, identify the surviving check for its failure mode or explain why the contract is obsolete. Use the [test audit skill](.agents/skills/opendirector-test-audit/SKILL.md) for larger cleanup work. It is an on-demand development aid with no additional CI or PR approval step.
+
 ## AI-authored PR submission
 
 Embed every evidence image and video directly in the GitHub PR description.

@@ -20,7 +20,6 @@ import {
   saveAssistantLayoutPreference,
 } from "../../../apps/web/src/features/assistant/assistantLayoutPreference.ts";
 import {
-  draftOf,
   flushChatDraft,
   markDraftSubmitted,
   rememberChat,
@@ -302,10 +301,8 @@ import {
       },
     );
     // A conversation read while a reply is running carries activeTurnId.
-    rememberChat("project-1", conversation({ activeTurnId: "turn-1" }));
+    rememberChat("project-1", conversation({ activeTurnId: "turn-1", revision: 72 }));
     await flushChatDraft("project-1");
-    assert.ok(!("activeTurnId" in body), "activeTurnId must not be echoed back");
-    assert.ok(!("messages" in body), "the transcript is not part of a draft");
     assert.deepEqual(Object.keys(body).sort(), [
       "assets",
       "builtinModelThinking",
@@ -320,26 +317,6 @@ import {
       "thinking",
     ]);
     assert.equal(body.draft, "写一段开场");
-  });
-
-  test("draftOf strips revision, activeTurnId, and messages for strict draft endpoints", () => {
-    const payload = draftOf(conversation({ activeTurnId: "turn-1", revision: 72 }));
-    assert.ok(!("activeTurnId" in payload));
-    assert.ok(!("revision" in payload));
-    assert.ok(!("messages" in payload));
-    assert.deepEqual(Object.keys(payload).sort(), [
-      "assets",
-      "builtinModelThinking",
-      "conversationId",
-      "draft",
-      "draftContent",
-      "harnessModels",
-      "modelSelections",
-      "runtime",
-      "runtimeModel",
-      "skills",
-      "thinking",
-    ]);
   });
 
   test("queued saves skip a submitted snapshot and still save the next draft", async (t) => {

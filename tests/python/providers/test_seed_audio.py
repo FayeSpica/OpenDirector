@@ -4,6 +4,7 @@ The live-service facts behind these expectations are recorded in
 ``docs/development/seed-audio-1-5-probe.md``.
 """
 import asyncio
+from functools import lru_cache
 import json
 import subprocess
 from types import SimpleNamespace
@@ -160,6 +161,34 @@ def test_public_seed_model_reports_storage_readiness():
     assert ModelConfigPublic.from_service({**base, 'storage': storage}, rules).storageReady is True
 
 
+@lru_cache(maxsize=2)
+def tone_mp3(seconds):
+    return ffmpeg_bytes('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
+                        '-t', seconds, '-threads', '1', '-f', 'mp3', 'pipe:1')
+
+
+@lru_cache(maxsize=1)
+def short_mp4():
+    return ffmpeg_bytes('-f', 'lavfi', '-i', 'color=c=teal:s=64x48:d=0.2', '-c:v', 'libx264',
+                        '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1')
+
+
+def dubbing_transport():
+    posted = []
+
+    def handler(request):
+        if request.method == 'GET':
+            if request.url.path.endswith('/mix.mp3'):
+                return httpx.Response(200, content=tone_mp3('0.2'), headers={'content-type': 'audio/mpeg'})
+            assert request.url.path.endswith('/dubbed.mp4')
+            return httpx.Response(200, content=short_mp4(), headers={'content-type': 'video/mp4'})
+        posted.append(json.loads(request.content))
+        return httpx.Response(200, json={'content': {'video_url': 'http://fixture.invalid/api/v3/dubbed.mp4',
+            'audios': [{'url': 'http://fixture.invalid/api/v3/mix.mp3', 'type': 'composite'}]}})
+
+    return posted, handler
+
+
 @pytest.mark.anyio
 async def test_a_playable_output_is_rejected_at_submission_without_storage(project):
     def handler(request):
@@ -194,10 +223,7 @@ def test_unified_mode_is_accepted_only_for_the_unified_profile():
 @pytest.mark.anyio
 async def test_unified_text_to_audio_reaches_the_content_api_and_reopens(project):
     store, pid, _ = project
-    audio = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'sine=frequency=440:sample_rate=44100', '-t', '0.3',
-                            '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                           capture_output=True, check=True).stdout
+    audio = tone_mp3('0.3')
     posted = []
 
     def handler(request):
@@ -503,10 +529,7 @@ def check_dubbing_requests_the_subtitles_it_stores():
 @pytest.mark.anyio
 async def test_a_provider_track_lands_beside_the_adopted_audio(project):
     store, pid, _ = project
-    audio = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'sine=frequency=440:sample_rate=44100', '-t', '0.3',
-                            '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                           capture_output=True, check=True).stdout
+    audio = tone_mp3('0.3')
     def handler(request):
         if request.method == 'GET':
             return httpx.Response(200, content=audio, headers={'content-type': 'audio/mpeg'})
@@ -781,10 +804,7 @@ def check_a_voice_reference_keeps_the_reference_audio_role(tmp_path):
 @pytest.mark.anyio
 async def test_the_separation_job_sends_the_prepared_audio_role(monkeypatch):
     from opendirector.integrations import volcengine as module
-    audio = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'sine=frequency=440:sample_rate=44100', '-t', '0.2',
-                            '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                           capture_output=True, check=True).stdout
+    audio = tone_mp3('0.2')
     posted = []
 
     def handler(request):
@@ -816,10 +836,7 @@ def test_the_declared_video_type_follows_the_container_brand():
 @pytest.mark.anyio
 async def test_a_video_reference_is_published_before_the_request(monkeypatch):
     from opendirector.integrations import volcengine as module
-    audio = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'sine=frequency=440:sample_rate=44100', '-t', '0.2',
-                            '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                           capture_output=True, check=True).stdout
+    audio = tone_mp3('0.2')
     posted = []
 
     def handler(request):
@@ -1055,19 +1072,7 @@ async def test_a_configured_account_lets_the_service_fetch_the_video(tmp_path_fa
 
 
 async def check_a_configured_account_lets_the_service_fetch_the_video(tmp_path, monkeypatch):
-    dubbed = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                             'sine=frequency=440:sample_rate=44100', '-t', '0.2',
-                             '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                            capture_output=True, check=True).stdout
-    posted = []
-
-    def handler(request):
-        if request.method == 'GET':
-            return httpx.Response(200, content=dubbed, headers={'content-type': 'video/mp4'})
-        posted.append(json.loads(request.content))
-        return httpx.Response(200, json={'content': {'video_url': 'http://fixture.invalid/api/v3/dubbed.mp4',
-            'audios': [{'url': 'http://fixture.invalid/api/v3/mix.mp3', 'type': 'composite'}]}})
-
+    posted, handler = dubbing_transport()
     account, uploaded = configured_storage(tmp_path, monkeypatch)
     provider = VolcengineGeneration(None, transport=httpx.MockTransport(handler), poll_interval=0)
     suffix, _ = await provider.generate(account, seed_dubbing_task(), lambda external_id: None)
@@ -1083,11 +1088,7 @@ async def check_a_configured_account_lets_the_service_fetch_the_video(tmp_path, 
 async def test_a_failed_extra_download_is_resumed_without_reposting(tmp_path, monkeypatch):
     from opendirector.integrations.providers import GeneratedArtifact
 
-    video = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'color=c=teal:s=64x48:d=0.2', '-c:v', 'libx264',
-                            '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov',
-                            '-f', 'mp4', 'pipe:1'],
-                           capture_output=True, check=True).stdout
+    video = short_mp4()
     mix = b'\xff\xfb\x90\x00composite'
     target = b'1\n00:00:00,000 --> 00:00:01,000\nHello\n'
     source = '1\n00:00:00,000 --> 00:00:01,000\n你好\n'.encode()
@@ -1220,19 +1221,7 @@ async def check_a_public_video_url_lets_dubbing_skip_object_storage(tmp_path, mo
     ready['videos'] = []
     ready['videoUrls'] = ['https://cdn.example/clip.mp4']
     monkeypatch.setattr(module, 'generation_references', lambda store, task, configuration: ready)
-    dubbed = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                             'sine=frequency=440:sample_rate=44100', '-t', '0.2',
-                             '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                            capture_output=True, check=True).stdout
-    posted = []
-
-    def handler(request):
-        if request.method == 'GET':
-            return httpx.Response(200, content=dubbed, headers={'content-type': 'video/mp4'})
-        posted.append(json.loads(request.content))
-        return httpx.Response(200, json={'content': {'video_url': 'http://fixture.invalid/api/v3/dubbed.mp4',
-            'audios': [{'url': 'http://fixture.invalid/api/v3/mix.mp3', 'type': 'composite'}]}})
-
+    posted, handler = dubbing_transport()
     provider = VolcengineGeneration(None, transport=httpx.MockTransport(handler), poll_interval=0)
     suffix, _ = await provider.generate(configs.resolve(saved['id'], 'audio'), seed_dubbing_task(),
                                        lambda external_id: None)
@@ -1368,19 +1357,7 @@ async def check_a_video_page_link_is_downloaded_and_rehosted_for_dubbing(tmp_pat
         return video_ingest.VideoSource(None, b'page-video-bytes', 'mp4', 'video/mp4')
 
     monkeypatch.setattr(video_ingest, 'ark_video_source', ingest)
-    dubbed = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                             'sine=frequency=440:sample_rate=44100', '-t', '0.2',
-                             '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                            capture_output=True, check=True).stdout
-    posted = []
-
-    def handler(request):
-        if request.method == 'GET':
-            return httpx.Response(200, content=dubbed, headers={'content-type': 'video/mp4'})
-        posted.append(json.loads(request.content))
-        return httpx.Response(200, json={'content': {'video_url': 'http://fixture.invalid/api/v3/dubbed.mp4',
-            'audios': [{'url': 'http://fixture.invalid/api/v3/mix.mp3', 'type': 'composite'}]}})
-
+    posted, handler = dubbing_transport()
     provider = VolcengineGeneration(None, transport=httpx.MockTransport(handler), poll_interval=0)
     await provider.generate(configuration, seed_dubbing_task(), lambda external_id: None)
     assert [key.rsplit('.', 1)[-1] for _, key in uploaded] == ['mp4']
@@ -1441,15 +1418,8 @@ async def check_output_video_is_muxed_from_a_public_video_url(tmp_path, monkeypa
                         lambda configuration, bucket, region, key, path, access_key, secret_key, **kwargs: None)
     monkeypatch.setattr(module.tos_transfer, 'presign',
                         lambda bucket, region, key, access_key, secret_key, expires=0: f'https://tos.example/{key}')
-    video = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'color=c=teal:s=64x48:d=0.2', '-c:v', 'libx264',
-                            '-pix_fmt', 'yuv420p', '-movflags', 'frag_keyframe+empty_moov',
-                            '-f', 'mp4', 'pipe:1'],
-                           capture_output=True, check=True).stdout
-    audio = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                            'sine=frequency=440:sample_rate=44100', '-t', '0.2',
-                            '-threads', '1', '-f', 'mp3', 'pipe:1'],
-                           capture_output=True, check=True).stdout
+    video = short_mp4()
+    audio = tone_mp3('0.2')
     fetched, posted = [], []
 
     def handler(request):

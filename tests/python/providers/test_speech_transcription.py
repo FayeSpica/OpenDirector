@@ -309,7 +309,7 @@ def check_transcription_step_preserves_model_identity(tmp_path, monkeypatch, mod
                 assert first.value['status'] == 'queued'
                 assert (await submit(args)).value == first.value
                 changed = await submit({**args, 'modelConfigId': str(uuid4())})
-                assert changed.value.get('code') == 'command_conflict'
+                assert changed.value.get('code') == 'command_conflict', (mode, selection, changed)
             replay_checked.set()
             await asyncio.gather(*service.jobs.values())
             reopened = DecisionStore(CreationProjects(LocalProjects(tmp_path)))

@@ -1360,8 +1360,8 @@ def check_live_cli_asset_import_verifies_content_on_cross_turn_replay(tmp_path, 
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("first_transport", ["http", "live"])
-def test_asset_import_same_operation_id_conflicts_across_transports(tmp_path, monkeypatch, capsys, first_transport):
+@pytest.fixture
+def asset_import_client(tmp_path, monkeypatch, capsys):
     import asyncio
     import tempfile
     from opendirector.agent.cli_transport import turn_environment
@@ -1428,100 +1428,35 @@ def test_asset_import_same_operation_id_conflicts_across_transports(tmp_path, mo
                         capture_output=True, text=True, timeout=60)
         return asyncio.run(exercise())
 
-    if first_transport == "http":
-        first_code, first_output = run_http()
-        assert first_code == 0, first_output
-        assert json.loads(first_output)["status"] == "applied"
-        second = run_live()
-        assert second.returncode == 1, second.stdout + second.stderr
-        conflict = json.loads(second.stdout)
-    else:
-        first = run_live()
-        assert first.returncode == 0, first.stdout + first.stderr
-        assert json.loads(first.stdout)["status"] == "applied"
-        second_code, second_output = run_http()
-        assert second_code == 1, second_output
-        conflict = json.loads(second_output)
-    assert conflict["code"] == "command_conflict"
+    def run(transport):
+        if transport == "http":
+            return run_http()
+        result = run_live()
+        assert result.stdout, result.stderr
+        return result.returncode, result.stdout
+
+    return projects, project_id, session, file, op_id, run
+
+
+@pytest.mark.parametrize("first_transport", ["http", "live"])
+def test_asset_import_same_operation_id_conflicts_across_transports(asset_import_client, first_transport):
+    projects, project_id, _, _, _, run = asset_import_client
+    first_code, first_output = run(first_transport)
+    assert first_code == 0, first_output
+    assert json.loads(first_output)["status"] == "applied"
+    code, output = run("live" if first_transport == "http" else "http")
+    assert code == 1, output
+    assert json.loads(output)["code"] == "command_conflict"
     assert len(projects.snapshot(project_id).assets) == 1
 
 
 @pytest.mark.parametrize("transport", ["live", "http"])
-def test_asset_import_replay_after_asset_delete(tmp_path, monkeypatch, capsys, transport):
-    import asyncio
-    import tempfile
-    from opendirector.agent.cli_transport import turn_environment
-    from opendirector.agent.context import RunContext
-    from opendirector.agent.gateway import ToolGateway
-    from opendirector.agent.tools import AgentTools
+def test_asset_import_replay_after_asset_delete(asset_import_client, transport):
     from opendirector.application.creation.creation_history import CreationHistory
     from opendirector.domain.creation.commands import parse_command
-    from opendirector.infrastructure.creation_projects import CreationProjects
 
-    local = LocalProjects(tmp_path)
-    projects = CreationProjects(local)
-    project_id, session = uuid4(), str(uuid4())
-    projects.execute(parse_command(dict(
-        commandId=uuid4(), projectId=project_id, type="project.create", payload={"name": "Delete replay"},
-    )), source="ui")
-    projects.open(project_id, session)
-    business = AgentTools(projects, None, ModelConfigs(tmp_path))
-    queue: asyncio.Queue = asyncio.Queue()
-    work = tmp_path / "work"
-    work.mkdir()
-    clip = work / "clip.txt"
-    clip.write_text("same bytes")
-    op_id = str(uuid4())
-
-    api = TestClient(create_app(local), headers={
-        "X-OpenDirector-Request": "1", "X-OpenDirector-Session": session,
-    })
-    original_client = httpx.Client
-
-    def forward(request):
-        response = api.request(request.method, request.url.path, headers=dict(request.headers), content=request.read())
-        return httpx.Response(response.status_code, headers=response.headers, content=response.content)
-
-    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs:
-                        original_client(**kwargs, transport=httpx.MockTransport(forward)))
-    monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
-    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
-    monkeypatch.setenv("OPENDIRECTOR_LANGUAGE", "en-US")
-
-    def run_http():
-        monkeypatch.setattr(sys, "argv", [
-            "opendirector", "--project", str(project_id), "--session", session, "--operation-id", op_id,
-            "asset", "import", str(clip), "--kind", "text",
-        ])
-        code = 0
-        try:
-            cli.main()
-        except SystemExit as exited:
-            code = exited.code
-        return code, capsys.readouterr().out
-
-    def run_live():
-        async def exercise():
-            run = RunContext(runtime="codex", project_id=project_id, turn_id=uuid4(), session=session,
-                             directory=tmp_path, config=None, messages=[], selected_skills=[])
-            gateway = ToolGateway(business, run)
-            gateway.execution_directory = work
-            with tempfile.TemporaryDirectory(prefix="od-cli-import-") as sock_dir:
-                async with turn_environment(work, gateway, queue, Path(sock_dir)) as env:
-                    return await asyncio.to_thread(subprocess.run,
-                        [sys.executable, "-m", "opendirector.cli", "--project", str(project_id),
-                         "--operation-id", op_id, "asset", "import", "clip.txt", "--kind", "text"],
-                        cwd=str(work), env={**env, "OPENDIRECTOR_LANGUAGE": "en-US"},
-                        capture_output=True, text=True, timeout=60)
-        return asyncio.run(exercise())
-
-    def run():
-        if transport == "http":
-            return run_http()
-        result = run_live()
-        return result.returncode, result.stdout
-
-    first_code, first_output = run()
+    projects, project_id, session, clip, op_id, run = asset_import_client
+    first_code, first_output = run(transport)
     assert first_code == 0, first_output
     first_receipt = json.loads(first_output)
     assert first_receipt["status"] == "applied"
@@ -1539,13 +1474,13 @@ def test_asset_import_replay_after_asset_delete(tmp_path, monkeypatch, capsys, t
     assert deleted.status == "applied"
     assert not projects.snapshot(project_id).assets
 
-    replay_code, replay_output = run()
+    replay_code, replay_output = run(transport)
     assert replay_code == 0, replay_output
     assert json.loads(replay_output) == first_receipt
     assert not projects.snapshot(project_id).assets
 
     clip.write_text("changed bytes")
-    conflict_code, conflict_output = run()
+    conflict_code, conflict_output = run(transport)
     assert conflict_code == 1, conflict_output
     body = json.loads(conflict_output)
     assert body["code"] == "command_conflict"

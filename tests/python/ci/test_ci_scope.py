@@ -1,5 +1,4 @@
 import ast
-import importlib.util
 import json
 import os
 import subprocess
@@ -8,6 +7,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+from scripts.ci import select_checks as scope, summarize_checks
 
 pytestmark = [pytest.mark.cpu, pytest.mark.ready]
 
@@ -19,9 +20,6 @@ pytestmark = [pytest.mark.cpu, pytest.mark.ready]
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / 'scripts/ci/select_checks.py'
-spec = importlib.util.spec_from_file_location('check_scope', SCRIPT)
-scope = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(scope)
 
 
 def git(repo, *args):
@@ -99,6 +97,49 @@ def test_desktop_check_follows_packaged_inputs(tmp_path_factory):
             commit(repo, 'docs/latest.md')
             decision = scope.select(event, base, head=git(repo, 'rev-parse', 'HEAD'), repository=repo)
             assert decision['run-desktop'] == run_desktop
+
+
+    for path, profile in [
+        ('tests/web/agent/example.test.ts', 'node_tests'),
+        ('apps/web/src/features/canvas/Toolbar.tsx', 'web'),
+        ('tests/python/agent/test_example.py', 'python_tests'),
+        ('tests/python/creation/test_creation_parameters.py', 'leaf_tests'),
+        ('website/messages.mjs', 'standalone'),
+        ('plugins/deepseek-harness/index.js', 'standalone'),
+        ('tests/browser/providers/happywan.mjs', 'node_tests'),
+        ('packages/core/src/opendirector/local_h3/installer.py', 'provider'),
+        ('packages/agent/skills/example/SKILL.md', 'skill'),
+    ]:
+        tmp = tmp_path_factory.mktemp('focused')
+        repo, base = make_repository_case(tmp)
+        commit(repo, path, 'docs/guide.md')
+        decision = scope.select('pull_request', base, repository=repo)
+        assert decision['pr-profile'] == profile
+        statuses = dict.fromkeys(LANES, 'success')
+        statuses.update(dict.fromkeys(scope.PR_SKIPS[profile], 'skipped'))
+        if profile == 'leaf_tests':
+            assert json.loads(decision['python-shards']) == ['core', 'creation']
+            commit(repo, 'tests/web/agent/example.test.ts')
+            mixed = scope.select('pull_request', base, repository=repo)
+            assert mixed['pr-profile'] == 'node_and_leaf'
+            assert mixed['python-shards'] == decision['python-shards']
+            assert 'frontend' not in mixed['pr-skip']
+            commit(repo, 'tests/python/other/test_consumer.py')
+            (repo / 'tests/python/other/test_consumer.py').write_text('import test_creation_parameters')
+            assert scope.test_shards([path], repo) is None
+        if decision['run-desktop'] == 'false':
+            statuses['desktop'] = 'skipped'
+        run_summary(tmp, statuses, scope=decision)
+        with pytest.raises(SystemExit):
+            run_summary(tmp, statuses, scope={**decision, 'python-shards': '["media"]'})
+        with pytest.raises(SystemExit):
+            run_summary(tmp, statuses, scope=decision, event='merge_group')
+        with pytest.raises(SystemExit):
+            run_summary(tmp, {**statuses, 'frontend': 'cancelled'}, scope=decision)
+        with pytest.raises(SystemExit):
+            run_summary(tmp, statuses, scope={**decision, 'pr-skip': ',unknown,'})
+        commit(repo, 'pyproject.toml')
+        assert 'pr-skip' not in scope.select('pull_request', base, repository=repo)
 
 
 def test_whole_pr_not_only_last_commit(repository):
@@ -216,7 +257,9 @@ def test_real_selector_outputs_drive_real_aggregate(tmp_path_factory):
             env={**env, 'CHECK_RESULTS': json.dumps(results), 'STATIC_ENABLED': 'true'},
             capture_output=True, text=True, encoding='utf-8')
         assert aggregated.returncode == 0, aggregated.stderr
-        assert 'Documentation-only PR' in summary.read_text(encoding='utf-8')
+        text = summary.read_text(encoding='utf-8')
+        assert 'Documentation-only PR' in text and 'docs_only' in text
+        assert '| browser | skipped |' in text
 
 
 def test_queue_range_includes_preceding_prs(tmp_path_factory):
@@ -344,10 +387,11 @@ def test_workflow_wires_every_heavy_lane_to_successful_static_scope():
     jobs = yaml.safe_load((ROOT / '.github/workflows/release-checks.yml').read_text(encoding='utf-8'))['jobs']
     assert jobs['static']['steps'][-1]['id'] == 'scope'
     assert jobs['static']['steps'][-1]['run'] == 'python scripts/ci/select_checks.py'
-    assert set(jobs['static']['outputs']) == {'run-heavy', 'run-desktop', 'scope-reason', 'changed-files'}
+    assert set(jobs['static']['outputs']) == {'run-heavy', 'run-desktop', 'scope-reason', 'changed-files', 'pr-profile', 'pr-skip', 'python-shards'}
     for lane in ['python', 'python-native', 'windows-cli', 'frontend', 'browser']:
         assert jobs[lane]['needs'] == 'static'
         assert "needs.static.result == 'success' && needs.static.outputs.run-heavy != 'false'" in jobs[lane]['if']
+        assert f"!contains(needs.static.outputs.pr-skip, ',{lane},')" in jobs[lane]['if']
         assert "!inputs.static-checks && needs.static.result == 'skipped'" in jobs[lane]['if']
     shards = json.loads((ROOT / 'scripts/ci/python_shards.json').read_text(encoding='utf-8'))['shards']
     windows = jobs['windows-cli']
@@ -357,7 +401,9 @@ def test_workflow_wires_every_heavy_lane_to_successful_static_scope():
                  'test_native_runtime.py::test_windows_stop_parent_exits_during_taskkill'):
         assert any(case in step.get('run', '') for step in windows['steps'])
     assert jobs['python']['strategy']['fail-fast'] is False
-    assert jobs['python']['strategy']['matrix']['shard'] == list(shards)
+    matrix = jobs['python']['strategy']['matrix']['shard']
+    assert 'fromJSON(needs.static.outputs.python-shards ||' in matrix
+    assert json.loads(matrix.split("'")[1]) == list(shards)
     assert jobs['checks']['if'] == 'always()'
     assert set(jobs['checks']['needs']) == {'static', 'python', 'python-native', 'windows-cli', 'frontend', 'browser', 'desktop'}
     checkout, summarize = jobs['checks']['steps']
@@ -471,7 +517,6 @@ def test_release_reuses_the_staged_hashes_for_install_attachment_and_upload():
 # Exercise the actual aggregate command against failure/skip/cancel receipts.
 
 
-SUMMARY_SCRIPT = Path(__file__).resolve().parents[3] / 'scripts/ci/summarize_checks.py'
 LANES = ['static', 'python', 'python-native', 'windows-cli', 'frontend', 'browser', 'desktop']
 
 
@@ -480,125 +525,85 @@ def run_summary(tmp_path, statuses, enabled=True, *, scope=None, event='pull_req
     results = {lane: {'result': status} for lane, status in statuses.items()}
     if scope is not None:
         results['static']['outputs'] = scope
-    result = subprocess.run(
-        [sys.executable, str(SUMMARY_SCRIPT)],
-        env={**os.environ, 'CHECK_RESULTS': json.dumps(results), 'GITHUB_EVENT_NAME': event,
-            'STATIC_ENABLED': json.dumps(enabled), 'GITHUB_STEP_SUMMARY': str(summary),
-            'PYTHONIOENCODING': 'utf-8'},
-        capture_output=True, text=True, encoding='utf-8', timeout=10,
-    )
-    return result, summary
+    summarize_checks.main({
+        'CHECK_RESULTS': json.dumps(results), 'GITHUB_EVENT_NAME': event,
+        'STATIC_ENABLED': json.dumps(enabled), 'GITHUB_STEP_SUMMARY': str(summary),
+    })
+    return summary
 
 
 def test_success_writes_summary(tmp_path):
-    result, summary = run_summary(tmp_path, dict.fromkeys(LANES, 'success'))
-    assert result.returncode == 0, result.stderr
+    summary = run_summary(tmp_path, dict.fromkeys(LANES, 'success'))
     assert '| browser | success |' in summary.read_text(encoding='utf-8')
 
 
-def test_unsuccessful_required_lane_blocks_merge(tmp_path_factory):
+def test_unsuccessful_required_lane_blocks_merge(tmp_path):
     for status in ['failure', 'cancelled', 'skipped']:
         for lane in LANES:
-            tmp_path = tmp_path_factory.mktemp('case')
-            statuses = dict.fromkeys(LANES, 'success')
-            statuses[lane] = status
-            result, _ = run_summary(tmp_path, statuses)
-            assert result.returncode != 0
-            assert lane in result.stderr
+            with pytest.raises(SystemExit, match=lane):
+                run_summary(tmp_path, {**dict.fromkeys(LANES, 'success'), lane: status})
 
 
 def test_static_failure_and_skipped_test_jobs_do_not_pass(tmp_path):
-    result, _ = run_summary(tmp_path, {
-        'static': 'failure', 'python': 'skipped', 'python-native': 'skipped', 'windows-cli': 'skipped',
-        'frontend': 'skipped', 'browser': 'skipped', 'desktop': 'skipped',
-    })
-    assert result.returncode != 0
+    with pytest.raises(SystemExit, match='static'):
+        run_summary(tmp_path, {**dict.fromkeys(LANES, 'skipped'), 'static': 'failure'})
 
 
 def test_intentionally_disabled_static_lane_is_allowed(tmp_path):
-    result, _ = run_summary(tmp_path, {
-        'static': 'skipped', 'python': 'success', 'python-native': 'success', 'windows-cli': 'success',
-        'frontend': 'success', 'browser': 'success', 'desktop': 'success',
-    }, enabled=False)
-    assert result.returncode == 0, result.stderr
-
-
-def test_missing_receipt_fails_closed(tmp_path_factory):
-    for missing in LANES:
-        tmp_path = tmp_path_factory.mktemp('case')
-        statuses = dict.fromkeys(LANES, 'success')
-        del statuses[missing]
-        result, _ = run_summary(tmp_path, statuses)
-        assert result.returncode != 0
+    run_summary(tmp_path, {**dict.fromkeys(LANES, 'success'), 'static': 'skipped'}, enabled=False)
 
 
 DOC_SCOPE = {'run-heavy': 'false', 'run-desktop': 'false', 'scope-reason': 'docs_only', 'changed-files': '2'}
 DOC_RESULTS = {**dict.fromkeys(LANES, 'skipped'), 'static': 'success'}
 
 
-def test_proven_docs_only_skip_succeeds_and_reports_reason(tmp_path_factory):
-    for event in ['pull_request', 'merge_group']:
-        tmp_path = tmp_path_factory.mktemp('case')
-        result, summary = run_summary(tmp_path, DOC_RESULTS, scope=DOC_SCOPE, event=event)
-        assert result.returncode == 0, result.stderr
-        text = summary.read_text(encoding='utf-8')
-        assert 'Documentation-only PR' in text and 'docs_only' in text
-        assert '| browser | skipped |' in text
+def test_missing_receipt_fails_closed(tmp_path):
+    for missing in LANES:
+        statuses = {key: value for key, value in DOC_RESULTS.items() if key != missing}
+        with pytest.raises(SystemExit, match='Missing or unexpected'):
+            run_summary(tmp_path, statuses, scope=DOC_SCOPE if missing != 'static' else None)
 
 
-def test_docs_only_never_hides_failed_or_cancelled_jobs(tmp_path_factory):
+def test_docs_only_never_hides_failed_or_cancelled_jobs(tmp_path):
     for event in ['pull_request', 'merge_group']:
         for status in ['failure', 'cancelled']:
             for lane in LANES:
-                tmp_path = tmp_path_factory.mktemp('case')
-                result, _ = run_summary(tmp_path, {**DOC_RESULTS, lane: status}, scope=DOC_SCOPE, event=event)
-                assert result.returncode != 0
+                with pytest.raises(SystemExit):
+                    run_summary(tmp_path, {**DOC_RESULTS, lane: status}, scope=DOC_SCOPE, event=event)
 
 
-def test_missing_or_invalid_skip_evidence_fails_closed(tmp_path_factory):
-    for scope in [
+def test_missing_or_invalid_skip_evidence_fails_closed(tmp_path):
+    for decision in [
         {}, {'run-heavy': 'false'}, {**DOC_SCOPE, 'scope-reason': 'comparison_unavailable'},
         {**DOC_SCOPE, 'changed-files': '0'}, {**DOC_SCOPE, 'changed-files': 'unknown'},
         {**DOC_SCOPE, 'run-heavy': 'invalid'},
     ]:
-        tmp_path = tmp_path_factory.mktemp('case')
-        result, _ = run_summary(tmp_path, DOC_RESULTS, scope=scope)
-        assert result.returncode != 0
+        with pytest.raises(SystemExit):
+            run_summary(tmp_path, DOC_RESULTS, scope=decision)
 
 
-def test_other_events_cannot_claim_docs_only_skip(tmp_path_factory):
+def test_other_events_cannot_claim_docs_only_skip(tmp_path):
     for event in ['push', 'schedule', 'workflow_dispatch']:
-        tmp_path = tmp_path_factory.mktemp('case')
-        result, _ = run_summary(tmp_path, DOC_RESULTS, scope=DOC_SCOPE, event=event)
-        assert result.returncode != 0
+        with pytest.raises(SystemExit, match='Unproven documentation'):
+            run_summary(tmp_path, DOC_RESULTS, scope=DOC_SCOPE, event=event)
 
 
 def test_disabled_static_cannot_authorize_heavy_skip(tmp_path):
-    result, _ = run_summary(tmp_path, DOC_RESULTS, enabled=False, scope=DOC_SCOPE)
-    assert result.returncode != 0
+    with pytest.raises(SystemExit, match='Unproven documentation'):
+        run_summary(tmp_path, DOC_RESULTS, enabled=False, scope=DOC_SCOPE)
 
 
-def test_docs_only_still_requires_every_lane_receipt(tmp_path_factory):
-    for missing in LANES:
-        tmp_path = tmp_path_factory.mktemp('case')
-        statuses = dict(DOC_RESULTS)
-        del statuses[missing]
-        result, _ = run_summary(tmp_path, statuses, scope=DOC_SCOPE if missing != 'static' else None)
-        assert result.returncode != 0
-
-
-def test_only_proven_desktop_skip_can_pass(tmp_path_factory):
-    for status in ['skipped', 'failure', 'cancelled']:
-        for event, reason in [
+def test_only_proven_desktop_skip_can_pass(tmp_path):
+    for event, reason in [
         ('pull_request', 'non_documentation'),
         ('merge_group', 'non_documentation'),
         ('push', 'event_requires_full'),
     ]:
-            tmp_path = tmp_path_factory.mktemp('case')
-            statuses = {**dict.fromkeys(LANES, 'success'), 'desktop': status}
-            scope = {'run-heavy': 'true', 'run-desktop': 'false', 'scope-reason': reason, 'changed-files': '2'}
-            result, _ = run_summary(tmp_path, statuses, scope=scope, event=event)
-            assert (result.returncode == 0) == (status == 'skipped')
-
-            unproven, _ = run_summary(tmp_path, statuses, scope={**scope, 'changed-files': '0'}, event=event)
-            assert unproven.returncode != 0
+        decision = {'run-heavy': 'true', 'run-desktop': 'false', 'scope-reason': reason, 'changed-files': '2'}
+        statuses = {**dict.fromkeys(LANES, 'success'), 'desktop': 'skipped'}
+        run_summary(tmp_path, statuses, scope=decision, event=event)
+        for status in ['failure', 'cancelled']:
+            with pytest.raises(SystemExit, match='desktop'):
+                run_summary(tmp_path, {**statuses, 'desktop': status}, scope=decision, event=event)
+        with pytest.raises(SystemExit, match='Unproven desktop'):
+            run_summary(tmp_path, statuses, scope={**decision, 'changed-files': '0'}, event=event)

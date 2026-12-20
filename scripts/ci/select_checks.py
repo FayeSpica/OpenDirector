@@ -39,6 +39,78 @@ def documentation(path):
     return PurePosixPath(path).suffix.lower() in DOCUMENT_SUFFIXES
 
 
+PR_SKIPS = {
+    'standalone': ('browser', 'frontend', 'python', 'python-native', 'windows-cli'),
+    'node_tests': ('browser', 'python', 'python-native', 'windows-cli'),
+    'web': ('python', 'python-native', 'windows-cli'),
+    'python_tests': ('browser', 'frontend'),
+    'node_and_leaf': ('browser', 'python-native', 'windows-cli'),
+    'leaf_tests': ('browser', 'frontend', 'python-native', 'windows-cli'),
+    'provider': ('browser', 'python-native'),
+    'skill': ('browser', 'python-native', 'windows-cli'),
+}
+
+
+NODE_INPUTS = 'tests/web/'
+
+
+def pr_profile(paths):
+    files = [path for path in paths if not documentation(path)]
+    if not files:
+        return ''
+    if all(path.startswith(('website/', 'plugins/deepseek-harness/')) for path in files):
+        return 'standalone'
+    if all(path.startswith('tests/browser/') and path.endswith('.mjs') for path in files):
+        scripts = json.loads((Path(__file__).parents[2] / 'tests/browser/manifest.json').read_text())['scripts']
+        lanes = {path: {lane for row in scripts if path == 'tests/browser/' + row['file']
+                        for lane in row.get('lanes', [])} for path in files}
+        nightly = {'extended', 'extendedFixture', 'extendedHttpFixture', 'production'}
+        if all(value and value <= nightly for value in lanes.values()):
+            return 'node_tests'
+    if all(path.startswith(NODE_INPUTS) for path in files):
+        return 'node_tests'
+    if all(path.startswith(('tests/web/', 'tests/browser/', 'apps/web/src/features/', 'apps/web/src/styles/',
+                            'apps/web/src/i18n/messages/'))
+           and path != 'apps/web/src/features/canvas/connectionPolicy.ts' for path in files):
+        return 'web'
+    tests = [path for path in files if not path.startswith(NODE_INPUTS)]
+    if tests and all(path.startswith('tests/python/') and not path.startswith('tests/python/ci/')
+           and re.fullmatch(r'test_\w+\.py', PurePosixPath(path).name) for path in tests):
+        if len(tests) != len(files):
+            return 'node_and_leaf'
+        return 'python_tests'
+    if any(path.startswith('packages/core/src/opendirector/') for path in files) and all(
+            path.startswith(('packages/core/src/opendirector/integrations/',
+                            'packages/core/src/opendirector/local_h3/',
+                            'packages/core/src/opendirector/application/providers/',
+                            'tests/python/providers/', 'tests/python/canvas/', 'tests/python/creation/')) for path in files):
+        return 'provider'
+    if any(path.startswith('packages/agent/skills/') for path in files) and all(
+            path.startswith(('packages/agent/skills/', 'tests/python/creation/', 'tests/python/agent/test_skill_'))
+            for path in files):
+        return 'skill'
+    return ''
+
+
+def test_shards(paths, repository):
+    """Keep the inventory audit and whole owning shards for leaf test edits."""
+    root = Path(repository or '.')
+    files = {path for path in paths if not documentation(path)}
+    if any(path.startswith(('tests/python/desktop/', 'tests/python/agent/')) for path in files):
+        return None
+    if not all((root / path).is_file() for path in files):
+        return None
+    names = {PurePosixPath(path).stem for path in files}
+    for source in (root / 'tests').rglob('*.py'):
+        if source.relative_to(root).as_posix() not in files:
+            text = source.read_text(encoding='utf-8')
+            if any(name in text for name in names):
+                return None
+    manifest = json.loads(Path(__file__).with_name('python_shards.json').read_text())
+    return [name for name, modules in manifest['shards'].items()
+            if name == manifest['default_shard'] or files.intersection(modules)]
+
+
 def changed_paths(event, base, *, head=None, repository=None):
     """Return all changed paths, or None when the range cannot be proven."""
     if not re.fullmatch(r'[0-9a-f]{40}', base or ''):
@@ -86,6 +158,16 @@ def select(event, base, *, head=None, repository=None):
             result.update({'run-heavy': 'false', 'scope-reason': 'docs_only'})
         else:
             result['scope-reason'] = 'event_requires_full' if event == 'push' else 'non_documentation'
+    if event == 'pull_request' and (profile := pr_profile(paths)):
+        if profile in {'python_tests', 'node_and_leaf'}:
+            tests = [p for p in paths if not p.startswith(NODE_INPUTS)]
+            if shards := test_shards(tests, repository):
+                profile = 'leaf_tests' if profile == 'python_tests' else 'node_and_leaf'
+                result['python-shards'] = json.dumps(shards, separators=(',', ':'))
+            elif profile == 'node_and_leaf':
+                return result
+        result['pr-profile'] = profile
+        result['pr-skip'] = ',' + ','.join(PR_SKIPS[profile]) + ','
     return result
 
 
