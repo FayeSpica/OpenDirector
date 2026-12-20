@@ -21,8 +21,8 @@ window.__ModuleLoader__.load({
       title: ['OpenDirector', 'OpenDirector'],
       upgrade: ['立即升级', 'Upgrade now'],
       upgradeDesktop: ['升级并重启', 'Update and restart'],
-      desktopDownload: ['正在下载桌面版…', 'Downloading desktop update…'],
-      desktopVerifyProgress: ['正在校验安装包…', 'Verifying update…'],
+      desktopDownload: ['正在下载桌面版…', 'Downloading OpenDirector Desktop…'],
+      desktopVerifyProgress: ['正在校验安装包…', 'Verifying installer…'],
       windowsQuit: [
         '正在等待桌面版退出。旧版请在 OpenDirector 中按 Ctrl+Q 退出。',
         'Waiting for Desktop to quit. On older versions, press Ctrl+Q in OpenDirector.',
@@ -41,10 +41,7 @@ window.__ModuleLoader__.load({
         '无法写入“应用程序”目录，请检查权限。',
         'Check write access to the Applications folder.',
       ],
-      desktopVerify: [
-        '安装包或版本校验失败，未安装更新。',
-        'Could not verify the app or update. Nothing was installed.',
-      ],
+      desktopVerify: ['无法验证桌面版或安装包。', 'Could not verify the app or installer.'],
       desktopCancelled: ['桌面版未退出，已取消此次升级。', 'Desktop did not quit. Update cancelled.'],
       desktopRestored: [
         '新版未能启动，已恢复原版本。',
@@ -88,6 +85,23 @@ window.__ModuleLoader__.load({
       setup: [
         '在本机安装 OpenDirector，使用独立工作区。',
         'Install OpenDirector locally with a separate workspace.',
+      ],
+      desktopStopped: ['未运行', 'Not running'],
+      installDesktop: ['下载安装', 'Download and install'],
+      startDesktop: ['启动并连接', 'Start and connect'],
+      desktopInstalling: ['正在安装桌面版…', 'Installing OpenDirector Desktop…'],
+      desktopStarting: ['正在启动并连接…', 'Starting and connecting…'],
+      desktopSetup: [
+        '安装完成后将自动启动并连接，已有工程和设置会保留。',
+        'Desktop will start and connect automatically after installation. Existing projects and settings are preserved.',
+      ],
+      desktopInstallFailed: [
+        '桌面版安装失败，请检查网络和安装权限后重试。',
+        'Installation failed. Check network access and permissions, then try again.',
+      ],
+      desktopStartFailed: [
+        '未能连接桌面版，请检查启动提示后重新检测。',
+        'Could not connect. Check for startup prompts and scan again.',
       ],
       notFound: [
         '未发现可用的桌面版，请先启动 OpenDirector。',
@@ -550,13 +564,13 @@ window.__ModuleLoader__.load({
                       const version = data.local?.version || (current?.kind === 'local' && current.version)
                       return item(k, [version && 'v' + version, t(label)].filter(Boolean).join(' · '))
                     }
-                    const source = k === current?.kind ? current : k === 'desktop' ? data.desktop : null
+                    const source = k === 'desktop' ? data.desktop : k === current?.kind ? current : null
                     return item(
                       k,
                       source
                         ? [source.version && 'v' + source.version, source.url].filter(Boolean).join(' · ')
                         : k === 'desktop'
-                          ? t('missing')
+                          ? t(data.desktopState || 'missing')
                           : data.remoteUrl,
                     )
                   }),
@@ -617,7 +631,7 @@ window.__ModuleLoader__.load({
               const state = await response.json()
               if (id !== sequence.current) return
               if (!response.ok) {
-                if (upgrading) {
+                if (upgrading || ['installDesktop', 'startDesktop'].includes(action)) {
                   const fresh = await fetch('/api/opendirector-desk/target', { cache: 'no-store' })
                     .then((r) => r.ok && r.json())
                     .catch(() => null)
@@ -758,8 +772,9 @@ window.__ModuleLoader__.load({
             else if (!powered) state = 'stopped'
             else state = online ? 'running' : 'detached'
           } else if (online) state = 'linked'
+          else if (kind === 'desktop')
+            state = locked ? '' : data.desktop ? 'found' : data.desktopState || 'missing'
           else if (current && !configuring) state = 'lost'
-          else if (kind === 'desktop') state = data.desktop ? 'found' : 'missing'
           let action
           if (locked)
             action = localBusy ? null : h('span', { role: 'status', className: 'odc-busy' }, t(phase))
@@ -772,12 +787,20 @@ window.__ModuleLoader__.load({
               t('open'),
             )
           else if (remoteForm) action = button('connect', submit, true, !url.trim())
-          else if (current)
+          else if (kind === 'desktop') {
+            if (data.desktop)
+              action = button('connect', () => request(kind, 'desktop', data.desktop.url), true)
+            else if (['desktopStopped', 'uninstalled'].includes(state)) {
+              const command = state === 'desktopStopped' ? 'startDesktop' : 'installDesktop'
+              action = h(
+                React.Fragment,
+                null,
+                button('refresh', () => request('refresh')),
+                button(command, () => request(kind, command, { locale: t('lang') }), true),
+              )
+            } else action = button('refresh', () => request('refresh'), true)
+          } else if (current)
             action = button('retry', () => request(kind, kind === 'local' ? 'restart' : 'retry'), true)
-          else if (kind === 'desktop')
-            action = data.desktop
-              ? button('connect', () => request(kind, 'desktop', data.desktop.url), true)
-              : button('refresh', () => request('refresh'), true)
           else action = button('install', () => request(kind, 'install'), true)
           return h(
             'div',
@@ -1051,7 +1074,9 @@ window.__ModuleLoader__.load({
                             h('p', null, t('remoteInfo')),
                           ),
                       ),
-                      kind === 'desktop' && !current && !data.desktop && h('p', null, t('notFound')),
+                      kind === 'desktop' &&
+                        (state === 'missing' || state === 'uninstalled') &&
+                        h('p', null, t(state === 'missing' ? 'notFound' : 'desktopSetup')),
                       kind === 'local' &&
                         !current &&
                         !data.installed &&

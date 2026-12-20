@@ -34,6 +34,8 @@ export function apply(ctx) {
                     'stopFailed',
                     'installFailed',
                     'upgradeFailed',
+                    'desktopInstallFailed',
+                    'desktopStartFailed',
                     'desktopPermission',
                     'desktopVerify',
                     'desktopCancelled',

@@ -4,7 +4,7 @@ Preview for DSH Desktop 0.3.0-rc.4. The managed local service requires macOS. Ch
 
 适配 DSH Desktop 0.3.0-rc.4 的预览版。插件管理的本地服务需要 macOS。在侧栏打开 OpenDirector，连接后让 DSH 调用 `opendirector_connection` 发现 CLI，再通过宿主终端只读列出工程。断开不停止服务，切换服务请使用新会话。
 
-- Desktop / 桌面版 — Start OpenDirector Desktop first. 先启动桌面版，按工作区发现端口。
+- Desktop / 桌面版 — On macOS arm64 and Windows x64, choose **Download and install** or **Start and connect**. DSH verifies the stable installer and connects when Desktop is ready. 在 macOS arm64 和 Windows x64 上，选择「下载安装」或「启动并连接」。插件校验稳定版安装包，桌面版就绪后自动连接。
 - Local service / 本地服务 — Requires uv, ffmpeg and ffprobe. Installs the PyPI wheel into `$DSH_HOME/opendirector-connector/runtime` (default `~/.dsh` home). Project data is under `workspace`. 需要 uv、ffmpeg、ffprobe。本地服务单独保存工程，退出 DSH 不会停止本地服务。
 - Remote / 远程 — Requires a compatible installed CLI and an already authorized HTTPS API origin or local tunnel. No interactive login or token storage. 远程连接需本机已有兼容 CLI 和预先授权的 HTTPS 接口或本地隧道。暂不处理登录或保存令牌。
 

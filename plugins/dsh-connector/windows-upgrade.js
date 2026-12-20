@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { promisify } from 'node:util'
@@ -147,4 +147,30 @@ export async function upgradeWindows(
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
+}
+
+export function defaultWindowsExe() {
+  return win32.join(process.env.LOCALAPPDATA, 'Programs', 'OpenDirector', 'OpenDirector.exe')
+}
+
+export async function registeredWindowsExe() {
+  return system(String.raw`
+    $entries = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    foreach ($entry in $entries) {
+      if ($entry.UninstallString -match '^"([A-Za-z]:\\[^"]+)\\Uninstall OpenDirector\.exe" /currentuser$') {
+        $exe = Join-Path $Matches[1] 'OpenDirector.exe'
+        if (Test-Path -LiteralPath $exe -PathType Leaf) { $exe; break }
+      }
+    }`)
+}
+
+export async function installWindows(file) {
+  const exe = defaultWindowsExe()
+  if (await registeredWindowsExe()) throw Error('changed')
+  await mkdir(win32.dirname(exe))
+  await install(file, exe)
+}
+
+export async function startWindows(exe) {
+  if (!(await running())) await launch(exe)
 }

@@ -549,3 +549,64 @@ test('Windows upgrade checks process identity, respects quit cancellation and ve
     assert.equal(running, true)
   }
 })
+
+import { ensureDesktop, latestDesktopVersion } from './desktop-upgrade.js'
+
+test('first install resolves only official stable tags and never guesses a version', async () => {
+  const prefix = 'https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v'
+  const resolve = (location) => latestDesktopVersion('macOS arm64', async () => ({ stdout: location }))
+  assert.equal(await resolve(prefix + '1.2.3'), '1.2.3')
+  for (const url of ['https://example.org/tag/v1.2.3', prefix + '1.2.3-rc.1', prefix + '1.2.3/path'])
+    await assert.rejects(resolve(url), /desktopVerify/)
+  await assert.rejects(resolve(''), /desktopVerify/)
+  await assert.rejects(
+    latestDesktopVersion('Windows x64', async () => {
+      throw Error('offline')
+    }),
+    /offline/,
+  )
+})
+
+test('desktop first use waits for readiness, reuses installed and running apps, never installs on start', async () => {
+  const calls = []
+  let path, ready
+  const ops = {
+    installedDesktop: async () => path,
+    installDesktop: async (locale) => {
+      calls.push(locale)
+      path = 'app'
+    },
+    startDesktop: async (p) => calls.push(p),
+    delay: async () => {
+      ready = { kind: 'desktop' }
+    },
+  }
+  const run = (action) =>
+    ensureDesktop(
+      action,
+      'zh-CN',
+      (p) => calls.push(p),
+      async () => ready,
+      ops,
+    )
+  await assert.rejects(run('startDesktop'), /changed/)
+  assert.deepEqual(calls, [])
+  assert.equal(await run('installDesktop'), ready)
+  assert.deepEqual(calls, ['zh-CN', 'desktopStarting', 'app'])
+  calls.length = 0
+  await run('installDesktop')
+  assert.deepEqual(calls, [])
+  ready = null
+  await run('startDesktop')
+  assert.deepEqual(calls, ['desktopStarting', 'app'])
+  ready = null
+  ops.startDesktop = async () => {
+    throw Error('open')
+  }
+  await assert.rejects(run('installDesktop'), /desktopStartFailed/)
+  path = null
+  ops.installDesktop = async () => {
+    throw Error('network')
+  }
+  await assert.rejects(run('installDesktop'), /desktopInstallFailed/)
+})

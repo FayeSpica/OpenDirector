@@ -1,4 +1,4 @@
-import { upgradeDesktop } from './desktop-upgrade.js'
+import { upgradeDesktop, desktopState, ensureDesktop } from './desktop-upgrade.js'
 import {
   desktopInstaller,
   hostPlatform,
@@ -38,9 +38,8 @@ function runtimeRoot() {
 }
 const binary = () => join(runtimeRoot(), 'runtime/bin/opendirector')
 const appBin = '/Applications/OpenDirector.app/Contents/Resources/runtime/bin'
-const desktopCli = [join(appBin, 'opendirector'), join(home, '.local/bin/opendirector')].find((p) =>
-  existsSync(p),
-)
+const desktopCli = () =>
+  [join(appBin, 'opendirector'), join(home, '.local/bin/opendirector')].find((p) => existsSync(p))
 const run = promisify(execFile)
 const env = {
   ...process.env,
@@ -169,6 +168,7 @@ export async function status() {
     detected,
     local,
   ])
+  const desktopStatus = available ? 'found' : await desktopState()
   if (before !== revision) return status()
   const installed = existsSync(binary())
   return {
@@ -177,6 +177,7 @@ export async function status() {
     bound: info(saved),
     connected: info(connected),
     desktop: info(available),
+    desktopState: desktopStatus,
     remoteUrl: saved?.kind === 'remote' ? saved.url : read(join(root, 'remote.json'))?.url,
     desktopUpdate: available?.update,
     desktopInstaller: available?.installer,
@@ -485,15 +486,36 @@ export async function change(action, input, expected) {
   const desktop = discover()
   if (action === 'desktop' && (!desktop || desktop.url !== input)) throw Error('changed')
   if (action === 'remote') input = address(input, true)
-  if (!['auto', 'install', 'restart', 'local', 'desktop', 'remote', 'retry'].includes(action))
+  const openingDesktop = ['startDesktop', 'installDesktop'].includes(action)
+  if (
+    !openingDesktop &&
+    !['auto', 'install', 'restart', 'local', 'desktop', 'remote', 'retry'].includes(action)
+  )
     throw Error('invalid')
   if (action === 'retry' && !saved) throw Error('changed')
-  active = ['install', 'restart'].includes(action) ? 'local' : action === 'retry' ? saved?.kind : action
+  active = openingDesktop
+    ? 'desktop'
+    : ['install', 'restart'].includes(action)
+      ? 'local'
+      : action === 'retry'
+        ? saved?.kind
+        : action
   phase = 'checking'
   try {
     let target
     switch (action) {
       case 'auto':
+        break
+      case 'installDesktop':
+      case 'startDesktop':
+        target = await ensureDesktop(
+          action,
+          input?.locale,
+          (value) => {
+            phase = value
+          },
+          () => probe(discover()),
+        )
         break
       case 'desktop':
         target = desktop
@@ -517,7 +539,8 @@ export async function change(action, input, expected) {
       default:
         throw Error('invalid')
     }
-    const checked = action === 'auto' ? await firstAvailable(saved, desktop) : await probe(target)
+    const checked =
+      action === 'auto' ? await firstAvailable(saved, desktop) : openingDesktop ? target : await probe(target)
     if (
       action === 'auto' &&
       (!checked ||
@@ -533,7 +556,16 @@ export async function change(action, input, expected) {
     revision++
     phase = ''
   } catch (e) {
-    phase = ['offline', 'startFailed', 'dependencies'].includes(e.message)
+    phase = [
+      'desktopPermission',
+      'desktopVerify',
+      'desktopInstallFailed',
+      'desktopStartFailed',
+      'changed',
+      'offline',
+      'startFailed',
+      'dependencies',
+    ].includes(e.message)
       ? e.message
       : action === 'install'
         ? 'installFailed'
@@ -548,7 +580,7 @@ export async function connectionInfo(query, signal) {
   const before = revision
   const t = await probe(boundTarget(binding(), discover()))
   if (!t) return { status: 'not_connected' }
-  const cli = t.kind === 'local' ? binary() : desktopCli || (existsSync(binary()) ? binary() : null)
+  const cli = t.kind === 'local' ? binary() : desktopCli() || (existsSync(binary()) ? binary() : null)
   if (!cli) return { status: 'cli_missing' }
   const { stdout } = await run(cli, ['--url', t.url, 'capabilities'], {
     env,
