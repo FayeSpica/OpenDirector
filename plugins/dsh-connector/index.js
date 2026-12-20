@@ -31,6 +31,7 @@ export function apply(ctx) {
                     'changed',
                     'dependencies',
                     'startFailed',
+                    'stopFailed',
                     'installFailed',
                   ].includes(e.message)
                     ? e.message

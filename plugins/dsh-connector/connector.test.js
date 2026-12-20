@@ -1,6 +1,6 @@
 import { projectLinks } from './projects.js'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { readFile, mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -108,4 +108,123 @@ test('switch only after probing, preserve original on failure and reject stale c
   const state = await runtime.status()
   assert.equal(state.bound, null)
   assert.equal(state.remoteUrl, 'https://two.test')
+})
+
+test('opening the panel restores a valid binding, falls back in order and respects disconnect', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'od-open-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'opendirector-connector')
+  const oldHome = process.env.DSH_HOME,
+    oldRoot = process.env.OPENDIRECTOR_ROOT
+  process.env.DSH_HOME = dir
+  process.env.OPENDIRECTOR_ROOT = dir
+  t.after(() => {
+    for (const [key, value] of Object.entries({ DSH_HOME: oldHome, OPENDIRECTOR_ROOT: oldRoot })) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  const desktop = 'http://127.0.0.1:18661',
+    local = 'http://127.0.0.1:18662',
+    remote = 'https://studio.test'
+  for (const [folder, mode, url] of [
+    [dir, 'desktop', desktop],
+    [join(root, 'workspace'), 'api', local],
+  ]) {
+    await mkdir(join(folder, '.opendirector'), { recursive: true })
+    await writeFile(
+      join(folder, '.opendirector/server.json'),
+      JSON.stringify({
+        version: 1,
+        mode,
+        url,
+        workspace: folder,
+        pid: process.pid,
+        port: Number(new URL(url).port),
+      }),
+    )
+  }
+  const live = new Set([desktop, local, remote])
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (!live.has(new URL(url).origin)) throw Error('offline')
+    return Response.json(
+      url.endsWith('/api/health')
+        ? { status: 'ok' }
+        : { installation: 'desktop', current: '1', info: { title: 'OpenDirector', version: '1' } },
+    )
+  })
+  const r = await import('./runtime.js?open-test')
+  const open = async () => {
+    await r.change('auto', undefined, (await r.status()).revision)
+    return (await r.status()).connected?.url
+  }
+  assert.equal((await r.status()).connected, null)
+  assert.equal(await open(), desktop)
+  await r.change('remote', remote, 1)
+  assert.equal(await open(), remote)
+  live.delete(remote)
+  assert.equal(await open(), desktop)
+  live.delete(desktop)
+  assert.equal(await open(), local)
+  live.delete(local)
+  assert.equal(await open(), undefined)
+  live.add(remote)
+  assert.equal(await open(), remote)
+  await r.change('disconnect', null, (await r.status()).revision)
+  live.add(desktop)
+  assert.equal(await open(), undefined)
+})
+
+test('stop refuses a stale or foreign local service record without changing the binding', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'od-stop-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'opendirector-connector')
+  const workspace = join(root, 'workspace')
+  const folder = join(workspace, '.opendirector')
+  await mkdir(folder, { recursive: true })
+  const old = process.env.DSH_HOME
+  process.env.DSH_HOME = dir
+  const r = await import('./runtime.js?stop-test').finally(() => {
+    if (old === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = old
+  })
+  const url = 'http://127.0.0.1:18112'
+  const record = { mode: 'api', version: 1, url, port: 18112, pid: process.pid, workspace }
+  const file = join(folder, 'server.json')
+  const saved = JSON.stringify({ kind: 'local', url })
+  await writeFile(join(root, 'connection.json'), saved)
+  const kill = t.mock.method(process, 'kill', () => {
+    throw Error('unexpected signal')
+  })
+  for (const candidate of [
+    record,
+    { ...record, pid: -1 },
+    { ...record, workspace: dir },
+    { ...record, port: 18113 },
+  ]) {
+    await writeFile(file, JSON.stringify(candidate))
+    if (candidate !== record) assert.equal(r.boundTarget({ kind: 'local' }), undefined)
+    await assert.rejects(r.change('stop', { url, pid: candidate.pid }, 0), /stopFailed|changed/)
+  }
+  await assert.rejects(r.change('stop', { url, pid: 42 }, 0), /changed/)
+  assert.equal(kill.mock.callCount(), 0)
+  assert.equal(await readFile(join(root, 'connection.json'), 'utf8'), saved)
+})
+
+test('managed service always starts at 18000 and advances only on conflicts', async () => {
+  const { freePort } = await import('./runtime.js')
+  const attempts = []
+  const check = async (port) => {
+    attempts.push(port)
+    if (port < 18003) throw Object.assign(Error('occupied'), { code: 'EADDRINUSE' })
+  }
+  assert.equal(await freePort(check), 18003)
+  assert.deepEqual(attempts, [18000, 18001, 18002, 18003])
+  assert.equal(await freePort(async () => {}), 18000)
+  await assert.rejects(
+    freePort(async () => {
+      throw Error('denied')
+    }),
+    /denied/,
+  )
 })

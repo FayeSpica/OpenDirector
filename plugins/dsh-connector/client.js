@@ -20,8 +20,8 @@ window.__ModuleLoader__.load({
 
       title: ['OpenDirector', 'OpenDirector'],
       services: ['服务连接', 'Services'],
-      desktop: ['桌面版', 'Desktop'],
-      local: ['独立版', 'Standalone'],
+      desktop: ['OpenDirector 桌面版', 'OpenDirector Desktop'],
+      local: ['本地服务', 'Local service'],
       remote: ['远程服务', 'Remote'],
       cancel: ['取消', 'Cancel'],
       missing: ['未发现', 'Not found'],
@@ -35,25 +35,40 @@ window.__ModuleLoader__.load({
         '未发现可用的桌面版，请先启动 OpenDirector。',
         'No desktop service found. Start OpenDirector first.',
       ],
-      installed: ['已安装 · 独立工作区', 'Installed · Separate workspace'],
       connect: ['连接', 'Connect'],
-      reuse: ['启动并连接', 'Start and connect'],
-      install: ['安装并连接', 'Install and connect'],
+      install: ['安装并启动', 'Install and start'],
       checking: ['正在验证服务…', 'Verifying service…'],
       preparing: ['正在准备运行环境…', 'Preparing runtime…'],
       downloading: ['正在从 PyPI 安装 OpenDirector…', 'Installing OpenDirector from PyPI…'],
-      starting: ['正在启动独立服务…', 'Starting standalone service…'],
+      power: ['OpenDirector 本地服务', 'OpenDirector local service'],
+      powerOn: ['启动并连接本地服务', 'Start and connect the local service'],
+      powerOff: ['关闭 OpenDirector 本地服务？', 'Turn off the OpenDirector local service?'],
+      stopped: ['已关闭', 'Off'],
+      detached: ['运行中 · 未连接', 'Running · Not connected'],
+      turnOff: ['关闭本地服务', 'Turn off local service'],
+      running: ['运行中', 'Running'],
+      stopConfirm: [
+        '正在执行的任务可能中断，工程和设置将保留。',
+        'Stopping may interrupt running jobs. Projects and settings will be kept.',
+      ],
+      stop: ['确认关闭', 'Turn off'],
+      stopping: ['正在关闭…', 'Stopping…'],
+      stopFailed: [
+        '未能确认本地服务已关闭，请重新检测。',
+        'Could not confirm shutdown. Check the service again.',
+      ],
+      starting: ['正在启动…', 'Starting…'],
       notice: [
         '从 PyPI 安装到独立工作区 · 需要 uv、FFmpeg 和 ffprobe',
         'Install from PyPI in a separate workspace · Requires uv, FFmpeg and ffprobe',
       ],
       linked: ['已连接', 'Connected'],
-      disconnect: ['断开', 'Disconnect'],
+      disconnect: ['断开 DSH 连接', 'Disconnect DSH'],
       disconnectInfo: [
         '切换或断开不会停止已有任务。切换服务后，请使用新会话。',
         'Switching or disconnecting keeps jobs running. Start a new chat after switching.',
       ],
-      open: ['打开 OpenDirector ↗', 'Open OpenDirector ↗'],
+      open: ['查看 OpenDirector 画布 ↗', 'View OpenDirector canvas ↗'],
       chat: ['返回会话', 'Back to chat'],
       remoteInfo: ['已授权的 HTTPS 地址或本机隧道地址', 'Authorized HTTPS origin or local tunnel URL'],
       lost: ['连接中断', 'Offline'],
@@ -69,8 +84,8 @@ window.__ModuleLoader__.load({
         'Installation interrupted. Check network and disk space, then retry.',
       ],
       startFailed: [
-        '启动失败，请检查独立版运行环境。',
-        'Could not start standalone OpenDirector. Check the runtime.',
+        '启动失败，请检查本地服务运行环境。',
+        'Could not start the local service. Check the runtime.',
       ],
       invalid: [
         '无法验证连接。请检查地址或刷新 DSH。',
@@ -96,6 +111,13 @@ window.__ModuleLoader__.load({
       .odc [role=alert]{margin-top:12px;color:#dc804a}
       .odc-desk{container-type:inline-size;padding:30px 0 24px}
       .odc-bar,.odc-form,.odc-actions,.odc-heading,.odc-columns,.odc a.odc-project{display:flex;align-items:center;gap:12px}
+      .odc .odc-power{width:34px;height:20px;padding:2px;box-sizing:border-box;border-radius:12px;background:color-mix(in srgb,currentColor 28%,transparent);justify-content:flex-start;flex:none}
+      .odc .odc-power[aria-checked=true]{background:#279c63;justify-content:flex-end}
+      .odc-power:before{content:'';width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}
+      .odc .odc-stop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}
+      .odc-stop p{flex:1 1 230px;margin:0 8px}
+      .odc-stop strong{color:var(--dsw-alias-label-primary);font-weight:550}
+      .odc-stop button:last-child{color:#dc804a}
       .odc-service{padding:12px 14px;margin-bottom:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:13px;background:color-mix(in srgb,currentColor 3%,transparent)}
       .odc-bar,.odc-form{flex-wrap:wrap;font-size:13px;color:var(--dsw-alias-label-secondary)}
       .odc-actions{margin-left:auto;gap:6px}
@@ -355,6 +377,11 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'odc-menu', role: 'menu', 'aria-label': t('services'), onKeyDown: navigate },
                 ['desktop', 'local', 'remote'].map((k) => {
+                  if (k === 'local') {
+                    const label = !data.installed ? 'uninstalled' : data.running ? 'running' : 'stopped'
+                    const version = current?.kind === 'local' && current.version
+                    return item(k, [version && 'v' + version, t(label)].filter(Boolean).join(' · '))
+                  }
                   const source = k === current?.kind ? current : k === 'desktop' ? data.desktop : null
                   return item(
                     k,
@@ -362,9 +389,7 @@ window.__ModuleLoader__.load({
                       ? [source.version && 'v' + source.version, source.url].filter(Boolean).join(' · ')
                       : k === 'desktop'
                         ? t('missing')
-                        : k === 'local'
-                          ? t(data.installed ? 'installed' : 'uninstalled')
-                          : data.remoteUrl,
+                        : data.remoteUrl,
                   )
                 }),
                 h('hr'),
@@ -375,6 +400,7 @@ window.__ModuleLoader__.load({
           )
         }
         function Panel() {
+          const [stopTarget, confirmStop] = React.useState(null)
           const [selection, select] = React.useState(null)
           const [data, set] = React.useState({})
           const [draft, edit] = React.useState(null)
@@ -384,25 +410,34 @@ window.__ModuleLoader__.load({
           const pending = React.useRef(false)
           const url = draft ?? data.remoteUrl ?? ''
           const locked = Boolean(busy || data.active)
-          async function request(kind = '', action = '', input) {
+          const post = (snapshot, action, input) =>
+            fetch('/api/opendirector-desk/target', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-OD-Connector': snapshot.nonce },
+              body: JSON.stringify({ action, input, revision: snapshot.revision }),
+            })
+          async function request(kind = '', action = '', input, opening = false) {
             if (pending.current) return
             const id = ++sequence.current
             if (kind || action || !data.nonce) fail(null)
             if (action || kind) {
               pending.current = true
-              wait({ kind, phase: action === 'install' ? 'preparing' : 'checking' })
+              wait({
+                kind,
+                phase:
+                  action === 'local' && !data.running
+                    ? 'starting'
+                    : action === 'stop'
+                      ? 'stopping'
+                      : action === 'install'
+                        ? 'preparing'
+                        : 'checking',
+              })
             }
             try {
-              const response = await fetch(
-                '/api/opendirector-desk/target',
-                action
-                  ? {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json', 'X-OD-Connector': data.nonce },
-                      body: JSON.stringify({ action, input, revision: data.revision }),
-                    }
-                  : { cache: 'no-store' },
-              )
+              const response = await (action
+                ? post(data, action, input)
+                : fetch('/api/opendirector-desk/target', { cache: 'no-store' }))
               const state = await response.json()
               if (id !== sequence.current) return
               if (!response.ok) {
@@ -411,6 +446,19 @@ window.__ModuleLoader__.load({
               }
               if (!state.nonce || state.revision == null) {
                 fail({ kind: '', code: 'reload' })
+                return
+              }
+              if (opening && state.autoConnect && !state.active && !state.connected) {
+                const result = await post(state, 'auto')
+                const next = await result.json()
+                if (id !== sequence.current) return
+                if (result.ok) {
+                  set(next)
+                  return
+                }
+                if (['busy', 'changed'].includes(next.error)) return request()
+                fail({ kind: '', code: next.error || 'offline' })
+                set(state)
                 return
               }
               set(state)
@@ -429,7 +477,7 @@ window.__ModuleLoader__.load({
             }
           }
           React.useEffect(() => {
-            request()
+            request('', '', undefined, true)
             return () => {
               sequence.current++
               pending.current = false
@@ -437,6 +485,7 @@ window.__ModuleLoader__.load({
           }, [])
           React.useEffect(() => {
             let stopped = false
+            if (!data.nonce && !error) return
             const timer = setTimeout(
               async () => {
                 if (!busy) return request()
@@ -471,6 +520,7 @@ window.__ModuleLoader__.load({
           const remote = kind === 'remote'
           const online = current && connected && !configuring
           const choose = (k) => {
+            confirmStop(null)
             if (k === 'refresh') return request('refresh')
             if (k === 'disconnect') return request(bound.kind, 'disconnect')
             fail(null)
@@ -478,19 +528,28 @@ window.__ModuleLoader__.load({
           }
           const submit = () => request('remote', 'remote', url.trim())
           const remoteForm = remote && (configuring || !current)
-          const state = online
-            ? 'linked'
-            : current && !configuring
-              ? 'lost'
-              : kind === 'desktop'
-                ? data.desktop
-                  ? 'found'
-                  : 'missing'
-                : kind === 'local' && data.installed
-                  ? 'installed'
-                  : ''
+          const hasPower = kind === 'local' && data.installed
+          const powered = Boolean(data.running)
+          const stopping =
+            hasPower &&
+            stopTarget &&
+            stopTarget.pid === data.running?.pid &&
+            stopTarget.url === data.running?.url
+          const phase = busy?.phase || data.phase || 'checking'
+          const localBusy = locked && kind === 'local' && (busy?.kind || data.active) === 'local'
+          let state = ''
+          if (localBusy) state = phase
+          else if (kind === 'local') {
+            if (!data.installed) state = 'uninstalled'
+            else if (!powered) state = 'stopped'
+            else state = online ? 'running' : 'detached'
+          } else if (online) state = 'linked'
+          else if (current && !configuring) state = 'lost'
+          else if (kind === 'desktop') state = data.desktop ? 'found' : 'missing'
           let action
-          if (locked) action = h('span', { role: 'status' }, t(busy?.phase || data.phase || 'checking'))
+          if (locked) action = localBusy ? null : h('span', { role: 'status' }, t(phase))
+          else if (hasPower && !powered) action = null
+          else if (hasPower && !online) action = button('connect', () => request(kind, 'local'), true)
           else if (online)
             action = h(
               'a',
@@ -504,12 +563,7 @@ window.__ModuleLoader__.load({
             action = data.desktop
               ? button('connect', () => request(kind, 'desktop', data.desktop.url), true)
               : button('refresh', () => request('refresh'), true)
-          else
-            action = button(
-              data.installed ? 'reuse' : 'install',
-              () => request(kind, data.installed ? 'local' : 'install'),
-              true,
-            )
+          else action = button('install', () => request(kind, 'install'), true)
           return h(
             'div',
             { className: 'odc' },
@@ -545,6 +599,10 @@ window.__ModuleLoader__.load({
                         className: 'odc-service',
                         onKeyDown: (e) => {
                           if (e.key === 'Escape' && !locked) {
+                            if (stopping) {
+                              confirmStop(null)
+                              return
+                            }
                             select(null)
                             fail(null)
                           }
@@ -554,7 +612,23 @@ window.__ModuleLoader__.load({
                         'div',
                         { className: 'odc-bar' },
                         h(ServiceMenu, { kind, data, disabled: locked, onChoose: choose }),
-                        state && h('span', { className: online ? 'ok' : '' }, t(state)),
+                        hasPower &&
+                          h('button', {
+                            type: 'button',
+                            role: 'switch',
+                            className: 'odc-power',
+                            'aria-label': t('power'),
+                            'aria-checked': powered,
+                            title: t(powered ? 'turnOff' : 'powerOn'),
+                            disabled: locked,
+                            onClick: () => {
+                              fail(null)
+                              if (powered) confirmStop(stopping ? null : data.running)
+                              else request('local', 'local')
+                            },
+                          }),
+                        state &&
+                          h('span', { role: 'status', className: online && !hasPower ? 'ok' : '' }, t(state)),
                         !remoteForm &&
                           h(
                             'div',
@@ -567,6 +641,17 @@ window.__ModuleLoader__.load({
                             action,
                           ),
                       ),
+                      stopping &&
+                        h(
+                          'div',
+                          { className: 'odc-stop', role: 'alertdialog', 'aria-label': t('powerOff') },
+                          h('p', null, h('strong', null, t('powerOff')), h('br'), t('stopConfirm')),
+                          button('cancel', () => confirmStop(null)),
+                          button('stop', () => {
+                            confirmStop(null)
+                            request('local', 'stop', stopTarget)
+                          }),
+                        ),
                       remoteForm &&
                         h(
                           'div',

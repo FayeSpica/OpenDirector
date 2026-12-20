@@ -1,8 +1,9 @@
 import { projectLinks } from './projects.js'
-import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
+import { rmSync, realpathSync, existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { spawn, execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createServer } from 'node:net'
@@ -95,8 +96,27 @@ export function boundTarget(saved, desktop) {
 }
 const binding = () => read(join(root, 'connection.json'))
 function localRecord() {
-  const record = read(join(root, 'workspace/.opendirector/server.json'))
-  if (record?.mode === 'api' && record.version === 1) return { kind: 'local', url: address(record.url) }
+  try {
+    const record = read(join(root, 'workspace/.opendirector/server.json'))
+    if (!record) return undefined
+    const { pid, port, url, workspace } = record
+    if (
+      record.mode !== 'api' ||
+      record.version !== 1 ||
+      !Number.isSafeInteger(pid) ||
+      pid <= 1 ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535 ||
+      url !== 'http://127.0.0.1:' + port ||
+      !workspace ||
+      realpathSync(workspace) !== realpathSync(join(root, 'workspace'))
+    )
+      return undefined
+    return { kind: 'local', url, port, pid }
+  } catch {
+    return undefined
+  }
 }
 let phase = '',
   active = '',
@@ -108,53 +128,142 @@ export async function status() {
   const desktop = discover()
   const target = boundTarget(saved, desktop)
   const detected = probe(desktop)
-  const [connected, available] = await Promise.all([
-    target && target === desktop ? detected : probe(target),
+  const local = probe(target?.kind === 'local' ? target : localRecord())
+  const [connected, available, running] = await Promise.all([
+    target?.kind === 'local' ? local : target && target === desktop ? detected : probe(target),
     detected,
+    local,
   ])
   if (before !== revision) return status()
   return {
     revision,
+    autoConnect: saved !== null,
     bound: info(saved),
     connected: info(connected),
     desktop: info(available),
     remoteUrl: saved?.kind === 'remote' ? saved.url : read(join(root, 'remote.json'))?.url,
     installed: existsSync(bin),
+    running: running && { url: running.url, pid: running.pid },
     phase,
     active,
   }
 }
-async function freePort() {
+async function checkPort(port) {
   const server = createServer()
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
-  const port = server.address().port
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
   await new Promise((resolve) => server.close(resolve))
-  return port
 }
+
+export async function freePort(check = checkPort) {
+  for (let port = 18000; port <= 65535; port++) {
+    try {
+      await check(port)
+      return port
+    } catch (e) {
+      if (e.code !== 'EADDRINUSE') throw e
+    }
+  }
+  throw Error('startFailed')
+}
+
+const launchctl = (...args) => run('/bin/launchctl', args, { timeout: 10000 })
+function serviceId() {
+  const id = createHash('sha256').update(realpathSync(root)).digest('hex').slice(0, 16)
+  return 'app.opendirector.dsh.' + id
+}
+
+async function unloadIdleService() {
+  const service = 'gui/' + process.getuid() + '/' + serviceId()
+  let stdout
+  try {
+    stdout = (await launchctl('print', service)).stdout
+  } catch (e) {
+    if (e.code === 113 || e.code === 3) return
+    throw e
+  }
+  if (!/^\s*state = (not running|exited)\s*$/m.test(stdout) || /^\s*pid = \d+/m.test(stdout))
+    throw Error('startFailed')
+  await launchctl('bootout', service)
+}
+
+async function launchLocal(port) {
+  const workspace = join(root, 'workspace')
+  mkdirSync(workspace, { recursive: true, mode: 0o700 })
+  await unloadIdleService()
+  const label = serviceId()
+  const file = join(root, label + '.plist')
+  const job = {
+    Label: label,
+    ProgramArguments: [bin, 'serve', '--port', String(port)],
+    WorkingDirectory: root,
+    EnvironmentVariables: { OPENDIRECTOR_ROOT: workspace, PATH: env.PATH },
+    RunAtLoad: true,
+    KeepAlive: false,
+  }
+  const tmp = file + '.' + randomUUID()
+  try {
+    writeFileSync(tmp, JSON.stringify(job), { mode: 0o600, flag: 'wx' })
+    await run('/usr/bin/plutil', ['-convert', 'xml1', tmp])
+    renameSync(tmp, file)
+    await launchctl('bootstrap', 'gui/' + process.getuid(), file)
+  } finally {
+    rmSync(tmp, { force: true })
+  }
+}
+
 async function startLocal() {
   const previous = localRecord()
   if (previous && (await probe(previous))) return previous
   phase = 'starting'
-  const port = await freePort()
-  const target = { kind: 'local', url: 'http://127.0.0.1:' + port }
-  mkdirSync(join(root, 'workspace'), { recursive: true, mode: 0o700 })
-  const child = spawn(bin, ['serve', '--port', String(port)], {
-    cwd: root,
-    env: { ...env, OPENDIRECTOR_ROOT: join(root, 'workspace') },
-    detached: true,
-    stdio: 'ignore',
-  })
-  let failed = false
-  child.on('error', () => {
-    failed = true
-  })
-  child.unref()
-  for (let i = 0; i < 80 && !failed && child.exitCode === null; i++) {
-    await delay(350)
-    if (localRecord()?.url === target.url && (await probe(target))) return target
+  try {
+    const port = await freePort()
+    await launchLocal(port)
+    for (let i = 0; i < 80; i++) {
+      await delay(350)
+      const target = localRecord()
+      if (target?.url === 'http://127.0.0.1:' + port && (await probe(target))) return target
+    }
+  } catch {
+    throw Error('startFailed')
   }
   throw Error('startFailed')
 }
+async function stopLocal(expected) {
+  const record = localRecord()
+  if (!record || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
+  const { pid, port } = record
+  const inspect = async (id, format) =>
+    (await run('/bin/ps', ['-ww', '-p', String(id), '-o', format], { timeout: 2500 })).stdout.trim()
+  const server = await inspect(pid, 'ppid=,command=')
+  const parent = Number(server.split(/\s+/)[0])
+  if (
+    !Number.isSafeInteger(parent) ||
+    parent <= 1 ||
+    !server.includes(' -m opendirector_api.server --port ' + port + ' ')
+  )
+    throw Error('stopFailed')
+  const launcher = await inspect(parent, 'command=')
+  if (!launcher.endsWith(' ' + bin + ' serve --port ' + port)) throw Error('stopFailed')
+  const { stdout } = await run(
+    '/usr/sbin/lsof',
+    ['-nP', '-a', '-p', String(pid), '-iTCP:' + port, '-sTCP:LISTEN', '-Fn'],
+    { timeout: 3000 },
+  )
+  if (!stdout.split('\n').includes('n127.0.0.1:' + port) || (await inspect(pid, 'ppid=,command=')) !== server)
+    throw Error('stopFailed')
+  process.kill(pid, 'SIGTERM')
+  for (let n = 0; n < 80; n++) {
+    await delay(150)
+    try {
+      process.kill(pid, 0)
+    } catch (e) {
+      if (e.code === 'ESRCH') return
+      throw e
+    }
+  }
+  throw Error('stopFailed')
+}
+
 async function install() {
   phase = 'preparing'
   mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -185,10 +294,42 @@ async function install() {
   )
   return startLocal()
 }
+async function firstAvailable(saved, desktop) {
+  const previous = boundTarget(saved, desktop)
+  const remote = read(join(root, 'remote.json'))
+  const seen = new Set()
+  for (const candidate of [
+    previous,
+    desktop,
+    localRecord(),
+    remote?.url && { kind: 'remote', url: remote.url },
+  ]) {
+    if (!candidate || seen.has(candidate.url)) continue
+    seen.add(candidate.url)
+    const checked = await probe(candidate)
+    if (checked) return checked
+  }
+}
+
 export async function change(action, input, expected) {
   if (expected !== revision) throw Error('changed')
   if (active) throw Error('busy')
   const saved = binding()
+  if (action === 'stop') {
+    active = 'local'
+    phase = 'stopping'
+    try {
+      await stopLocal(input)
+      if (saved?.kind === 'local') save('connection', null)
+      revision++
+    } catch (e) {
+      throw Error(e.message === 'changed' ? 'changed' : 'stopFailed')
+    } finally {
+      active = ''
+      phase = ''
+    }
+    return
+  }
   if (action === 'disconnect') {
     if (saved?.kind === 'remote') save('remote', { url: saved.url })
     save('connection', null)
@@ -196,17 +337,21 @@ export async function change(action, input, expected) {
     phase = ''
     return
   }
+  if (action === 'auto' && saved === null) return
   if (action === 'install' && existsSync(bin)) throw Error('changed')
   const desktop = discover()
   if (action === 'desktop' && (!desktop || desktop.url !== input)) throw Error('changed')
   if (action === 'remote') input = address(input, true)
-  if (!['install', 'restart', 'local', 'desktop', 'remote', 'retry'].includes(action)) throw Error('invalid')
+  if (!['auto', 'install', 'restart', 'local', 'desktop', 'remote', 'retry'].includes(action))
+    throw Error('invalid')
   if (action === 'retry' && !saved) throw Error('changed')
   active = ['install', 'restart'].includes(action) ? 'local' : action === 'retry' ? saved?.kind : action
   phase = 'checking'
   try {
     let target
     switch (action) {
+      case 'auto':
+        break
       case 'desktop':
         target = desktop
         break
@@ -229,7 +374,15 @@ export async function change(action, input, expected) {
       default:
         throw Error('invalid')
     }
-    const checked = await probe(target)
+    const checked = action === 'auto' ? await firstAvailable(saved, desktop) : await probe(target)
+    if (
+      action === 'auto' &&
+      (!checked ||
+        (checked.kind === saved?.kind && checked.url === saved.url && checked.workspace === saved.workspace))
+    ) {
+      phase = ''
+      return
+    }
     if (!checked) throw Error('offline')
     if (action === 'remote' || saved?.kind === 'remote')
       save('remote', { url: action === 'remote' ? checked.url : saved.url })
