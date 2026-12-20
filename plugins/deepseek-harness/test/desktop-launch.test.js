@@ -22,7 +22,9 @@ test('DSH Node mode does not reach Electron through open or spawn', async () => 
     assert.equal(environments.length, 2)
     for (const env of environments) {
       assert.equal(env.ELECTRON_RUN_AS_NODE, undefined)
-      assert.equal(env.PATH, process.env.PATH)
+      const expected = { ...process.env }
+      delete expected.ELECTRON_RUN_AS_NODE
+      assert.deepEqual(env, expected)
     }
     assert.equal(process.env.ELECTRON_RUN_AS_NODE, '1')
   } finally {
