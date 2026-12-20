@@ -287,10 +287,10 @@ class VolcengineGeneration:
                                     cleanup=staged if prepared['rules'].get('profile') == 'seedance-2.6' else None)
                             content.append({'type': 'video_url', 'video_url': {'url': video_urls[video]},
                                             'role': 'reference_video'})
-                        for media in task.get('arkMedia', ()):
-                            role = media['role']
+                        for ark_ref in task.get('arkMedia', ()):
+                            role = ark_ref['role']
                             key = {'reference_audio': 'audio_url', 'reference_video': 'video_url'}.get(role, 'image_url')
-                            content.append({'type': key, key: {'url': media['uri']}, 'role': role})
+                            content.append({'type': key, key: {'url': ark_ref['uri']}, 'role': role})
                         parameters = normalize_ark_parameters(task['parameters'])
                         payload = {'model': config['modelId'], 'content': content, **parameters}
                         request_size(payload, prepared['rules']['requestBytes'])
