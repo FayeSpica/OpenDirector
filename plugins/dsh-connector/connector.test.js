@@ -623,3 +623,18 @@ test('download progress uses final response length only, retaining bytes without
   })
   assert.deepEqual(transferProgress('HTTP/2 200\r\nContent-Length: 1\r\n', 50), { bytes: 50 })
 })
+
+test('Windows setup creates missing parents and retries only into an empty directory', async (t) => {
+  const { prepareInstallDirectory } = await import('./windows-upgrade.js')
+  const root = await mkdtemp(join(tmpdir(), 'od-setup-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dir = join(root, 'Programs', 'OpenDirector')
+  await prepareInstallDirectory(dir)
+  await prepareInstallDirectory(dir)
+  const link = join(root, 'linked')
+  await symlink(dir, link, 'junction')
+  await assert.rejects(prepareInstallDirectory(link), /changed/)
+  await writeFile(join(dir, 'existing'), 'keep')
+  await assert.rejects(prepareInstallDirectory(dir), /changed/)
+  assert.equal(await readFile(join(dir, 'existing'), 'utf8'), 'keep')
+})

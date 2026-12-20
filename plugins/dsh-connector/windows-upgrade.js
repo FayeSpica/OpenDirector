@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, win32 } from 'node:path'
+import { dirname, join, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -164,10 +164,20 @@ export async function registeredWindowsExe() {
     }`)
 }
 
+export async function prepareInstallDirectory(dir) {
+  await mkdir(dirname(dir), { recursive: true })
+  try {
+    await mkdir(dir)
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    if (!(await lstat(dir)).isDirectory() || (await readdir(dir)).length) throw Error('changed')
+  }
+}
+
 export async function installWindows(file) {
   const exe = defaultWindowsExe()
   if (await registeredWindowsExe()) throw Error('changed')
-  await mkdir(win32.dirname(exe))
+  await prepareInstallDirectory(win32.dirname(exe))
   await install(file, exe)
 }
 
