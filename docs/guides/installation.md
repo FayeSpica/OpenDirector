@@ -170,7 +170,7 @@ if ($LASTEXITCODE -ne 0) { throw "install_source.py ($LASTEXITCODE)" }
 
 You can replace `py -3.12` with an installed Python 3.11+ interpreter. The script creates or reuses the project’s `.venv` without activation. If pip is missing, it tries `ensurepip` first, then uses the base interpreter’s pip 22.3+ to download pip into the project environment. If both fail, repair your Python installation and retry. Move an invalid environment aside before retrying.
 
-Installation explicitly runs `npm ci`, builds the web application, and verifies bundled OpenCode. No separate npm commands are needed. Source builds require Node.js 24.22.1+, npm, and network access. Use `python -m pip install -v -e .` for full build logs. `serve` only starts the application; it does not download dependencies or build resources.
+Installation explicitly runs `npm ci`, builds the web application, and verifies bundled OpenCode. No separate npm commands are needed. Source builds require Node.js 24.22.1+, npm, and network access. The Windows script enables verbose logs. On macOS/Linux use `python -m pip install -v -e .` in the activated environment for full logs. `serve` only starts the application; it does not download dependencies or build resources.
 
 The same Python distribution supports wheels containing the web application, skills, and platform-specific OpenCode binary, so wheel users do not need Node.js. Once published, install with `python -m pip install opendirector`; until then, obtain a wheel matching your OS and architecture from a trusted project release and run `python -m pip install <wheel-path>`. This does not claim the version is already available on PyPI.
 

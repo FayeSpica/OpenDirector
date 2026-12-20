@@ -18,8 +18,9 @@ For a desktop app, check the OS and native hardware architecture.
 
 ## Python CLI or server
 
-Check Python 3.11+ with `venv` support, `ffmpeg` with the `libx264` encoder, and `ffprobe`. Create or
-reuse a dedicated virtual environment and use its Python and CLI throughout.
+Check Python 3.11+ with `venv` support, `ffmpeg` with the `libx264` encoder, and `ffprobe`.
+Use a dedicated virtual environment. For a Windows source checkout with the
+installer in step 2, let that script create or repair the environment.
 
 1. If the official `opendirector` project on PyPI has a stable wheel compatible
    with this Python and platform, install it with
