@@ -15,7 +15,6 @@ function newer(current, candidate) {
 }
 
 export function desktopOffer(snapshot) {
-  // The desktop host owns scheduling, platform selection and skipped releases.
   if (
     snapshot.installation === 'desktop' &&
     snapshot.status === 'available' &&
@@ -27,7 +26,6 @@ export function desktopOffer(snapshot) {
 }
 
 export function installedVersion(root) {
-  // The connector creates this environment with Python 3.12. Never start a stopped service.
   try {
     const entries = readdirSync(join(root, 'runtime/lib/python3.12/site-packages')).filter((name) =>
       /^opendirector-[^-]+\.dist-info$/.test(name),
@@ -37,7 +35,6 @@ export function installedVersion(root) {
 }
 
 export function resolveWheel(root, path) {
-  // Resolve for the managed interpreter and its wheel tags without installing anything.
   return new Promise((resolve, reject) => {
     const child = execFile(
       'uv',
@@ -77,7 +74,6 @@ export function localChecker(resolve, now = Date.now) {
   let latest
   return (current) => {
     if (!current || !stable.test(current)) return {}
-    // Panel status polls must never wait for the network or start duplicate resolutions.
     if (!pending && now() >= next) {
       pending = true
       void resolve()

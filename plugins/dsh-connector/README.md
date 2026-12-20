@@ -50,8 +50,13 @@ Windows x64 上的「升级并重启」适用于已登记的当前用户安装�
 
 On Apple Silicon, select **Update and restart** for a running `/Applications/OpenDirector.app`. DSH downloads the official DMG and SHA-256 file, verifies the image, bundle identity, version and ad-hoc signature, then requests a normal quit. Respond to any macOS or running-job prompts. The Applications folder must be writable. DSH swaps the app bundles and checks the version in the same workspace. If the new app exits before verification, DSH attempts to restore and reopen the old app. If it may still be running, DSH retains the backup under `/Applications/.opendirector-update-*` without forcing a quit. Other configurations keep the installer link.
 
- For the local service, choose **Upgrade now** and confirm the version. DSH prepares a separate environment before switching. A running service restarts and jobs may be interrupted. A stopped service stays off. The workspace and previous environment are kept. If startup fails, DSH attempts to restore the old service when it can verify the new one has exited.
+For the local service, choose **Upgrade now** and confirm the version. DSH prepares a separate environment before switching. A running service restarts and jobs may be interrupted. A stopped service stays off. The workspace and previous environment are kept. If startup fails, DSH attempts to restore the old service when it can verify the new one has exited.
 
 在 Apple 芯片的 Mac 上，运行位于 `/Applications/OpenDirector.app` 的桌面版，点击「升级并重启」。DSH 会下载官方 DMG 和 SHA-256 文件，校验镜像、应用标识、版本及临时签名，再请求桌面版正常退出。请留意系统和运行中任务的确认提示。“应用程序”目录需要写入权限。替换后会在同一工作区核对新版。若新版在验证前退出，DSH 会尝试恢复并重新打开原应用。若新版可能仍在运行，DSH 会保留 `/Applications/.opendirector-update-*` 中的备份，不强制退出。其他配置保留安装包链接。
 
 本地服务点击「立即升级」并确认版本。DSH 会先在独立环境安装新版，再切换版本。运行中的服务会重启，可能中断任务。已关闭的服务保持关闭。工作区和原运行环境均会保留。新版启动失败时，DSH 会在确认新版进程已退出后尝试恢复原服务。
+## Upgrade maintenance / 升级维护
+
+Python launchers store absolute paths. Keep each environment in place and switch the active pointer. On macOS, swap the two bundles atomically and retain the old bundle until verification. On Windows, keep the unquoted NSIS `/D=` argument last, even for paths with spaces.
+
+Python 启动器包含绝对路径，请保留各环境的目录，只切换当前环境的指向。macOS 使用原子交换替换应用，验证完成前保留旧应用。Windows 安装路径即使含空格，也要将 NSIS 的 `/D=` 参数放在最后且不加引号。

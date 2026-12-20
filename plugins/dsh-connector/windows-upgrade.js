@@ -7,7 +7,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const exec = promisify(execFile)
 
-// Pass values through the environment so paths never become PowerShell expressions.
 async function system(script, vars = {}) {
   const shell = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
   const { stdout } = await exec(
@@ -67,7 +66,6 @@ async function launch(exe, args = []) {
 
 async function install(file, exe) {
   if (await running()) throw Error('windowsUnconfirmed')
-  // NSIS requires an unquoted /D= argument last, including for a directory with spaces.
   await systemInstall(file, win32.dirname(exe))
 }
 

@@ -103,10 +103,8 @@ export async function stageImage(image, dir, version) {
   return staged
 }
 
-// Only constant scripts are evaluated. Paths and process IDs are separate arguments.
 const jxa = (script, ...args) => run('osascript', ['-l', 'JavaScript', '-e', script, ...args])
 export async function swapBundles(left, right) {
-  // Darwin RENAME_SWAP exchanges both directories atomically, leaving the old bundle intact.
   await jxa(
     `ObjC.bindFunction('renamex_np', ['int', ['char *', 'char *', 'int']])
     function run(args) {
@@ -225,7 +223,6 @@ export async function upgradeDesktop(input, current, progress) {
         }
       }
     } catch {}
-    // Never replace an application that might be running or force-quit it.
     if (await runningApp(app, bundle)) throw Error('desktopUnconfirmed')
     await inspectBundle(staged, target.version)
     await inspectBundle(app, target.update)
@@ -235,7 +232,6 @@ export async function upgradeDesktop(input, current, progress) {
     throw Error('desktopRestored')
   } finally {
     if (quit) await open().catch(() => {})
-    // Never traverse a volume that failed to detach.
     if (!keep) {
       const mount = await lstat(join(dir, 'mount')).catch(() => null)
       if (!mount || mount.dev === (await lstat(dir)).dev)

@@ -225,7 +225,6 @@ async function unloadIdleService(retries = 0) {
     throw e
   }
   if (!/^\s*state = (not running|exited)\s*$/m.test(stdout) || /^\s*pid = \d+/m.test(stdout)) {
-    // The launchd parent can outlive the API child briefly after SIGTERM.
     if (!retries) throw Error('startFailed')
     await delay(150)
     return unloadIdleService(retries - 1)
@@ -357,7 +356,6 @@ async function upgrade(input) {
     verifyUpgrade(input, localUpdates(installedVersion(previous)), localRecord())
   }
   check()
-  // Virtualenv launchers embed absolute paths. Switch a pointer, never move the environment.
   const dir = mkdtempSync(join(root, 'runtime-'))
   let switched = false
   let stopped = false
@@ -376,7 +374,6 @@ async function upgrade(input) {
   } catch (error) {
     if (switched || stopped) {
       try {
-        // Do not replace a runtime if launchd may still be running its service.
         await unloadIdleService()
         save('active-runtime', previous === root ? null : basename(previous))
         switched = false
