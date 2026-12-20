@@ -152,7 +152,7 @@ Open the address printed by `opendirector serve`. For video processing, install 
 
 #### Install the DeepSeek Harness plugin
 
-Start OpenDirector. In DeepSeek Harness Desktop, open **Plugins** and select **Add plugin**. Enter `dsh-opendirector` and select **Install**.
+In DeepSeek Harness Desktop, open **Plugins** and select **Add plugin**. Enter `dsh-opendirector` and select **Install**.
 
 <img src="docs/guides/assets/dsh-plugin-install.jpg" alt="The Add plugin dialog in DeepSeek Harness Desktop with dsh-opendirector entered" width="900" />
 
@@ -183,7 +183,7 @@ To use AI chat and generation, configure a service in **Settings → Model conne
 - [User guide](docs/guides/user-guide.md) — Creation modes, model connections, AI collaboration, canvas, media editing, and export.
 - [Troubleshooting](docs/guides/user-guide.md#troubleshooting) — Installation, proxy/network settings, generation, saving, and export issues.
 - [Business CLI (Chinese)](docs/guides/cli.md) — Drive projects and Motion Studio from a terminal or Agent Shell.
-- [DeepSeek Harness plugin](plugins/deepseek-harness/README.md) — Generate media from DSH, track jobs, and continue editing in OpenDirector.
+- [DeepSeek Harness plugin](plugins/deepseek-harness/README.md) — Connect to OpenDirector, find a project in DSH, and open its canvas.
 - [Documentation index (Chinese)](docs/README.md) — Architecture, development, and validation documents.
 
 ## Community
