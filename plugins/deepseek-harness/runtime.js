@@ -155,7 +155,7 @@ function localRecord() {
       port > 65535 ||
       url !== 'http://127.0.0.1:' + port ||
       !workspace ||
-      realpathSync(workspace) !== realpathSync(join(root, 'workspace'))
+      realpathSync.native(workspace) !== realpathSync.native(join(root, 'workspace'))
     )
       return undefined
     if (process.platform === 'win32') process.kill(pid, 0)
@@ -265,7 +265,12 @@ async function launchLocal(port) {
   mkdirSync(workspace, { recursive: true, mode: 0o700 })
   if (process.platform === 'win32') {
     const childEnv = uvEnvironment(env.PATH, home)
-    return launchWindowsService(binary(), workspace, port, pythonEnv(childEnv))
+    return launchWindowsService(
+      realpathSync.native(binary()),
+      realpathSync.native(workspace),
+      port,
+      pythonEnv(childEnv),
+    )
   }
   await unloadIdleService()
   const label = serviceId()
@@ -324,7 +329,7 @@ export async function localPower(record, healthy, verify = verifyLocalProcess) {
 }
 
 async function verifyLocalProcess({ pid, port }) {
-  if (process.platform === 'win32') return windowsService(binary(), { pid, port })
+  if (process.platform === 'win32') return windowsService(realpathSync.native(binary()), { pid, port })
   const inspect = async (id, format) =>
     (await run('/bin/ps', ['-ww', '-p', String(id), '-o', format], { timeout: 2500 })).stdout.trim()
   const server = await inspect(pid, 'ppid=,command=')
@@ -350,7 +355,7 @@ async function stopLocal(expected) {
   const record = localRecord()
   if (!record || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
   if (process.platform === 'win32') {
-    await windowsService(binary(), record, true)
+    await windowsService(realpathSync.native(binary()), record, true)
     return
   }
   await verifyLocalProcess(record)

@@ -44,6 +44,7 @@ async function request(action, input) {
     }),
   )
   const result = await response.json()
+  console.log(action, response.status, result.error ?? result.connected?.kind ?? 'disconnected')
   assert.equal(response.status, 200, action + ': ' + result.error)
   return result
 }
@@ -75,8 +76,18 @@ try {
       'connected, listed projects, read CLI capabilities and stopped',
     )
   }
-} finally {
-  const state = await request()
-  if (state.running) await request('stop', state.running)
-  await rm(home, { recursive: true, force: true, maxRetries: 5 })
+} catch (error) {
+  try {
+    const state = await request()
+    console.error('Failure state', {
+      installed: state.installed,
+      phase: state.phase,
+      running: !!state.running,
+    })
+    if (state.running) await request('stop', state.running)
+  } catch (cleanupError) {
+    throw new AggregateError([error, cleanupError], 'Smoke and service cleanup failed')
+  }
+  throw error
 }
+await rm(home, { recursive: true, force: true, maxRetries: 10 })
