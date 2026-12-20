@@ -151,6 +151,7 @@ function localRecord() {
       realpathSync(workspace) !== realpathSync(join(root, 'workspace'))
     )
       return undefined
+    if (process.platform === 'win32') process.kill(pid, 0)
     return { kind: 'local', url, port, pid }
   } catch {
     return undefined
@@ -353,7 +354,7 @@ async function stopLocal(expected) {
     try {
       process.kill(pid, 0)
     } catch (e) {
-      if (e.code === 'ESRCH') return
+      if (e.code === 'ESRCH') return unloadIdleService(40)
       throw e
     }
   }

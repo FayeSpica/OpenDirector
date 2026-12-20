@@ -54,7 +54,7 @@ try {
   assert.equal(failed.installed, false)
   await rm(stub)
   console.log('Simulated unavailable uv reported on install and refresh')
-  for (const action of ['install', 'local']) {
+  for (const action of ['install', 'local', 'local']) {
     const state = await request(action)
     assert.equal(state.installed, true)
     assert.equal(state.connected.kind, 'local')
