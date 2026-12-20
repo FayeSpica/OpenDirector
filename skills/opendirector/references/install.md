@@ -32,7 +32,11 @@ reuse a dedicated virtual environment and use its Python and CLI throughout.
    user wants a source build, use pip to build from the latest
    official stable GitHub tag. Check Git, Node.js, and npm first. Read the
    selected tag's `.nvmrc` and installation guide for its build requirements.
-   Install from that tag using
+   For a Windows source checkout that includes `scripts/install_source.py`,
+   run that script with the selected Python from the checkout root. Stop on a
+   nonzero exit code. Use `.venv\Scripts\python.exe` and
+   `.venv\Scripts\opendirector.exe` directly in step 3.
+   For other source installs, install from that tag using
    `python -m pip install "git+https://github.com/ThinkFlowLab/OpenDirector.git@<tag>"`,
    substituting the resolved tag, including its `v` prefix.
 3. Run `python -m pip check` and `opendirector serve` from the virtual
