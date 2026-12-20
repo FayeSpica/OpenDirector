@@ -1,6 +1,6 @@
 {
   "name": "dsh-opendirector",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Connect DeepSeek Harness to OpenDirector, search projects and use the OpenDirector CLI.",
   "license": "Apache-2.0",
   "repository": {
@@ -30,6 +30,7 @@
     "runtime.js",
     "projects.js",
     "desktop-upgrade.js",
+    "desktop-launch.js",
     "windows-upgrade.js",
     "updates.js",
     "README.zh-CN.md"
@@ -38,7 +39,7 @@
     "test": "node --test test/*.test.js"
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.4",
+    "dsh": ">=0.2.0",
     "node": "^24.22.3 || >=26.13.1"
   },
   "dsh": {

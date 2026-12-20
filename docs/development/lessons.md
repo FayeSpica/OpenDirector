@@ -361,6 +361,12 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 - **Trigger:** Wiring a second Ark speech model into an adapter whose preset already pointed at the Agent Plan base.
 - **Lesson:** Issue #650's probe measured the same key on both bases: `/api/plan/v3` answered `404 UnsupportedModel` for `doubao-seed-audio-1-5-261128` while `/api/v3` served it. Inline reference support also differed per media type: `data:audio/mp3;base64` was accepted, `data:video/mp4;base64` was rejected with "base64 data URLs are not supported for video_url", and `data:audio/mpeg` was rejected because only the `mp3` and `wav` subtypes are allowed. A profile that published both would have reached the user as a provider `400` after the input was already accepted.
 - **Check:** Probe the real service per model before publishing capabilities, and publish only the measured operations. Refuse the known-incompatible base in `validate()` with a stable error code instead of forwarding a confusing `404`, and keep one response parser per artifact shape. Verify the built request body, the rejected base and one durable job with real bytes; a payload unit test alone would not have found the base mismatch.
+## Electron plugin hosts can pass Node mode to desktop apps
+
+- **Trigger / 触发** — Launching Electron from a DSH desktop plugin, including restart after upgrade or rollback. / 从 DSH 桌面插件启动 Electron，包括升级或回滚后重启。
+- **Evidence / 证据** — In a macOS probe using the packaged Electron executable, `open` succeeded with `ELECTRON_RUN_AS_NODE=1` but the desktop entry never ran. Removing the flag from the child environment reached the entry. / 在 macOS 上用打包的 Electron 程序验证时，带该变量执行 `open` 返回成功，桌面入口却没有执行。仅从子进程环境移除该变量后，入口正常执行。
+- **Check / 检查** — Run the [launch test](../../plugins/deepseek-harness/test/desktop-launch.test.js) and verify a cold start from DSH Desktop with OpenDirector closed. An existing service can mask a failed launch. / 运行启动测试，并在 OpenDirector 关闭时从 DSH 桌面版冷启动。已运行的服务会掩盖启动失败。
+
 ## GUI-launched desktop apps do not inherit the user's shell PATH
 
 - **Trigger:** Launching the packaged desktop app from macOS Finder/Dock or a desktop launcher and probing an external CLI harness whose entry point uses `#!/usr/bin/env <interpreter>`.

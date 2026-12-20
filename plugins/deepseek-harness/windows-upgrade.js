@@ -1,4 +1,5 @@
-import { execFile, spawn } from 'node:child_process'
+import { launchWindows as launch } from './desktop-launch.js'
+import { execFile } from 'node:child_process'
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, win32 } from 'node:path'
@@ -66,12 +67,6 @@ async function running() {
     (await system("if (Get-Process -Name OpenDirector -ErrorAction SilentlyContinue) { 'running' }")) ===
     'running'
   )
-}
-
-async function launch(exe) {
-  const child = spawn(exe, [], { detached: true, stdio: 'ignore', cwd: win32.dirname(exe) })
-  await new Promise((resolve, reject) => child.once('spawn', resolve).once('error', reject))
-  child.unref()
 }
 
 async function install(file, exe) {

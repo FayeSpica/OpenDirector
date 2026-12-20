@@ -1,3 +1,4 @@
+import { openMacDesktop } from './desktop-launch.js'
 import { hostPlatform, installerSources } from './updates.js'
 import { homedir, tmpdir } from 'node:os'
 import {
@@ -219,7 +220,7 @@ export async function upgradeDesktop(input, current, progress) {
   })
   let keep = false
   let quit = false
-  const open = () => run('open', [app])
+  const open = () => openMacDesktop(app)
   try {
     const image = await prepare(dir, target.update)
     const staged = await stageImage(image, dir, target.update)
@@ -358,7 +359,7 @@ async function installDesktop(locale, progress) {
 async function startDesktop(path) {
   if (process.platform === 'win32') return startWindows(path)
   await inspectBundle(path)
-  if (!(await runningApp(path, bundle))) await run('open', [path])
+  if (!(await runningApp(path, bundle))) await openMacDesktop(path)
 }
 
 export async function ensureDesktop(
