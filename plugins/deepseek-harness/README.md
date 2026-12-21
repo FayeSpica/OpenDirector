@@ -45,15 +45,15 @@ Open the [Character Replacement Workshop](https://github.com/ThinkFlowLab/OpenDi
 
 ## Connect to OpenDirector
 
-DSH looks for a running OpenDirector service in the same workspace first. Desktop and the local service share projects in `~/.opendirector` by default. Each has its own Python environment. You can install both. If the other service occupies the workspace, connect to it explicitly or stop it before starting the selected service.
+DSH looks for a running OpenDirector service in the same workspace first. The desktop app and background service share projects in `~/.opendirector` by default. Each has its own Python environment. You can install both. If the other service occupies the workspace, connect to it explicitly or stop it before starting the selected service.
 
 Open the service menu above the project list and choose where your projects live.
 
 | Project location | How to connect |
 | --- | --- |
-| OpenDirector Desktop | Choose **OpenDirector Desktop** and turn on the switch. If it is already running, select **Connect**. On Apple Silicon Macs and Windows x64, you can also select **Download and install** on first use. |
-| Local service | On Windows x64 and Apple silicon Macs, setup downloads missing tools (uv, Python 3.12, FFmpeg and ffprobe) without changing the system PATH. Other platforms require preinstalled uv, FFmpeg and ffprobe. Choose **Local service → Install and start** to install the latest compatible stable release from PyPI. |
-| NAS or server | Choose **Remote**, enter an authorized HTTPS service address or a local tunnel address, and select **Connect**. Install the OpenDirector CLI on the device running DSH for use in chat. |
+| Desktop app | Choose **Desktop app** and turn on the switch. If it is already running, select **Connect**. On Apple Silicon Macs and Windows x64, you can also select **Download and install** on first use. |
+| Background service | On Windows x64 and Apple silicon Macs, setup downloads missing tools (uv, Python 3.12, FFmpeg and ffprobe) without changing the system PATH. Other platforms require preinstalled uv, FFmpeg and ffprobe. Choose **Background service → Install and start** to install the latest compatible stable release from PyPI. |
+| NAS or server | Choose **Remote service**, enter an authorized HTTPS service address or a local tunnel address, and select **Connect**. Install the OpenDirector CLI on the device running DSH for use in chat. |
 
 Both installers read `~/.opendirector/.opendirector/local-inference/download-sources.toml` or the equivalent file in your local inference directory. The default ranks sources by response time. Use `prefer-mirrors` to try mirrors first, `custom` to use your lists and original sources, or `official-only` to disable mirrors. Invalid settings select official sources only.
 
@@ -61,7 +61,7 @@ Use `pypi` for uv and locked package files, `pip` for version lookup and depende
 
 Desktop release discovery and downloads follow the same policy regardless of interface language. AtomGit and GitHub are available by default. Custom GitHub proxies can serve installer bytes. Only publisher checksums are accepted. Official-only and custom proxy setups require GitHub access for verification.
 
-Before setup, the panel shows the latest compatible local service version. The version also appears beside the installation progress. If the lookup fails, select **Check again** or start the installation to retry.
+Before setup, the panel shows the latest compatible background service version. The version also appears beside the installation progress. If the lookup fails, select **Check again** or start the installation to retry.
 
 Enter part of a name or ID in **Search projects** and select a result to open the canvas. Start a new DSH chat after switching workspaces. Jobs on the previous service keep running.
 
@@ -84,17 +84,17 @@ Set `OPENDIRECTOR_ROOT` to your workspace before starting DSH. Earlier installat
 </details>
 
 <details>
-<summary>Disconnect, stop, uninstall, or upgrade the local service or Desktop</summary>
+<summary>Disconnect, stop, uninstall, or upgrade the background service or Desktop</summary>
 
-The service keeps running when you select **Disconnect DSH** or quit DSH. To stop a service that DSH started, wait for jobs to finish, then turn off the local service switch and confirm. If you started the service outside DSH, stop it in the app or terminal you used to start it.
+The service keeps running when you select **Disconnect DSH** or quit DSH. To stop a service that DSH started, wait for jobs to finish, then turn off the background service switch and confirm. If you started the service outside DSH, stop it in the app or terminal you used to start it.
 
-**Restart** stops the original process first. Connecting does not grant control. To control a Desktop instance launched elsewhere, confirm **Manage Desktop**. After an interruption, check the current state before retrying.
+**Restart** stops the original process first. Connecting does not grant control. To control a Desktop instance launched elsewhere, confirm **Manage desktop app**. After an interruption, check the current state before retrying.
 
-To remove a local service installed by DSH, turn it off and select **Uninstall local service**. Check the version, then select **Uninstall**. DSH removes only that runtime and keeps your projects, media, and settings.
+To remove a background service installed by DSH, turn it off and select **Uninstall background service**. Check the version, then select **Uninstall**. DSH removes only that runtime and keeps your projects, media, and settings.
 
 The service menu shows available updates. Wait for jobs to finish, then select **Upgrade now**. For installs and upgrades, DSH resolves the version using the configured indexes. Downloads follow the workspace mirror policy in `download-sources.toml` and fall back to PyPI if a mirror fails.
 
-When DSH can verify the Desktop installation, select **OpenDirector Desktop** and use its switch to start and connect. To quit or restart, save your work, wait for jobs to finish, then click the switch and choose **Quit** or **Restart**. Once Desktop has quit, select **Uninstall Desktop** and confirm to remove the app. These controls also apply to copies you installed or opened yourself. Your projects, media, and settings stay in place.
+When DSH can verify the Desktop installation, select **Desktop app** and use its switch to start and connect. To quit or restart, save your work, wait for jobs to finish, then click the switch and choose **Quit** or **Restart**. Once Desktop has quit, select **Uninstall desktop app** and confirm to remove the app. These controls also apply to copies you installed or opened yourself. Your projects, media, and settings stay in place.
 
 Older Windows Desktop versions may require **Ctrl+Q** to finish quitting. Refresh DSH after the app exits.
 

@@ -22,14 +22,14 @@ test('accept HTTPS origins and loopback tunnels only', () => {
   assert.equal(address('http://127.0.0.1:18001'), 'http://127.0.0.1:18001')
   assert.equal(address('https://studio.example.com/', true), 'https://studio.example.com')
 })
-test('only follow a changed port within the previously selected desktop workspace', () => {
+test('only follow a changed port within the previously selected desktop workspace', async () => {
   const saved = { workspace: 'one', kind: 'desktop', url: 'http://127.0.0.1:18000' }
   const fresh = { ...saved, url: 'http://127.0.0.1:18001' }
-  assert.equal(boundTarget(saved, fresh), fresh)
-  assert.equal(boundTarget(saved, { ...fresh, workspace: 'two' }), null)
-  assert.equal(boundTarget(saved, undefined), null)
+  assert.equal(await boundTarget(saved, fresh), fresh)
+  assert.equal(await boundTarget(saved, { ...fresh, workspace: 'two' }), null)
+  assert.equal(await boundTarget(saved, undefined), null)
   const remote = { kind: 'remote', url: 'https://example.com' }
-  assert.equal(boundTarget(remote, fresh), remote)
+  assert.equal(await boundTarget(remote, fresh), remote)
 })
 test('one generic tool and guarded mutations', async () => {
   const tools = []
@@ -245,7 +245,7 @@ test('stop refuses a stale or foreign local service record without changing the 
     { ...record, port: 18113 },
   ]) {
     await writeFile(file, JSON.stringify(candidate))
-    if (candidate !== record) assert.equal(r.boundTarget({ kind: 'local' }), undefined)
+    if (candidate !== record) assert.equal(await r.boundTarget({ kind: 'local' }), undefined)
     await assert.rejects(
       r.change('stop', { url, pid: candidate.pid }, (await r.status()).revision),
       /stopFailed|changed/,

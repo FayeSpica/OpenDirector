@@ -67,10 +67,12 @@ try {
       desktopControl: { ...desktop, state: 'stopped' },
     })
     await page.locator('.odc-trigger').click()
+    const labels = zh ? ['桌面应用', '后台服务', '远程服务'] : ['Desktop app', 'Background service', 'Remote service']
+    for (const label of labels) await page.getByRole('menu').getByText(label, { exact: true }).waitFor()
     await page.locator('[data-kind=desktop]').click()
     assert(await power.isDisabled())
-    await page.getByText(zh ? '卸载桌面版' : 'Uninstall Desktop', { exact: true }).waitFor()
-    await click(zh ? '连接本地服务' : 'Connect to local service')
+    await page.getByText(zh ? '卸载桌面应用' : 'Uninstall desktop app', { exact: true }).waitFor()
+    await click(zh ? '连接后台服务' : 'Connect to background service')
     assert.deepEqual(await sent(), { action: 'connectLocal', input: running.url, revision: 7 })
     await mount(lang, { installed: true, running })
     await power.click()
@@ -89,7 +91,7 @@ try {
       desktopControl: { ...desktop, state: 'running', external: true },
     })
     assert.equal(await power.count(), 0)
-    await click(zh ? '接管桌面版' : 'Manage Desktop')
+    await click(zh ? '接管桌面应用' : 'Manage desktop app')
     assert.equal(await page.evaluate(() => window.sent), undefined)
     await click(zh ? '允许' : 'Allow')
     assert.deepEqual(await sent(), { action: 'adoptDesktop', input: { id: 'desktop' }, revision: 7 })

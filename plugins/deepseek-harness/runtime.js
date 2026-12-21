@@ -186,20 +186,17 @@ async function probe(target, includeUpdates = false) {
     return null
   }
 }
-export function boundTarget(saved, desktop) {
-  if (saved?.kind === 'local') return localRecord()
+export async function boundTarget(saved, desktop, local) {
+  if (saved?.kind === 'local') return local === undefined ? localRecord() : local
   if (saved?.kind !== 'desktop') return saved
   return desktop?.workspace === saved.workspace ? desktop : null
 }
 const binding = () => read(join(root, 'connection.json'))
-function localRecord() {
+function validatedLocal(record) {
   try {
-    const record = read(join(workspace, '.opendirector/server.json'))
     if (!record) return undefined
     const { pid, port, url, workspace: path } = record
     if (
-      record.mode !== 'api' ||
-      record.version !== 1 ||
       !Number.isSafeInteger(pid) ||
       pid <= 1 ||
       !Number.isInteger(port) ||
@@ -216,13 +213,35 @@ function localRecord() {
     return undefined
   }
 }
+function publishedLocal() {
+  try {
+    const entry = read(join(workspace, '.opendirector/server.json'))
+    if (entry?.mode === 'api' && entry.version === 1) return validatedLocal(entry)
+  } catch {}
+}
+
+async function localRecord() {
+  const published = publishedLocal()
+  if (published) return published
+  const owner = read(join(root, 'owner.json'))
+  if (owner?.kind !== 'local') return
+  const record = validatedLocal(owner)
+  if (!record) return
+  try {
+    await verifyLocalProcess(record)
+  } catch {
+    return
+  }
+  return publishedLocal() ?? (owned(record) ? record : undefined)
+}
+
 function owned(record) {
   if (!record) return false
   const owner = read(join(root, 'owner.json'))
   return owner?.pid === record.pid && owner.url === record.url && owner.workspace === record.workspace
 }
 async function existingService() {
-  const record = localRecord()
+  const record = await localRecord()
   const target = await probe(record || discover())
   if (target) return target
   const pid = record?.pid ?? read(join(workspace, '.opendirector/server.json'))?.pid
@@ -243,9 +262,9 @@ export async function status(refresh = false) {
   const before = operationState(journal)
   const saved = binding()
   const desktop = discover()
-  const target = boundTarget(saved, desktop)
   const detected = probe(desktop, true)
-  const record = target?.kind === 'local' ? target : localRecord()
+  const record = await localRecord()
+  const target = await boundTarget(saved, desktop, record ?? null)
   const local = probe(record)
   const [connected, available, healthy] = await Promise.all([
     target?.kind === 'local' ? local : target && target === desktop ? detected : probe(target),
@@ -390,7 +409,7 @@ async function startLocal() {
     for (let i = 0; i < 80; i++) {
       await delay(350)
       if (child && (child.exitCode !== null || child.signalCode)) throw Error('serviceExited')
-      const target = localRecord()
+      const target = publishedLocal()
       if (target?.url === 'http://127.0.0.1:' + port && (await probe(target))) {
         save('owner', target)
         return target
@@ -438,7 +457,7 @@ async function verifyLocalProcess({ pid, port }) {
 }
 
 async function stopLocal(expected) {
-  const record = localRecord()
+  const record = await localRecord()
   if (!owned(record) || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
   if (process.platform === 'win32') {
     await windowsService(realpathSync.native(binary()), record, true)
@@ -537,7 +556,7 @@ function assertStopped(pid) {
 function checkRemoval(id) {
   const dir = runtimeRoot()
   const version = installedVersion(dir)
-  if (!version || id !== runtimeId(dir, version) || !existsSync(layout(dir).cli) || localRecord())
+  if (!version || id !== runtimeId(dir, version) || !existsSync(layout(dir).cli) || publishedLocal())
     throw Error('changed')
   const runtime = join(dir, 'runtime')
   if (
@@ -588,19 +607,19 @@ async function install() {
 
 async function upgrade(input) {
   const previous = runtimeRoot()
-  const check = () => {
+  const check = async () => {
     if (runtimeRoot() !== previous || !existsSync(binary())) throw Error('changed')
-    const record = localRecord()
+    const record = await localRecord()
     if ((record && !owned(record)) || (input.running && discover())) throw Error('changed')
     verifyUpgrade(input, localUpdates(installedVersion(previous)), record)
   }
-  check()
+  await check()
   const dir = mkdtempSync(join(root, 'runtime-'))
   let switched = false
   let stopped = false
   try {
     await prepareRuntime(dir, input.update)
-    check()
+    await check()
     if (input.running) {
       phase = 'stopping'
       await stopLocal(input.running)
@@ -627,13 +646,14 @@ async function upgrade(input) {
   }
 }
 async function firstAvailable(saved, desktop) {
-  const previous = boundTarget(saved, desktop)
+  const local = await localRecord()
+  const previous = await boundTarget(saved, desktop, local ?? null)
   const remote = read(join(root, 'remote.json'))
   const seen = new Set()
   for (const candidate of [
     previous,
     desktop,
-    localRecord(),
+    local,
     remote?.url && { kind: 'remote', url: remote.url },
   ]) {
     if (!candidate || seen.has(candidate.url)) continue
@@ -851,7 +871,7 @@ async function perform(action, input) {
         target = await launchDesktop(action)
         break
       case 'connectLocal':
-        target = localRecord()
+        target = await localRecord()
         if (!target || target.url !== input) throw Error('changed')
         break
       case 'desktop':
@@ -861,7 +881,7 @@ async function perform(action, input) {
         target = { url: input, kind: 'remote' }
         break
       case 'retry':
-        target = boundTarget(saved, desktop)
+        target = await boundTarget(saved, desktop)
         break
       case 'local':
         target = await startLocal()
@@ -924,7 +944,7 @@ async function perform(action, input) {
 
 export async function connectionInfo(query, signal) {
   const before = operationState(journal)
-  const t = await probe(boundTarget(binding(), discover()))
+  const t = await probe(await boundTarget(binding(), discover()))
   if (!t) return { status: 'not_connected' }
   const native = t.kind === 'desktop' ? await desktopCli(t) : undefined
   const installed =
@@ -960,7 +980,7 @@ export async function connectionInfo(query, signal) {
 
 export async function searchProjects(query, signal) {
   if (typeof query !== 'string' || !query.trim()) return { status: 'invalid' }
-  const target = boundTarget(binding(), discover())
+  const target = await boundTarget(binding(), discover())
   if (!target) return { status: 'not_connected' }
   const term = query.trim().normalize('NFKC').toLowerCase()
   try {
@@ -976,7 +996,7 @@ export async function searchProjects(query, signal) {
 }
 
 export async function listProjects(origin, signal) {
-  const target = boundTarget(binding(), discover())
+  const target = await boundTarget(binding(), discover())
   if (!target || origin !== target.url) throw Error('changed')
   return readProjects(target, signal)
 }
