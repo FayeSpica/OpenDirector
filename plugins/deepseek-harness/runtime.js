@@ -1,3 +1,5 @@
+import { downloadPolicy, ranked, failedSource } from './sources.js'
+import { findTool, privateTool } from './runtime-tools.js'
 import { layout, servicePath, launchWindowsService, windowsService } from './local-runtime.js'
 import { canUpgradeWindows } from './windows-upgrade.js'
 import { upgradeDesktop, desktopState, ensureDesktop } from './desktop-upgrade.js'
@@ -25,7 +27,7 @@ import {
   renameSync,
 } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
@@ -65,9 +67,39 @@ for (const key of Object.keys(env)) {
   if (key.toUpperCase() === 'PATH') delete env[key]
 }
 env.PATH = servicePath(home, appBin)
-const preview = localChecker(() => resolveWheel(null, env.PATH))
+const config = resolve(
+  process.env.OPENDIRECTOR_LOCAL_MODELS_ROOT || join(workspace, '.opendirector/local-inference'),
+)
+const missingTool = { uv: 'missingUv', ffmpeg: 'missingFfmpeg', ffprobe: 'missingFfprobe' }
+async function toolCommand(tool, policy) {
+  const found = findTool(tool, env.PATH)
+  if (found) return found
+  if (policy) phase = tool === 'uv' ? 'preparingUv' : 'preparingMedia'
+  const file = await privateTool(root, tool, Boolean(policy), { policy }).catch(() => {
+    throw Error(tool === 'uv' ? 'uvSetupFailed' : 'mediaSetupFailed')
+  })
+  if (!file) throw Error(missingTool[tool])
+  return file
+}
+
+async function mediaPath() {
+  const dirs = []
+  for (const tool of ['ffmpeg', 'ffprobe']) {
+    if (!findTool(tool, env.PATH)) {
+      const file = await privateTool(root, tool, false)
+      if (file) dirs.push(dirname(file))
+    }
+  }
+  return [...dirs, env.PATH].join(delimiter)
+}
+
+const preview = localChecker(async () =>
+  resolveWheel(null, env.PATH, await toolCommand('uv'), downloadPolicy(config)),
+)
 let installingVersion
-const localUpdates = localChecker(() => resolveWheel(runtimeRoot(), env.PATH))
+const localUpdates = localChecker(async () =>
+  resolveWheel(runtimeRoot(), env.PATH, await toolCommand('uv'), downloadPolicy(config)),
+)
 const read = (file) => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'))
@@ -233,6 +265,7 @@ export async function status(refresh = false) {
     desktopInstaller: available?.installer,
     desktopMirror: available?.installer && installerSources(available.update, available.platform, 'zh-CN')[0],
     desktopCanUpgrade,
+    managedTools: Boolean(hostPlatform()),
     desktopManualQuit: desktopCanUpgrade && process.platform === 'win32',
     installed,
     uninstallId:
@@ -298,9 +331,10 @@ async function unloadIdleService(retries = 0) {
 }
 
 async function launchLocal(port) {
+  const path = await mediaPath()
   mkdirSync(workspace, { recursive: true, mode: 0o700 })
   if (process.platform === 'win32') {
-    const childEnv = uvEnvironment(env.PATH, home)
+    const childEnv = uvEnvironment(path, home)
     return launchWindowsService(
       realpathSync.native(binary()),
       realpathSync.native(workspace),
@@ -315,7 +349,7 @@ async function launchLocal(port) {
     Label: label,
     ProgramArguments: [binary(), 'serve', '--port', String(port)],
     WorkingDirectory: root,
-    EnvironmentVariables: pythonEnv({ OPENDIRECTOR_ROOT: workspace, PATH: env.PATH }),
+    EnvironmentVariables: pythonEnv({ OPENDIRECTOR_ROOT: workspace, PATH: path }),
     RunAtLoad: true,
     KeepAlive: false,
   }
@@ -414,24 +448,53 @@ async function prepareRuntime(dir, requestedVersion) {
   const options = { cwd: dir, env: uvEnvironment(env.PATH, home) }
   phase = 'preparing'
   mkdirSync(root, { recursive: true, mode: 0o700 })
+  const policy = downloadPolicy(config)
+  const uv = await toolCommand('uv', policy)
+  const dirs = []
   for (const tool of ['uv', 'ffmpeg', 'ffprobe']) {
-    await run(tool, [tool === 'uv' ? '--version' : '-version'], { env, timeout: 10000 }).catch(() => {
-      throw Error({ uv: 'missingUv', ffmpeg: 'missingFfmpeg', ffprobe: 'missingFfprobe' }[tool])
+    const command = tool === 'uv' ? uv : await toolCommand(tool, policy)
+    dirs.push(dirname(command))
+    await run(command, [tool === 'uv' ? '--version' : '-version'], {
+      env: options.env,
+      windowsHide: true,
+      timeout: 10000,
+    }).catch(() => {
+      throw Error(missingTool[tool])
     })
   }
+  options.env.PATH = [...new Set(dirs), env.PATH].join(delimiter)
   phase = 'creatingRuntime'
-  await run('uv', ['venv', '--no-config', '--allow-existing', '--python', '3.12', join(dir, 'runtime')], {
-    ...options,
-    timeout: 240000,
-  })
+  const pythonSources = await ranked(policy, 'python', '/')
+  for (const source of pythonSources) {
+    const child = { ...options.env }
+    if (source !== policy.sources.python.official) child.UV_PYTHON_INSTALL_MIRROR = source
+    try {
+      await run(uv, ['venv', '--no-config', '--allow-existing', '--python', '3.12', join(dir, 'runtime')], {
+        ...options,
+        env: child,
+        timeout: Math.ceil(240000 / pythonSources.length),
+      })
+      break
+    } catch (error) {
+      failedSource(policy, 'python', source)
+      if (source === pythonSources.at(-1)) throw error
+    }
+  }
   phase = 'downloading'
-  const version = requestedVersion ?? (await resolveWheel(dir, env.PATH, 120000))
+  const version = requestedVersion ?? (await resolveWheel(dir, env.PATH, uv, policy, 120000))
   installingVersion = version
-  const config =
-    process.env.OPENDIRECTOR_LOCAL_MODELS_ROOT || join(workspace, '.opendirector/local-inference')
+  const indexes = await ranked(policy, 'pip', '/opendirector/')
   await run(
     layout(dir).python,
-    ['-I', fileURLToPath(new URL('./install.py', import.meta.url)), version, resolve(config), root],
+    [
+      '-I',
+      fileURLToPath(new URL('./install.py', import.meta.url)),
+      version,
+      config,
+      root,
+      uv,
+      JSON.stringify(indexes),
+    ],
     {
       ...options,
       timeout: 600000,
@@ -623,9 +686,16 @@ export async function change(action, input, expected) {
       revision++
     } catch (error) {
       throw Error(
-        ['changed', 'missingUv', 'missingFfmpeg', 'missingFfprobe', 'recoveryFailed', 'stopFailed'].includes(
-          error.message,
-        )
+        [
+          'changed',
+          'mediaSetupFailed',
+          'uvSetupFailed',
+          'missingUv',
+          'missingFfmpeg',
+          'missingFfprobe',
+          'recoveryFailed',
+          'stopFailed',
+        ].includes(error.message)
           ? error.message
           : 'upgradeFailed',
       )
@@ -741,6 +811,8 @@ export async function change(action, input, expected) {
       'startFailed',
       'serviceExited',
       'startTimeout',
+      'mediaSetupFailed',
+      'uvSetupFailed',
       'missingUv',
       'missingFfmpeg',
       'missingFfprobe',

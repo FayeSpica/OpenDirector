@@ -29,6 +29,8 @@ export function apply(ctx) {
                     'offline',
                     'busy',
                     'changed',
+                    'mediaSetupFailed',
+                    'uvSetupFailed',
                     'missingUv',
                     'missingFfmpeg',
                     'missingFfprobe',

@@ -1,7 +1,7 @@
 import { desktopOffer, localChecker, installedVersion, hostPlatform, installerSources } from '../updates.js'
 import { projectLinks } from '../projects.js'
 import { randomUUID } from 'node:crypto'
-import { readFile, mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
+import { readFile, readdir, mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -794,4 +794,111 @@ test('local installation uses native Python and CLI paths on Windows and macOS',
     cli: '/DSH/runtime/bin/opendirector',
     site: '/DSH/runtime/lib/python3.12/site-packages',
   })
+})
+
+test('Windows finds uv outside a stale GUI PATH and keeps explicitly configured tools first', async () => {
+  const { findTool } = await import('../runtime-tools.js')
+  const { servicePath } = await import('../local-runtime.js')
+  const path = servicePath('C:/User Data', '', '.;"C:/Tools Python"', 'win32', 'D:/Local')
+  const installed = new Set([
+    'uv.exe',
+    'C:\\Tools Python\\uv.exe',
+    'D:\\Local\\Microsoft\\WinGet\\Links\\uv.exe',
+    'C:\\User Data\\scoop\\shims\\uv.exe',
+  ])
+  const find = () => findTool('uv', path, 'win32', (file) => installed.has(file))
+  for (const file of [...installed].slice(1)) {
+    assert.equal(find(), file)
+    installed.delete(file)
+  }
+  assert.equal(find(), undefined)
+})
+
+test('uv preview stays offline when absent and invalid downloads never reach extraction or cache', async (t) => {
+  const { privateTool } = await import('../runtime-tools.js')
+  const root = await mkdtemp(join(tmpdir(), 'od uv '))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const { downloadPolicy } = await import('../sources.js')
+  await writeFile(join(root, 'download-sources.toml'), '[policy]\nmode="official-only"')
+  const policy = downloadPolicy(root)
+  let requests = 0
+  const get = async (_, file) => {
+    requests++
+    await writeFile(file, 'invalid')
+  }
+  assert.equal(await privateTool(root, 'uv', false, { target: 'win32-x64', get, policy }), undefined)
+  assert.equal(requests, 0)
+  assert.deepEqual(await readdir(root), ['download-sources.toml'])
+  await assert.rejects(privateTool(root, 'uv', true, { target: 'win32-x64', get, policy }), /desktopVerify/)
+  await assert.rejects(
+    privateTool(root, 'ffmpeg', true, { target: 'darwin-arm64', get, policy }),
+    /desktopVerify/,
+  )
+  assert.equal(requests, 2)
+  assert.equal(await privateTool(root, 'uv', false, { target: 'win32-x64', get, policy }), undefined)
+  assert.equal(
+    (await readdir(root, { recursive: true })).some((name) => name.includes('.install-')),
+    false,
+  )
+})
+
+test('package discovery retries an unreachable index unless restricted to official downloads', async (t) => {
+  const { resolveWheel } = await import('../updates.js')
+  const { downloadPolicy } = await import('../sources.js')
+  const root = await mkdtemp(join(tmpdir(), 'od sources '))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(
+    join(root, 'pip'),
+    `
+    const index = process.argv[process.argv.indexOf('--index-url') + 1]
+    if (index !== 'https://pypi.tuna.tsinghua.edu.cn/simple') process.exit(1)
+    process.stdin.resume()
+    process.stdin.on('end', () => console.log('opendirector==0.1.9'))
+  `,
+  )
+  await writeFile(
+    join(root, 'download-sources.toml'),
+    '[policy]\nmode="custom"\nprobe_timeout_ms=100\n[sources.pip]\nmirrors=["https://pypi.tuna.tsinghua.edu.cn/simple"]',
+  )
+  const lookup = () => resolveWheel(root, process.env.PATH, process.execPath, downloadPolicy(root))
+  assert.equal(await lookup(), '0.1.9')
+  await writeFile(join(root, 'download-sources.toml'), '[policy]\nmode="official-only"')
+  await assert.rejects(lookup(), /unavailable/)
+})
+
+test('bootstrap honors the repository mirror policy and never probes disabled mirrors', async (t) => {
+  const { downloadPolicy, ranked, failedSource } = await import('../sources.js')
+  const dir = await mkdtemp(join(tmpdir(), 'od-policy-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const origin = 'https://github.com/'
+  const custom = 'https://mirror.test/releases/'
+  const read = async (mode) => {
+    await writeFile(
+      join(dir, 'download-sources.toml'),
+      `[policy]
+mode="${mode}"
+probe_timeout_ms=450
+[sources.github]
+mirrors=["${custom}"]`,
+    )
+    return downloadPolicy(dir)
+  }
+  const measure = async (url, timeout) => {
+    assert.equal(timeout, 450)
+    return url.startsWith(origin) ? 1 : 5
+  }
+  assert.deepEqual(await ranked(await read('auto'), 'github', 'file', measure), [origin, custom])
+  assert.deepEqual(await ranked(await read('prefer-mirrors'), 'github', 'file', measure), [custom, origin])
+  const policy = await read('custom')
+  assert.deepEqual(policy.sources.pypi.mirrors, [])
+  assert.deepEqual(await ranked(policy, 'github', 'file', measure), [custom, origin])
+  failedSource(policy, 'github', custom)
+  assert.deepEqual(await ranked(policy, 'github', 'file', measure), [origin])
+  for (const mode of ['official-only', 'invalid']) {
+    const restricted = await read(mode)
+    assert.deepEqual(await ranked(restricted, 'pip', '/opendirector/', () => assert.fail()), [
+      'https://pypi.org/simple',
+    ])
+    assert.deepEqual(restricted.sources.python.mirrors, [])
+  }
 })

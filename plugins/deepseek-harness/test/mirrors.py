@@ -23,6 +23,31 @@ class MirrorTests(unittest.TestCase):
         with patch.object(install, 'probe', lambda url, timeout: delays[url]):
             self.assertEqual(install.ranked(policy, [first, second], ''), [second, install.ORIGIN, first])
 
+    def test_offline_official_index_uses_one_mirror_and_installs_only_the_locked_wheels(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            root = Path(directory)
+            indexes = [install.ORIGINS['pip'], 'https://mirror.test/simple']
+            requests = []
+            wheel = 'https://mirror.test/packages/opendirector.whl'
+
+            def run(args, **kwargs):
+                if 'compile' in args:
+                    index = args[args.index('--index-url') + 1]
+                    requests.append(index)
+                    if index == indexes[0]:
+                        raise CalledProcessError(1, args)
+                    Path(args[-1]).write_text('[[packages]]\nname="opendirector"\nwheels=[{url="' +
+                                             wheel + '", hashes={sha256="abc"}}]')
+                else:
+                    self.assertIn('--require-hashes', args)
+                    self.assertIn('--no-index', args)
+                    lock = install.tomllib.loads(Path(args[-1]).read_text())
+                    requests.append(lock['packages'][0]['wheels'][0]['url'])
+
+            with patch.object(install.subprocess, 'run', run):
+                install.install('1.2.3', root, root, indexes=indexes)
+            self.assertEqual(requests, [*indexes, wheel])
+
     def test_pinned_fallback_and_cooldown(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -31,6 +56,7 @@ class MirrorTests(unittest.TestCase):
             urls = []
 
             def run(args, **kwargs):
+                self.assertEqual(args[0], str(root / 'private uv.exe'))
                 if 'compile' in args:
                     self.assertEqual(kwargs['input'], b'opendirector==1.2.3')
                     Path(args[-1]).write_text('[[packages]]\nname="opendirector"\nwheels=[{url="' +
@@ -47,10 +73,10 @@ class MirrorTests(unittest.TestCase):
                     urls.append(args[-2])
 
             with chdir(root), patch.object(install.subprocess, 'run', run), patch.object(install, 'probe', return_value=1):
-                install.install('1.2.3', root, root)
-                install.install('1.2.3', root, root)
+                install.install('1.2.3', root, root, str(root / 'private uv.exe'))
+                install.install('1.2.3', root, root, str(root / 'private uv.exe'))
                 config.write_text('[policy]\nmode="official-only"')
-                install.install('1.2.3', root, root)
+                install.install('1.2.3', root, root, str(root / 'private uv.exe'))
             self.assertEqual(urls, ['https://a.test/test.whl'] + ['https://pypi.org/simple'] * 3)
 
 

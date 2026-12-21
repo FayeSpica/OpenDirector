@@ -52,8 +52,12 @@ DSH 会优先连接当前工作区里已启动的服务。桌面版和本地服�
 | 工程位置 | 操作 |
 | --- | --- |
 | OpenDirector 桌面版 | 选择 **OpenDirector 桌面版**，点击 **启动并连接**。首次使用时，Apple 芯片的 Mac 和 Windows x64 电脑可以直接 **下载安装**。 |
-| 本地服务 | 在 macOS 或 Windows 上安装 `uv`、`ffmpeg` 和 `ffprobe`。选择 **本地服务 → 安装并启动**，从 PyPI 安装适合这台电脑的最新稳定版。 |
+| 本地服务 | Windows x64 和 Apple 芯片 Mac 会自动下载缺少的 uv、Python 3.12、FFmpeg 和 ffprobe，不修改系统 PATH。其他平台需预装 uv、FFmpeg 和 ffprobe。选择 **本地服务 → 安装并启动**，从 PyPI 安装适合这台电脑的最新稳定版。 |
 | NAS 或服务器 | 选择 **远程服务**，输入已授权的 HTTPS 服务地址或本地隧道地址，点击 **连接**。在运行 DSH 的设备上安装 OpenDirector CLI，供会话调用。 |
+
+本地服务沿用 `~/.opendirector/.opendirector/local-inference/download-sources.toml` 的下载策略。自定义工作区时使用对应的本地推理目录。默认按响应时间排序，`prefer-mirrors` 优先镜像，`custom` 仅使用自定义镜像和官方源，`official-only` 禁用镜像。配置无效时仅使用官方源。
+
+插件使用 `pypi` 下载 uv 和已锁定的官方包文件，使用 `pip` 查询版本和解析依赖，使用 `python` 下载解释器，使用 `github` 下载媒体工具。插件默认补充清华和阿里云索引、npmmirror 的 Python 发行文件和 gh-proxy.com 的媒体工具代理。自定义列表按类别替换默认值。镜像可以看到下载请求。索引决定依赖版本和哈希，请仅使用可信索引。uv 和媒体工具使用插件内置的 SHA-256 校验。
 
 安装前，面板会显示本地服务的最新兼容版本。安装过程中，进度旁会显示版本号。如果没查到版本，点击 **重新检测**，或直接安装，DSH 会再查一次。
 

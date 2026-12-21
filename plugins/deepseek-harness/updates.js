@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { readdirSync } from 'node:fs'
+import { ranked, failedSource } from './sources.js'
 import { homedir } from 'node:os'
 import { layout } from './local-runtime.js'
 
@@ -52,10 +53,23 @@ export function uvEnvironment(path, home, source = process.env) {
   return env
 }
 
-export function resolveWheel(root, path, timeout = 15000) {
+export async function resolveWheel(root, path, uv, policy, timeout = 15000) {
+  const sources = await ranked(policy, 'pip', '/opendirector/')
+  const budget = Math.ceil(timeout / sources.length)
+  for (const index of sources) {
+    try {
+      return await queryIndex(root, path, uv, index, budget)
+    } catch {
+      failedSource(policy, 'pip', index)
+    }
+  }
+  throw Error('unavailable')
+}
+
+function queryIndex(root, path, uv, index, timeout) {
   return new Promise((resolve, reject) => {
     const child = execFile(
-      'uv',
+      uv,
       [
         'pip',
         'compile',
@@ -72,7 +86,7 @@ export function resolveWheel(root, path, timeout = 15000) {
         '--prerelease',
         'disallow',
         '--index-url',
-        'https://pypi.org/simple',
+        index,
         ...(root ? ['--python', layout(root).python] : ['--python-version', '3.12']),
       ],
       { cwd: root || homedir(), env: uvEnvironment(path, homedir()), timeout, maxBuffer: 65536 },

@@ -35,8 +35,10 @@
     "desktop-upgrade.js",
     "desktop-launch.js",
     "windows-upgrade.js",
+    "runtime-tools.js",
     "updates.js",
-    "README.zh-CN.md"
+    "README.zh-CN.md",
+    "sources.js"
   ],
   "scripts": {
     "test": "node --test test/*.test.js"
@@ -56,5 +58,11 @@
         "@deepseek-ai/dsh-client-runtime"
       ]
     }
-  }
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1"
+  },
+  "bundleDependencies": [
+    "smol-toml"
+  ]
 }

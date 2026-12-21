@@ -131,6 +131,7 @@ window.__ModuleLoader__.load({
       ],
       latestVersion: ['最新兼容版', 'Latest compatible version'],
       checkingVersion: ['正在查询最新版本…', 'Checking for the latest version…'],
+      checkAtInstall: ['安装时会检查最新兼容版本。', 'Setup will check for the latest compatible version.'],
       versionUnavailable: ['暂时查不到版本，安装时会重试。', 'Version unavailable. Setup will check again.'],
       install: ['安装并启动', 'Install and start'],
       checking: ['正在验证服务…', 'Verifying service…'],
@@ -154,6 +155,10 @@ window.__ModuleLoader__.load({
         'Could not confirm shutdown. Check the service again.',
       ],
       starting: ['正在启动…', 'Starting…'],
+      managedSetup: [
+        '与桌面版共享工程目录。安装时会自动下载缺少的 Python、uv、FFmpeg 和 ffprobe。',
+        'Projects are shared with Desktop. Setup downloads Python, uv, FFmpeg and ffprobe as needed.',
+      ],
       notice: [
         '从 PyPI 安装到独立环境，与桌面版共享工程 · 需要 uv、FFmpeg 和 ffprobe',
         'Install from PyPI in an isolated environment and share projects with Desktop · Requires uv, FFmpeg and ffprobe',
@@ -174,9 +179,19 @@ window.__ModuleLoader__.load({
         '服务未响应或接口不兼容。请检查地址、网络和 OpenDirector 运行状态。',
         'Service unreachable or incompatible. Check the address, network and server.',
       ],
+      preparingMedia: ['正在准备并校验媒体工具…', 'Preparing and verifying media tools…'],
+      mediaSetupFailed: [
+        '未能下载或校验媒体工具。请检查下载源和目录写入权限，然后重试。',
+        'Could not download or verify media tools. Check download sources and write permissions, then retry.',
+      ],
+      preparingUv: ['正在准备并校验 uv…', 'Preparing and verifying uv…'],
+      uvSetupFailed: [
+        '未能下载或校验 uv。请检查下载源和目录写入权限，或自行安装 uv 后重试。',
+        'Could not download or verify uv. Check download sources and write permissions, or install uv manually and retry.',
+      ],
       missingUv: [
-        '无法运行 uv。请安装 uv 并重启 DSH 后重试。',
-        'Cannot run uv. Install uv and restart DSH, then try again.',
+        '无法运行 uv。请在终端检查 uv --version，安装或修复 uv 后重启 DSH。',
+        'Cannot run uv. Check uv --version in a terminal, then install or repair uv and restart DSH.',
       ],
       missingFfmpeg: [
         '无法运行 ffmpeg。请将 FFmpeg 加入 PATH 并重启 DSH。',
@@ -1189,7 +1204,7 @@ window.__ModuleLoader__.load({
                                       ' · ' +
                                       t('viewPackage'),
                                   )
-                                : t('versionUnavailable'),
+                                : t(data.managedTools ? 'checkAtInstall' : 'versionUnavailable'),
                           ),
                         localBusy &&
                           (busy || data).installingVersion &&
@@ -1398,7 +1413,7 @@ window.__ModuleLoader__.load({
                         !current &&
                         !installed &&
                         !reuse &&
-                        h('p', null, t(configuring ? 'notice' : 'setup')),
+                        h('p', null, t(data.managedTools ? 'managedSetup' : configuring ? 'notice' : 'setup')),
                     ),
                     connected &&
                       h(Projects, {

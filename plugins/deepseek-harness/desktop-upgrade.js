@@ -37,7 +37,7 @@ export function transferProgress(headers, bytes) {
   return Number.isSafeInteger(total) && total > 0 && bytes <= total ? { bytes, total } : { bytes }
 }
 
-async function download(url, file, limit, report) {
+export async function download(url, file, limit, report) {
   if (report) await rm(file, { force: true })
   const transfer = exec(
     curl,

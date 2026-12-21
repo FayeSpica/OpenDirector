@@ -16,7 +16,10 @@ const bin = join(home, '.local', 'bin')
 await mkdir(bin, { recursive: true })
 const stub = join(bin, windows ? 'uv.exe' : 'uv')
 await copyFile(windows ? join(process.env.SystemRoot, 'System32', 'where.exe') : '/usr/bin/false', stub)
+const hostPath = process.env.PATH
+if (windows) process.env.PATH = join(process.env.SystemRoot, 'System32')
 const { apply } = await import(pathToFileURL(resolve(process.argv[2], 'index.js')))
+process.env.PATH = hostPath
 let route, tool
 const ctx = {
   inject: (_, register) => register(ctx),
@@ -68,6 +71,17 @@ try {
   assert.equal(failed.installed, false)
   assert.equal((await waitForVersion(failed)).latest, undefined)
   await rm(stub)
+  const { privateTool } = await import(pathToFileURL(resolve(process.argv[2], 'runtime-tools.js')))
+  const root = join(home, 'opendirector-connector')
+  assert.equal(await privateTool(root, 'uv', false), undefined)
+  if (windows) {
+    const installed = execFileSync('where.exe', ['uv.exe'], { encoding: 'utf8' }).split(/\r?\n/)[0]
+    await copyFile(installed, stub)
+  } else {
+    const uv = await privateTool(root, 'uv', true)
+    assert.match(execFileSync(uv, ['--version'], { encoding: 'utf8' }), /^uv /)
+    assert.equal(await privateTool(root, 'uv', false), uv)
+  }
   execFileSync(
     'uv',
     [
@@ -113,6 +127,10 @@ try {
   ).json()
   const install = await waitForVersion(initial)
   assert.equal('opendirector==' + install.latest, expected)
+  if (windows) {
+    await rm(stub)
+    assert.equal(await privateTool(root, 'uv', false), undefined)
+  }
   const projectId = crypto.randomUUID()
   let stopped
   for (const action of ['install', 'local', 'local']) {
@@ -158,6 +176,17 @@ try {
     await assert.rejects(access(join(home, 'opendirector-connector', 'workspace')), { code: 'ENOENT' })
     if (action === 'install') {
       assert.equal(state.uninstallId, undefined)
+      if (windows) {
+        for (const tool of ['uv', 'ffmpeg', 'ffprobe']) {
+          const file = await privateTool(root, tool, false)
+          assert.ok(file)
+          assert.ok(
+            execFileSync(file, [tool === 'uv' ? '--version' : '-version'], { encoding: 'utf8' }).startsWith(
+              tool + ' ',
+            ),
+          )
+        }
+      }
       await assert.rejects(request('uninstall', { id: 'runtime:' + state.local.version }), /changed/)
       process.env.DSH_HOME = join(home, 'second')
       const peer = await import(pathToFileURL(resolve(process.argv[2], 'runtime.js')) + '?peer')

@@ -52,8 +52,12 @@ Open the service menu above the project list and choose where your projects live
 | Project location | How to connect |
 | --- | --- |
 | OpenDirector Desktop | Choose **OpenDirector Desktop** and select **Start and connect**. On Apple Silicon Macs and Windows x64, you can also select **Download and install** on first use. |
-| Local service | Install `uv`, `ffmpeg`, and `ffprobe` on macOS or Windows. Choose **Local service → Install and start** to install the latest compatible stable release from PyPI. |
+| Local service | On Windows x64 and Apple silicon Macs, setup downloads missing tools (uv, Python 3.12, FFmpeg and ffprobe) without changing the system PATH. Other platforms require preinstalled uv, FFmpeg and ffprobe. Choose **Local service → Install and start** to install the latest compatible stable release from PyPI. |
 | NAS or server | Choose **Remote**, enter an authorized HTTPS service address or a local tunnel address, and select **Connect**. Install the OpenDirector CLI on the device running DSH for use in chat. |
+
+Local setup reads `~/.opendirector/.opendirector/local-inference/download-sources.toml` or the equivalent file in your local inference directory. The default ranks sources by response time. Use `prefer-mirrors` to try mirrors first, `custom` to use your lists and original sources, or `official-only` to disable mirrors. Invalid settings select official sources only.
+
+Use `pypi` for uv and locked package files, `pip` for version lookup and dependency resolution, `python` for the interpreter, and `github` for media tools. The plugin adds TUNA and Aliyun indexes, npmmirror Python distributions, and the gh-proxy.com media download proxy by default. Each custom list replaces the defaults for that category. Mirrors see your requests. Use trusted indexes because they supply package versions and hashes. The plugin pins SHA-256 hashes for uv and the media tools.
 
 Before setup, the panel shows the latest compatible local service version. The version also appears beside the installation progress. If the lookup fails, select **Check again** or start the installation to retry.
 
