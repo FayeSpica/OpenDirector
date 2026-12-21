@@ -104,11 +104,8 @@ window.__ModuleLoader__.load({
       installDesktop: ['下载安装', 'Download and install'],
       startDesktop: ['启动并连接', 'Start and connect'],
       desktopPowerOff: ['关闭或重启 OpenDirector 桌面版？', 'Quit or restart OpenDirector Desktop?'],
-      desktopWarning: [
-        '即使你手动启动了桌面版，应用也会退出。请先保存工作并等待任务完成。',
-        'The app will quit even if you opened it yourself. Save your work and wait for jobs to finish.',
-      ],
-      restartDesktop: ['重启', 'Restart'],
+      desktopWarning: ['请先保存工作并等待任务完成。', 'Save your work and wait for jobs to finish.'],
+      restart: ['重启', 'Restart'],
       stopDesktop: ['确认退出', 'Quit'],
       uninstallDesktop: ['卸载桌面版', 'Uninstall Desktop'],
       desktopRemoval: [
@@ -155,7 +152,7 @@ window.__ModuleLoader__.load({
       downloading: ['正在从 PyPI 安装 OpenDirector…', 'Installing OpenDirector from PyPI…'],
       power: ['OpenDirector 本地服务', 'OpenDirector local service'],
       powerOn: ['启动并连接本地服务', 'Start and connect the local service'],
-      powerOff: ['关闭 OpenDirector 本地服务？', 'Turn off the OpenDirector local service?'],
+      powerOff: ['关闭或重启 OpenDirector 本地服务？', 'Turn off or restart the OpenDirector local service?'],
       stopped: ['已关闭', 'Off'],
       detached: ['运行中 · 未连接', 'Running · Not connected'],
       turnOff: ['关闭本地服务', 'Turn off local service'],
@@ -250,6 +247,40 @@ window.__ModuleLoader__.load({
       invalid: [
         '无法验证连接。请检查地址或刷新 DSH。',
         'Could not verify the connection. Check the URL or refresh DSH.',
+      ],
+      interrupted: [
+        '上次操作中断，请先检查当前安装和运行状态。',
+        'The last operation was interrupted. Check the installation and service status before continuing.',
+      ],
+      acknowledge: ['知道了', 'Dismiss'],
+      workspaceBusy: [
+        '工作区已被占用，请先停止正在运行的服务。',
+        'Stop the service using this workspace before starting another.',
+      ],
+      localInUse: [
+        '本地服务正在使用此工作区。启动桌面版前，请先停止本地服务。',
+        'The local service is using this workspace. Stop it before starting Desktop.',
+      ],
+      desktopInUse: [
+        '桌面版正在使用此工作区。启动本地服务前，请先退出桌面版。',
+        'Desktop is using this workspace. Quit Desktop before starting the local service.',
+      ],
+      connectLocal: ['连接本地服务', 'Connect to local service'],
+      connectDesktop: ['连接桌面版', 'Connect to Desktop'],
+      externalService: [
+        '此服务由外部启动，当前仅可连接。',
+        'This service was started outside DSH. You can connect to it without managing it.',
+      ],
+      adoptDesktop: ['接管桌面版', 'Manage Desktop'],
+      adoptNotice: [
+        '允许 DSH 关闭、重启和升级此桌面版实例？',
+        'Allow DSH to quit, restart and update this running Desktop instance?',
+      ],
+      allow: ['允许', 'Allow'],
+      upgradeDesktopStopped: ['升级后桌面版仍将保持关闭。', 'Desktop will stay off after the update.'],
+      upgradeDesktopRunning: [
+        '升级会重启桌面版，请先保存工作并等待任务完成。',
+        'Desktop will restart. Save your work and wait for jobs to finish first.',
       ],
       busy: ['正在处理另一项操作。', 'Another operation is in progress.'],
       reload: ['请重新启动 DSH 以加载新版连接器。', 'Restart DSH to load the updated connector.'],
@@ -776,6 +807,7 @@ window.__ModuleLoader__.load({
                   ['desktop', 'local', 'remote'].map((k) => {
                     if (k === 'local') {
                       if (data.shared) return item(k, 'v' + data.shared.version + ' · ' + data.shared.url)
+                      if (data.workspaceOwner === 'local' && !data.running) return item(k, t('unhealthy'))
                       const label = !data.installed
                         ? 'uninstalled'
                         : data.running?.unhealthy
@@ -795,7 +827,14 @@ window.__ModuleLoader__.load({
                       source
                         ? [source.version && 'v' + source.version, source.url].filter(Boolean).join(' · ')
                         : k === 'desktop'
-                          ? t(data.desktopState || 'missing')
+                          ? [
+                              data.desktopControl?.version && 'v' + data.desktopControl.version,
+                              t(
+                                data.desktopControl?.unhealthy ? 'unhealthy' : data.desktopState || 'missing',
+                              ),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
                           : data.remoteUrl,
                     )
                   }),
@@ -808,6 +847,7 @@ window.__ModuleLoader__.load({
           )
         }
         function Panel() {
+          const [adoption, confirmAdoption] = React.useState(null)
           const [upgradeTarget, confirmUpgrade] = React.useState(null)
           const [upgraded, setUpgraded] = React.useState(null)
           const [removal, confirmRemoval] = React.useState(null)
@@ -832,6 +872,7 @@ window.__ModuleLoader__.load({
             const id = ++sequence.current
             const upgrading = action === 'upgrade' || action === 'upgradeDesktop'
             if (kind || action) {
+              confirmAdoption(null)
               confirmRemoval(null)
               confirmUpgrade(null)
               setUpgraded(null)
@@ -847,7 +888,7 @@ window.__ModuleLoader__.load({
                     ? 'uninstalling'
                     : action === 'local' && !data.running
                       ? 'starting'
-                      : ['stop', 'stopDesktop', 'restartDesktop'].includes(action)
+                      : ['stop', 'restart', 'stopDesktop', 'restartDesktop'].includes(action)
                         ? 'stopping'
                         : ['install', 'upgrade'].includes(action)
                           ? 'preparing'
@@ -863,8 +904,7 @@ window.__ModuleLoader__.load({
               const state = await response.json()
               if (id !== sequence.current) return
               if (!response.ok) {
-                if (kind === 'local') fail({ kind, code: state.error || 'offline' })
-                if (kind === 'local' || kind === 'desktop') {
+                if (action) {
                   const fresh = await fetch('/api/dsh-opendirector/target', { cache: 'no-store' })
                     .then((r) => r.ok && r.json())
                     .catch(() => null)
@@ -893,13 +933,17 @@ window.__ModuleLoader__.load({
               }
               set(state)
               if (upgrading) setUpgraded({ kind, version: input.update })
-              else if (action) {
-                select(
-                  ['stopDesktop', 'restartDesktop', 'uninstallDesktop'].includes(action) &&
-                    state.connected?.kind !== 'desktop'
-                    ? 'desktop'
-                    : null,
-                )
+              else if (action && action !== 'acknowledge') {
+                const managing = [
+                  'stop',
+                  'stopDesktop',
+                  'restart',
+                  'restartDesktop',
+                  'uninstall',
+                  'uninstallDesktop',
+                  'adoptDesktop',
+                ].includes(action)
+                select(managing && state.connected?.kind !== kind ? kind : null)
                 edit(null)
               }
               if (!kind) fail((e) => (e?.kind ? e : null))
@@ -942,7 +986,10 @@ window.__ModuleLoader__.load({
               },
               busy?.kind === 'desktop' || data.active === 'desktop'
                 ? 650
-                : locked || data.local?.checking || data.install?.checking
+                : locked ||
+                    data.local?.checking ||
+                    data.install?.checking ||
+                    data.desktopStoppedOffer?.checking
                   ? 1600
                   : 15000,
             )
@@ -951,7 +998,10 @@ window.__ModuleLoader__.load({
               clearTimeout(timer)
             }
           }, [busy, data, error])
-          const updates = { desktop: data.desktopUpdate, local: data.local?.update }
+          const updates = {
+            desktop: data.desktopStoppedOffer?.update || data.desktopUpdate,
+            local: data.local?.update,
+          }
           const connected = data.connected
           const bound = connected || data.bound
           const button = (label, onClick, primary = false, disabled = false) =>
@@ -960,23 +1010,43 @@ window.__ModuleLoader__.load({
               { type: 'button', className: primary ? 'primary' : '', onClick, disabled: locked || disabled },
               t(label),
             )
-          const kind = selection || bound?.kind || (data.desktop ? 'desktop' : 'local')
+          const kind = selection || bound?.kind || data.workspaceOwner || (data.desktop ? 'desktop' : 'local')
           const problem = error?.code || (!locked && kind === 'local' && data.localError)
           const update = updates[kind]
           const configuring = selection !== null
           const current = kind === bound?.kind
           const remote = kind === 'remote'
           const online = current && connected && !configuring
+          const desktop = kind === 'desktop'
+          const control = desktop && data.desktopControl
+          const localUnavailable = data.workspaceOwner === 'local' && !data.shared && !data.running
+          const external = desktop ? control?.external : !remote && (data.shared || localUnavailable)
+          const conflict = !remote && data.workspaceOwner && data.workspaceOwner !== kind
+          const localService = data.shared || data.running
+          const unhealthy = desktop
+            ? control?.unhealthy
+            : !remote && (localUnavailable || localService?.unhealthy)
+          const version = desktop ? data.desktop?.version || control?.version : data.local?.version
+          const adopting =
+            desktop &&
+            external &&
+            adoption &&
+            adoption.id === control.id &&
+            adoption.revision === data.revision
           const confirming =
             upgradeTarget &&
-            kind === 'local' &&
+            !external &&
+            !unhealthy &&
             update &&
             upgradeTarget.update === update &&
-            upgradeTarget.version === data.local.version &&
-            upgradeTarget.running?.pid === data.running?.pid &&
-            upgradeTarget.running?.url === data.running?.url &&
-            upgradeTarget.revision === data.revision
+            upgradeTarget.version === version &&
+            upgradeTarget.revision === data.revision &&
+            (desktop
+              ? data.desktopCanUpgrade && upgradeTarget.id === control?.id
+              : upgradeTarget.running?.pid === data.running?.pid &&
+                upgradeTarget.running?.url === data.running?.url)
           const choose = (k) => {
+            confirmAdoption(null)
             confirmRemoval(null)
             confirmUpgrade(null)
             setUpgraded(null)
@@ -991,13 +1061,7 @@ window.__ModuleLoader__.load({
           const website =
             'https://thinkflowlab.github.io/OpenDirector/' + (t('lang') === 'zh-CN' ? 'zh-cn/' : 'en/')
           const installed = data.installed
-          const reuse =
-            kind === 'local'
-              ? data.shared || data.desktop
-              : kind === 'desktop' && !data.desktop && (data.shared || data.running)
-          const desktop = kind === 'desktop'
-          const control = desktop && !reuse && data.desktopControl
-          const hasPower = desktop ? Boolean(control) : kind === 'local' && installed && !reuse
+          const hasPower = !external && (desktop ? Boolean(control) : !remote && installed)
           const powered = desktop ? control?.state === 'running' : Boolean(data.running)
           const uninstallId = desktop ? control?.id : data.uninstallId
           const uninstallLabel = desktop ? 'uninstallDesktop' : 'uninstall'
@@ -1011,9 +1075,10 @@ window.__ModuleLoader__.load({
             (desktop
               ? stopTarget.id === control.id && stopTarget.revision === data.revision
               : stopTarget.pid === data.running.pid && stopTarget.url === data.running.url)
-          const desktopRequest = (action, target) => {
+          const manage = (action, target) => {
             confirmStop(null)
-            request('desktop', action, { id: target.id, locale: t('lang') })
+            if (desktop) request(kind, action + 'Desktop', { id: target.id })
+            else request(kind, action, target)
           }
           const powerButton = React.useRef(null)
           const cancelStop = () => {
@@ -1036,11 +1101,12 @@ window.__ModuleLoader__.load({
           const localBusy = locked && kind === 'local' && (busy?.kind || data.active) === 'local'
           let state = ''
           if (localBusy) state = phase
-          else if (reuse) state = online ? 'linked' : 'found'
+          else if (unhealthy) state = 'unhealthy'
+          else if (external) state = online ? 'linked' : 'found'
           else if (kind === 'local') {
             if (!installed) state = 'uninstalled'
             else if (!powered) state = 'stopped'
-            else state = data.running?.unhealthy ? 'unhealthy' : online ? 'running' : 'detached'
+            else state = online ? 'running' : 'detached'
           } else if (online) state = 'linked'
           else if (kind === 'desktop')
             state = locked ? '' : data.desktop ? 'found' : data.desktopState || 'missing'
@@ -1057,24 +1123,27 @@ window.__ModuleLoader__.load({
                     progress: phase === 'desktopDownload' ? (busy || data).downloadProgress : undefined,
                   }),
                 )
-          else if (!desktop && hasPower && data.running?.unhealthy)
-            action = button('refresh', () => request('refresh'))
+          else if (conflict) {
+            const other = desktop ? localService : data.desktop
+            if (other && !other.unhealthy && connected?.kind !== data.workspaceOwner)
+              action = desktop
+                ? button('connectLocal', () => request('local', 'connectLocal', other.url), true)
+                : button('connectDesktop', () => request('desktop', 'desktop', other.url), true)
+          } else if (unhealthy) action = button('refresh', () => request('refresh'))
           else if (hasPower && !powered) action = null
-          else if (!desktop && hasPower && !online)
-            action = button('connect', () => request(kind, 'local'), true)
           else if (online)
             action = h(
               'a',
-              { className: 'primary', href: connected.url, target: '_blank', rel: 'noreferrer' },
+              {
+                className: 'primary',
+                href: connected.url,
+                target: '_blank',
+                rel: 'noreferrer',
+              },
               t('open'),
             )
-          else if (reuse)
-            action = button(
-              'connect',
-              () =>
-                data.desktop ? request('desktop', 'desktop', data.desktop.url) : request('local', 'local'),
-              true,
-            )
+          else if (kind === 'local' && localService)
+            action = button('connect', () => request(kind, 'connectLocal', localService.url), true)
           else if (remoteForm) action = button('connect', submit, true, !url.trim())
           else if (kind === 'desktop') {
             if (data.desktop)
@@ -1085,11 +1154,10 @@ window.__ModuleLoader__.load({
                 React.Fragment,
                 null,
                 button('refresh', () => request('refresh')),
-                button(command, () => request(kind, command, { locale: t('lang') }), true),
+                button(command, () => request(kind, command), true),
               )
             } else action = button('refresh', () => request('refresh'), true)
-          } else if (current && installed)
-            action = button('retry', () => request(kind, kind === 'local' ? 'restart' : 'retry'), true)
+          } else if (remote) action = button('retry', () => request(kind, 'retry'), true)
           else action = button('install', () => request(kind, 'install'), true)
           return h(
             'div',
@@ -1115,7 +1183,8 @@ window.__ModuleLoader__.load({
             data.nonce &&
               !connected &&
               !installed &&
-              !reuse &&
+              !conflict &&
+              !external &&
               kind === 'local' &&
               h('p', { className: 'odc-intro' }, t('intro')),
             h(
@@ -1143,6 +1212,10 @@ window.__ModuleLoader__.load({
                         className: 'odc-service',
                         onKeyDown: (e) => {
                           if (e.key === 'Escape' && !locked) {
+                            if (adopting) {
+                              confirmAdoption(null)
+                              return
+                            }
                             if (removing) {
                               confirmRemoval(null)
                               return
@@ -1183,7 +1256,7 @@ window.__ModuleLoader__.load({
                                 : desktop
                                   ? t(powered ? powerOff : 'startDesktop')
                                   : t(powered ? 'turnOff' : 'powerOn'),
-                              disabled: locked || Boolean(confirming || removing),
+                              disabled: locked || Boolean(conflict || confirming || removing),
                               onClick: () => {
                                 fail(null)
                                 confirmUpgrade(null)
@@ -1192,7 +1265,7 @@ window.__ModuleLoader__.load({
                                     ? { id: control.id, revision: data.revision }
                                     : data.running
                                   confirmStop(stopping ? null : target)
-                                } else if (desktop) request(kind, 'startDesktop', { locale: t('lang') })
+                                } else if (desktop) request(kind, 'startDesktop')
                                 else request('local', 'local')
                               },
                             }),
@@ -1219,26 +1292,30 @@ window.__ModuleLoader__.load({
                                     { className: 'odc-stop-actions' },
                                     h(
                                       'button',
-                                      { type: 'button', autoFocus: true, onClick: cancelStop },
+                                      {
+                                        type: 'button',
+                                        autoFocus: true,
+                                        onClick: cancelStop,
+                                      },
                                       t('cancel'),
                                     ),
-                                    desktop &&
-                                      button('restartDesktop', () =>
-                                        desktopRequest('restartDesktop', stopTarget),
-                                      ),
-                                    desktop
-                                      ? button('stopDesktop', () => desktopRequest('stopDesktop', stopTarget))
-                                      : button('stop', () => {
-                                          confirmStop(null)
-                                          request('local', 'stop', stopTarget)
-                                        }),
+                                    button('restart', () => manage('restart', stopTarget)),
+                                    button(desktop ? 'stopDesktop' : 'stop', () =>
+                                      manage('stop', stopTarget),
+                                    ),
                                   ),
                                 ),
                             ),
                           ),
-                        state && h(ServiceStatus, { state, busy: localBusy, online: online && !hasPower }),
+                        state &&
+                          h(ServiceStatus, {
+                            state,
+                            busy: localBusy,
+                            online: online && !hasPower,
+                          }),
                         kind === 'local' &&
-                          !reuse &&
+                          !conflict &&
+                          !external &&
                           !installed &&
                           !locked &&
                           data.install &&
@@ -1262,7 +1339,8 @@ window.__ModuleLoader__.load({
                         localBusy &&
                           (busy || data).installingVersion &&
                           h('span', null, 'v' + (busy || data).installingVersion),
-                        !remoteForm &&
+                        !adopting &&
+                          !remoteForm &&
                           !removing &&
                           !confirming &&
                           h(
@@ -1274,9 +1352,20 @@ window.__ModuleLoader__.load({
                                 select(null)
                                 fail(null)
                               }),
+                            desktop &&
+                              external &&
+                              button('adoptDesktop', () =>
+                                confirmAdoption({
+                                  id: control.id,
+                                  revision: data.revision,
+                                }),
+                              ),
                             canRemove &&
                               button(uninstallLabel, () =>
-                                confirmRemoval({ id: uninstallId, revision: data.revision }),
+                                confirmRemoval({
+                                  id: uninstallId,
+                                  revision: data.revision,
+                                }),
                               ),
                             action,
                           ),
@@ -1307,22 +1396,58 @@ window.__ModuleLoader__.load({
                               { className: 'odc-stop-actions' },
                               h(
                                 'button',
-                                { type: 'button', autoFocus: true, onClick: () => confirmRemoval(null) },
+                                {
+                                  type: 'button',
+                                  autoFocus: true,
+                                  onClick: () => confirmRemoval(null),
+                                },
                                 t('cancel'),
                               ),
-                              button('uninstallConfirm', () =>
-                                desktop
-                                  ? desktopRequest('uninstallDesktop', removal)
-                                  : request('local', 'uninstall', removal),
-                              ),
+                              button('uninstallConfirm', () => manage('uninstall', removal)),
                             ),
                           ),
                       ),
+                      data.interrupted &&
+                        h(
+                          'div',
+                          { className: 'odc-update', role: 'alert' },
+                          t('interrupted'),
+                          button('acknowledge', () => request(kind, 'acknowledge')),
+                        ),
+                      conflict && h('p', null, t(desktop ? 'localInUse' : 'desktopInUse')),
+                      external && !adopting && !unhealthy && h('p', null, t('externalService')),
+                      adopting &&
+                        h(
+                          'div',
+                          {
+                            className: 'odc-update',
+                            role: 'alertdialog',
+                            'aria-label': t('adoptDesktop'),
+                          },
+                          h('p', null, t('adoptNotice')),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              autoFocus: true,
+                              onClick: () => confirmAdoption(null),
+                            },
+                            t('cancel'),
+                          ),
+                          button(
+                            'allow',
+                            () =>
+                              request(kind, 'adoptDesktop', {
+                                id: adoption.id,
+                              }),
+                            true,
+                          ),
+                        ),
                       problem && h('p', { role: 'alert' }, t(problem)),
                       fold(
                         upgraded &&
                           upgraded.kind === kind &&
-                          upgraded.version === data[kind]?.version &&
+                          upgraded.version === version &&
                           h(
                             'p',
                             { role: 'status' },
@@ -1331,56 +1456,36 @@ window.__ModuleLoader__.load({
                       ),
                       fold(
                         update &&
+                          !adopting &&
                           !removing &&
                           !locked &&
                           h(
                             'p',
                             { className: 'odc-update', role: 'status' },
                             h('span', null, t('updateAvailable')),
-                            'v' +
-                              (kind === 'desktop' ? data.desktop.version : data.local.version) +
-                              ' → v' +
-                              update,
+                            'v' + version + ' → v' + update,
                             externalLink(
                               kind === 'desktop'
                                 ? repository + '/releases/tag/v' + update
                                 : packagePage(update),
                               t(kind === 'desktop' ? 'releaseNotes' : 'viewPackage'),
                             ),
-                            kind === 'desktop' &&
-                              data.desktopCanUpgrade &&
-                              h(
-                                'button',
-                                {
-                                  type: 'button',
-                                  className: 'odc-upgrade',
-                                  onClick: () =>
-                                    request('desktop', 'upgradeDesktop', {
-                                      url: data.desktop.url,
-                                      version: data.desktop.version,
-                                      update,
-                                      locale: t('lang'),
-                                    }),
-                                },
-                                t(data.desktopManualQuit ? 'windowsUpgrade' : 'upgradeDesktop'),
-                              ),
-                            kind === 'desktop' &&
+                            desktop &&
                               !data.desktopCanUpgrade &&
                               data.desktopInstaller &&
                               h(
                                 'a',
                                 {
                                   className: 'odc-upgrade',
-                                  href:
-                                    t('lang') === 'zh-CN' && data.desktopMirror
-                                      ? data.desktopMirror
-                                      : data.desktopInstaller,
+                                  href: data.desktopInstaller,
                                   target: '_blank',
                                   rel: 'noopener noreferrer',
                                 },
                                 t('downloadUpgrade') + ' ↗',
                               ),
-                            kind === 'local' &&
+                            !external &&
+                              !unhealthy &&
+                              (!desktop || data.desktopCanUpgrade) &&
                               !confirming &&
                               h(
                                 'button',
@@ -1390,14 +1495,25 @@ window.__ModuleLoader__.load({
                                   onClick: () => {
                                     fail(null)
                                     confirmUpgrade({
-                                      version: data.local.version,
+                                      ...(desktop
+                                        ? data.desktopStoppedOffer || {
+                                            id: control.id,
+                                            url: data.desktop.url,
+                                          }
+                                        : { running: data.running }),
+                                      version,
                                       update,
-                                      running: data.running,
                                       revision: data.revision,
                                     })
                                   },
                                 },
-                                t('upgrade'),
+                                t(
+                                  desktop && powered
+                                    ? data.desktopManualQuit
+                                      ? 'windowsUpgrade'
+                                      : 'upgradeDesktop'
+                                    : 'upgrade',
+                                ),
                               ),
                           ),
                       ),
@@ -1411,10 +1527,26 @@ window.__ModuleLoader__.load({
                               role: 'alertdialog',
                               'aria-label': t('confirmUpgrade'),
                             },
-                            h('p', null, t(powered ? 'upgradeRunning' : 'upgradeStopped')),
+                            h(
+                              'p',
+                              null,
+                              t(
+                                desktop
+                                  ? powered
+                                    ? 'upgradeDesktopRunning'
+                                    : 'upgradeDesktopStopped'
+                                  : powered
+                                    ? 'upgradeRunning'
+                                    : 'upgradeStopped',
+                              ),
+                            ),
                             h(
                               'button',
-                              { type: 'button', autoFocus: true, onClick: () => confirmUpgrade(null) },
+                              {
+                                type: 'button',
+                                autoFocus: true,
+                                onClick: () => confirmUpgrade(null),
+                              },
                               t('cancel'),
                             ),
                             h(
@@ -1422,7 +1554,8 @@ window.__ModuleLoader__.load({
                               {
                                 type: 'button',
                                 className: 'odc-upgrade',
-                                onClick: () => request('local', 'upgrade', upgradeTarget),
+                                onClick: () =>
+                                  request(kind, desktop ? 'upgradeDesktop' : 'upgrade', upgradeTarget),
                               },
                               t('confirmUpgrade'),
                             ),
@@ -1468,12 +1601,14 @@ window.__ModuleLoader__.load({
                           ),
                       ),
                       kind === 'desktop' &&
+                        !conflict &&
                         (state === 'missing' || state === 'uninstalled') &&
                         h('p', null, t(state === 'missing' ? 'notFound' : 'desktopSetup')),
                       kind === 'local' &&
                         !current &&
                         !installed &&
-                        !reuse &&
+                        !conflict &&
+                        !external &&
                         h(
                           'p',
                           null,

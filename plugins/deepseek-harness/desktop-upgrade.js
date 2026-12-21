@@ -1,6 +1,7 @@
 import { connect } from 'node:net'
 import { openMacDesktop, launchWindows } from './desktop-launch.js'
-import { hostPlatform, installerSources } from './updates.js'
+import { failedSource, ranked } from './sources.js'
+import { desktopOffer, desktopInstaller, hostPlatform, installerSources, localChecker } from './updates.js'
 import { homedir, tmpdir } from 'node:os'
 import {
   defaultWindowsExe,
@@ -11,12 +12,13 @@ import {
   startWindows,
   installWindows,
   upgradeWindows,
+  upgradeStoppedWindows,
 } from './windows-upgrade.js'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, statSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
@@ -92,21 +94,49 @@ export async function download(url, file, limit, report) {
   }
 }
 
-export async function fetchInstaller(dir, version, platform, locale, progress, get = download) {
-  const sources = installerSources(version, platform, locale)
-  if (!sources.length) throw Error('changed')
-  for (const url of sources) {
-    const file = join(dir, basename(url))
-    progress('desktopDownload')
+const releases = 'ThinkFlowLab/OpenDirector/releases/'
+const official = 'https://github.com/' + releases
+const atomgit = 'https://atomgit.com/Allen23333/OpenDirector/releases/'
+
+function releasePolicy(policy) {
+  const source = policy?.sources.github
+  const mirrors = (source?.mirrors ?? []).map((base) => base + releases)
+  if (policy?.atomgit) mirrors.unshift(atomgit)
+  return { ...policy, sources: { desktop: { official, mirrors } } }
+}
+
+export async function fetchInstaller(dir, version, platform, policy, progress, get = download, measure) {
+  const urls = installerSources(version, platform, policy)
+  if (!urls.length) throw Error('changed')
+  const suffix = urls.at(-1).slice(official.length)
+  const file = join(dir, basename(suffix))
+  const sources = releasePolicy(policy)
+  const ordered = await ranked(sources, 'desktop', suffix + '.sha256', measure)
+  progress('desktopDownload')
+  const publishers = ordered.filter((base) => base === atomgit || base === official)
+  const failed = new Set()
+  for (const base of publishers) {
     try {
-      await get(url + '.sha256', file + '.sha256', 1024)
-      await get(url, file, 2 ** 31, (data) => progress('desktopDownload', data))
+      await get(base + suffix + '.sha256', file + '.sha256', 1024)
+      break
     } catch (error) {
-      if (url === sources.at(-1)) throw error
+      failedSource(sources, 'desktop', base)
+      failed.add(base)
+      if (base === publishers.at(-1)) throw error
+    }
+  }
+  const checksum = await readFile(file + '.sha256', 'utf8')
+  const candidates = ordered.filter((base) => !failed.has(base))
+  for (const base of candidates) {
+    try {
+      await get(base + suffix, file, 2 ** 31, (data) => progress('desktopDownload', data))
+    } catch (error) {
+      failedSource(sources, 'desktop', base)
+      if (base === candidates.at(-1)) throw error
       continue
     }
     progress('desktopVerifyProgress')
-    await verifyImage(file, await readFile(file + '.sha256', 'utf8'))
+    await verifyImage(file, checksum)
     return file
   }
 }
@@ -226,11 +256,25 @@ async function nativeDesktop(target) {
     if (!install.uninstaller || !install.version) return null
     files = await Promise.all([fileIdentity(exe), fileIdentity(install.uninstaller)])
     if (target) {
-      owner = await windowsOwner(target)
-      if (owner.exe.toLowerCase() !== exe.toLowerCase() || install.version !== target.version) return null
+      owner = await windowsOwner({ ...target, version: install.version })
+      if (
+        owner.exe.toLowerCase() !== exe.toLowerCase() ||
+        (target.version && install.version !== target.version)
+      )
+        return null
     } else if (await windowsRunning(exe)) return null
   } else {
     await inspectBundle(exe, target?.version)
+    install.version =
+      target?.version ??
+      (await run('plutil', [
+        '-extract',
+        'CFBundleShortVersionString',
+        'raw',
+        '-o',
+        '-',
+        join(exe, 'Contents/Info.plist'),
+      ]))
     files = await Promise.all([
       fileIdentity(exe, true),
       fileIdentity(join(exe, 'Contents/MacOS/OpenDirector')),
@@ -243,10 +287,43 @@ async function nativeDesktop(target) {
       if (processes.stdout.split('\n').some((path) => path.startsWith(exe + '/'))) return null
     }
   }
-  const id = createHash('sha256')
-    .update(JSON.stringify([install, files, owner, target?.workspace, target?.url, target?.version]))
+  const installId = createHash('sha256')
+    .update(JSON.stringify([install, files]))
     .digest('hex')
-  return { state: owner ? 'running' : 'stopped', id, install, owner }
+  const id = createHash('sha256')
+    .update(JSON.stringify([installId, owner, target?.workspace, target?.url]))
+    .digest('hex')
+  return { state: owner ? 'running' : 'stopped', id, installId, install, owner }
+}
+
+export async function desktopCli(target) {
+  const snapshot = await nativeDesktop(target).catch(() => null)
+  if (!snapshot?.owner) return
+  const { exe, version } = snapshot.install
+  const runtime = windows ? join(dirname(exe), 'resources/runtime') : join(exe, 'Contents/Resources/runtime')
+  try {
+    const cli = join(runtime, 'bin', windows ? 'opendirector.cmd' : 'opendirector')
+    await fileIdentity(cli)
+    const manifest = JSON.parse(await readFile(join(runtime, 'manifest.json'), 'utf8'))
+    if (
+      manifest.application !== version ||
+      manifest.platform !== process.platform ||
+      manifest.arch !== process.arch
+    )
+      return
+    if (!windows) return { cli, executable: cli, args: [] }
+    const executable = resolve(runtime, manifest.python)
+    if (!executable.startsWith(join(runtime, 'python') + sep) || basename(executable) !== 'python.exe') return
+    await fileIdentity(executable)
+    return {
+      cli,
+      executable,
+      args: ['-I', '-B', '-X', 'utf8', '-m', 'opendirector.cli'],
+      env: { OPENDIRECTOR_DESKTOP_EXECUTABLE: exe },
+    }
+  } catch {
+    return
+  }
 }
 
 export async function desktopState(target, inspect = nativeDesktop) {
@@ -260,10 +337,15 @@ export async function desktopState(target, inspect = nativeDesktop) {
         : 'missing'
   return {
     desktopState: state,
-    desktopControl: snapshot ? { state: snapshot.state, id: snapshot.id } : null,
-    desktopCanUpgrade: Boolean(
-      target?.installer && snapshot?.state === 'running' && (windows || snapshot.install.exe === app),
-    ),
+    desktopControl: snapshot
+      ? {
+          state: snapshot.state,
+          id: snapshot.id,
+          installId: snapshot.installId,
+          version: snapshot.install.version,
+        }
+      : null,
+    desktopCanUpgrade: Boolean(target?.installer && snapshot?.state === 'running'),
   }
 }
 
@@ -316,21 +398,55 @@ export async function stopDesktop(
   throw Error('stopFailed')
 }
 
+function desktopData() {
+  if (process.env.OPENDIRECTOR_DESKTOP_DATA) return resolve(process.env.OPENDIRECTOR_DESKTOP_DATA)
+  const parent = windows ? process.env.APPDATA : join(homedir(), 'Library', 'Application Support')
+  if (!parent) throw Error('changed')
+  return join(parent, 'OpenDirector')
+}
+
+export async function protectProjects(root, workspace, data = desktopData()) {
+  const file = join(data, 'project-location.json')
+  const paths = [
+    workspace,
+    data,
+    join(homedir(), '.opendirector'),
+    process.env.OPENDIRECTOR_PROJECT_HOME,
+    process.env.OPENDIRECTOR_LOCAL_MODELS_ROOT,
+  ].filter(Boolean)
+  try {
+    const entry = await lstat(file).catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (entry) {
+      if (!entry.isFile()) throw Error('changed')
+      const saved = JSON.parse(await readFile(file, 'utf8'))
+      if (saved !== null) {
+        const home = typeof saved === 'string' ? saved : saved?.initialize
+        if (!isAbsolute(home) || !(await lstat(await realpath(home))).isDirectory()) throw Error('changed')
+        paths.push(home)
+      }
+    }
+    const prefix = (resolve(root) + sep).toLowerCase()
+    for (const path of paths) {
+      const actual = await realpath(path).catch((error) => {
+        if (error.code !== 'ENOENT') throw error
+        return resolve(path)
+      })
+      if ([resolve(path), actual].some((value) => (value + sep).toLowerCase().startsWith(prefix)))
+        throw Error('changed')
+    }
+  } catch {
+    throw Error('changed')
+  }
+}
+
 export async function uninstallDesktop(id, workspace, ops = { nativeDesktop, removeDesktop }) {
   const snapshot = await ops.nativeDesktop().catch(() => null)
   if (snapshot?.state !== 'stopped' || snapshot.id !== id || !workspace) throw Error('changed')
   const { exe } = snapshot.install
   const root = windows ? dirname(exe) : exe
-  const data = await realpath(workspace).catch((error) => {
-    if (error.code !== 'ENOENT') throw error
-    return resolve(workspace)
-  })
-  if (
-    [data, resolve(workspace)].some((path) =>
-      (path + sep).toLowerCase().startsWith((root + sep).toLowerCase()),
-    )
-  )
-    throw Error('changed')
+  await protectProjects(root, workspace, ops.userData)
   return ops.removeDesktop(snapshot.install)
 }
 
@@ -349,76 +465,129 @@ async function removeDesktop(install) {
   )
 }
 
-export async function upgradeDesktop(input, current, progress) {
-  const target = await current()
+let offers
+function checkLatest(policy, version, refresh = false) {
+  const key = JSON.stringify(policy)
+  if (offers?.key !== key)
+    offers = { key, check: localChecker(() => latestDesktopVersion(hostPlatform(), exec, policy)) }
+  return offers.check(version, refresh)
+}
+
+export function runningOffer(metadata, policy, check = checkLatest) {
+  const published = { update: desktopOffer(metadata), installer: desktopInstaller(metadata) }
+  if (
+    published.update ||
+    metadata.automatic === false ||
+    metadata.checking ||
+    !(metadata.status === 'idle' || ['timeout', 'network', 'server', 'limited'].includes(metadata.error))
+  )
+    return published
+  const { update } = check(policy, metadata.current)
+  if (!update || metadata.skipped === update) return published
+  return { update, installer: installerSources(update, metadata.platform)[0] }
+}
+
+export async function stoppedOffer(policy, refresh = false) {
+  const snapshot = await nativeDesktop().catch(() => null)
+  if (snapshot?.state !== 'stopped') return
+  const { version } = snapshot.install
+  const platform = hostPlatform()
+  const { update, checking } = checkLatest(policy, version, refresh)
+  return {
+    id: snapshot.id,
+    version,
+    update,
+    checking,
+    platform,
+    installer: installerSources(update, platform)[0],
+    stopped: true,
+  }
+}
+
+export async function upgradeDesktop(input, current, progress, policy) {
+  const stopped = input?.stopped === true
+  const inspect = stopped ? () => stoppedOffer(policy) : current
+  const target = await inspect()
   if (
     !target?.installer ||
     !input ||
     target.platform !== hostPlatform() ||
-    target.installer !== installerSources(target.update, target.platform, 'en-US')[0] ||
+    target.installer !== installerSources(target.update, target.platform)[0] ||
+    (stopped && target.id !== input.id) ||
     target.url !== input?.url ||
     target.version !== input.version ||
     target.update !== input.update
   )
     throw Error('changed')
-  const prepare = (dir, version) => fetchInstaller(dir, version, target.platform, input.locale, progress)
-  if (process.platform === 'win32') return upgradeWindows(target, current, progress, prepare)
+  const prepare = (dir, version) => fetchInstaller(dir, version, target.platform, policy, progress)
+  const control = await nativeDesktop(stopped ? null : target)
+  if (!control || control.id !== input.id) throw Error('changed')
+  await protectProjects(windows ? dirname(control.install.exe) : control.install.exe, target.workspace)
+  if (windows)
+    return stopped
+      ? upgradeStoppedWindows(target, control.install.exe, nativeDesktop, progress, prepare)
+      : upgradeWindows(target, current, progress, prepare, undefined, control.owner)
+  const app = control.install.exe
   await inspectBundle(app, target.version)
   const original = await lstat(app)
-  const control = await nativeDesktop(target)
-  if (!control) throw Error('changed')
   const dir = await mkdtemp(join(dirname(app), '.opendirector-update-')).catch(() => {
     throw Error('desktopPermission')
   })
   let keep = false
   let quit = false
   const open = () => startDesktop(app)
+  async function confirm(version) {
+    if (stopped) {
+      const next = await nativeDesktop()
+      return next?.state === 'stopped' && next.install.exe === app && next.install.version === version
+    }
+    await open()
+    const deadline = Date.now() + 90000
+    while (Date.now() < deadline) {
+      await delay(1000)
+      const next = await current()
+      if (next?.workspace === target.workspace && next.version === version && (await macOwner(next, app)))
+        return true
+    }
+    return false
+  }
   try {
     const image = await prepare(dir, target.update)
     const staged = await stageImage(image, dir, target.update)
-    const fresh = await current()
+    const fresh = await inspect()
     if (
       fresh?.installer !== target.installer ||
+      (stopped && fresh.id !== target.id) ||
       fresh.workspace !== target.workspace ||
       fresh.version !== target.version ||
       fresh.url !== target.url
     )
       throw Error('changed')
-    progress('desktopQuit')
-    await stopDesktop(target, control.id)
-    quit = true
+    if (!stopped) {
+      progress('desktopQuit')
+      await stopDesktop(target, control.id)
+      quit = true
+    }
     await inspectBundle(app, target.version)
     const atQuit = await lstat(app)
     if (original.dev !== atQuit.dev || original.ino !== atQuit.ino || (await runningApp(app, bundle))) {
       quit = false
       throw Error('changed')
     }
-    progress('desktopRestart')
+    progress(stopped ? 'desktopInstalling' : 'desktopRestart')
     await swapBundles(app, staged)
     keep = true
     quit = false
-    try {
-      await open()
-      const deadline = Date.now() + 90000
-      while (Date.now() < deadline) {
-        await delay(1000)
-        const next = await current()
-        if (
-          next?.workspace === target.workspace &&
-          next.version === target.update &&
-          (await macOwner(next))
-        ) {
-          keep = false
-          return
-        }
-      }
-    } catch {}
+    if (await confirm(target.update).catch(() => false)) {
+      keep = false
+      return
+    }
     if (await runningApp(app, bundle)) throw Error('desktopUnconfirmed')
     await inspectBundle(staged, target.version)
     await inspectBundle(app, target.update)
     await swapBundles(app, staged)
     keep = false
-    await open()
+    if (!(await confirm(target.version).catch(() => false))) throw Error('desktopUnconfirmed')
     throw Error('desktopRestored')
   } finally {
     if (quit) await open().catch(() => {})
@@ -453,32 +622,42 @@ async function installedDesktop() {
   return registered
 }
 
-export async function latestDesktopVersion(platform, request = exec) {
-  const releases = 'https://github.com/ThinkFlowLab/OpenDirector/releases/'
-  const { stdout: location } = await request(
-    curl,
-    [
-      '-q',
-      '--fail',
-      '--silent',
-      '--head',
-      '--max-time',
-      '12',
-      '--output',
-      process.platform === 'win32' ? 'NUL' : '/dev/null',
-      '--write-out',
-      '%{redirect_url}',
-      releases + 'latest',
-    ],
-    { timeout: 15000 },
-  )
-  const prefix = releases + 'tag/v'
-  const version = location?.startsWith(prefix) && location.slice(prefix.length)
-  if (!installerSources(version, platform, 'en-US').length) throw Error('desktopVerify')
-  return version
+export async function latestDesktopVersion(platform, request = exec, policy, measure) {
+  const sources = releasePolicy(policy)
+  const ordered = await ranked(sources, 'desktop', 'latest', measure)
+  for (const base of ordered) {
+    try {
+      const { stdout: location } = await request(
+        curl,
+        [
+          '-q',
+          '--fail',
+          '--silent',
+          '--head',
+          '--max-time',
+          '12',
+          '--output',
+          process.platform === 'win32' ? 'NUL' : '/dev/null',
+          '--write-out',
+          '%{redirect_url}',
+          base + 'latest',
+        ],
+        { timeout: 15000 },
+      )
+      const prefix = [base, official]
+        .map((url) => url + 'tag/v')
+        .find((prefix) => location?.startsWith(prefix))
+      const version = prefix && location.slice(prefix.length)
+      if (!installerSources(version, platform).length) throw Error('desktopVerify')
+      return version
+    } catch (error) {
+      if (error.message !== 'desktopVerify' && base !== atomgit) failedSource(sources, 'desktop', base)
+      if (base === ordered.at(-1)) throw error
+    }
+  }
 }
 
-async function installDesktop(locale, progress) {
+async function installDesktop(policy, progress) {
   const platform = hostPlatform()
   if (!platform) throw Error('changed')
   const windows = process.platform === 'win32'
@@ -487,8 +666,8 @@ async function installDesktop(locale, progress) {
   })
   try {
     progress('desktopDownload')
-    const version = await latestDesktopVersion(platform)
-    const file = await fetchInstaller(dir, version, platform, locale, progress)
+    const version = await latestDesktopVersion(platform, exec, policy)
+    const file = await fetchInstaller(dir, version, platform, policy, progress)
     progress('desktopInstalling')
     if (await installedDesktop()) throw Error('changed')
     if (windows) return await installWindows(file)
@@ -507,7 +686,7 @@ async function startDesktop(path) {
 
 export async function ensureDesktop(
   action,
-  locale,
+  policy,
   progress,
   detect,
   ops = {
@@ -519,13 +698,13 @@ export async function ensureDesktop(
   },
 ) {
   const ready = await detect()
-  if (ready) return ready
+  if (ready) throw Error('changed')
   let failure = 'desktopInstallFailed'
   try {
     let path = await ops.installedDesktop()
     if (!path) {
       if (action !== 'installDesktop') throw Error('changed')
-      await ops.installDesktop(locale, progress)
+      await ops.installDesktop(policy, progress)
       path = await ops.installedDesktop()
       if (!path) throw Error(failure)
     }

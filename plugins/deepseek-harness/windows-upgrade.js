@@ -90,14 +90,45 @@ async function systemInstall(file, directory) {
   )
 }
 
+export async function upgradeStoppedWindows(target, exe, inspect, progress, prepare, apply = install) {
+  const dir = await mkdtemp(join(tmpdir(), 'OpenDirector-'))
+  const matches = (snapshot, version) =>
+    snapshot?.state === 'stopped' && snapshot.install.exe === exe && snapshot.install.version === version
+  try {
+    const setup = await prepare(dir, target.update)
+    const previous = await prepare(dir, target.version)
+    const fresh = await inspect()
+    if (!matches(fresh, target.version) || fresh.id !== target.id) throw Error('changed')
+    progress('desktopInstalling')
+    try {
+      await apply(setup, exe)
+    } catch (error) {
+      if (error.killed || error.message === 'windowsUnconfirmed') throw Error('windowsUnconfirmed')
+    }
+    const next = await inspect().catch(() => null)
+    if (matches(next, target.update)) return
+    if (!matches(next, target.version)) {
+      if (next !== undefined) throw Error('windowsUnconfirmed')
+      await apply(previous, exe).catch(() => {
+        throw Error('windowsUnconfirmed')
+      })
+      if (!matches(await inspect(), target.version)) throw Error('windowsUnconfirmed')
+    }
+    throw Error('desktopRestored')
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 export async function upgradeWindows(
   target,
   current,
   progress,
   prepare,
   ops = { owner: windowsOwner, running: windowsRunning, launch, install, delay },
+  verifiedOwner,
 ) {
-  const original = await ops.owner(target)
+  const original = verifiedOwner ?? (await ops.owner(target))
   const dir = await mkdtemp(join(tmpdir(), 'OpenDirector-'))
   try {
     const setup = await prepare(dir, target.update)

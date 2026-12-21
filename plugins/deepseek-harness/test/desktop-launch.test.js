@@ -3,6 +3,7 @@ import test from 'node:test'
 import { openMacDesktop, launchWindows } from '../desktop-launch.js'
 import { EventEmitter } from 'node:events'
 import { stopDesktop, uninstallDesktop } from '../desktop-upgrade.js'
+import { mkdtemp, mkdir, rm, writeFile, readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -96,6 +97,7 @@ test('uninstall requires the same stopped installation with the workspace outsid
   const removed = []
   const snapshot = { id: 'verified', state: 'running', install }
   const ops = {
+    userData: data,
     nativeDesktop: async () => snapshot,
     removeDesktop: async (value) => removed.push(value),
   }
@@ -106,4 +108,31 @@ test('uninstall requires the same stopped installation with the workspace outsid
   assert.deepEqual(removed, [])
   await uninstallDesktop('verified', data, ops)
   assert.deepEqual(removed, [install])
+})
+
+test('uninstall checks the saved Desktop project location even with a separate DSH workspace', async (t) => {
+  const tmp = await mkdtemp(join(tmpdir(), 'od-projects-'))
+  t.after(() => rm(tmp, { recursive: true, force: true }))
+  const dir = await realpath(tmp)
+  const root = join(dir, 'OpenDirector.app')
+  const nested = join(root, 'studio')
+  const marker = join(nested, 'project.json')
+  await mkdir(nested, { recursive: true })
+  await writeFile(marker, 'keep')
+  const install = { exe: process.platform === 'win32' ? join(root, 'OpenDirector.exe') : root }
+  const ops = {
+    userData: dir,
+    nativeDesktop: async () => ({ state: 'stopped', id: 'off', install }),
+    removeDesktop: async () => rm(root, { recursive: true }),
+  }
+  const file = join(dir, 'project-location.json')
+  for (const saved of [nested, { initialize: nested }, join(dir, 'missing'), false]) {
+    await writeFile(file, JSON.stringify(saved))
+    await assert.rejects(uninstallDesktop('off', dir, ops), /changed/)
+    assert.equal(await readFile(marker, 'utf8'), 'keep')
+  }
+  await writeFile(file, JSON.stringify(dir))
+  await uninstallDesktop('off', dir, ops)
+  await assert.rejects(readFile(marker), { code: 'ENOENT' })
+  assert.equal(await readFile(file, 'utf8'), JSON.stringify(dir))
 })

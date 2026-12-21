@@ -1,7 +1,12 @@
+import { withLease, withOperation, operationState } from './operations.js'
 import { downloadPolicy, ranked, failedSource } from './sources.js'
 import { findTool, privateTool } from './runtime-tools.js'
 import { layout, servicePath, launchWindowsService, windowsService } from './local-runtime.js'
 import {
+  desktopCli,
+  protectProjects,
+  stoppedOffer,
+  runningOffer,
   upgradeDesktop,
   desktopState,
   ensureDesktop,
@@ -9,11 +14,9 @@ import {
   uninstallDesktop,
 } from './desktop-upgrade.js'
 import {
-  desktopInstaller,
   hostPlatform,
   installerSources,
   verifyUpgrade,
-  desktopOffer,
   installedVersion,
   localChecker,
   resolveWheel,
@@ -57,8 +60,6 @@ function runtimeRoot() {
 }
 const binary = () => layout(runtimeRoot()).cli
 const appBin = '/Applications/OpenDirector.app/Contents/Resources/runtime/bin'
-const desktopCli = () =>
-  [join(appBin, 'opendirector'), join(home, '.local/bin/opendirector')].find((p) => existsSync(p))
 const run = promisify(execFile)
 function pythonEnv(source) {
   const child = { ...source }
@@ -132,12 +133,22 @@ export function address(input, remote = false) {
     throw Error('address')
   return url.origin
 }
+function livePid(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code !== 'ESRCH'
+  }
+}
 export function discover() {
   try {
     const d = read(join(workspace, '.opendirector/server.json'))
     if (
       d?.mode === 'desktop' &&
       d.version === 1 &&
+      livePid(d.pid) &&
       realpathSync.native(d.workspace) === realpathSync.native(workspace)
     )
       return { kind: 'desktop', url: address(d.url), workspace: d.workspace }
@@ -164,9 +175,8 @@ async function probe(target, includeUpdates = false) {
       if (metadata.installation !== 'desktop' || !metadata.current) return null
       const desktop = { ...target, version: metadata.current }
       if (includeUpdates && metadata.platform && metadata.platform === hostPlatform()) {
-        desktop.update = desktopOffer(metadata)
+        Object.assign(desktop, runningOffer(metadata, downloadPolicy(config)))
         desktop.platform = metadata.platform
-        desktop.installer = desktopInstaller(metadata)
       }
       return desktop
     }
@@ -200,7 +210,7 @@ function localRecord() {
       realpathSync.native(path) !== realpathSync.native(workspace)
     )
       return undefined
-    if (process.platform === 'win32') process.kill(pid, 0)
+    if (!livePid(pid)) return undefined
     return { kind: 'local', url, port, pid, workspace: path }
   } catch {
     return undefined
@@ -216,14 +226,7 @@ async function existingService() {
   const target = await probe(record || discover())
   if (target) return target
   const pid = record?.pid ?? read(join(workspace, '.opendirector/server.json'))?.pid
-  if (Number.isSafeInteger(pid) && pid > 1) {
-    try {
-      process.kill(pid, 0)
-    } catch (error) {
-      if (error.code === 'ESRCH') return
-    }
-    throw Error('offline')
-  }
+  if (livePid(pid)) throw Error('offline')
 }
 let downloadProgress
 function desktopProgress(value, progress) {
@@ -232,11 +235,12 @@ function desktopProgress(value, progress) {
 }
 let localError
 let phase = '',
-  active = '',
-  revision = 0
+  active = ''
+const journal = join(root, 'operations')
+const lifecycle = join(home, '.opendirector', '.opendirector', 'dsh-lifecycle')
 const info = (t) => t && { kind: t.kind, url: t.url, version: t.version }
 export async function status(refresh = false) {
-  const before = revision
+  const before = operationState(journal)
   const saved = binding()
   const desktop = discover()
   const target = boundTarget(saved, desktop)
@@ -249,39 +253,49 @@ export async function status(refresh = false) {
     local,
   ])
   const [controls, running] = await Promise.all([
-    active ? null : desktopState(available),
+    active ? null : desktopState(available || desktop),
     owned(record) ? localPower(record, healthy) : null,
   ])
-  if (before !== revision) return status()
+  const control = controls?.desktopControl
+  if (control?.state === 'running') {
+    control.unhealthy = !available
+    control.external = !desktopOwned(control)
+    if (control.external) controls.desktopCanUpgrade = false
+  }
+  const offer = control?.state === 'stopped' ? await stoppedOffer(downloadPolicy(config), refresh) : undefined
+  if (offer?.update && offer.id === control.id) controls.desktopCanUpgrade = true
+  const after = operationState(journal)
+  if (before.revision !== after.revision || before.active !== after.active) return status()
   const installed = existsSync(binary())
   const version = installed && !active ? installedVersion(runtimeRoot()) : undefined
   return {
-    revision,
-    autoConnect: saved !== null,
+    revision: before.revision,
+    interrupted: before.interrupted,
+    autoConnect: !before.interrupted && saved !== null,
+    workspaceOwner: record ? 'local' : desktop ? 'desktop' : undefined,
+    desktopStoppedOffer: offer,
     bound: info(saved),
     connected: info(connected),
     desktop: info(available),
     ...(!active && controls),
     remoteUrl: saved?.kind === 'remote' ? saved.url : read(join(root, 'remote.json'))?.url,
     desktopUpdate: available?.update,
-    desktopInstaller: available?.installer,
-    desktopMirror: available?.installer && installerSources(available.update, available.platform, 'zh-CN')[0],
+    desktopInstaller:
+      available?.installer &&
+      installerSources(available.update, available.platform, downloadPolicy(config))[0],
     managedTools: Boolean(hostPlatform()),
     desktopManualQuit: Boolean(controls?.desktopCanUpgrade && process.platform === 'win32'),
     installed,
-    uninstallId:
-      installed && !active && !record && !available && version
-        ? runtimeId(runtimeRoot(), version)
-        : undefined,
+    uninstallId: installed && !active && !record && version ? runtimeId(runtimeRoot(), version) : undefined,
     installingVersion,
     install: !installed && !active && !healthy && !available ? preview(null, refresh) : undefined,
     shared: !running ? info(healthy) : undefined,
     localError: healthy ? undefined : localError,
-    local: installed && !available && (!healthy || running) && !active ? localUpdates(version) : undefined,
+    local: installed && !active ? localUpdates(version, refresh) : undefined,
     running,
     phase,
     downloadProgress: active === 'desktop' && phase === 'desktopDownload' ? downloadProgress : undefined,
-    active,
+    active: active || before.active || '',
   }
 }
 async function checkPort(port) {
@@ -367,7 +381,7 @@ async function launchLocal(port) {
 
 async function startLocal() {
   const existing = await existingService()
-  if (existing) return existing
+  if (existing) throw Error('workspaceBusy')
   if (!existsSync(binary())) throw Error('changed')
   phase = 'starting'
   try {
@@ -523,13 +537,7 @@ function assertStopped(pid) {
 function checkRemoval(id) {
   const dir = runtimeRoot()
   const version = installedVersion(dir)
-  if (
-    !version ||
-    id !== runtimeId(dir, version) ||
-    !existsSync(layout(dir).cli) ||
-    localRecord() ||
-    discover()
-  )
+  if (!version || id !== runtimeId(dir, version) || !existsSync(layout(dir).cli) || localRecord())
     throw Error('changed')
   const runtime = join(dir, 'runtime')
   if (
@@ -554,7 +562,7 @@ function checkRemoval(id) {
 }
 
 async function uninstall(id, saved) {
-  checkRemoval(id)
+  await protectProjects(realpathSync.native(checkRemoval(id)), workspace)
   await unloadIdleService()
   const runtime = checkRemoval(id)
   const removed = join(root, '.uninstall-' + randomUUID())
@@ -583,7 +591,7 @@ async function upgrade(input) {
   const check = () => {
     if (runtimeRoot() !== previous || !existsSync(binary())) throw Error('changed')
     const record = localRecord()
-    if ((record && !owned(record)) || discover()) throw Error('changed')
+    if ((record && !owned(record)) || (input.running && discover())) throw Error('changed')
     verifyUpgrade(input, localUpdates(installedVersion(previous)), record)
   }
   check()
@@ -635,35 +643,89 @@ async function firstAvailable(saved, desktop) {
   }
 }
 
+function desktopOwned(control) {
+  return Boolean(control?.id && read(join(root, 'desktop-owner.json')) === control.id)
+}
+
+async function launchDesktop(action) {
+  if (await existingService()) throw Error('workspaceBusy')
+  const next = await ensureDesktop(action, downloadPolicy(config), desktopProgress, () => probe(discover()))
+  const { desktopControl } = await desktopState(next)
+  if (desktopControl?.state !== 'running') throw Error('desktopVerify')
+  save('desktop-owner', desktopControl.id)
+  return next
+}
+
+const connectionActions = new Set([
+  'auto',
+  'disconnect',
+  'retry',
+  'desktop',
+  'connectLocal',
+  'remote',
+  'acknowledge',
+])
 export async function change(action, input, expected) {
-  if (expected !== revision) throw Error('changed')
-  if (active) throw Error('busy')
+  if (typeof action !== 'string' || action.length > 32) throw Error('invalid')
+  if (action === 'auto' && operationState(journal).interrupted) return
+  const run = () => withOperation(journal, action, expected, () => perform(action, input))
+  return connectionActions.has(action) ? run() : withLease(lifecycle, run)
+}
+
+async function perform(action, input) {
+  if (action === 'acknowledge') return
   const saved = binding()
-  if (['upgradeDesktop', 'stopDesktop', 'restartDesktop', 'uninstallDesktop'].includes(action)) {
+  if (
+    ['upgradeDesktop', 'stopDesktop', 'restartDesktop', 'uninstallDesktop', 'adoptDesktop'].includes(action)
+  ) {
     active = 'desktop'
     phase = 'checking'
     try {
-      if (action === 'upgradeDesktop') {
-        await upgradeDesktop(input, () => probe(discover(), true), desktopProgress)
+      const detected = discover()
+      const target = (await probe(detected, true)) || detected
+      const { desktopControl: control } = await desktopState(target)
+      if (!control || input?.id !== control.id) throw Error('changed')
+      const running = control.state === 'running'
+      if (action === 'adoptDesktop') {
+        if (!running) throw Error('changed')
+        save('desktop-owner', control.id)
         return
       }
-      if (!input?.id || typeof input.id !== 'string') throw Error('changed')
+      if (running && !desktopOwned(control)) throw Error('changed')
+      if (action === 'upgradeDesktop') {
+        if (Boolean(input.stopped) === running) throw Error('changed')
+        let restored = false
+        try {
+          await upgradeDesktop(input, () => probe(discover(), true), desktopProgress, downloadPolicy(config))
+        } catch (error) {
+          if (error.message !== 'desktopRestored') throw error
+          restored = true
+        }
+        if (running) {
+          const next = await probe(discover())
+          const current = next && (await desktopState(next)).desktopControl
+          if (current?.state !== 'running' || next.version !== (restored ? input.version : input.update))
+            throw Error('desktopUnconfirmed')
+          save('desktop-owner', current.id)
+          if (saved?.kind === 'desktop') save('connection', next)
+        }
+        if (restored) throw Error('desktopRestored')
+        return
+      }
       if (action === 'uninstallDesktop') {
         phase = 'uninstalling'
         await uninstallDesktop(input.id, workspace)
+        if ((await desktopState(null)).desktopState !== 'uninstalled') throw Error('uninstallFailed')
       } else {
-        const target = await probe(discover())
-        if (!target) throw Error('changed')
+        if (!running || !target) throw Error('changed')
         phase = 'stopping'
         await stopDesktop(target, input.id)
       }
+      save('desktop-owner', null)
       if (saved?.kind === 'desktop') save('connection', null)
       if (action === 'restartDesktop') {
         phase = 'desktopStarting'
-        if (await existingService()) throw Error('changed')
-        const next = await ensureDesktop('startDesktop', input.locale, desktopProgress, () =>
-          probe(discover()),
-        )
+        const next = await launchDesktop('startDesktop')
         if (saved?.kind === 'desktop') save('connection', next)
       }
     } catch (error) {
@@ -675,6 +737,7 @@ export async function change(action, input, expected) {
       throw Error(
         [
           'changed',
+          'workspaceBusy',
           'desktopPermission',
           'desktopVerify',
           'desktopCancelled',
@@ -688,7 +751,6 @@ export async function change(action, input, expected) {
           : fallback[phase] || 'desktopFailed',
       )
     } finally {
-      revision++
       phase = ''
       active = ''
     }
@@ -702,7 +764,6 @@ export async function change(action, input, expected) {
     } catch (error) {
       throw Error(error.message === 'changed' ? 'changed' : 'uninstallFailed')
     } finally {
-      revision++
       active = ''
       phase = ''
     }
@@ -713,7 +774,6 @@ export async function change(action, input, expected) {
     phase = 'preparing'
     try {
       await upgrade(input)
-      revision++
     } catch (error) {
       throw Error(
         [
@@ -736,16 +796,23 @@ export async function change(action, input, expected) {
     }
     return
   }
-  if (action === 'stop') {
+  if (action === 'stop' || action === 'restart') {
     active = 'local'
     phase = 'stopping'
     try {
       await stopLocal(input)
       save('owner', null)
       if (saved?.kind === 'local') save('connection', null)
-      revision++
+      if (action === 'restart') {
+        const next = await startLocal()
+        if (saved?.kind === 'local') save('connection', next)
+      }
     } catch (e) {
-      throw Error(e.message === 'changed' ? 'changed' : 'stopFailed')
+      throw Error(
+        ['changed', 'workspaceBusy', 'startFailed', 'startTimeout', 'serviceExited'].includes(e.message)
+          ? e.message
+          : 'stopFailed',
+      )
     } finally {
       active = ''
       phase = ''
@@ -755,7 +822,6 @@ export async function change(action, input, expected) {
   if (action === 'disconnect') {
     if (saved?.kind === 'remote') save('remote', { url: saved.url })
     save('connection', null)
-    revision++
     phase = ''
     return
   }
@@ -767,19 +833,13 @@ export async function change(action, input, expected) {
   const openingDesktop = ['startDesktop', 'installDesktop'].includes(action)
   if (
     !openingDesktop &&
-    !['auto', 'install', 'restart', 'local', 'desktop', 'remote', 'retry'].includes(action)
+    !['auto', 'install', 'connectLocal', 'local', 'desktop', 'remote', 'retry'].includes(action)
   )
     throw Error('invalid')
   if (action === 'retry' && !saved) throw Error('changed')
-  const localAction = ['install', 'restart', 'local'].includes(action)
+  const localAction = ['install', 'local'].includes(action)
   if (localAction) localError = undefined
-  active = openingDesktop
-    ? 'desktop'
-    : ['install', 'restart'].includes(action)
-      ? 'local'
-      : action === 'retry'
-        ? saved?.kind
-        : action
+  active = openingDesktop ? 'desktop' : localAction ? 'local' : action === 'retry' ? saved?.kind : action
   phase = 'checking'
   try {
     let target
@@ -788,9 +848,11 @@ export async function change(action, input, expected) {
         break
       case 'installDesktop':
       case 'startDesktop':
-        target =
-          (await existingService()) ||
-          (await ensureDesktop(action, input?.locale, desktopProgress, () => probe(discover())))
+        target = await launchDesktop(action)
+        break
+      case 'connectLocal':
+        target = localRecord()
+        if (!target || target.url !== input) throw Error('changed')
         break
       case 'desktop':
         target = desktop
@@ -804,12 +866,9 @@ export async function change(action, input, expected) {
       case 'local':
         target = await startLocal()
         break
-      case 'restart':
-        if (saved?.kind !== 'local') throw Error('changed')
-        target = await startLocal()
-        break
       case 'install':
-        target = (await existingService()) || (await install())
+        if (await existingService()) throw Error('workspaceBusy')
+        target = await install()
         break
       default:
         throw Error('invalid')
@@ -828,10 +887,10 @@ export async function change(action, input, expected) {
     if (action === 'remote' || saved?.kind === 'remote')
       save('remote', { url: action === 'remote' ? checked.url : saved.url })
     save('connection', checked)
-    revision++
     phase = ''
   } catch (e) {
     phase = [
+      'workspaceBusy',
       'desktopPermission',
       'desktopVerify',
       'desktopInstallFailed',
@@ -864,26 +923,34 @@ export async function change(action, input, expected) {
 }
 
 export async function connectionInfo(query, signal) {
-  const before = revision
+  const before = operationState(journal)
   const t = await probe(boundTarget(binding(), discover()))
   if (!t) return { status: 'not_connected' }
-  const installed = existsSync(binary()) && binary()
+  const native = t.kind === 'desktop' ? await desktopCli(t) : undefined
+  const installed =
+    t.kind !== 'desktop' && existsSync(binary()) && installedVersion(runtimeRoot()) === t.version && binary()
   const cli =
-    (t.kind === 'local' && installed) ||
-    desktopCli() ||
-    installed ||
-    env.PATH.split(delimiter)
-      .filter(Boolean)
-      .map((dir) => join(dir, process.platform === 'win32' ? 'opendirector.exe' : 'opendirector'))
-      .find((path) => existsSync(path))
+    t.kind === 'desktop'
+      ? native?.cli
+      : installed ||
+        env.PATH.split(delimiter)
+          .filter(Boolean)
+          .map((dir) => join(dir, process.platform === 'win32' ? 'opendirector.exe' : 'opendirector'))
+          .find((path) => existsSync(path))
   if (!cli) return { status: 'cli_missing' }
-  const { stdout } = await run(cli, ['--url', t.url, 'capabilities'], {
-    env: pythonEnv(env),
-    signal,
-    timeout: 15000,
-    maxBuffer: 8388608,
-  })
-  if (before !== revision) return { status: 'changed' }
+  const invoke = (args) =>
+    run(native?.executable || cli, [...(native?.args || []), ...args], {
+      env: pythonEnv({ ...env, ...native?.env }),
+      signal,
+      timeout: 15000,
+      maxBuffer: 8388608,
+    })
+  if (!native && cli !== installed) {
+    const version = await invoke(['version', '--json'])
+    if (JSON.parse(version.stdout).current !== t.version) return { status: 'cli_incompatible' }
+  }
+  const { stdout } = await invoke(['--url', t.url, 'capabilities'])
+  if (before.revision !== operationState(journal).revision) return { status: 'changed' }
   const commands = JSON.parse(stdout).commands
   const catalog = query
     ? commands.filter((c) => c.command.startsWith(query)).slice(0, 15)
@@ -915,7 +982,7 @@ export async function listProjects(origin, signal) {
 }
 
 async function readProjects(target, signal) {
-  const before = revision
+  const before = operationState(journal)
   const response = await fetch(
     address(target.url, target.kind === 'remote') + '/api/creation/projects?navigation=true',
     {
@@ -929,6 +996,6 @@ async function readProjects(target, signal) {
     (await response.json()).projects,
     target.kind === 'remote' ? null : target.workspace,
   )
-  if (before !== revision) throw Error('changed')
+  if (before.revision !== operationState(journal).revision) throw Error('changed')
   return links
 }

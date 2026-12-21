@@ -28,6 +28,7 @@
     "icon.png",
     "icon-64.png",
     "runtime.js",
+    "operations.js",
     "install.py",
     "download-sources.toml",
     "local-runtime.js",

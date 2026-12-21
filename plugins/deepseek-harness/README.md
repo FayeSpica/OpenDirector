@@ -45,7 +45,7 @@ Open the [Character Replacement Workshop](https://github.com/ThinkFlowLab/OpenDi
 
 ## Connect to OpenDirector
 
-DSH looks for a running OpenDirector service in the same workspace first. Desktop and the local service share projects in `~/.opendirector` by default. Each has its own Python environment.
+DSH looks for a running OpenDirector service in the same workspace first. Desktop and the local service share projects in `~/.opendirector` by default. Each has its own Python environment. You can install both. If the other service occupies the workspace, connect to it explicitly or stop it before starting the selected service.
 
 Open the service menu above the project list and choose where your projects live.
 
@@ -55,9 +55,11 @@ Open the service menu above the project list and choose where your projects live
 | Local service | On Windows x64 and Apple silicon Macs, setup downloads missing tools (uv, Python 3.12, FFmpeg and ffprobe) without changing the system PATH. Other platforms require preinstalled uv, FFmpeg and ffprobe. Choose **Local service → Install and start** to install the latest compatible stable release from PyPI. |
 | NAS or server | Choose **Remote**, enter an authorized HTTPS service address or a local tunnel address, and select **Connect**. Install the OpenDirector CLI on the device running DSH for use in chat. |
 
-Local setup reads `~/.opendirector/.opendirector/local-inference/download-sources.toml` or the equivalent file in your local inference directory. The default ranks sources by response time. Use `prefer-mirrors` to try mirrors first, `custom` to use your lists and original sources, or `official-only` to disable mirrors. Invalid settings select official sources only.
+Both installers read `~/.opendirector/.opendirector/local-inference/download-sources.toml` or the equivalent file in your local inference directory. The default ranks sources by response time. Use `prefer-mirrors` to try mirrors first, `custom` to use your lists and original sources, or `official-only` to disable mirrors. Invalid settings select official sources only.
 
 Use `pypi` for uv and locked package files, `pip` for version lookup and dependency resolution, `python` for the interpreter, and `github` for media tools. The plugin adds TUNA and Aliyun indexes, npmmirror Python distributions, and the gh-proxy.com media download proxy by default. Each custom list replaces the defaults for that category. Mirrors see your requests. Use trusted indexes because they supply package versions and hashes. The plugin pins SHA-256 hashes for uv and the media tools.
+
+Desktop release discovery and downloads follow the same policy regardless of interface language. AtomGit and GitHub are available by default. Custom GitHub proxies can serve installer bytes. Only publisher checksums are accepted. Official-only and custom proxy setups require GitHub access for verification.
 
 Before setup, the panel shows the latest compatible local service version. The version also appears beside the installation progress. If the lookup fails, select **Check again** or start the installation to retry.
 
@@ -86,15 +88,17 @@ Set `OPENDIRECTOR_ROOT` to your workspace before starting DSH. Earlier installat
 
 The service keeps running when you select **Disconnect DSH** or quit DSH. To stop a service that DSH started, wait for jobs to finish, then turn off the local service switch and confirm. If you started the service outside DSH, stop it in the app or terminal you used to start it.
 
+**Restart** stops the original process first. Connecting does not grant control. To control a Desktop instance launched elsewhere, confirm **Manage Desktop**. After an interruption, check the current state before retrying.
+
 To remove a local service installed by DSH, turn it off and select **Uninstall local service**. Check the version, then select **Uninstall**. DSH removes only that runtime and keeps your projects, media, and settings.
 
-The service menu shows available updates. Wait for jobs to finish, then select **Upgrade now**. For installs and upgrades, DSH resolves the version on the official PyPI index. Downloads follow the workspace mirror policy in `download-sources.toml` and fall back to PyPI if a mirror fails.
+The service menu shows available updates. Wait for jobs to finish, then select **Upgrade now**. For installs and upgrades, DSH resolves the version using the configured indexes. Downloads follow the workspace mirror policy in `download-sources.toml` and fall back to PyPI if a mirror fails.
 
 When DSH can verify the Desktop installation, select **OpenDirector Desktop** and use its switch to start and connect. To quit or restart, save your work, wait for jobs to finish, then click the switch and choose **Quit** or **Restart**. Once Desktop has quit, select **Uninstall Desktop** and confirm to remove the app. These controls also apply to copies you installed or opened yourself. Your projects, media, and settings stay in place.
 
 Older Windows Desktop versions may require **Ctrl+Q** to finish quitting. Refresh DSH after the app exits.
 
-For Desktop updates, follow the prompts to quit and restart the app. On Windows, press **Ctrl+Q** to quit. Closing the window only hides the app.
+Both installations stay off when updated while stopped. Follow the quit prompt when updating a running Desktop instance. On Windows, use **Ctrl+Q**. Connect any drive containing your custom project folder before uninstalling so DSH can verify its location.
 
 </details>
 

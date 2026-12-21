@@ -108,7 +108,7 @@ export function localChecker(resolve, now = Date.now) {
   return (current, refresh = false) => {
     const preview = current === null
     if (!preview && (!current || !stable.test(current))) return {}
-    if (preview && refresh) next = 0
+    if (refresh) next = 0
     if (!pending && now() >= next) {
       pending = true
       void resolve()
@@ -139,7 +139,7 @@ export function hostPlatform(os = process.platform, arch = process.arch) {
   if (os === 'win32' && arch === 'x64') return 'Windows x64'
 }
 
-export function installerSources(version, platform, locale) {
+export function installerSources(version, platform, policy) {
   if (typeof version !== 'string' || version.length > 64 || !stable.test(version)) return []
   const suffix =
     platform === 'macOS arm64'
@@ -149,11 +149,11 @@ export function installerSources(version, platform, locale) {
         : null
   if (!suffix) return []
   const asset = 'v' + version + '/OpenDirector-v' + version + '-' + suffix
-  return (locale === 'zh-CN' ? [atomgit, github] : [github]).map((base) => base + asset)
+  return (policy?.atomgit ? [atomgit, github] : [github]).map((base) => base + asset)
 }
 
 export function desktopInstaller(snapshot) {
-  const url = installerSources(desktopOffer(snapshot), snapshot.platform, 'en-US')[0]
+  const url = installerSources(desktopOffer(snapshot), snapshot.platform)[0]
   if (url && url === snapshot.downloadUrl) return url
 }
 

@@ -191,7 +191,8 @@ try {
       process.env.DSH_HOME = join(home, 'second')
       const peer = await import(pathToFileURL(resolve(process.argv[2], 'runtime.js')) + '?peer')
       process.env.DSH_HOME = home
-      await peer.change('install', null, 0)
+      await assert.rejects(peer.change('install', null, 0), /workspaceBusy/)
+      await peer.change('connectLocal', state.connected.url, (await peer.status()).revision)
       const shared = await peer.status()
       assert.equal(shared.installed, false)
       assert.equal(shared.running, null)
@@ -202,10 +203,14 @@ try {
         projects.projects,
       )
       await assert.rejects(peer.change('stop', state.running, shared.revision), /changed/)
-      await peer.change('disconnect', null, shared.revision)
+      await peer.change('disconnect', null, (await peer.status()).revision)
       assert.equal((await request()).running.pid, state.running.pid)
     }
-    stopped = await request('stop', state.running)
+    const restarted = await request('restart', state.running)
+    assert.notEqual(restarted.running.pid, state.running.pid)
+    assert.equal(restarted.connected.kind, 'local')
+    assert.equal((await request('listProjects', restarted.connected.url)).projects[0].id, projectId)
+    stopped = await request('stop', restarted.running)
     assert.equal(stopped.running, null)
     assert.equal(stopped.connected, null)
     console.log(

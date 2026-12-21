@@ -28,6 +28,7 @@ export function apply(ctx) {
                   error: [
                     'offline',
                     'busy',
+                    'workspaceBusy',
                     'changed',
                     'mediaSetupFailed',
                     'uvSetupFailed',

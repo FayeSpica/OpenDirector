@@ -74,7 +74,13 @@ export function downloadPolicy(config) {
         mirrors: mode === 'official-only' ? [] : [...new Set(normalized)].filter((url) => url !== official),
       }
     }
-    return { mode, timeout, cooldown, sources }
+    return {
+      mode,
+      timeout,
+      cooldown,
+      sources,
+      atomgit: ['auto', 'prefer-mirrors'].includes(mode) && !user.sources?.github?.mirrors,
+    }
   } catch (error) {
     if (error.code === 'ENOENT') return downloadPolicy()
     return {
