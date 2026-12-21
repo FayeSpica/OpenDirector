@@ -90,10 +90,13 @@ test('desktop stop never forces exit when quit is declined or the Host lingers',
   await assert.rejects(stopDesktop({}, 'live', ops), /stopFailed/)
 })
 
-test('uninstall requires the same stopped installation with the workspace outside it', async () => {
-  const root = join(tmpdir(), 'Test OpenDirector.app')
+test('uninstall requires the same stopped installation with the workspace outside it', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'od-uninstall-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'Test OpenDirector.app')
   const install = { exe: process.platform === 'win32' ? join(root, 'OpenDirector.exe') : root }
-  const data = join(tmpdir(), 'Test OpenDirector.app data')
+  const data = join(dir, 'Test OpenDirector.app data')
+  await mkdir(data)
   const removed = []
   const snapshot = { id: 'verified', state: 'running', install }
   const ops = {
