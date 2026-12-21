@@ -64,7 +64,7 @@
 
 **OpenDirector is an open-source AI video editor.** Start with a script or a clip. Ask your AI agent to storyboard a scene, generate shots, or replace a character. Take over at any point to rewrite dialogue, choose takes, and cut them together on the timeline before exporting an MP4.
 
-- **Generate video** with HappyWan, Kling 4.5 Preview, Seedance 2.6, MAGI-2, and MiniMax-H3 in the same project.
+- **Generate video** with HappyWan, Kling 4.5 Preview, Muse Video 2, Seedance 2.6, MAGI-2, and MiniMax-H3 in the same project.
 - **Edit existing footage** in the [Character Replacement Workshop](docs/guides/character-workshop.md), or use FastH3 on vLLM-Omni to reshoot part of a clip, remove subtitles, or extend a shot.
 - **Create locally** with [local models](docs/guides/local-models.md) running on ComfyUI or vLLM-Omni. Generate video, images, music, and speech.
 - **Choose where to work.** Use the desktop app or deploy OpenDirector on your NAS or Linux server with [Docker](docs/guides/docker.md) and edit in your browser.
@@ -87,7 +87,7 @@ OpenDirector’s creative harness connects the app and CLI to a local Project Ho
 ## News 🔥
 
 - [2026/12/21] We released [v0.1.9](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.9) with new ways to generate, edit, and create videos locally.
-  - 🎬 **Video models**. Generate shots with HappyWan, Kling 4.5 Preview, or Seedance 2.6. Use HappyWan Prime for 4K HDR.
+  - 🎬 **Video models**. Generate shots with HappyWan, Kling 4.5 Preview, Muse Video 2, or Seedance 2.6. Use HappyWan Prime for 4K HDR.
   - 🎭 **Character Replacement Workshop**. Detect cuts automatically, replace a character in selected shots, and keep the rest of the footage.
   - ✂️ **AI video editing**. Edit multiple shots with HappyWan Edit, reshoot a region, remove subtitles, or extend a clip.
   - 📝 **Script to storyboard**. Import a Word script and turn it into an editable storyboard, ready to generate shot by shot.
