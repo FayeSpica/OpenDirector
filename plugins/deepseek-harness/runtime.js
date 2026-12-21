@@ -14,6 +14,7 @@ import {
 } from './updates.js'
 import { projectLinks } from './projects.js'
 import {
+  lstatSync,
   mkdtempSync,
   rmSync,
   realpathSync,
@@ -23,7 +24,8 @@ import {
   writeFileSync,
   renameSync,
 } from 'node:fs'
-import { basename, delimiter, join, resolve } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
@@ -63,6 +65,8 @@ for (const key of Object.keys(env)) {
   if (key.toUpperCase() === 'PATH') delete env[key]
 }
 env.PATH = servicePath(home, appBin)
+const preview = localChecker(() => resolveWheel(null, env.PATH))
+let installingVersion
 const localUpdates = localChecker(() => resolveWheel(runtimeRoot(), env.PATH))
 const read = (file) => {
   try {
@@ -194,7 +198,7 @@ let phase = '',
   active = '',
   revision = 0
 const info = (t) => t && { kind: t.kind, url: t.url, version: t.version }
-export async function status() {
+export async function status(refresh = false) {
   const before = revision
   const saved = binding()
   const desktop = discover()
@@ -216,6 +220,7 @@ export async function status() {
   ])
   if (before !== revision) return status()
   const installed = existsSync(binary())
+  const version = installed && !active ? installedVersion(runtimeRoot()) : undefined
   return {
     revision,
     autoConnect: saved !== null,
@@ -230,12 +235,15 @@ export async function status() {
     desktopCanUpgrade,
     desktopManualQuit: desktopCanUpgrade && process.platform === 'win32',
     installed,
+    uninstallId:
+      installed && !active && !record && !available && version
+        ? runtimeId(runtimeRoot(), version)
+        : undefined,
+    installingVersion,
+    install: !installed && !active && !healthy && !available ? preview(null, refresh) : undefined,
     shared: !running ? info(healthy) : undefined,
     localError: healthy ? undefined : localError,
-    local:
-      installed && !available && (!healthy || running) && !active
-        ? localUpdates(installedVersion(runtimeRoot()))
-        : undefined,
+    local: installed && !available && (!healthy || running) && !active ? localUpdates(version) : undefined,
     running,
     phase,
     downloadProgress: active === 'desktop' && phase === 'desktopDownload' ? downloadProgress : undefined,
@@ -418,6 +426,7 @@ async function prepareRuntime(dir, requestedVersion) {
   })
   phase = 'downloading'
   const version = requestedVersion ?? (await resolveWheel(dir, env.PATH, 120000))
+  installingVersion = version
   const config =
     process.env.OPENDIRECTOR_LOCAL_MODELS_ROOT || join(workspace, '.opendirector/local-inference')
   await run(
@@ -431,6 +440,65 @@ async function prepareRuntime(dir, requestedVersion) {
   phase = 'checkingRuntime'
   if (installedVersion(dir) !== version) throw Error('installFailed')
   await run(layout(dir).cli, ['--help'], { ...options, env: pythonEnv(options.env), timeout: 30000 })
+}
+
+function runtimeId(dir, version) {
+  return (dir === root ? 'runtime' : basename(dir)) + ':' + version
+}
+
+function assertStopped(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 1) return
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    if (error.code === 'ESRCH') return
+  }
+  throw Error('changed')
+}
+
+function checkRemoval(id) {
+  const dir = runtimeRoot()
+  const version = installedVersion(dir)
+  if (
+    !version ||
+    id !== runtimeId(dir, version) ||
+    !existsSync(layout(dir).cli) ||
+    localRecord() ||
+    discover()
+  )
+    throw Error('changed')
+  const runtime = join(dir, 'runtime')
+  if (
+    !lstatSync(dir).isDirectory() ||
+    !lstatSync(runtime).isDirectory() ||
+    !lstatSync(join(runtime, 'pyvenv.cfg')).isFile()
+  )
+    throw Error('uninstallFailed')
+  assertStopped(read(join(root, 'owner.json'))?.pid)
+  const path = realpathSync.native(runtime)
+  for (const folder of new Set([workspace, join(root, 'workspace'), join(home, '.opendirector')])) {
+    const target = existsSync(folder) ? realpathSync.native(folder) : resolve(folder)
+    const suffix = relative(path, target)
+    if (!isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith('..' + sep))
+      throw Error('uninstallFailed')
+    if (folder === join(root, 'workspace')) {
+      const record = read(join(folder, '.opendirector/server.json'))
+      if (record?.mode === 'api') assertStopped(record.pid)
+    }
+  }
+  return runtime
+}
+
+async function uninstall(id, saved) {
+  checkRemoval(id)
+  await unloadIdleService()
+  const runtime = checkRemoval(id)
+  const removed = join(root, '.uninstall-' + randomUUID())
+  if (saved?.kind === 'local') save('connection', null)
+  save('owner', null)
+  renameSync(runtime, removed)
+  localError = undefined
+  await rm(removed, { recursive: true, maxRetries: 5, retryDelay: 200 })
 }
 
 async function install() {
@@ -533,6 +601,20 @@ export async function change(action, input, expected) {
     }
     return
   }
+  if (action === 'uninstall') {
+    active = 'local'
+    phase = 'uninstalling'
+    try {
+      await uninstall(input?.id, saved)
+    } catch (error) {
+      throw Error(error.message === 'changed' ? 'changed' : 'uninstallFailed')
+    } finally {
+      revision++
+      active = ''
+      phase = ''
+    }
+    return
+  }
   if (action === 'upgrade') {
     active = 'local'
     phase = 'preparing'
@@ -548,6 +630,7 @@ export async function change(action, input, expected) {
           : 'upgradeFailed',
       )
     } finally {
+      installingVersion = undefined
       active = ''
       phase = ''
     }
@@ -558,6 +641,7 @@ export async function change(action, input, expected) {
     phase = 'stopping'
     try {
       await stopLocal(input)
+      save('owner', null)
       if (saved?.kind === 'local') save('connection', null)
       revision++
     } catch (e) {
@@ -672,6 +756,7 @@ export async function change(action, input, expected) {
     if (localAction) localError = phase
     throw Error(phase)
   } finally {
+    installingVersion = undefined
     active = ''
   }
 }

@@ -298,6 +298,34 @@ test('read the stopped installation without starting it or guessing an ambiguous
   assert.equal(installedVersion(dir), undefined)
 })
 
+test('uninstall protects a workspace nested in the managed runtime', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'od-uninstall-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'opendirector-connector')
+  const env = join(root, 'runtime-abc123')
+  const workspace = join(env, 'runtime', 'projects')
+  const { layout } = await import('../local-runtime.js')
+  const { site, cli } = layout(env)
+  await mkdir(join(site, 'opendirector-0.1.9.dist-info'), { recursive: true })
+  await mkdir(join(cli, '..'), { recursive: true })
+  await mkdir(workspace, { recursive: true })
+  await writeFile(join(env, 'runtime', 'pyvenv.cfg'), 'home = python')
+  await writeFile(cli, '')
+  await writeFile(join(workspace, 'project.json'), 'keep')
+  await writeFile(join(root, 'active-runtime.json'), JSON.stringify('runtime-abc123'))
+  const { DSH_HOME, OPENDIRECTOR_ROOT } = process.env
+  process.env.DSH_HOME = dir
+  process.env.OPENDIRECTOR_ROOT = workspace
+  const r = await import('../runtime.js?uninstall-test').finally(() => {
+    for (const [key, value] of Object.entries({ DSH_HOME, OPENDIRECTOR_ROOT })) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  await assert.rejects(r.change('uninstall', { id: 'runtime-abc123:0.1.9' }, 0), /uninstallFailed/)
+  assert.equal(await readFile(join(workspace, 'project.json'), 'utf8'), 'keep')
+})
+
 test('local polling coalesces checks, backs off offline and compares with the installed version', async () => {
   let time = 0
   let calls = 0

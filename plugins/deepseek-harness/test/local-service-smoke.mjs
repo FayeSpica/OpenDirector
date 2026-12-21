@@ -51,12 +51,22 @@ async function request(action, input) {
   assert.equal(response.status, 200, action + ': ' + result.error)
   return result
 }
+async function waitForVersion(state) {
+  const deadline = Date.now() + 30000
+  while (state.install.checking) {
+    assert.ok(Date.now() < deadline, 'Version lookup did not finish')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    state = await request()
+  }
+  return state.install
+}
 try {
   assert.equal((await request()).installed, false)
   await assert.rejects(request('install'), /missingUv/)
   const failed = await request()
   assert.equal(failed.localError, 'missingUv')
   assert.equal(failed.installed, false)
+  assert.equal((await waitForVersion(failed)).latest, undefined)
   await rm(stub)
   execFileSync(
     'uv',
@@ -98,7 +108,13 @@ try {
     { input: 'opendirector\n', encoding: 'utf8', timeout: 120000 },
   ).trim()
   assert.match(expected, /^opendirector==\d+\.\d+\.\d+$/)
+  const initial = await (
+    await route.fetch(new Request('http://localhost/api/dsh-opendirector/target?refresh'))
+  ).json()
+  const install = await waitForVersion(initial)
+  assert.equal('opendirector==' + install.latest, expected)
   const projectId = crypto.randomUUID()
+  let stopped
   for (const action of ['install', 'local', 'local']) {
     const state = await request(action)
     assert.equal(state.installed, true)
@@ -141,6 +157,8 @@ try {
     assert.equal(JSON.parse(await readFile(record)).pid, state.running.pid)
     await assert.rejects(access(join(home, 'opendirector-connector', 'workspace')), { code: 'ENOENT' })
     if (action === 'install') {
+      assert.equal(state.uninstallId, undefined)
+      await assert.rejects(request('uninstall', { id: 'runtime:' + state.local.version }), /changed/)
       process.env.DSH_HOME = join(home, 'second')
       const peer = await import(pathToFileURL(resolve(process.argv[2], 'runtime.js')) + '?peer')
       process.env.DSH_HOME = home
@@ -158,7 +176,7 @@ try {
       await peer.change('disconnect', null, shared.revision)
       assert.equal((await request()).running.pid, state.running.pid)
     }
-    const stopped = await request('stop', state.running)
+    stopped = await request('stop', state.running)
     assert.equal(stopped.running, null)
     assert.equal(stopped.connected, null)
     console.log(
@@ -167,6 +185,17 @@ try {
       'connected, listed projects, read CLI capabilities and stopped',
     )
   }
+  assert.ok(stopped.uninstallId)
+  await assert.rejects(request('uninstall', { id: 'stale' }), /changed/)
+  assert.equal((await request()).installed, true)
+  const removed = await request('uninstall', { id: stopped.uninstallId })
+  assert.equal(removed.installed, false)
+  assert.equal(removed.running, null)
+  const fresh = await request('install')
+  assert.equal(fresh.local.version, install.latest)
+  assert.equal((await request('listProjects', fresh.connected.url)).projects[0].id, projectId)
+  await request('stop', fresh.running)
+  console.log('Uninstall and reinstall preserved the project and matched the advertised version')
 } catch (error) {
   try {
     const state = await request()

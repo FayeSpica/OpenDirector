@@ -1,6 +1,6 @@
 {
   "name": "dsh-opendirector",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Connect DeepSeek Harness to OpenDirector, search projects and use the OpenDirector CLI.",
   "license": "Apache-2.0",
   "repository": {
