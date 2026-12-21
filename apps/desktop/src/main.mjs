@@ -59,9 +59,13 @@ const updates = createUpdates({
   },
 });
 
-if (!app.requestSingleInstanceLock()) app.quit();
+const quitRequest = process.argv.find(arg => arg.startsWith('--opendirector-quit='));
+if (!app.requestSingleInstanceLock(quitRequest ? { quitRequest } : {}) || quitRequest) app.quit();
 else {
-  app.on('second-instance', showMainWindow);
+  app.on('second-instance', (_event, _argv, _directory, data) => {
+    if (!data?.quitRequest) return showMainWindow();
+    if (host?.child.pid && data.quitRequest === `--opendirector-quit=${process.pid},${host.child.pid}`) app.quit();
+  });
   app.on('activate', showMainWindow);
   app.whenReady().then(start).catch(fatal);
 }

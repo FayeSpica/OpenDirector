@@ -1,9 +1,13 @@
-import { openMacDesktop } from './desktop-launch.js'
+import { connect } from 'node:net'
+import { openMacDesktop, launchWindows } from './desktop-launch.js'
 import { hostPlatform, installerSources } from './updates.js'
 import { homedir, tmpdir } from 'node:os'
 import {
   defaultWindowsExe,
-  registeredWindowsExe,
+  registeredWindowsInstall,
+  windowsOwner,
+  windowsRunning,
+  uninstallWindows,
   startWindows,
   installWindows,
   upgradeWindows,
@@ -12,7 +16,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, statSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
@@ -177,16 +181,19 @@ export async function runningApp(path, id, quitPid = 0) {
   return Number(result)
 }
 
-async function owner(target) {
-  const pid = await runningApp(app, bundle)
-  const { pid: child, url } = JSON.parse(
-    await readFile(join(target.workspace, '.opendirector/server.json'), 'utf8'),
-  )
-  if (!pid || !Number.isSafeInteger(child) || child <= 1 || url !== target.url) throw Error('changed')
+async function macOwner(target, path = app) {
+  const pid = await runningApp(path, bundle)
+  const {
+    pid: child,
+    url,
+    mode,
+  } = JSON.parse(await readFile(join(target.workspace, '.opendirector/server.json'), 'utf8'))
+  if (mode !== 'desktop' || !pid || !Number.isSafeInteger(child) || child <= 1 || url !== target.url)
+    throw Error('changed')
   const { stdout } = await exec('/bin/ps', ['-ww', '-p', String(child), '-o', 'ppid=,command='], {
     timeout: 5000,
   })
-  if (!stdout.trim().startsWith(pid + ' ') || !stdout.includes(' -m opendirector_api.desktop'))
+  if (!stdout.trim().startsWith(pid + ' ') || !/ -m opendirector_api\.desktop( |$)/.test(stdout.trim()))
     throw Error('changed')
   const port = new URL(url).port
   const listeners = await exec(
@@ -195,7 +202,151 @@ async function owner(target) {
     { timeout: 5000 },
   )
   if (!listeners.stdout.split('\n').includes('n127.0.0.1:' + port)) throw Error('changed')
-  return pid
+  const started = await exec('/bin/ps', ['-p', pid + ',' + child, '-o', 'pid=,lstart='], { timeout: 5000 })
+  if (started.stdout.trim().split('\n').length !== 2) throw Error('changed')
+  return { pid, child, started: started.stdout }
+}
+
+async function fileIdentity(path, directory = false) {
+  const stat = await lstat(path, { bigint: true })
+  if (!(directory ? stat.isDirectory() : stat.isFile()) || (await realpath(path)) !== path)
+    throw Error('changed')
+  return [stat.dev, stat.ino, stat.size, stat.ctimeNs].map(String)
+}
+
+const windows = process.platform === 'win32'
+
+async function nativeDesktop(target) {
+  if (!hostPlatform()) return null
+  const install = await installedDesktop()
+  if (!install) return undefined
+  const { exe } = install
+  let owner, files
+  if (windows) {
+    if (!install.uninstaller || !install.version) return null
+    files = await Promise.all([fileIdentity(exe), fileIdentity(install.uninstaller)])
+    if (target) {
+      owner = await windowsOwner(target)
+      if (owner.exe.toLowerCase() !== exe.toLowerCase() || install.version !== target.version) return null
+    } else if (await windowsRunning(exe)) return null
+  } else {
+    await inspectBundle(exe, target?.version)
+    files = await Promise.all([
+      fileIdentity(exe, true),
+      fileIdentity(join(exe, 'Contents/MacOS/OpenDirector')),
+      fileIdentity(join(exe, 'Contents/Info.plist')),
+    ])
+    if (target) owner = await macOwner(target, exe)
+    else {
+      if (await runningApp(exe, bundle)) return null
+      const processes = await exec('/bin/ps', ['-axww', '-o', 'comm='], { timeout: 5000 })
+      if (processes.stdout.split('\n').some((path) => path.startsWith(exe + '/'))) return null
+    }
+  }
+  const id = createHash('sha256')
+    .update(JSON.stringify([install, files, owner, target?.workspace, target?.url, target?.version]))
+    .digest('hex')
+  return { state: owner ? 'running' : 'stopped', id, install, owner }
+}
+
+export async function desktopState(target, inspect = nativeDesktop) {
+  const snapshot = await inspect(target).catch(() => null)
+  const state = target
+    ? 'found'
+    : snapshot
+      ? 'desktopStopped'
+      : snapshot === undefined
+        ? 'uninstalled'
+        : 'missing'
+  return {
+    desktopState: state,
+    desktopControl: snapshot ? { state: snapshot.state, id: snapshot.id } : null,
+    desktopCanUpgrade: Boolean(
+      target?.installer && snapshot?.state === 'running' && (windows || snapshot.install.exe === app),
+    ),
+  }
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    if (error.code === 'ESRCH') return false
+    throw error
+  }
+}
+
+function listening(url) {
+  return new Promise((resolve, reject) => {
+    const socket = connect({ host: '127.0.0.1', port: Number(new URL(url).port) })
+    socket.setTimeout(1000, () => socket.destroy(Error('timeout')))
+    socket.once('error', (error) => (error.code === 'ECONNREFUSED' ? resolve(false) : reject(error)))
+    socket.once('connect', () => {
+      socket.destroy()
+      resolve(true)
+    })
+  })
+}
+
+async function requestQuit({ install, owner }) {
+  if (windows) return launchWindows(install.exe, undefined, owner)
+  await runningApp(install.exe, bundle, owner.pid)
+}
+
+export async function stopDesktop(
+  target,
+  id,
+  ops = { nativeDesktop, requestQuit, alive, listening, delay, windows },
+) {
+  const snapshot = await ops.nativeDesktop(target).catch(() => null)
+  if (!snapshot?.owner || snapshot.id !== id) throw Error('changed')
+  const { pid, child } = snapshot.owner
+  try {
+    await ops.requestQuit(snapshot)
+    const deadline = Date.now() + 60000
+    while (Date.now() < deadline) {
+      if (!ops.alive(pid) && !ops.alive(child) && !(await ops.listening(target.url))) return
+      await ops.delay(500)
+    }
+    if (ops.alive(pid)) throw Error(ops.windows ? 'desktopManualStop' : 'desktopCancelled')
+  } catch (error) {
+    if (['desktopManualStop', 'desktopCancelled', 'changed'].includes(error.message)) throw error
+  }
+  throw Error('stopFailed')
+}
+
+export async function uninstallDesktop(id, workspace, ops = { nativeDesktop, removeDesktop }) {
+  const snapshot = await ops.nativeDesktop().catch(() => null)
+  if (snapshot?.state !== 'stopped' || snapshot.id !== id || !workspace) throw Error('changed')
+  const { exe } = snapshot.install
+  const root = windows ? dirname(exe) : exe
+  const data = await realpath(workspace).catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+    return resolve(workspace)
+  })
+  if (
+    [data, resolve(workspace)].some((path) =>
+      (path + sep).toLowerCase().startsWith((root + sep).toLowerCase()),
+    )
+  )
+    throw Error('changed')
+  return ops.removeDesktop(snapshot.install)
+}
+
+async function removeDesktop(install) {
+  if (windows) return uninstallWindows(install)
+  await jxa(
+    `ObjC.import('Foundation')
+    function run(args) {
+      ObjC.import('AppKit')
+      if (ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier(args[1])).length) throw Error('changed')
+      if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(args[0]), null, null))
+        throw Error('uninstallFailed')
+    }`,
+    install.exe,
+    bundle,
+  )
 }
 
 export async function upgradeDesktop(input, current, progress) {
@@ -214,13 +365,14 @@ export async function upgradeDesktop(input, current, progress) {
   if (process.platform === 'win32') return upgradeWindows(target, current, progress, prepare)
   await inspectBundle(app, target.version)
   const original = await lstat(app)
-  const pid = await owner(target)
+  const control = await nativeDesktop(target)
+  if (!control) throw Error('changed')
   const dir = await mkdtemp(join(dirname(app), '.opendirector-update-')).catch(() => {
     throw Error('desktopPermission')
   })
   let keep = false
   let quit = false
-  const open = () => openMacDesktop(app)
+  const open = () => startDesktop(app)
   try {
     const image = await prepare(dir, target.update)
     const staged = await stageImage(image, dir, target.update)
@@ -229,20 +381,12 @@ export async function upgradeDesktop(input, current, progress) {
       fresh?.installer !== target.installer ||
       fresh.workspace !== target.workspace ||
       fresh.version !== target.version ||
-      fresh.url !== target.url ||
-      (await owner(target)) !== pid
+      fresh.url !== target.url
     )
       throw Error('changed')
     progress('desktopQuit')
-    await runningApp(app, bundle, pid)
-    for (let i = 0; i < 120; i++) {
-      await delay(500)
-      if (!(await runningApp(app, bundle))) {
-        quit = true
-        break
-      }
-    }
-    if (!quit) throw Error('desktopCancelled')
+    await stopDesktop(target, control.id)
+    quit = true
     await inspectBundle(app, target.version)
     const atQuit = await lstat(app)
     if (original.dev !== atQuit.dev || original.ino !== atQuit.ino || (await runningApp(app, bundle))) {
@@ -259,7 +403,11 @@ export async function upgradeDesktop(input, current, progress) {
       while (Date.now() < deadline) {
         await delay(1000)
         const next = await current()
-        if (next?.workspace === target.workspace && next.version === target.update && (await owner(next))) {
+        if (
+          next?.workspace === target.workspace &&
+          next.version === target.update &&
+          (await macOwner(next))
+        ) {
           keep = false
           return
         }
@@ -289,25 +437,20 @@ async function installedDesktop() {
     process.platform === 'win32'
       ? [defaultWindowsExe()]
       : [app, join(homedir(), 'Applications/OpenDirector.app')]
+  let found
   for (const path of paths) {
     try {
       const item = await lstat(path)
-      if (process.platform === 'win32' ? item.isFile() : item.isDirectory()) return path
-      throw Error('desktopVerify')
+      if (found || !(windows ? item.isFile() : item.isDirectory())) throw Error('desktopVerify')
+      found = { exe: path }
     } catch (error) {
       if (error.code !== 'ENOENT') throw error
     }
   }
-  if (process.platform === 'win32') return registeredWindowsExe()
-}
-
-export async function desktopState() {
-  if (!hostPlatform()) return 'missing'
-  try {
-    return (await installedDesktop()) ? 'desktopStopped' : 'uninstalled'
-  } catch {
-    return 'missing'
-  }
+  if (!windows) return found
+  const registered = await registeredWindowsInstall()
+  if (found && registered?.exe.toLowerCase() !== found.exe.toLowerCase()) throw Error('changed')
+  return registered
 }
 
 export async function latestDesktopVersion(platform, request = exec) {
@@ -367,7 +510,13 @@ export async function ensureDesktop(
   locale,
   progress,
   detect,
-  ops = { installedDesktop, installDesktop, startDesktop, delay },
+  ops = {
+    installedDesktop: async () => (await installedDesktop())?.exe,
+    installDesktop,
+    startDesktop,
+    delay,
+    verify: nativeDesktop,
+  },
 ) {
   const ready = await detect()
   if (ready) return ready
@@ -386,7 +535,11 @@ export async function ensureDesktop(
     const deadline = Date.now() + 90000
     while (Date.now() < deadline) {
       const target = await detect()
-      if (target) return target
+      if (target) {
+        const live = await ops.verify(target)
+        if (live?.state !== 'running' || live.install.exe !== path) throw Error('changed')
+        return target
+      }
       await ops.delay(750)
     }
     throw Error(failure)

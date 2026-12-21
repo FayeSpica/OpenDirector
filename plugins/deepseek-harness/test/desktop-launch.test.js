@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { openMacDesktop, launchWindows } from '../desktop-launch.js'
 import { EventEmitter } from 'node:events'
+import { stopDesktop, uninstallDesktop } from '../desktop-upgrade.js'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
 test('DSH Node mode does not reach Electron through open or spawn', async () => {
   const original = process.env.ELECTRON_RUN_AS_NODE
@@ -31,4 +34,76 @@ test('DSH Node mode does not reach Electron through open or spawn', async () => 
     if (original === undefined) delete process.env.ELECTRON_RUN_AS_NODE
     else process.env.ELECTRON_RUN_AS_NODE = original
   }
+})
+
+test('Windows quit identifies both the app and its verified Host without a shell', async () => {
+  const exe = 'C:\\User Apps\\OpenDirector.exe'
+  await launchWindows(
+    exe,
+    (file, args, options) => {
+      assert.equal(file, exe)
+      assert.deepEqual(args, ['--opendirector-quit=12,42'])
+      assert.equal(options.cwd, 'C:\\User Apps')
+      assert.equal(options.shell, undefined)
+      const child = new EventEmitter()
+      child.unref = () => {}
+      queueMicrotask(() => child.emit('spawn'))
+      return child
+    },
+    { pid: 12, child: 42 },
+  )
+})
+
+test('desktop stop rejects a replaced owner and waits for the app, Host and listener', async () => {
+  const target = { url: 'http://127.0.0.1:8480' }
+  let step = 0
+  const quits = []
+  const ops = {
+    nativeDesktop: async () => ({ id: 'live', owner: { pid: 12, child: 42 } }),
+    requestQuit: async ({ owner }) => quits.push(owner),
+    alive: (pid) => step < (pid === 12 ? 1 : 2),
+    listening: async (url) => url === target.url && step < 3,
+    delay: async () => {
+      step++
+    },
+  }
+  await assert.rejects(stopDesktop(target, 'stale', ops), /changed/)
+  assert.deepEqual(quits, [])
+  await stopDesktop(target, 'live', ops)
+  assert.equal(step, 3)
+  assert.deepEqual(quits, [{ pid: 12, child: 42 }])
+})
+
+test('desktop stop never forces exit when quit is declined or the Host lingers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const ops = {
+    nativeDesktop: async () => ({ id: 'live', owner: { pid: 12, child: 42 } }),
+    requestQuit: async () => {},
+    alive: () => true,
+    delay: async () => t.mock.timers.tick(61000),
+  }
+  await assert.rejects(stopDesktop({}, 'live', ops), /desktopCancelled/)
+  ops.windows = true
+  await assert.rejects(stopDesktop({}, 'live', ops), /desktopManualStop/)
+  ops.alive = (pid) => pid === 42
+  await assert.rejects(stopDesktop({}, 'live', ops), /stopFailed/)
+})
+
+test('uninstall requires the same stopped installation with the workspace outside it', async () => {
+  const root = join(tmpdir(), 'Test OpenDirector.app')
+  const install = { exe: process.platform === 'win32' ? join(root, 'OpenDirector.exe') : root }
+  const data = join(tmpdir(), 'Test OpenDirector.app data')
+  const removed = []
+  const snapshot = { id: 'verified', state: 'running', install }
+  const ops = {
+    nativeDesktop: async () => snapshot,
+    removeDesktop: async (value) => removed.push(value),
+  }
+  await assert.rejects(uninstallDesktop('verified', data, ops), /changed/)
+  snapshot.state = 'stopped'
+  await assert.rejects(uninstallDesktop('replaced', data, ops), /changed/)
+  await assert.rejects(uninstallDesktop('verified', join(root, 'workspace'), ops), /changed/)
+  assert.deepEqual(removed, [])
+  await uninstallDesktop('verified', data, ops)
+  assert.deepEqual(removed, [install])
 })

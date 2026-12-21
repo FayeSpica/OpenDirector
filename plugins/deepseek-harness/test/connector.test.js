@@ -617,6 +617,7 @@ test('desktop first use waits for readiness, reuses installed and running apps, 
   let path, ready
   const ops = {
     installedDesktop: async () => path,
+    verify: async (target) => (target === ready ? { state: 'running', install: { exe: path } } : null),
     installDesktop: async (locale) => {
       calls.push(locale)
       path = 'app'
@@ -644,6 +645,12 @@ test('desktop first use waits for readiness, reuses installed and running apps, 
   ready = null
   await run('startDesktop')
   assert.deepEqual(calls, ['desktopStarting', 'app'])
+  ready = null
+  ops.verify = async () => ({ state: 'running', install: { exe: 'other' } })
+  await assert.rejects(run('startDesktop'), /changed/)
+  ready = null
+  ops.verify = async () => null
+  await assert.rejects(run('installDesktop'), /changed/)
   ready = null
   ops.startDesktop = async () => {
     throw Error('open')
@@ -704,17 +711,32 @@ test('uv network configuration survives without leaking unrelated credentials or
   assert.deepEqual(result, { ...network, PATH: '/bin', HOME: '/home/user' })
 })
 
-test('Windows requires registered running ownership for the restart action', async () => {
-  const { canUpgradeWindows } = await import('../windows-upgrade.js')
+test('Desktop exposes only verified controls and keeps installation paths and PIDs private', async () => {
+  const { desktopState } = await import('../desktop-upgrade.js')
+  const install = { exe: '/Applications/OpenDirector.app' }
+  const running = async () => ({ state: 'running', id: 'live', install, owner: { pid: 42 } })
   const target = { installer: 'release' }
-  assert.equal(await canUpgradeWindows(target, async () => ({ pid: 1, exe: 'OpenDirector.exe' })), true)
-  assert.equal(
-    await canUpgradeWindows(target, async () => {
+  assert.deepEqual(await desktopState(target, running), {
+    desktopState: 'found',
+    desktopControl: { state: 'running', id: 'live' },
+    desktopCanUpgrade: true,
+  })
+  assert.equal((await desktopState({}, running)).desktopCanUpgrade, false)
+  assert.deepEqual(
+    await desktopState(target, async () => {
       throw Error('registration')
     }),
-    false,
+    {
+      desktopState: 'found',
+      desktopControl: null,
+      desktopCanUpgrade: false,
+    },
   )
-  assert.equal(await canUpgradeWindows(undefined, async () => assert.fail()), false)
+  const stopped = await desktopState(null, async () => ({ state: 'stopped', id: 'off', install }))
+  assert.equal(stopped.desktopState, 'desktopStopped')
+  assert.deepEqual(stopped.desktopControl, { state: 'stopped', id: 'off' })
+  assert.equal((await desktopState(null, async () => undefined)).desktopState, 'uninstalled')
+  assert.equal((await desktopState(null, async () => null)).desktopState, 'missing')
 })
 
 test('unhealthy local services remain stoppable only with verified ownership', async () => {

@@ -1,8 +1,13 @@
 import { downloadPolicy, ranked, failedSource } from './sources.js'
 import { findTool, privateTool } from './runtime-tools.js'
 import { layout, servicePath, launchWindowsService, windowsService } from './local-runtime.js'
-import { canUpgradeWindows } from './windows-upgrade.js'
-import { upgradeDesktop, desktopState, ensureDesktop } from './desktop-upgrade.js'
+import {
+  upgradeDesktop,
+  desktopState,
+  ensureDesktop,
+  stopDesktop,
+  uninstallDesktop,
+} from './desktop-upgrade.js'
 import {
   desktopInstaller,
   hostPlatform,
@@ -243,12 +248,9 @@ export async function status(refresh = false) {
     detected,
     local,
   ])
-  const [desktopStatus, running, desktopCanUpgrade] = await Promise.all([
-    available ? 'found' : desktopState(),
+  const [controls, running] = await Promise.all([
+    active ? null : desktopState(available),
     owned(record) ? localPower(record, healthy) : null,
-    process.platform === 'win32'
-      ? !active && canUpgradeWindows(available)
-      : Boolean(available?.installer && existsSync('/Applications/OpenDirector.app')),
   ])
   if (before !== revision) return status()
   const installed = existsSync(binary())
@@ -259,14 +261,13 @@ export async function status(refresh = false) {
     bound: info(saved),
     connected: info(connected),
     desktop: info(available),
-    desktopState: desktopStatus,
+    ...(!active && controls),
     remoteUrl: saved?.kind === 'remote' ? saved.url : read(join(root, 'remote.json'))?.url,
     desktopUpdate: available?.update,
     desktopInstaller: available?.installer,
     desktopMirror: available?.installer && installerSources(available.update, available.platform, 'zh-CN')[0],
-    desktopCanUpgrade,
     managedTools: Boolean(hostPlatform()),
-    desktopManualQuit: desktopCanUpgrade && process.platform === 'win32',
+    desktopManualQuit: Boolean(controls?.desktopCanUpgrade && process.platform === 'win32'),
     installed,
     uninstallId:
       installed && !active && !record && !available && version
@@ -638,12 +639,39 @@ export async function change(action, input, expected) {
   if (expected !== revision) throw Error('changed')
   if (active) throw Error('busy')
   const saved = binding()
-  if (action === 'upgradeDesktop') {
+  if (['upgradeDesktop', 'stopDesktop', 'restartDesktop', 'uninstallDesktop'].includes(action)) {
     active = 'desktop'
     phase = 'checking'
     try {
-      await upgradeDesktop(input, () => probe(discover(), true), desktopProgress)
+      if (action === 'upgradeDesktop') {
+        await upgradeDesktop(input, () => probe(discover(), true), desktopProgress)
+        return
+      }
+      if (!input?.id || typeof input.id !== 'string') throw Error('changed')
+      if (action === 'uninstallDesktop') {
+        phase = 'uninstalling'
+        await uninstallDesktop(input.id, workspace)
+      } else {
+        const target = await probe(discover())
+        if (!target) throw Error('changed')
+        phase = 'stopping'
+        await stopDesktop(target, input.id)
+      }
+      if (saved?.kind === 'desktop') save('connection', null)
+      if (action === 'restartDesktop') {
+        phase = 'desktopStarting'
+        if (await existingService()) throw Error('changed')
+        const next = await ensureDesktop('startDesktop', input.locale, desktopProgress, () =>
+          probe(discover()),
+        )
+        if (saved?.kind === 'desktop') save('connection', next)
+      }
     } catch (error) {
+      const fallback = {
+        stopping: 'stopFailed',
+        uninstalling: 'uninstallFailed',
+        desktopStarting: 'desktopStartFailed',
+      }
       throw Error(
         [
           'changed',
@@ -652,10 +680,12 @@ export async function change(action, input, expected) {
           'desktopCancelled',
           'desktopRestored',
           'desktopUnconfirmed',
+          'desktopManualStop',
+          'desktopStartFailed',
           'windowsUnconfirmed',
         ].includes(error.message)
           ? error.message
-          : 'desktopFailed',
+          : fallback[phase] || 'desktopFailed',
       )
     } finally {
       revision++

@@ -49,6 +49,7 @@ export function apply(ctx) {
                     'desktopPermission',
                     'desktopVerify',
                     'desktopCancelled',
+                    'desktopManualStop',
                     'desktopRestored',
                     'desktopUnconfirmed',
                     'windowsUnconfirmed',
