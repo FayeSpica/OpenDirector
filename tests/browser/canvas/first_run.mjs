@@ -186,7 +186,7 @@ try {
   await welcome.getByRole("heading", { name: "Choose an existing harness" }).waitFor();
   await welcome.getByRole("button", { name: "Continue", exact: true }).click();
   await welcome.getByRole("heading", { name: "Choose how to create" }).waitFor();
-  const firstAssistant = await (await page.request.get(base + projectPath + "/assistant", { headers })).json();
+  const firstAssistant = await (await page.request.get(base + projectPath + "/assistant", { headers: assistantHeaders })).json();
   assert.equal(firstAssistant.runtime, "default");
   assert.ok(await agentMode.isVisible() && await canvasMode.isVisible());
   assert.equal(await welcome.getByRole("checkbox").count(), 0);
@@ -265,7 +265,7 @@ try {
   configuredIds.push(savedSecond.id);
   await welcome.getByRole("heading", { name: "Choose how to create" }).waitFor();
   await welcome.getByText("Selected assistant: Codex", { exact: true }).waitFor();
-  const keptHarness = await (await page.request.get(base + projectPath + "/assistant", { headers })).json();
+  const keptHarness = await (await page.request.get(base + projectPath + "/assistant", { headers: assistantHeaders })).json();
   assert.equal(keptHarness.runtime, "codex");
   assert.equal(keptHarness.modelSelections.agent, savedSecond.id);
 
@@ -273,7 +273,7 @@ try {
   await welcomeTitle.waitFor();
   await getStarted.click();
   await assistantTitle.waitFor();
-  const reopenedHarness = await (await page.request.get(base + projectPath + "/assistant", { headers })).json();
+  const reopenedHarness = await (await page.request.get(base + projectPath + "/assistant", { headers: assistantHeaders })).json();
   assert.equal(reopenedHarness.runtime, "codex");
   assert.equal(reopenedHarness.modelSelections.agent, savedSecond.id);
 
@@ -296,7 +296,7 @@ try {
   configuredIds.push(...(await unavailableReceipt.json()).map((model) => model.id));
   await welcome.getByRole("alert")
     .getByText("This assistant isn’t available right now. Check its setup or choose another way to connect.").waitFor();
-  const stoppedHarness = await (await page.request.get(base + projectPath + "/assistant", { headers })).json();
+  const stoppedHarness = await (await page.request.get(base + projectPath + "/assistant", { headers: assistantHeaders })).json();
   assert.equal(stoppedHarness.runtime, "codex");
   assert.equal(stoppedHarness.modelSelections.agent, savedSecond.id);
   harnessStatus.codex = codex;
@@ -308,7 +308,7 @@ try {
   await opencodeLanguage.waitFor();
   await welcome.getByRole("button", { name: new RegExp(`^${languageModel}`) }).click();
   await welcome.getByRole("heading", { name: "Choose how to create" }).waitFor();
-  const switchedHarness = await (await page.request.get(base + projectPath + "/assistant", { headers })).json();
+  const switchedHarness = await (await page.request.get(base + projectPath + "/assistant", { headers: assistantHeaders })).json();
   assert.equal(switchedHarness.runtime, "opencode");
 
   assert.equal(await welcome.getByRole("checkbox", { checked: true }).count(), 0);
