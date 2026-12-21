@@ -1,7 +1,7 @@
 # <img src="https://raw.githubusercontent.com/ThinkFlowLab/OpenDirector/d5e67bb68f953861d591d3206344b046f3936b79/plugins/deepseek-harness/icon-64.png" width="32" height="32" alt="" /> OpenDirector for DeepSeek Harness
 
 
-[English](https://github.com/ThinkFlowLab/OpenDirector/blob/main/plugins/deepseek-harness/README.md) · [看 58 秒产品演示](https://thinkflowlab.github.io/OpenDirector/zh-cn/#promo) · [观看短片《我们还能赢》](https://thinkflowlab.github.io/OpenDirector/zh-cn/#film)
+[English](https://github.com/ThinkFlowLab/OpenDirector/blob/main/plugins/deepseek-harness/README.md) · [看产品演示](https://thinkflowlab.github.io/OpenDirector/zh-cn/#promo) · [观看短片《我们还能赢》](https://thinkflowlab.github.io/OpenDirector/zh-cn/#film)
 
 **让 DeepSeek Harness 先剪一版，再到 OpenDirector 里细调。**
 
@@ -13,7 +13,7 @@
 
 [![《我们还能赢》的 OpenDirector 工程画布，左侧是剧本，右侧是六个镜头、剪辑时间线和成片预览](https://raw.githubusercontent.com/ThinkFlowLab/OpenDirector/d5e67bb68f953861d591d3206344b046f3936b79/docs/guides/assets/dota2-short-film-canvas.jpg)](https://thinkflowlab.github.io/OpenDirector/zh-cn/#film)
 
-*《我们还能赢》用六个镜头讲述一位 Dota 2 老玩家的故事。镜头由 FastH3 生成，剪辑在 OpenDirector 中完成。* [看 60 秒成片](https://thinkflowlab.github.io/OpenDirector/zh-cn/#film) · [看剧本和制作过程](https://thinkflowlab.github.io/OpenDirector/zh-cn/guides/creative-harness/)
+*《我们还能赢》用六个镜头讲述一位 Dota 2 老玩家的故事。镜头由 FastH3 生成，剪辑在 OpenDirector 中完成。* [看成片](https://thinkflowlab.github.io/OpenDirector/zh-cn/#film) · [看剧本和制作过程](https://thinkflowlab.github.io/OpenDirector/zh-cn/guides/creative-harness/)
 
 ## 试着这样跟 DSH 说
 

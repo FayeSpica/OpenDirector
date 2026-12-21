@@ -26,7 +26,6 @@ window.__ModuleLoader__.load({
       site: ['官网', 'Website'],
       github: ['GitHub', 'GitHub'],
       external: ['在新窗口打开', 'Opens in a new window'],
-      film: ['看 60 秒成片', 'Watch the 60-second film'],
       intro: [
         '在对话里让 AI 剪出第一版，再到画布里挑镜头、调节奏。',
         'Ask for a rough cut in chat, then refine each shot on the canvas.',
@@ -229,8 +228,8 @@ window.__ModuleLoader__.load({
     const css = `
       .odc{box-sizing:border-box;display:flex;flex-direction:column;height:100%;width:100%;overflow:auto;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);padding:clamp(20px,8vh,76px) 5% 24px}
       .odc header{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;font-size:20px;font-weight:550}
-      .odc-brand,.odc-links,.odc-intro{display:flex;align-items:center;gap:9px}
-      .odc-links,.odc-intro{flex-wrap:wrap;gap:4px 16px}
+      .odc-brand,.odc-links{display:flex;align-items:center;gap:9px}
+      .odc-links{flex-wrap:wrap;gap:4px 16px}
       .odc header button{margin-left:auto;white-space:nowrap}
       .odc .odc-intro{font-size:14px;margin:12px 0 -10px}
       .odc a.odc-external{min-height:26px;padding:0;gap:4px;white-space:nowrap;font-weight:450;border-radius:3px}
@@ -1069,7 +1068,7 @@ window.__ModuleLoader__.load({
               !installed &&
               !reuse &&
               kind === 'local' &&
-              h('p', { className: 'odc-intro' }, t('intro'), externalLink(website + '#film', t('film'))),
+              h('p', { className: 'odc-intro' }, t('intro')),
             h(
               'div',
               { className: 'odc-desk' },

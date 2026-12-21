@@ -1,7 +1,7 @@
 # <img src="https://raw.githubusercontent.com/ThinkFlowLab/OpenDirector/d5e67bb68f953861d591d3206344b046f3936b79/plugins/deepseek-harness/icon-64.png" width="32" height="32" alt="" /> OpenDirector for DeepSeek Harness
 
 
-[中文](https://github.com/ThinkFlowLab/OpenDirector/blob/main/plugins/deepseek-harness/README.zh-CN.md) · [Watch the 58-second demo](https://thinkflowlab.github.io/OpenDirector/en/#promo) · [Watch *We Can Still Win*](https://thinkflowlab.github.io/OpenDirector/en/#film)
+[中文](https://github.com/ThinkFlowLab/OpenDirector/blob/main/plugins/deepseek-harness/README.zh-CN.md) · [Watch the demo](https://thinkflowlab.github.io/OpenDirector/en/#promo) · [Watch *We Can Still Win*](https://thinkflowlab.github.io/OpenDirector/en/#film)
 
 **Create videos in chat. Make the final cut in OpenDirector.**
 
@@ -13,7 +13,7 @@ In DeepSeek Harness Desktop, open **Plugins → Add plugin**, enter `dsh-opendir
 
 [![The OpenDirector canvas for We Can Still Win shows the script, six shots, the timeline, and a preview of the film](https://raw.githubusercontent.com/ThinkFlowLab/OpenDirector/d5e67bb68f953861d591d3206344b046f3936b79/docs/guides/assets/dota2-short-film-canvas.jpg)](https://thinkflowlab.github.io/OpenDirector/en/#film)
 
-*We Can Still Win* tells the story of a longtime Dota 2 player in six shots. The filmmakers generated the shots with FastH3 and edited them in OpenDirector. [Watch the 60-second film](https://thinkflowlab.github.io/OpenDirector/en/#film) · [See the script and how the team made the film](https://thinkflowlab.github.io/OpenDirector/en/guides/creative-harness/)
+*We Can Still Win* tells the story of a longtime Dota 2 player in six shots. The filmmakers generated the shots with FastH3 and edited them in OpenDirector. [Watch the film](https://thinkflowlab.github.io/OpenDirector/en/#film) · [See the script and how the team made the film](https://thinkflowlab.github.io/OpenDirector/en/guides/creative-harness/)
 
 ## Try these prompts in DSH
 
