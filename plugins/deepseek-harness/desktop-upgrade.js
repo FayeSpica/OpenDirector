@@ -16,8 +16,8 @@ import {
 } from './windows-upgrade.js'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, statSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { constants, createReadStream, statSync } from 'node:fs'
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -405,6 +405,33 @@ function desktopData() {
   return join(parent, 'OpenDirector')
 }
 
+async function savedProjectHome(file) {
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
+    async (error) => {
+      if (error.code !== 'ENOENT') throw error
+      const entry = await lstat(file).catch((missing) => {
+        if (missing.code !== 'ENOENT') throw missing
+      })
+      if (entry) throw Error('changed')
+    },
+  )
+  if (!handle) return
+  try {
+    const stat = await handle.stat({ bigint: true })
+    if (!stat.isFile() || stat.size > 256n * 1024n) throw Error('changed')
+    const saved = JSON.parse(await handle.readFile('utf8'))
+    const entry = await lstat(file, { bigint: true })
+    if (!entry.isFile() || entry.dev !== stat.dev || entry.ino !== stat.ino || entry.ctimeNs !== stat.ctimeNs)
+      throw Error('changed')
+    if (saved === null) return
+    const home = typeof saved === 'string' ? saved : saved?.initialize
+    if (!isAbsolute(home) || !(await lstat(await realpath(home))).isDirectory()) throw Error('changed')
+    return home
+  } finally {
+    await handle.close()
+  }
+}
+
 export async function protectProjects(root, workspace, data = desktopData()) {
   const file = join(data, 'project-location.json')
   const paths = [
@@ -415,18 +442,8 @@ export async function protectProjects(root, workspace, data = desktopData()) {
     process.env.OPENDIRECTOR_LOCAL_MODELS_ROOT,
   ].filter(Boolean)
   try {
-    const entry = await lstat(file).catch((error) => {
-      if (error.code !== 'ENOENT') throw error
-    })
-    if (entry) {
-      if (!entry.isFile()) throw Error('changed')
-      const saved = JSON.parse(await readFile(file, 'utf8'))
-      if (saved !== null) {
-        const home = typeof saved === 'string' ? saved : saved?.initialize
-        if (!isAbsolute(home) || !(await lstat(await realpath(home))).isDirectory()) throw Error('changed')
-        paths.push(home)
-      }
-    }
+    const home = await savedProjectHome(file)
+    if (home) paths.push(home)
     const prefix = (resolve(root) + sep).toLowerCase()
     for (const path of paths) {
       const actual = await realpath(path).catch((error) => {

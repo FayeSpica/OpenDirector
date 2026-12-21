@@ -3,7 +3,7 @@ import test from 'node:test'
 import { openMacDesktop, launchWindows } from '../desktop-launch.js'
 import { EventEmitter } from 'node:events'
 import { stopDesktop, uninstallDesktop } from '../desktop-upgrade.js'
-import { mkdtemp, mkdir, rm, writeFile, readFile, realpath } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, readFile, realpath, symlink, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -130,6 +130,15 @@ test('uninstall checks the saved Desktop project location even with a separate D
     await writeFile(file, JSON.stringify(saved))
     await assert.rejects(uninstallDesktop('off', dir, ops), /changed/)
     assert.equal(await readFile(marker, 'utf8'), 'keep')
+  }
+  if (process.platform !== 'win32') {
+    await unlink(file)
+    const other = join(dir, 'other.json')
+    await symlink(other, file)
+    await assert.rejects(uninstallDesktop('off', dir, ops), /changed/)
+    await writeFile(other, 'null')
+    await assert.rejects(uninstallDesktop('off', dir, ops), /changed/)
+    await unlink(file)
   }
   await writeFile(file, JSON.stringify(dir))
   await uninstallDesktop('off', dir, ops)
