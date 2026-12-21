@@ -128,6 +128,10 @@ try {
   async function setLocale(locale) {
     const current = await page.locator("html").getAttribute("lang");
     await page.getByRole("button", { name: current === "zh-CN" ? "设置" : "Settings", exact: true }).click();
+    const dialog = page.locator("#settings-dialog");
+    const models = dialog.getByRole("button", { name: current === "zh-CN" ? "模型接入" : "Model connections", exact: true });
+    assert.equal(await models.getAttribute("aria-current"), "page");
+    await dialog.getByRole("button", { name: current === "zh-CN" ? "通用" : "General", exact: true }).click();
     await page.locator("#settings-language").selectOption(locale);
     const theme = locale === "zh-CN" ? "dark" : "light";
     await page.locator("#settings-theme").selectOption(theme);
