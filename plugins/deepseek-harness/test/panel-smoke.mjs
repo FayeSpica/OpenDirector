@@ -68,7 +68,9 @@ try {
     })
     await page.locator('.odc-trigger').click()
     const labels = zh ? ['桌面应用', '后台服务', '远程服务'] : ['Desktop app', 'Background service', 'Remote service']
-    for (const label of labels) await page.getByRole('menu').getByText(label, { exact: true }).waitFor()
+    const items = page.getByRole('menuitemradio')
+    await items.first().waitFor()
+    assert.deepEqual((await items.allInnerTexts()).map((text) => text.split('\n')[0].trim()), labels)
     await page.locator('[data-kind=desktop]').click()
     assert(await power.isDisabled())
     await page.getByText(zh ? '卸载桌面应用' : 'Uninstall desktop app', { exact: true }).waitFor()
