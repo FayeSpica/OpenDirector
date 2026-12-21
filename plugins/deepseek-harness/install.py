@@ -101,8 +101,8 @@ def install(version, config, root, uv='uv', indexes=()):
     index = ['--index-url', ORIGINS['pip']]
     package = 'opendirector==' + version
 
-    def official():
-        subprocess.run([uv, 'pip', 'install', *args, *index, package], check=True, timeout=420)
+    def official(timeout=420):
+        subprocess.run([uv, 'pip', 'install', *args, *index, package], check=True, timeout=timeout)
 
     try:
         policy = policy_for(config)
@@ -142,27 +142,24 @@ def install(version, config, root, uv='uv', indexes=()):
                 return
             if not wheel.startswith(ORIGIN):
                 raise ValueError
-            break
+            for prefix in ranked(policy, candidates, wheel[len(ORIGIN):]):
+                try:
+                    if prefix == ORIGIN:
+                        return official(120 if len(sources) > 1 else 420)
+                    lock.write_text(original.replace(ORIGIN, prefix), encoding='utf-8')
+                    subprocess.run([uv, 'pip', 'install', *args, '--no-index', '--require-hashes', '-r', str(lock)],
+                                   check=True, timeout=120)
+                    return
+                except (subprocess.SubprocessError, OSError):
+                    if prefix != ORIGIN:
+                        cooldowns[prefix] = time.time() + policy.cooldown
+                        health.write_text(json.dumps(cooldowns))
         except (subprocess.SubprocessError, KeyError, IndexError, StopIteration, ValueError):
             if source != ORIGINS['pip']:
                 cooldowns[source] = time.time() + policy.cooldown
                 health.write_text(json.dumps(cooldowns))
-    else:
-        if len(sources) == 1:
-            return official()
-        raise RuntimeError('downloadFailed')
-    for prefix in ranked(policy, candidates, wheel[len(ORIGIN):]):
-        try:
-            if prefix == ORIGIN:
+            elif len(sources) == 1:
                 return official()
-            lock.write_text(original.replace(ORIGIN, prefix), encoding='utf-8')
-            subprocess.run([uv, 'pip', 'install', *args, '--no-index', '--require-hashes', '-r', str(lock)],
-                           check=True, timeout=120)
-            return
-        except (subprocess.SubprocessError, OSError):
-            if prefix != ORIGIN:
-                cooldowns[prefix] = time.time() + policy.cooldown
-                health.write_text(json.dumps(cooldowns))
     raise RuntimeError('downloadFailed')
 
 
