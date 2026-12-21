@@ -88,10 +88,7 @@ window.__ModuleLoader__.load({
       missing: ['未发现', 'Not found'],
       found: ['已发现', 'Detected'],
       uninstalled: ['未安装', 'Not installed'],
-      setup: [
-        '在本机安装 OpenDirector，使用独立工作区。',
-        'Install OpenDirector locally with a separate workspace.',
-      ],
+      setup: ['本地服务与桌面版共享工程目录。', 'Local service and Desktop share the same projects.'],
       desktopStopped: ['未运行', 'Not running'],
       installDesktop: ['下载安装', 'Download and install'],
       startDesktop: ['启动并连接', 'Start and connect'],
@@ -137,8 +134,8 @@ window.__ModuleLoader__.load({
       ],
       starting: ['正在启动…', 'Starting…'],
       notice: [
-        '从 PyPI 安装到独立工作区 · 需要 uv、FFmpeg 和 ffprobe',
-        'Install from PyPI in a separate workspace · Requires uv, FFmpeg and ffprobe',
+        '从 PyPI 安装到独立环境，与桌面版共享工程 · 需要 uv、FFmpeg 和 ffprobe',
+        'Install from PyPI in an isolated environment and share projects with Desktop · Requires uv, FFmpeg and ffprobe',
       ],
       linked: ['已连接', 'Connected'],
       disconnect: ['断开 DSH 连接', 'Disconnect DSH'],
@@ -701,6 +698,7 @@ window.__ModuleLoader__.load({
                   { className: 'odc-menu', role: 'menu', 'aria-label': t('services'), onKeyDown: navigate },
                   ['desktop', 'local', 'remote'].map((k) => {
                     if (k === 'local') {
+                      if (data.shared) return item(k, 'v' + data.shared.version + ' · ' + data.shared.url)
                       const label = !data.installed
                         ? 'uninstalled'
                         : data.running?.unhealthy
@@ -893,7 +891,11 @@ window.__ModuleLoader__.load({
           const submit = () => request('remote', 'remote', url.trim())
           const remoteForm = remote && (configuring || !current)
           const installed = data.installed
-          const hasPower = kind === 'local' && installed
+          const reuse =
+            kind === 'local'
+              ? data.shared || data.desktop
+              : kind === 'desktop' && !data.desktop && (data.shared || data.running)
+          const hasPower = kind === 'local' && installed && !reuse
           const powered = Boolean(data.running)
           const stopping =
             hasPower &&
@@ -921,6 +923,7 @@ window.__ModuleLoader__.load({
           const localBusy = locked && kind === 'local' && (busy?.kind || data.active) === 'local'
           let state = ''
           if (localBusy) state = phase
+          else if (reuse) state = online ? 'linked' : 'found'
           else if (kind === 'local') {
             if (!installed) state = 'uninstalled'
             else if (!powered) state = 'stopped'
@@ -950,6 +953,13 @@ window.__ModuleLoader__.load({
               { className: 'primary', href: connected.url, target: '_blank', rel: 'noreferrer' },
               t('open'),
             )
+          else if (reuse)
+            action = button(
+              'connect',
+              () =>
+                data.desktop ? request('desktop', 'desktop', data.desktop.url) : request('local', 'local'),
+              true,
+            )
           else if (remoteForm) action = button('connect', submit, true, !url.trim())
           else if (kind === 'desktop') {
             if (data.desktop)
@@ -963,7 +973,7 @@ window.__ModuleLoader__.load({
                 button(command, () => request(kind, command, { locale: t('lang') }), true),
               )
             } else action = button('refresh', () => request('refresh'), true)
-          } else if (current)
+          } else if (current && installed)
             action = button('retry', () => request(kind, kind === 'local' ? 'restart' : 'retry'), true)
           else action = button('install', () => request(kind, 'install'), true)
           return h(
@@ -1246,6 +1256,7 @@ window.__ModuleLoader__.load({
                       kind === 'local' &&
                         !current &&
                         !installed &&
+                        !reuse &&
                         h('p', null, t(configuring ? 'notice' : 'setup')),
                     ),
                     connected &&

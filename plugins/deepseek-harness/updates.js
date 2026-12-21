@@ -52,7 +52,7 @@ export function uvEnvironment(path, home, source = process.env) {
   return env
 }
 
-export function resolveWheel(root, path) {
+export function resolveWheel(root, path, timeout = 15000) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'uv',
@@ -65,6 +65,8 @@ export function resolveWheel(root, path) {
         '--no-deps',
         '--no-config',
         '--no-python-downloads',
+        '--refresh-package',
+        'opendirector',
         '--only-binary',
         ':all:',
         '--prerelease',
@@ -74,7 +76,7 @@ export function resolveWheel(root, path) {
         '--python',
         layout(root).python,
       ],
-      { cwd: root, env: uvEnvironment(path, homedir()), timeout: 15000, maxBuffer: 65536 },
+      { cwd: root, env: uvEnvironment(path, homedir()), timeout, maxBuffer: 65536 },
       (error, stdout) => {
         const version = /^opendirector==([^\s]+)$/.exec(stdout.trim())?.[1]
         if (error || !version || !stable.test(version)) reject(Error('unavailable'))

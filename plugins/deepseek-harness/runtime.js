@@ -23,7 +23,8 @@ import {
   writeFileSync,
   renameSync,
 } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, delimiter, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
@@ -33,6 +34,12 @@ import { createServer } from 'node:net'
 
 const home = homedir()
 const root = join(process.env.DSH_HOME || join(home, '.dsh'), 'opendirector-connector')
+const expand = (path) => resolve(path.replace(/^~(?=[\\/]|$)/, () => home))
+const workspace = process.env.OPENDIRECTOR_ROOT
+  ? expand(process.env.OPENDIRECTOR_ROOT)
+  : process.env.OPENDIRECTOR_DESKTOP_DATA
+    ? join(expand(process.env.OPENDIRECTOR_DESKTOP_DATA), 'workspace')
+    : join(home, '.opendirector')
 function runtimeRoot() {
   const id = read(join(root, 'active-runtime.json'))
   if (id == null) return root
@@ -85,21 +92,15 @@ export function address(input, remote = false) {
   return url.origin
 }
 export function discover() {
-  const roots = [
-    process.env.OPENDIRECTOR_ROOT,
-    join(home, '.opendirector'),
-    process.platform === 'win32'
-      ? join(process.env.APPDATA || join(home, 'AppData/Roaming'), 'OpenDirector/workspace')
-      : join(home, 'Library/Application Support/OpenDirector/workspace'),
-  ]
-  for (const path of roots.filter(Boolean)) {
-    try {
-      const d = read(join(path, '.opendirector/server.json'))
-      if (d?.mode === 'desktop' && d.version === 1 && d.workspace) {
-        return { kind: 'desktop', url: address(d.url), workspace: d.workspace }
-      }
-    } catch {}
-  }
+  try {
+    const d = read(join(workspace, '.opendirector/server.json'))
+    if (
+      d?.mode === 'desktop' &&
+      d.version === 1 &&
+      realpathSync.native(d.workspace) === realpathSync.native(workspace)
+    )
+      return { kind: 'desktop', url: address(d.url), workspace: d.workspace }
+  } catch {}
 }
 async function probe(target, includeUpdates = false) {
   if (!target) return null
@@ -142,9 +143,9 @@ export function boundTarget(saved, desktop) {
 const binding = () => read(join(root, 'connection.json'))
 function localRecord() {
   try {
-    const record = read(join(root, 'workspace/.opendirector/server.json'))
+    const record = read(join(workspace, '.opendirector/server.json'))
     if (!record) return undefined
-    const { pid, port, url, workspace } = record
+    const { pid, port, url, workspace: path } = record
     if (
       record.mode !== 'api' ||
       record.version !== 1 ||
@@ -154,14 +155,33 @@ function localRecord() {
       port < 1 ||
       port > 65535 ||
       url !== 'http://127.0.0.1:' + port ||
-      !workspace ||
-      realpathSync.native(workspace) !== realpathSync.native(join(root, 'workspace'))
+      !path ||
+      realpathSync.native(path) !== realpathSync.native(workspace)
     )
       return undefined
     if (process.platform === 'win32') process.kill(pid, 0)
-    return { kind: 'local', url, port, pid }
+    return { kind: 'local', url, port, pid, workspace: path }
   } catch {
     return undefined
+  }
+}
+function owned(record) {
+  if (!record) return false
+  const owner = read(join(root, 'owner.json'))
+  return owner?.pid === record.pid && owner.url === record.url && owner.workspace === record.workspace
+}
+async function existingService() {
+  const record = localRecord()
+  const target = await probe(record || discover())
+  if (target) return target
+  const pid = record?.pid ?? read(join(workspace, '.opendirector/server.json'))?.pid
+  if (Number.isSafeInteger(pid) && pid > 1) {
+    try {
+      process.kill(pid, 0)
+    } catch (error) {
+      if (error.code === 'ESRCH') return
+    }
+    throw Error('offline')
   }
 }
 let downloadProgress
@@ -189,7 +209,7 @@ export async function status() {
   ])
   const [desktopStatus, running, desktopCanUpgrade] = await Promise.all([
     available ? 'found' : desktopState(),
-    localPower(record, healthy),
+    owned(record) ? localPower(record, healthy) : null,
     process.platform === 'win32'
       ? !active && canUpgradeWindows(available)
       : Boolean(available?.installer && existsSync('/Applications/OpenDirector.app')),
@@ -210,8 +230,12 @@ export async function status() {
     desktopCanUpgrade,
     desktopManualQuit: desktopCanUpgrade && process.platform === 'win32',
     installed,
+    shared: !running ? info(healthy) : undefined,
     localError: healthy ? undefined : localError,
-    local: installed && !active ? localUpdates(installedVersion(runtimeRoot())) : undefined,
+    local:
+      installed && !available && (!healthy || running) && !active
+        ? localUpdates(installedVersion(runtimeRoot()))
+        : undefined,
     running,
     phase,
     downloadProgress: active === 'desktop' && phase === 'desktopDownload' ? downloadProgress : undefined,
@@ -238,7 +262,12 @@ export async function freePort(check = checkPort) {
 
 const launchctl = (...args) => run('/bin/launchctl', args, { timeout: 10000 })
 function serviceId() {
-  const id = createHash('sha256').update(realpathSync(root)).digest('hex').slice(0, 16)
+  const id = createHash('sha256')
+    .update(realpathSync(root))
+    .update('\0')
+    .update(workspace)
+    .digest('hex')
+    .slice(0, 16)
   return 'app.opendirector.dsh.' + id
 }
 
@@ -261,7 +290,6 @@ async function unloadIdleService(retries = 0) {
 }
 
 async function launchLocal(port) {
-  const workspace = join(root, 'workspace')
   mkdirSync(workspace, { recursive: true, mode: 0o700 })
   if (process.platform === 'win32') {
     const childEnv = uvEnvironment(env.PATH, home)
@@ -295,11 +323,9 @@ async function launchLocal(port) {
 }
 
 async function startLocal() {
-  const previous = localRecord()
-  if (previous) {
-    if (await probe(previous)) return previous
-    if (await localPower(previous, null)) throw Error('offline')
-  }
+  const existing = await existingService()
+  if (existing) return existing
+  if (!existsSync(binary())) throw Error('changed')
   phase = 'starting'
   try {
     const port = await freePort()
@@ -308,7 +334,10 @@ async function startLocal() {
       await delay(350)
       if (child && (child.exitCode !== null || child.signalCode)) throw Error('serviceExited')
       const target = localRecord()
-      if (target?.url === 'http://127.0.0.1:' + port && (await probe(target))) return target
+      if (target?.url === 'http://127.0.0.1:' + port && (await probe(target))) {
+        save('owner', target)
+        return target
+      }
     }
   } catch (error) {
     if (error.message === 'serviceExited') throw error
@@ -353,7 +382,7 @@ async function verifyLocalProcess({ pid, port }) {
 
 async function stopLocal(expected) {
   const record = localRecord()
-  if (!record || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
+  if (!owned(record) || record.pid !== expected?.pid || record.url !== expected?.url) throw Error('changed')
   if (process.platform === 'win32') {
     await windowsService(realpathSync.native(binary()), record, true)
     return
@@ -373,7 +402,7 @@ async function stopLocal(expected) {
   throw Error('stopFailed')
 }
 
-async function prepareRuntime(dir, version) {
+async function prepareRuntime(dir, requestedVersion) {
   const options = { cwd: dir, env: uvEnvironment(env.PATH, home) }
   phase = 'preparing'
   mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -388,21 +417,16 @@ async function prepareRuntime(dir, version) {
     timeout: 240000,
   })
   phase = 'downloading'
+  const version = requestedVersion ?? (await resolveWheel(dir, env.PATH, 120000))
+  const config =
+    process.env.OPENDIRECTOR_LOCAL_MODELS_ROOT || join(workspace, '.opendirector/local-inference')
   await run(
-    'uv',
-    [
-      'pip',
-      'install',
-      '--python',
-      layout(dir).python,
-      '--no-config',
-      '--only-binary',
-      ':all:',
-      '--index-url',
-      'https://pypi.org/simple',
-      'opendirector==' + version,
-    ],
-    { ...options, timeout: 600000 },
+    layout(dir).python,
+    ['-I', fileURLToPath(new URL('./install.py', import.meta.url)), version, resolve(config), root],
+    {
+      ...options,
+      timeout: 600000,
+    },
   )
   phase = 'checkingRuntime'
   if (installedVersion(dir) !== version) throw Error('installFailed')
@@ -413,7 +437,7 @@ async function install() {
   mkdirSync(root, { recursive: true, mode: 0o700 })
   const dir = mkdtempSync(join(root, 'runtime-'))
   try {
-    await prepareRuntime(dir, '0.1.8')
+    await prepareRuntime(dir)
     save('active-runtime', basename(dir))
   } catch (error) {
     rmSync(dir, { recursive: true, force: true })
@@ -426,7 +450,9 @@ async function upgrade(input) {
   const previous = runtimeRoot()
   const check = () => {
     if (runtimeRoot() !== previous || !existsSync(binary())) throw Error('changed')
-    verifyUpgrade(input, localUpdates(installedVersion(previous)), localRecord())
+    const record = localRecord()
+    if ((record && !owned(record)) || discover()) throw Error('changed')
+    verifyUpgrade(input, localUpdates(installedVersion(previous)), record)
   }
   check()
   const dir = mkdtempSync(join(root, 'runtime-'))
@@ -578,7 +604,9 @@ export async function change(action, input, expected) {
         break
       case 'installDesktop':
       case 'startDesktop':
-        target = await ensureDesktop(action, input?.locale, desktopProgress, () => probe(discover()))
+        target =
+          (await existingService()) ||
+          (await ensureDesktop(action, input?.locale, desktopProgress, () => probe(discover())))
         break
       case 'desktop':
         target = desktop
@@ -597,7 +625,7 @@ export async function change(action, input, expected) {
         target = await startLocal()
         break
       case 'install':
-        target = await install()
+        target = (await existingService()) || (await install())
         break
       default:
         throw Error('invalid')
@@ -652,7 +680,15 @@ export async function connectionInfo(query, signal) {
   const before = revision
   const t = await probe(boundTarget(binding(), discover()))
   if (!t) return { status: 'not_connected' }
-  const cli = t.kind === 'local' ? binary() : desktopCli() || (existsSync(binary()) ? binary() : null)
+  const installed = existsSync(binary()) && binary()
+  const cli =
+    (t.kind === 'local' && installed) ||
+    desktopCli() ||
+    installed ||
+    env.PATH.split(delimiter)
+      .filter(Boolean)
+      .map((dir) => join(dir, process.platform === 'win32' ? 'opendirector.exe' : 'opendirector'))
+      .find((path) => existsSync(path))
   if (!cli) return { status: 'cli_missing' }
   const { stdout } = await run(cli, ['--url', t.url, 'capabilities'], {
     env: pythonEnv(env),
@@ -702,9 +738,10 @@ async function readProjects(target, signal) {
     },
   )
   if (!response.ok) throw Error('offline')
-  const workspace =
-    target.kind === 'local' ? join(root, 'workspace') : target.kind === 'desktop' ? target.workspace : null
-  const links = await projectLinks((await response.json()).projects, workspace)
+  const links = await projectLinks(
+    (await response.json()).projects,
+    target.kind === 'remote' ? null : target.workspace,
+  )
   if (before !== revision) throw Error('changed')
   return links
 }

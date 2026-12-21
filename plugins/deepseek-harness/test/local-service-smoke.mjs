@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, readFile, access, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const home = await mkdtemp(join(tmpdir(), 'dsh local '))
+delete process.env.OPENDIRECTOR_ROOT
+delete process.env.OPENDIRECTOR_DESKTOP_DATA
 process.env.DSH_HOME = home
 process.env.PYTHONIOENCODING = 'cp1252'
 const windows = process.platform === 'win32'
@@ -55,18 +58,106 @@ try {
   assert.equal(failed.localError, 'missingUv')
   assert.equal(failed.installed, false)
   await rm(stub)
+  execFileSync(
+    'uv',
+    [
+      'run',
+      '--no-project',
+      '--python',
+      '3.12',
+      '--no-config',
+      '--',
+      'python',
+      '-B',
+      resolve(import.meta.dirname, 'mirrors.py'),
+    ],
+    { stdio: 'inherit' },
+  )
   console.log('Simulated unavailable uv reported on install and refresh')
+  const expected = execFileSync(
+    'uv',
+    [
+      'pip',
+      'compile',
+      '-',
+      '--no-config',
+      '--no-deps',
+      '--no-header',
+      '--no-annotate',
+      '--python',
+      '3.12',
+      '--only-binary',
+      ':all:',
+      '--prerelease',
+      'disallow',
+      '--refresh-package',
+      'opendirector',
+      '--index-url',
+      'https://pypi.org/simple',
+    ],
+    { input: 'opendirector\n', encoding: 'utf8', timeout: 120000 },
+  ).trim()
+  assert.match(expected, /^opendirector==\d+\.\d+\.\d+$/)
+  const projectId = crypto.randomUUID()
   for (const action of ['install', 'local', 'local']) {
     const state = await request(action)
     assert.equal(state.installed, true)
     assert.equal(state.connected.kind, 'local')
     assert.equal(state.localError, undefined)
+    assert.equal('opendirector==' + state.local.version, expected)
+    assert.equal(state.connected.version, state.local.version)
+    let current = state
+    const deadline = Date.now() + 30000
+    while (current.local.checking) {
+      assert.ok(Date.now() < deadline, 'Update check did not finish')
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      current = await request()
+    }
+    assert.equal(current.local.update, undefined)
+    if (action === 'install') {
+      const response = await fetch(
+        state.connected.url + '/api/creation/projects/' + projectId + '/commands',
+        {
+          method: 'POST',
+          headers: { 'X-OpenDirector-Request': '1', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'project.create',
+            commandId: crypto.randomUUID(),
+            projectId,
+            payload: { name: 'Shared Studio' },
+          }),
+        },
+      )
+      assert.equal((await response.json()).status, 'applied')
+    }
     const projects = await request('listProjects', state.connected.url)
-    assert.deepEqual(projects.projects, [])
+    assert.equal(projects.projects[0].id, projectId)
+    assert.equal(projects.projects[0].name, 'Shared Studio')
     const info = JSON.parse(await tool.execute({}, { signal: AbortSignal.timeout(30000) }))
     assert.equal(info.status, 'connected')
     assert.ok(info.catalog.length)
     assert.equal(process.env.PYTHONIOENCODING, 'cp1252')
+    const record = join(home, '.opendirector', '.opendirector', 'server.json')
+    assert.equal(JSON.parse(await readFile(record)).pid, state.running.pid)
+    await assert.rejects(access(join(home, 'opendirector-connector', 'workspace')), { code: 'ENOENT' })
+    if (action === 'install') {
+      process.env.DSH_HOME = join(home, 'second')
+      const peer = await import(pathToFileURL(resolve(process.argv[2], 'runtime.js')) + '?peer')
+      process.env.DSH_HOME = home
+      await peer.change('install', null, 0)
+      const shared = await peer.status()
+      assert.equal(shared.installed, false)
+      assert.equal(shared.running, null)
+      assert.equal(shared.local, undefined)
+      assert.deepEqual(shared.connected, state.connected)
+      assert.deepEqual(
+        await peer.listProjects(shared.connected.url, AbortSignal.timeout(5000)),
+        projects.projects,
+      )
+      await assert.rejects(peer.change('stop', state.running, shared.revision), /changed/)
+      await peer.change('disconnect', null, shared.revision)
+      assert.equal((await request()).running.pid, state.running.pid)
+    }
     const stopped = await request('stop', state.running)
     assert.equal(stopped.running, null)
     assert.equal(stopped.connected, null)

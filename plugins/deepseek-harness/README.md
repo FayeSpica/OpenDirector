@@ -19,8 +19,12 @@ If the panel already lists your projects, start searching. To switch workspaces,
 | Workspace | How to connect |
 | --- | --- |
 | Projects in the desktop app | Select **OpenDirector Desktop**. If the app is closed, select **Start and connect**. On Apple Silicon Macs and Windows x64, you can also select **Download and install**. |
-| A separate workspace on macOS or Windows | Install `uv`, `ffmpeg`, and `ffprobe`. Select **Local service**, then **Install and start**. |
+| Local service on macOS or Windows | Install `uv`, `ffmpeg`, and `ffprobe`. Select **Local service**, then **Install and start** to get the latest compatible stable release from PyPI. |
 | Projects on another device | Select **Remote**. Enter an authorized HTTPS service address or a local tunnel address such as `http://127.0.0.1:18000`. Select **Connect**. |
+
+DSH reuses a running OpenDirector service in the same workspace before installing or starting one. Desktop and the local service share `~/.opendirector` by default. Only the Python runtime is isolated. To use another workspace, set `OPENDIRECTOR_ROOT` before starting DSH. For projects in the previous DSH workspace, point it at `$DSH_HOME/opendirector-connector/workspace` (default `~/.dsh/opendirector-connector/workspace`). DSH does not move projects.
+
+Installation and upgrades use the official PyPI index for version selection. Wheel downloads follow the workspace’s `download-sources.toml` PyPI policy and fall back to PyPI if a mirror fails.
 
 After the switch succeeds, the project list refreshes. Start a new DSH chat for the new workspace. Jobs on the previous service keep running.
 
@@ -40,6 +44,6 @@ DSH uses `opendirector_connection` to discover the current service and its comma
 
 ## Manage the local service
 
-The local service keeps running when you quit DSH or select **Disconnect DSH**. You can reuse it when you reopen DSH. To stop the service, wait for jobs to finish, then turn off the local service switch and confirm. Your projects and settings stay on disk.
+For an externally started API service, use **Disconnect DSH** and manage the process where you started it. The DSH-managed local service keeps running when you quit DSH or select **Disconnect DSH**. You can reuse it when you reopen DSH. To stop the service, wait for jobs to finish, then turn off the local service switch and confirm. Your projects and settings stay on disk.
 
 The service menu shows available updates. Wait for jobs to finish before an update that restarts the service. For the local service, select **Upgrade now**. For Desktop, follow the prompts to quit and restart. On Windows, press **Ctrl+Q** to quit Desktop. Closing the window only hides it.
