@@ -516,7 +516,8 @@ test("generation_feedback", async () => {
       assert.deepEqual((await state()).jobs, completedJobs);
       await page.getByRole("button", { name: "生成历史", exact: true }).click();
       console.log("PASS history locale change: existing jobs translate without changing execution records");
-      await page.getByRole("button", { name: "扩图", exact: true }).click();
+      await page.getByRole("button", { name: "工具", exact: true }).click();
+      await page.getByRole("menuitem", { name: "扩图", exact: true }).click();
       const editor = page.getByRole("region", {
         name: "扩图编辑器",
         exact: true,

@@ -672,7 +672,8 @@ test("control_theme", async () => {
     await toolbar.getByRole("button", { name: "工具", exact: true }).click();
     const tools = await light(".cw-selection-menu", "image tool menu");
     await tools.press("Escape");
-    await toolbar.getByRole("button", { name: "扩图", exact: true }).click();
+    await toolbar.getByRole("button", { name: "工具", exact: true }).click();
+    await page.getByRole("menuitem", { name: "扩图", exact: true }).click();
     await light(".image-action-editor", "image action editor");
     await lightActionDock("image editor");
     await light(".image-action-editor .iae-footer", "image action footer");
@@ -689,7 +690,7 @@ test("control_theme", async () => {
       await toolbar.getByRole("button", { name: category, exact: true }).click();
       await page.getByRole("menuitem", { name, exact: true }).click();
     }
-    await chooseVideoAction("视频改写", "视频编辑");
+    await chooseVideoAction("增强与音频", "视频编辑");
     await light(".cw-video-action-editor", "video action editor");
     await lightActionDock("video editor");
     await light(".cw-va-prompt textarea", "video prompt field");
@@ -700,7 +701,7 @@ test("control_theme", async () => {
       });
     await page.getByRole("button", { name: "关闭视频编辑", exact: true }).click();
     for (const [category, label, title] of [
-      ["画质与压缩", "智能超清", "视频超清"],
+      ["增强与音频", "智能超清", "视频超清"],
       ["剪辑", "时长修剪", "时长修剪"],
     ]) {
       await select(fixture.video);
@@ -747,7 +748,7 @@ test("control_theme", async () => {
     );
     await parameters.press("Escape");
     await select(fixture.video);
-    await chooseVideoAction("画质与压缩", "智能超清");
+    await chooseVideoAction("增强与音频", "智能超清");
     const darkDock = page.locator(".cw-node-action-dock");
     await darkDock.waitFor({ state: "visible" });
     assert.equal(await color(darkDock), "rgb(30, 32, 40)");
