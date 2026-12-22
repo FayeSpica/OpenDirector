@@ -6,6 +6,17 @@ The DeepSeek Harness (DSH) plugin connects the project list and chat tools to on
 
 ## Three connection targets
 
+**Where does DSH connect? It selects one target at a time.**
+
+```text
+DSH plugin
+├── Desktop app ───────→ Local Python Host ──┐
+│                                            ├──→ Local workspace
+├── Background service → Local Python API ───┘    (shared by default)
+│
+└── Remote service ────→ Remote API ──→ Remote workspace
+```
+
 | Menu label and identifier | What runs the API | What DSH manages |
 | --- | --- | --- |
 | Desktop app `desktop` | The Electron main process starts the bundled Python Host. Closing the window hides the app. Quitting stops the Host. | DSH can connect to a running app. The user must explicitly take control before managing a running instance launched elsewhere. |
@@ -17,6 +28,18 @@ Both local installations can coexist. They have separate Python environments and
 DSH checks the workspace before starting a local instance. An existing responsive service yields `workspaceBusy`. A failed probe with a live recorded process can yield `offline`. This check applies to starts through the plugin. Opening the [desktop app](desktop.md) directly starts Electron's own Host. A shared directory alone provides no single-process guarantee.
 
 ## Starting and stopping
+
+**Which process starts which? Platform wrappers are omitted.**
+
+```text
+Desktop app                     Background service
+Electron main process           opendirector serve
+├── Web renderer                └── Python API child
+└── Python Host                     opendirector_api.server
+
+Close window → hide app         Disconnect DSH → keep running
+Quit app → stop Host            Stop service → verify owner, then stop
+```
 
 | Target | macOS | Windows |
 | --- | --- | --- |
@@ -42,6 +65,23 @@ New background installations use isolated environments under the plugin director
 The plugin directory is `$DSH_HOME/opendirector-connector`, defaulting to `~/.dsh/opendirector-connector`. Automatic connection tries the previous binding, desktop app, background service and saved remote address in order, skipping duplicate URLs. The plugin requests `/api/health` and checks service metadata through `/api/updates` for the desktop app or `/openapi.json` for other services.
 
 **The background service can outlive the discovery file.** For example, the desktop Host can replace the service's record and remove its own record on exit. The [plugin runtime](../../plugins/deepseek-harness/runtime.js) handles that case as follows.
+
+**How does the plugin recover a background service?**
+
+```text
+Valid API record in server.json?
+├── Yes → Use published address, check ownership separately
+└── No → Read owner.json
+         ↓
+         Workspace, address, PID, launcher chain and listener match?
+         ├── No → Discard this candidate
+         └── Yes → Read server.json again
+                   ├── Valid API record → Prefer the new record
+                   └── Still missing → Use only if ownership is unchanged
+
+Selected target → Probe API       → Can DSH connect?
+                → Check ownership → Can DSH manage it?
+```
 
 1. Prefer a valid API discovery record in the workspace. If none is available, check the saved background workspace, loopback address, port and live PID.
 2. Verify the API command, the CLI that launched it and the listening port. Read discovery again and recheck ownership before relying on the saved target.
