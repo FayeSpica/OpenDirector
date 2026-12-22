@@ -104,7 +104,7 @@ def operation(mode, has_images, model=MODEL):
 
 def parameters(config, intent, mode, has_images):
     validate_model(config)
-    output = normalize_output(config, intent)
+    output = normalize_output(config['modelId'], config.get('videoCapabilities'), intent)
     route = operation(mode, has_images, config['modelId'])
     if config['modelId'] == MUSE and mode == 'extend':
         output.pop('ratio')
@@ -113,9 +113,8 @@ def parameters(config, intent, mode, has_images):
     return {'operation': route, **output}
 
 
-def normalize_output(config, intent):
-    model = config['modelId']
-    capabilities = config.get('videoCapabilities') or native_capabilities(model)
+def normalize_output(model, capabilities, intent):
+    capabilities = capabilities or native_capabilities(model)
     validate_outputs(capabilities, model)
     seconds = intent.get('durationSeconds')
     if seconds is None:
