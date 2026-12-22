@@ -1234,7 +1234,7 @@ export class CreationProjection {
               settings?.videoMode === "first-last"
                 ? "first_frame"
                 : (settings?.videoMode ?? "reference"),
-            durationSeconds: settings?.videoAutoDuration || settings?.videoMode === "edit"
+            durationSeconds: settings?.videoAutoDuration
               ? null
               : (settings?.durationSeconds ?? null),
             ...(settings?.seedance ? { seedance: settings.seedance } : {}),

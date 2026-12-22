@@ -1981,6 +1981,22 @@ def check_cli_rejects_invalid_remote_updates(monkeypatch, tmp_path, change):
     assert json.loads(result.output) == {"error": "invalid"}
 
 
+def test_muse_video_keeps_source_order_and_edit_duration():
+    client = Mock(operation_id=uuid4())
+    client.models.return_value = [dict(id=str(uuid4()), kind='video', modelId='meta/muse-video-2.0',
+                                       inputRules={'profile': 'higgsfield-muse-video-2.0', 'videoModes': ['edit', 'extend']})]
+    items = [dict(id=str(uuid4()), kind=k) for k in ('video', 'image', 'video', 'audio')]
+    client.snapshot.return_value = dict(project=dict(id=str(uuid4())), canvasItems=items)
+    client.execute.return_value = dict(changed=[dict(objectType=k, revision=1, id=str(uuid4()))
+                                                for k in ('canvas_item', 'generation_spec')])
+    for mode, refs in [('edit', items[:2]), ('extend', items)]:
+        cli.video_create(Mock(obj=client), 'meta/muse-video-2.0', 'Sail away', 7, 0, 0, video_operation=mode,
+                         reference_item=[UUID(i['id']) for i in refs])
+        payload = client.execute.call_args.args[1]
+        assert [r['source']['id'] for r in payload['references']] == [i['id'] for i in refs]
+        assert payload['spec']['parameters'] == {'videoMode': mode, 'durationSeconds': 7}
+
+
 def test_happywan_edit_preserves_mixed_canvas_references():
     for kinds in [("video", "image", "image", "audio"), ("text", "video")]:
         client = Mock(operation_id=uuid4())
