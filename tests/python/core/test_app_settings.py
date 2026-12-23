@@ -149,6 +149,36 @@ def test_folders_switch_live_and_clear_to_environment(tmp_path, monkeypatch):
     assert MossManager().layout.root == current / 'local-moss-sft'
 
 
+def test_switch_waits_for_inflight_folder_browse(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path))
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'old'))
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', raising=False)
+    models = tmp_path / 'models'
+    models.mkdir()
+    url = '/api/settings/folders'
+    with TestClient(create_app(), headers={'X-OpenDirector-Request': '1'}) as client, ThreadPoolExecutor() as pool:
+        entered, release = Event(), Event()
+        settings = client.app.state.folder_settings
+        browse = settings.browse
+
+        def pending(value):
+            entered.set()
+            assert release.wait(5)
+            return browse(value)
+
+        monkeypatch.setattr(settings, 'browse', pending)
+        read = pool.submit(client.post, url + '/browse', json={'key': 'HF_HOME', 'path': str(models)})
+        assert entered.wait(3)
+        change = pool.submit(client.put, url, json={'key': 'HF_HOME', 'path': str(models)})
+        try:
+            with pytest.raises(TimeoutError):
+                change.result(timeout=.2)
+        finally:
+            release.set()
+        assert read.result().is_success
+        assert change.result().json()['HF_HOME']['current'] == str(models.resolve())
+
+
 def test_live_workspace_switch_guards_leases_tasks_and_rollback(tmp_path, monkeypatch):
     from filelock import FileLock
     monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path))

@@ -41,6 +41,7 @@ class LiveFolders:
         self.ready = asyncio.Event()
         self.ready.set()
         self.writers = 0
+        self.drained = asyncio.Event()
         self.retired_pages = set()
         app.router.lifespan_context = self.lifespan
         app.add_middleware(FolderDispatch, owner=self)
@@ -56,10 +57,16 @@ class LiveFolders:
             await self.running.__aexit__(None, None, None)
 
     async def apply(self, request, selection):
-        if not self.ready.is_set() or self.writers != 1:
+        if not self.ready.is_set():
             raise busy()
         self.ready.clear()
         try:
+            if self.writers > 1:
+                self.drained.clear()
+                try:
+                    await asyncio.wait_for(self.drained.wait(), timeout=2)
+                except TimeoutError:
+                    raise busy() from None
             state = self.active.state
             settings = state.folder_settings
             startup = settings.startup
@@ -155,3 +162,5 @@ class FolderDispatch:
         finally:
             if writing:
                 owner.writers -= 1
+                if owner.writers == 1:
+                    owner.drained.set()

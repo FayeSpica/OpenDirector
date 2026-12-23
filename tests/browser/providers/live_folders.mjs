@@ -73,9 +73,11 @@ try {
     await general();
     assert.equal((await choose("HF_HOME", true)).current, initial.HF_HOME.current);
     await settings.locator(".cw-folder-path").nth(1).filter({hasText:initial.HF_HOME.current}).waitFor();
-    const navigation = page.waitForEvent("framenavigated", frame => frame === page.mainFrame());
-    assert.equal((await choose("OPENDIRECTOR_ROOT", true)).current, initial.OPENDIRECTOR_ROOT.current);
-    await navigation;
+    const [, restored] = await Promise.all([
+      page.waitForEvent("framenavigated", frame => frame === page.mainFrame()),
+      choose("OPENDIRECTOR_ROOT", true),
+    ]);
+    assert.equal(restored.current, initial.OPENDIRECTOR_ROOT.current);
     assert.ok((await read("creation/projects")).projects.some(p => p.id === projectId));
     await button(page, zh ? "设置" : "Settings").waitFor();
 
