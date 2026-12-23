@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 from urllib.parse import quote, urlsplit
+from urllib.request import getproxies, proxy_bypass
 from uuid import uuid4
 
 import httpx
@@ -87,6 +88,8 @@ async def retry_poll(operation, retry_delays=DEFAULT_POLL_RETRY_DELAYS):
 
 
 class VolcengineGeneration:
+    proxy_result_origin: str | None = None
+
     def __init__(self, store, transport=None, poll_interval=3, retry_delays=DEFAULT_POLL_RETRY_DELAYS):
         self.store, self.transport, self.poll_interval = store, transport, poll_interval
         self.retry_delays = retry_delays
@@ -512,7 +515,12 @@ class VolcengineGeneration:
                 for _ in range(6):
                     pinned, headers, extensions = await _public_result_url(current)
                     extensions['model_secrets'] = secrets
-                    async with client.stream('GET', pinned, headers=headers, extensions=extensions,
+                    target = pinned
+                    if (self.proxy_result_origin and client.trust_env
+                            and current.copy_with(path='/', query=None, fragment=None) == httpx.URL(self.proxy_result_origin + '/')
+                            and (getproxies().keys() & {'https', 'all'}) and not proxy_bypass(current.host)):
+                        target = current
+                    async with client.stream('GET', target, headers=headers, extensions=extensions,
                                              follow_redirects=False) as response:
                         if response.is_redirect:
                             location = response.headers.get('location')
