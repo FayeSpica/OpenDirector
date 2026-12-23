@@ -853,3 +853,12 @@ def test_live_cache_rebinds_stopped_deployment(tmp_path, monkeypatch, platform):
             launch.assert_awaited_once_with(recipe, str(expected))
             launch.reset_mock()
             assert (original / recipe['requiredFiles'][0]).read_bytes() == b'model'
+
+        switch(empty)
+        client.portal.call(models.stop, identifier)
+        assert not json.loads(backend.state_file.read_text())['deployments'][0]['installed']
+        switch(other)
+    reopened = type(backend)(tmp_path / 'work')
+    with TestClient(create_app(local_inference_backend=reopened)) as client:
+        restored = client.app.state.local_models.record(identifier)
+        assert restored['installed'] and restored['snapshot'] == str(target)

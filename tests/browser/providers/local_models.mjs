@@ -771,7 +771,8 @@ try {
     await page.locator(".cw-local-storage[open]").waitFor();
     const inventory=page.locator(".cw-weight-inventory");
     const linked = inventory.getByRole("button", { name: "MOSS-TTS-Nano", exact: true });
-    await linked.waitFor();
+    await linked.nth(1).waitFor();
+    assert.equal(await linked.count(), 2);
     const clean=inventory.getByRole("button",{name:zh?"删除权重":"Delete weights",exact:true});
     if (await clean.count()) {
       await clean.click();
@@ -791,7 +792,7 @@ try {
     await storage.getByRole("button").first().click();
     await storage.getByRole("button", {name: zh ? /已复制/ : /Copied/}).waitFor();
     assert.equal(await page.evaluate(() => window.copiedPath), initial.modelCacheDirectory);
-    await linked.click();
+    await linked.first().click();
     await managed.waitFor();
     await tabs.getByRole("button").first().click();
     await checkScrolling(page, `${locale} model list`);
