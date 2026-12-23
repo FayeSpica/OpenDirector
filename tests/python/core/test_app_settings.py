@@ -795,6 +795,15 @@ def test_live_shared_manager(tmp_path, monkeypatch):
         assert lock.is_locked
 
 
+def populate_weights(backend, recipe, target):
+    for artifact in (recipe, *recipe.get('dependencies', [])):
+        folder = target / 'hub' / backend.snapshot_directory(artifact).relative_to(backend.cache)
+        for name in artifact['requiredFiles']:
+            file = folder / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b'model')
+
+
 @pytest.mark.parametrize('platform', ['Metal', 'Cuda'])
 def test_live_cache_rebinds_stopped_deployment(tmp_path, monkeypatch, platform):
     from unittest.mock import AsyncMock
@@ -811,15 +820,7 @@ def test_live_cache_rebinds_stopped_deployment(tmp_path, monkeypatch, platform):
     monkeypatch.setattr(local_hardware, 'disk_free_bytes', lambda path: free.get(path.parent.name, 0))
     identifier = str(uuid4())
 
-    def populate(home):
-        for artifact in (recipe, *recipe.get('dependencies', [])):
-            folder = home / 'hub' / backend.snapshot_directory(artifact).relative_to(backend.cache)
-            for name in artifact['requiredFiles']:
-                file = folder / name
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_bytes(b'model')
-
-    populate(tmp_path / 'A')
+    populate_weights(backend, recipe, tmp_path / 'A')
     backend.root.mkdir(parents=True, exist_ok=True)
     backend.save([dict(id=identifier, recipeId=recipe['id'], snapshot=str(original), installed=True,
                        revision=recipe['revision'], totalBytes=recipe['downloadBytes'])])
@@ -844,7 +845,7 @@ def test_live_cache_rebinds_stopped_deployment(tmp_path, monkeypatch, platform):
         assert not record['installed'] and record['snapshot'] is record['revision'] is record['totalBytes'] is None
         other = tmp_path / 'B'
         target = other.resolve() / 'hub' / original.relative_to(tmp_path.resolve() / 'A/hub')
-        populate(other)
+        populate_weights(backend, recipe, other)
         for path, expected in ((other, target), (None, original)):
             record = switch(path)
             assert record['installed'] and record['snapshot'] == str(expected)
@@ -862,3 +863,43 @@ def test_live_cache_rebinds_stopped_deployment(tmp_path, monkeypatch, platform):
     with TestClient(create_app(local_inference_backend=reopened)) as client:
         restored = client.app.state.local_models.record(identifier)
         assert restored['installed'] and restored['snapshot'] == str(target)
+
+
+def test_cache_switch_survives_abrupt_host_exit(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from opendirector.infrastructure.cuda_inference import inference_backend
+    from opendirector.installation import startup_choice
+
+    work = tmp_path / 'work'
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path))
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(work))
+    monkeypatch.setenv('HF_HOME', str(tmp_path / 'empty'))
+    monkeypatch.delenv('HF_HUB_CACHE', raising=False)
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', raising=False)
+    backend = inference_backend(work)
+    recipe = next(r for r in backend.catalog['models'] if r.get('requiredFiles'))
+    target = tmp_path / 'full'
+    populate_weights(backend, recipe, target)
+    identifier = str(uuid4())
+    backend.root.mkdir(parents=True)
+    backend.save([dict(id=identifier, recipeId=recipe['id'], installed=False)])
+    subprocess.run([sys.executable, '-c', """
+import os
+import sys
+from fastapi.testclient import TestClient
+from opendirector_api.main import create_app
+
+with TestClient(create_app(), headers={'X-OpenDirector-Request': '1'}) as client:
+    result = client.put('/api/settings/folders', json={'key': 'HF_HOME', 'path': sys.argv[1]})
+    assert result.is_success, result.text
+    assert client.app.state.local_models.record(sys.argv[2])['installed']
+    os._exit(0)
+""", str(target), identifier], check=True, timeout=45)
+    startup_choice.cache_clear()
+    with TestClient(create_app()) as client:
+        service = client.app.state.local_models
+        assert service.backend.cache == target.resolve() / 'hub'
+        restored = service.record(identifier)
+        assert restored['installed'] and restored['revision'] == recipe['revision']
+        assert restored['snapshot'] == str(service.backend.snapshot_directory(recipe))

@@ -159,17 +159,23 @@ class LocalInferenceBackend:
             if not isinstance(value, dict) or value.get('version') != 1 or not isinstance(value.get('deployments'), list):
                 raise ValueError()
             recipes = {item['id']: item for item in self.catalog['models']}
+            cache_changed = value.get('cache') != str(self.cache)
             for record in value['deployments']:
                 recipe = recipes.get(record['recipeId'])
-                if recipe and record.get('installed') and record.get('snapshot') != str(self.snapshot_directory(recipe)):
-                    record.update(self.cache_status(recipe))
+                if not recipe:
+                    continue
+                stale = record.get('installed') and record.get('snapshot') != str(self.snapshot_directory(recipe))
+                if cache_changed or stale:
+                    status = self.cache_status(recipe)
+                    if 'cache' in value or record.get('installed') or status['installed']:
+                        record.update(status)
             return value['deployments']
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             self.lock.release()
             raise local_error('local_model_state') from None
 
     def save(self, deployments):
-        _atomic_json(self.state_file, {'version': 1, 'deployments': deployments})
+        _atomic_json(self.state_file, {'version': 1, 'cache': str(self.cache), 'deployments': deployments})
 
     def environment(self):
         env = {key: value for key, value in os.environ.items()
