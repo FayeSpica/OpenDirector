@@ -195,7 +195,7 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
                         if moss.recipes():
                             await asyncio.to_thread(local_moss.shutdown)
 
-    app = FastAPI(title="OpenDirector Local API", version="0.1.9", lifespan=lifespan)
+    app = FastAPI(title="OpenDirector Local API", version="0.1.10", lifespan=lifespan)
     event_hub = ProjectEventHub()
     app.state.event_hub = event_hub
     creation_generation.publish_phase = event_hub.publish_job_phase
