@@ -147,7 +147,7 @@ class LocalInferenceBackend:
     def open(self):
         _private_directory(self.root)
         _private_directory(self.root / 'logs')
-        self.lock = FileLock(self.root / 'manager.lock', timeout=0, thread_local=False)
+        self.lock = self.lock or FileLock(self.root / 'manager.lock', timeout=0, thread_local=False)
         try:
             self.lock.acquire()
         except Timeout:
@@ -158,8 +158,13 @@ class LocalInferenceBackend:
             value = json.loads(self.state_file.read_text()) if self.state_file.exists() else {'version': 1, 'deployments': []}
             if not isinstance(value, dict) or value.get('version') != 1 or not isinstance(value.get('deployments'), list):
                 raise ValueError()
+            recipes = {item['id']: item for item in self.catalog['models']}
+            for record in value['deployments']:
+                recipe = recipes.get(record['recipeId'])
+                if recipe and record.get('installed') and record.get('snapshot') != str(self.snapshot_directory(recipe)):
+                    record.update(self.cache_status(recipe))
             return value['deployments']
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
             self.lock.release()
             raise local_error('local_model_state') from None
 
@@ -412,6 +417,24 @@ class LocalInferenceBackend:
 
     def snapshot_directory(self, artifact):
         return self.cache / ('models--' + artifact['modelId'].replace('/', '--')) / 'snapshots' / artifact['revision']
+
+    def cache_status(self, recipe):
+        if self.weights_complete(recipe):
+            return dict(installed=True, snapshot=str(self.snapshot_directory(recipe)),
+                        revision=recipe['revision'], totalBytes=recipe['downloadBytes'])
+        return dict(installed=False, snapshot=None, revision=None, totalBytes=None)
+
+    def weights_complete(self, recipe):
+        if not self.weights_available(recipe):
+            return False
+        for item in (recipe, *recipe.get('dependencies', [])):
+            if item.get('requiredFiles'):
+                continue
+            path = self.snapshot_directory(item)
+            expected = item['downloadBytes'] - sum(dep['downloadBytes'] for dep in item.get('dependencies', []))
+            if sum(file.stat().st_size for file in path.rglob('*') if file.is_file()) != expected:
+                return False
+        return True
 
     def weights_available(self, recipe):
         try:

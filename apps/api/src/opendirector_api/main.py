@@ -411,12 +411,11 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
             if manager.supervisor.running():
                 raise busy()
 
-    def bind_cache(paths):
-        backend.hf_home, backend.cache = paths.home.path, paths.hub.path
+    def bind_cache(paths, updates):
+        local_models.bind_cache(paths.home.path, paths.hub.path, updates)
         for engine in (comfy, moss):
             engine.manager.layout.models = paths.hub.path
             engine.catalog_revision += 1
-        local_models.catalog_revision += 1
 
     app.state.folder_busy = lambda: bool(
         creation_generation.accepting or creation_tools.accepting or pipelines.accepting or pipelines.workers

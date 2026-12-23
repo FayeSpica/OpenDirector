@@ -774,3 +774,82 @@ def test_existing_project_catalog_must_survive_reopen(tmp_path, monkeypatch):
     startup_choice.cache_clear()
     with TestClient(create_app(), headers=headers) as client:
         assert client.app.state.project_store.database == project.resolve() / '.opendirector/catalog.sqlite3'
+
+
+def test_live_shared_manager(tmp_path, monkeypatch):
+    from filelock import FileLock, Timeout
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path))
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'old'))
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path / 'shared'))
+    new = tmp_path / 'new'
+    new.mkdir()
+    lock = FileLock(tmp_path / 'shared/manager.lock', timeout=0)
+    with TestClient(create_app(), headers={'X-OpenDirector-Request': '1'}) as client:
+        for path in (str(new), None):
+            result = client.put('/api/settings/folders', json={'key': 'OPENDIRECTOR_ROOT', 'path': path})
+            assert result.is_success, result.text
+            assert client.app.state.project_store.root == (new if path else tmp_path / 'old').resolve() / 'projects'
+            with pytest.raises(Timeout):
+                lock.acquire()
+    with lock:
+        assert lock.is_locked
+
+
+@pytest.mark.parametrize('platform', ['Metal', 'Cuda'])
+def test_live_cache_rebinds_stopped_deployment(tmp_path, monkeypatch, platform):
+    from unittest.mock import AsyncMock
+    from opendirector import local_hardware
+    from opendirector.infrastructure.cuda_inference import CudaInferenceBackend, MetalInferenceBackend
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path))
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'work'))
+    monkeypatch.setenv('HF_HOME', str(tmp_path / 'A'))
+    monkeypatch.delenv('HF_HUB_CACHE', raising=False)
+    backend = (MetalInferenceBackend if platform == 'Metal' else CudaInferenceBackend)(tmp_path / 'work')
+    recipe = next(r for r in backend.catalog['models'] if r.get('requiredFiles'))
+    original = backend.snapshot_directory(recipe)
+    free = {'empty': 100, 'A': 200, 'B': 300}
+    monkeypatch.setattr(local_hardware, 'disk_free_bytes', lambda path: free.get(path.parent.name, 0))
+    identifier = str(uuid4())
+
+    def populate(home):
+        for artifact in (recipe, *recipe.get('dependencies', [])):
+            folder = home / 'hub' / backend.snapshot_directory(artifact).relative_to(backend.cache)
+            for name in artifact['requiredFiles']:
+                file = folder / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(b'model')
+
+    populate(tmp_path / 'A')
+    backend.root.mkdir(parents=True, exist_ok=True)
+    backend.save([dict(id=identifier, recipeId=recipe['id'], snapshot=str(original), installed=True,
+                       revision=recipe['revision'], totalBytes=recipe['downloadBytes'])])
+    with TestClient(create_app(local_inference_backend=backend), headers={'X-OpenDirector-Request': '1'}) as client:
+        models = client.app.state.local_models
+        models.device['supported'] = True
+        monkeypatch.setattr(backend, 'prepare', AsyncMock())
+        launch = AsyncMock(side_effect=RuntimeError('stop before GPU launch'))
+        monkeypatch.setattr(backend, 'launch', launch)
+
+        def switch(path):
+            result = client.put('/api/settings/folders', json={'key': 'HF_HOME', 'path': str(path) if path else None})
+            assert result.is_success, result.text
+            status = models.status()
+            assert status['modelCacheDirectory'] == str((path or tmp_path / 'A').resolve() / 'hub')
+            assert status['device']['weightsFreeBytes'] == free[path.name if path else 'A']
+            return models.record(identifier)
+
+        empty = tmp_path / 'empty'
+        empty.mkdir()
+        record = switch(empty)
+        assert not record['installed'] and record['snapshot'] is record['revision'] is record['totalBytes'] is None
+        other = tmp_path / 'B'
+        target = other.resolve() / 'hub' / original.relative_to(tmp_path.resolve() / 'A/hub')
+        populate(other)
+        for path, expected in ((other, target), (None, original)):
+            record = switch(path)
+            assert record['installed'] and record['snapshot'] == str(expected)
+            assert record['revision'] == recipe['revision'] and record['totalBytes'] == recipe['downloadBytes']
+            client.portal.call(models._deploy, record)
+            launch.assert_awaited_once_with(recipe, str(expected))
+            launch.reset_mock()
+            assert (original / recipe['requiredFiles'][0]).read_bytes() == b'model'

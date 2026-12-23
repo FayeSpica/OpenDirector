@@ -32,6 +32,16 @@ def server(command, env, port):
         process.wait(timeout=20)
 
 
+def windows_host():
+    from opendirector import local_hardware
+    from opendirector_api.main import create_app
+    local_hardware.host = lambda: local_hardware.Host(system='Windows', arch='AMD64', memory_bytes=64 << 30)
+    card = local_hardware.NvidiaGpu(uuid='GPU-A', name='NVIDIA RTX 3090', vram_mb=24576, driver='590.2')
+    local_hardware.nvidia_gpus = lambda usage=False: (card,)
+    local_hardware.disk_free_bytes = lambda path: (80 if 'New disk' in Path(path).parts else 10) << 30
+    return create_app()
+
+
 def run(locale):
     with tempfile.TemporaryDirectory(prefix='od-storage-') as directory, ExitStack() as stack:
         root = Path(directory).resolve()
@@ -44,10 +54,10 @@ def run(locale):
         for name in ('Projects', 'Models'):
             (root / name / 'New disk').mkdir(parents=True)
         env['OPENDIRECTOR_API_URL'] = stack.enter_context(server(
-            [sys.executable, '-m', 'uvicorn', 'opendirector_api.main:create_app', '--factory',
-             '--port', '18562', '--no-access-log'], env, 18562))
+            [sys.executable, '-m', 'uvicorn', 'live_folders:windows_host', '--app-dir', 'tests/browser/providers', '--factory',
+             '--port', '18682', '--no-access-log'], env, 18682))
         env['CREATION_WEB_URL'] = stack.enter_context(server(
-            ['node', 'node_modules/vite/bin/vite.js', '--port', '18563', '--strictPort'], env, 18563))
+            ['node', 'node_modules/vite/bin/vite.js', '--port', '18683', '--strictPort'], env, 18683))
         subprocess.run(['node', 'tests/browser/providers/live_folders.mjs'], env=env, cwd=ROOT, check=True)
 
 

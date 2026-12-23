@@ -90,8 +90,9 @@ class LiveFolders:
             if state.folder_busy() or any(state.desktop_activity().values()):
                 raise busy()
             if paths.workspace.path == startup.active.workspace.path:
+                updates = await asyncio.to_thread(state.local_models.inspect_cache, paths.hub.path)
                 await asyncio.to_thread(settings.save, selection)
-                state.bind_cache(paths)
+                state.bind_cache(paths, updates)
                 settings.startup = candidate
                 publish_folders(candidate)
             else:
@@ -112,6 +113,10 @@ class LiveFolders:
         old = self.active
         with folder_scope(candidate):
             target = await asyncio.to_thread(self.build)
+            current = old.state.local_models.backend
+            replacement = target.state.local_models.backend
+            if current.root.resolve() == replacement.root.resolve():
+                replacement.lock = current.lock
             target.router.routes.extend(self.host.routes[self.route_count:])
             context = target.router.lifespan_context(target)
             await context.__aenter__()

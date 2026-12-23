@@ -3,7 +3,7 @@
     {
       "file": "providers/live_folders.mjs",
       "lanes": ["manual"],
-      "note": "Run with tests/browser/providers/live_folders.py. Isolated real storage, editor sessions and local model paths. Switch and restore both folders in zh-CN and en-US."
+      "note": "Release checks run tests/browser/providers/live_folders.py separately on isolated shard 1/6. Real storage, canvas, draft and wizard, simulated Windows hardware and switch refusal in zh-CN and en-US."
     },
     {
       "file": "providers/folder_picker.mjs",
