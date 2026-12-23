@@ -64,7 +64,7 @@ def test_invalid_requests_do_not_change_saved_settings(tmp_path_factory):
             assert client.get('/api/settings').json() == {'removeWatermark': False, 'generatedVideoMaxMiB': 256}
 
 
-def test_folders_use_manual_choices_only_after_restart_and_clear_to_environment(tmp_path, monkeypatch):
+def test_folders_switch_live_and_clear_to_environment(tmp_path, monkeypatch):
     from opendirector.installation import startup_choice, data_root
     from opendirector.local_model_paths import huggingface_paths
 
@@ -105,14 +105,18 @@ def test_folders_use_manual_choices_only_after_restart_and_clear_to_environment(
             assert space['totalBytes'] > 0
         assert set(saved) == {'OPENDIRECTOR_ROOT', 'HF_HOME'}
         assert client.put(url, json={'key': 'COMFY_RUNTIME_ROOT', 'path': str(models)}).status_code == 422
-        assert config_root() == current
-        assert MossManager().layout.root == current / 'local-moss-sft'
-        assert saved["HF_HOME"]["restartRequired"] and saved["HF_HOME"]["change"] == "folder"
+        assert not any(item['restartRequired'] for item in saved.values())
+        assert saved['HF_HOME']['cache'] == str(models.resolve() / 'hub')
+        assert saved['OPENDIRECTOR_ROOT']['current'] == str(projects.resolve())
+        assert client.app.state.local_models.backend.cache == models.resolve() / 'hub'
+        assert client.app.state.project_store.root == projects.resolve() / 'projects'
+        for engine in client.app.state.local_engines.engines:
+            if hasattr(engine, 'manager'):
+                assert engine.manager.layout.models == models.resolve() / 'hub'
+                assert projects.resolve() in engine.manager.layout.root.parents
         assert data_root() == (tmp_path / 'current').resolve()
-        assert huggingface_paths() == (tmp_path / 'home', tmp_path / 'weights')
     startup_choice.cache_clear()
     with TestClient(create_app(), headers=headers) as client:
-        assert data_root() == (tmp_path / 'current').resolve()
         assert client.get('/api/settings').json()['removeWatermark'] is False
         assert not (projects / '.opendirector' / 'settings.json').exists()
         assert client.app.state.project_store.root == projects.resolve() / 'projects'
@@ -132,14 +136,57 @@ def test_folders_use_manual_choices_only_after_restart_and_clear_to_environment(
         assert active['OPENDIRECTOR_ROOT']['source'] == active['HF_HOME']['cacheSource'] == 'user'
         assert client.put(url, json={'key': 'OPENDIRECTOR_ROOT', 'path': None}).is_success
         cleared = client.put(url, json={'key': 'HF_HOME', 'path': None}).json()
-        assert cleared['HF_HOME']['current'] == str(models.resolve())
+        assert cleared['HF_HOME']['current'] == str(tmp_path / 'home')
+        assert client.app.state.local_models.backend.cache == tmp_path / 'weights'
+        assert client.app.state.local_models.backend.root == current
+        assert client.app.state.project_store.root == (tmp_path / 'current/projects').resolve()
         assert cleared['HF_HOME']['nextCacheSource'] == 'HF_HUB_CACHE'
         assert cleared['OPENDIRECTOR_ROOT']['nextSource'] == 'OPENDIRECTOR_ROOT'
-        assert config_root() == runtime
+        assert not any(item['restartRequired'] for item in cleared.values())
     startup_choice.cache_clear()
     assert data_root() == (tmp_path / 'current').resolve()
     assert huggingface_paths() == (tmp_path / 'home', tmp_path / 'weights')
     assert MossManager().layout.root == current / 'local-moss-sft'
+
+
+def test_live_workspace_switch_guards_leases_tasks_and_rollback(tmp_path, monkeypatch):
+    from filelock import FileLock
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path))
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'old'))
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', raising=False)
+    new = tmp_path / 'new'
+    lock = new / '.opendirector/local-inference/manager.lock'
+    lock.parent.mkdir(parents=True)
+    change = {'key': 'OPENDIRECTOR_ROOT', 'path': str(new)}
+    url = '/api/settings/folders'
+    sid, pid, page = (str(uuid4()) for _ in range(3))
+    headers = {'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': sid, 'X-OpenDirector-Page': page}
+    with TestClient(create_app(), headers=headers) as client:
+        previous = client.app.state.project_store
+        models = client.app.state.local_models
+        initial = stable_folders(client.get(url).json())
+        with previous.lease_db_write() as db:
+            previous.acquire_edit_lease(db, {'id': pid, 'path': 'work'}, sid, page_id=page)
+        assert client.put(url, json=change, headers={'X-OpenDirector-Session': str(uuid4())}).status_code == 409
+        with FileLock(str(lock)):
+            assert client.put(url, json=change).json()['code'] == 'local_model_locked'
+        assert client.app.state.project_store is previous
+        assert stable_folders(client.get(url).json()) == initial
+        assert not (tmp_path / 'project-location.json').exists()
+        with previous.lease_db_read() as db:
+            assert previous.editor(db, pid)['id'] == sid
+        with monkeypatch.context() as patch:
+            patch.setitem(models.tasks, 'busy', object())
+            for key in ('OPENDIRECTOR_ROOT', 'HF_HOME'):
+                assert client.put(url, json={**change, 'key': key}).json()['code'] == 'folder_busy'
+        assert stable_folders(client.get(url).json()) == initial
+        assert client.put(url, json=change).is_success
+        assert client.app.state.project_store.database == new.resolve() / '.opendirector/catalog.sqlite3'
+        assert not models.backend.lock.is_locked
+        with previous.lease_db_read() as db:
+            assert previous.editor(db, pid) is None
+        assert client.put(url, json={**change, 'path': None}).json()['code'] == 'folder_switching'
+        assert client.get(url, headers={'X-OpenDirector-Page': str(uuid4())}).json()['OPENDIRECTOR_ROOT']['current'] == str(new.resolve())
 
 
 def stable_folders(snapshot):

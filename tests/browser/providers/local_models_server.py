@@ -47,7 +47,7 @@ class MeterBackend(FakeBackend):
 
 
 backend = MeterBackend(root)
-backend.cache = root / 'hub'
+backend.cache = root / 'weights' / 'hub'
 backend.gateway_url = f'http://127.0.0.1:{args.port}/fixture'
 adapters = {}
 for model in load_catalog()['models']:

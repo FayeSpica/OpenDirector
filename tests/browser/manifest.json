@@ -1,6 +1,11 @@
 {
   "scripts": [
     {
+      "file": "providers/live_folders.mjs",
+      "lanes": ["manual"],
+      "note": "Run with tests/browser/providers/live_folders.py. Isolated real storage, editor sessions and local model paths. Switch and restore both folders in zh-CN and en-US."
+    },
+    {
       "file": "providers/folder_picker.mjs",
       "lanes": ["gate"],
       "previewSafe": true,

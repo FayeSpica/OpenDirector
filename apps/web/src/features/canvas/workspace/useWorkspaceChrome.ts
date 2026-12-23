@@ -36,6 +36,7 @@ export function useWorkspaceChrome(rt: WorkspaceRuntime) {
     const preview = new URLSearchParams(window.location.search).get("setup");
     if (preview === "models") {
       setSettingsOpen(true);
+      return;
     }
     const configuredHost = checkHost && backendCatalog.connected && backendCatalog.models.length > 0;
     if (preview === "welcome" || (!configuredHost && shouldShowModelSetup())) {
