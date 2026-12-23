@@ -95,6 +95,8 @@ Text-only generation requires a prompt of up to 15,000 characters. With an image
 
 In **First and last frames** mode, select a first image and optionally a last image. The prompt is optional. Remove ordinary media references and links. Agents use `videoMode=first_frame` with the image roles `first_frame` and optionally `last_frame`.
 
+Prompt mentions follow the order of each media type in the submitted request. Frame mentions identify the first or last frame. Downloads use a checked public IP at each redirect. If a proxy cannot tunnel to the checked IP, resume the download on a compatible network without submitting a new job.
+
 Once a job ID is available, OpenDirector polls the original endpoint and downloads the result. If submission times out without an ID, check the platform before submitting again to avoid duplicate charges.
 
 ### Other video connections

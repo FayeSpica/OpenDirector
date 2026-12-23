@@ -1,3 +1,4 @@
+import asyncio
 import json
 import socket
 import subprocess
@@ -498,7 +499,8 @@ async def test_sand_ark_upload_and_agent_generation(tmp_path, mp4):
 
 
 @pytest.mark.anyio
-async def test_sand_creation_error_with_id_polls_original_job(tmp_path):
+@pytest.mark.parametrize('status', [400, 422, 503])
+async def test_sand_creation_error_does_not_accept_an_id(tmp_path, status):
     project = new_project(tmp_path)
     configs = ModelConfigs(tmp_path)
     model = configs.save('video', 'https://api.sandai.cn', MODEL, API_KEY, protocol='sandai_magi')
@@ -509,7 +511,7 @@ async def test_sand_creation_error_with_id_polls_original_job(tmp_path):
         calls.append((call.method, call.url.path))
         if call.method == 'POST':
             assert json.loads(call.content)['content'] == [{'type': 'text', 'text': 'A sunrise'}]
-            return httpx.Response(422, json={'code': 'invalid_parameter', 'details': {'generation_id': '789'}})
+            return httpx.Response(status, json={'code': 'invalid_parameter', 'details': {'generation_id': '789'}})
         return httpx.Response(200, json={'id': '789', 'status': 'failed', 'error': {'code': 'material_duration_unsupported'}})
 
     runner.provider = GenerationProviders(runner.store, httpx.MockTransport(wire))
@@ -518,8 +520,8 @@ async def test_sand_creation_error_with_id_polls_original_job(tmp_path):
         assert receipt.status == 'accepted'
         await settled(runner)
         job = project[0].snapshot(project[1]).jobs[-1]
-        assert job.externalTaskId == '789' and job.status == 'failed'
-        assert calls == [('POST', '/compatible/ark/api/v3/contents/generations/tasks'), ('GET', '/compatible/ark/api/v3/contents/generations/tasks/789')]
+        assert job.externalTaskId is None and not job.adopted
+        assert calls == [('POST', '/compatible/ark/api/v3/contents/generations/tasks')]
     finally:
         await runner.close()
 
@@ -596,9 +598,6 @@ async def test_sand_audio_link_alone_is_media_but_empty_request_is_rejected(tmp_
     assert rejected.status == 'rejected' and not project[0].snapshot(project[1]).jobs
     endpoint = '/compatible/ark/api/v3/contents/generations/tasks'
     calls = []
-    monkeypatch.setattr('opendirector.integrations.volcengine.getproxies', lambda: {'https': 'http://proxy.example.org'})
-    monkeypatch.setattr('opendirector.integrations.volcengine.proxy_bypass', lambda host: False)
-
     def lookup(host, port, **kwargs):
         assert host == 'cdn.sandai.cn'
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port))]
@@ -611,7 +610,8 @@ async def test_sand_audio_link_alone_is_media_but_empty_request_is_rejected(tmp_
                 {'type': 'audio_url', 'role': 'reference_audio', 'audio_url': {'url': LINKS[2]['url']}}]
             return httpx.Response(200, json={'id': '123'})
         if call.url.path == '/signed.mp4':
-            assert call.url.host == 'cdn.sandai.cn' and 'authorization' not in call.headers
+            assert call.url.host == '93.184.216.34' and 'authorization' not in call.headers
+            assert call.headers['host'] == call.extensions['sni_hostname'] == 'cdn.sandai.cn'
             return httpx.Response(302, headers={'location': 'https://93.184.216.34/result.mp4'})
         if call.url.path == '/result.mp4':
             assert 'authorization' not in call.headers
@@ -648,3 +648,117 @@ async def test_sand_existing_native_task_polls_without_new_submission(tmp_path, 
     task = dict(kind='video', externalTaskId='789', parameters={'referenceMediaUrls': []})
     assert await provider.generate(config, task, None) == ('mp4', mp4)
     assert calls == [('GET', '/v2/generations/789'), ('GET', '/result.mp4')]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('identity', [{}, {'id': '999'}])
+async def test_sand_poll_requires_matching_identity(identity):
+    calls = []
+
+    def wire(call):
+        calls.append(call.url.path)
+        return httpx.Response(200, json={**identity, 'status': 'succeeded',
+                                        'content': {'video_url': 'https://93.184.216.34/result.mp4'}})
+
+    provider = GenerationProviders(None, httpx.MockTransport(wire)).sandai_magi
+    config = dict(kind='video', modelId=MODEL, url='https://api.sandai.cn', protocol='sandai_magi', apiKey=API_KEY)
+    with pytest.raises(GenerationError):
+        await provider.generate(config, dict(kind='video', externalTaskId='789', parameters={'sandApi': 'ark'}), None)
+    assert calls == ['/compatible/ark/api/v3/contents/generations/tasks/789']
+
+
+@pytest.mark.anyio
+async def test_sand_proxy_tunnels_to_checked_address_and_rechecks_redirect(monkeypatch):
+    targets = []
+
+    async def proxy(reader, writer):
+        targets.append((await reader.readline()).split()[1])
+        writer.write(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n')
+        await writer.drain()
+        writer.close()
+
+    url = 'https://cdn.sandai.cn/video.mp4'
+    config = dict(kind='video', modelId=MODEL, url='https://api.sandai.cn', protocol='sandai_magi', apiKey=API_KEY)
+    monkeypatch.setattr('opendirector.integrations.http_settings._lookup', lambda host, port: ['93.184.216.34'])
+    async with await asyncio.start_server(proxy, '127.0.0.1', 0) as server:
+        monkeypatch.setenv('https_proxy', f'http://127.0.0.1:{server.sockets[0].getsockname()[1]}')
+        monkeypatch.setenv('no_proxy', '')
+        provider = GenerationProviders(None).sandai_magi
+        provider.retry_delays = ()
+        with pytest.raises(GenerationError):
+            await provider.resume_result(config, 'mp4', url)
+    assert targets == [b'93.184.216.34:443']
+
+    def redirect(call):
+        assert call.url.host == '93.184.216.34'
+        return httpx.Response(302, headers={'location': 'https://127.0.0.1/private'})
+
+    provider = GenerationProviders(None, httpx.MockTransport(redirect)).sandai_magi
+    with pytest.raises(GenerationError):
+        await provider.resume_result(config, 'mp4', url)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('mode,roles,labels', [
+    ('reference', ['reference', 'reference'], ('image 1', 'image 2')),
+    ('first_frame', ['first_frame', 'last_frame'], ('last_frame', 'first_frame')),
+])
+async def test_sand_prompt_uses_wire_order_and_frame_roles(tmp_path, mode, roles, labels):
+    from generation_helpers import send, ver
+    from test_creation_canvas_service import text_material
+    from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
+    from opendirector.domain.creation.commands import parse_command
+
+    project = new_project(tmp_path)
+    projects, pid, session = project
+    source, _ = text_material(project, text='sunrise')
+    configs = ModelConfigs(tmp_path)
+    model = configs.save('video', 'https://api.sandai.cn', MODEL, API_KEY, protocol='sandai_magi')
+    runner = CreationGeneration(projects, configs)
+    assets, images, payloads = [], [], []
+    for color in ('red', 'blue'):
+        image = BytesIO()
+        Image.new('RGB', (320, 180), color).save(image, 'PNG')
+        images.append(image.getvalue())
+        assets.append(CreationToolAssets(projects).import_file(str(pid), str(uuid4()), color + '.png', images[-1], session)['id'])
+    command(project, model, references=assets, roles=roles, parameters={'videoMode': mode})
+    snapshot = projects.snapshot(pid)
+    target, spec = snapshot.canvasItems[-1], snapshot.generationSpecs[-1]
+    first, second = [r.id for r in snapshot.references if r.targetSpecId == spec.id]
+    text = uuid4()
+    assert send(projects, pid, 'reference.add', session=session, versions=[ver('canvas_item', target), ver('generation_spec', spec)],
+                reference=dict(id=text, projectId=pid, order=2, binding='follow_current', source=dict(id=source.id),
+                               targetSpecId=spec.id)).status == 'applied'
+    spec = projects.snapshot(pid).generationSpecs[-1]
+    content = [dict(type='reference', referenceId=second), dict(type='text', text=' to '),
+               dict(type='reference', referenceId=first), dict(type='reference', referenceId=text)]
+    assert send(projects, pid, 'generationSpec.setPrompt', session=session, versions=[ver('generation_spec', spec)],
+                specId=spec.id, prompt=' to ', promptContent=content).status == 'applied'
+    snapshot = projects.snapshot(pid)
+    target, spec = snapshot.canvasItems[-1], snapshot.generationSpecs[-1]
+    request = parse_command(dict(commandId=uuid4(), projectId=pid, type='generation.submit',
+        expectedVersions=[ver('generation_spec', spec), ver('canvas_item', target)],
+        payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=target.id)))
+
+    def wire(call):
+        if call.url.path == '/v1/assets':
+            return httpx.Response(200, json={'id': 101 if images[0] in call.content else 102})
+        payloads.append(json.loads(call.content)['content'])
+        return httpx.Response(400, json={'error': {'code': 'InvalidParameter'}})
+
+    runner.provider = GenerationProviders(runner.store, httpx.MockTransport(wire))
+    try:
+        receipt = await runner.execute(request, session=session)
+        assert receipt.status == 'accepted', receipt
+        await settled(runner)
+        sent, = payloads
+        assert sent[0]['text'] == f'[{labels[0]}] to [{labels[1]}][text 1]\n[text 1] sunrise'
+        expected = ['asset://102', 'asset://101'] if mode == 'reference' else ['asset://101', 'asset://102']
+        assert [part['image_url']['url'] for part in sent[1:]] == expected
+        if mode == 'reference':
+            task = runner.task(projects.snapshot(pid).jobs[-1])
+            task['referenceIds'].reverse()
+            prepared = runner.provider.sandai_magi.prepare_inputs(str(pid), task, configs.resolve(model['id'], 'video'))
+            assert prepared['prompt'] == '[image 2] to [image 1][text 1]\n[text 1] sunrise'
+    finally:
+        await runner.close()

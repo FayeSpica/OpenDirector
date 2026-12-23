@@ -2,6 +2,7 @@
 import asyncio
 import json
 import math
+from collections import Counter
 from io import BytesIO
 from PIL import Image, UnidentifiedImageError
 from urllib.parse import quote
@@ -28,14 +29,12 @@ FAILURES = {'failed': 'failed', 'canceled': 'cancelled', 'cancelled': 'cancelled
 
 
 class MagiGeneration(VolcengineGeneration):
-    async def response_data(self, response, stage, secrets):
-        return json.loads(await bounded(response, stage=stage, secrets=secrets))
-
     async def generate(self, config, task, submitted, *, result_ready=None, recovery_cache=None):
         self.validate(task['kind'], config)
         parameters = task['parameters']
         frames = parameters.get('arkFrames')
-        ark = config['protocol'] == opendev_magi.SAND_PROTOCOL and (parameters.get('sandApi') == 'ark' or bool(frames))
+        sand = config['protocol'] == opendev_magi.SAND_PROTOCOL
+        ark = sand and (not task.get('externalTaskId') or parameters.get('sandApi') == 'ark' or bool(frames))
         endpoint = opendev_magi.SAND_BASE + '/compatible/ark/api/v3/contents/generations/tasks' if ark else self.endpoint
         secrets = (config['apiKey'], config.get('nextLabsToken', ''))
         stage = 'poll' if task.get('externalTaskId') else 'prepare'
@@ -46,7 +45,7 @@ class MagiGeneration(VolcengineGeneration):
                 async def request(method, url, **kwargs):
                     async with client.stream(method, url, headers=auth_headers(config),
                             extensions={'model_secrets': secrets}, **kwargs) as response:
-                        result = await self.response_data(response, stage, secrets)
+                        result = json.loads(await bounded(response, stage=stage, secrets=secrets))
                         if not isinstance(result, dict):
                             raise protocol_failure(stage)
                         return result
@@ -88,7 +87,7 @@ class MagiGeneration(VolcengineGeneration):
                 task_url = endpoint + '/' + quote(external_id, safe='')
                 while True:
                     value = await self._retry_read(lambda: request('GET', task_url))
-                    if value.get('id', external_id) != external_id:
+                    if value.get('id', None if sand else external_id) != external_id:
                         raise protocol_failure(stage)
                     status = value.get('status')
                     if status == 'succeeded':
@@ -255,7 +254,6 @@ def _ark_payload(prepared, parts, parameters):
 
 class SandMagiGeneration(MagiGeneration):
     endpoint = opendev_magi.SAND_BASE + '/v2/generations'
-    proxy_result_origin = 'https://cdn.sandai.cn'
 
     def validate(self, kind, config):
         opendev_magi.validate_model({**config, 'kind': kind})
@@ -263,30 +261,12 @@ class SandMagiGeneration(MagiGeneration):
             raise ProjectError('请填写 Sand AI API Key。', 422, code='sandai_key')
         require_ffprobe()
 
-    async def response_data(self, response, stage, secrets):
-        if stage != 'submit' or response.is_success:
-            return await super().response_data(response, stage, secrets)
-        body = bytearray()
-        async for chunk in response.aiter_bytes():
-            body.extend(chunk[:65536 - len(body)])
-            if len(body) >= 65536:
-                break
-        try:
-            value = json.loads(body)
-        except ValueError:
-            value = None
-        details = value.get('details') if isinstance(value, dict) else None
-        if isinstance(details, dict) and details.get('generation_id'):
-            return {'id': details['generation_id']}
-        raise provider_failure(value, stage=stage, headers=response.headers,
-                               http_status=response.status_code, secrets=secrets)
-
     def submission_id(self, result):
         return _sand_id(result.get('id'), 'submit')
 
     def prepare_inputs(self, project_id, task, config, *, complete=True):
         rules = input_rules(config)
-        media, manifest, texts = [], [], []
+        media, manifest, texts = [], [], {}
         totals = {'video': 0, 'audio': 0}
         for data, meta, kind in references(self.store, project_id, task['referenceIds']):
             item = dict(assetId=str(meta['id']), fingerprint=meta['fingerprint'], kind=kind)
@@ -295,7 +275,7 @@ class SandMagiGeneration(MagiGeneration):
                 raise ProjectError('参考素材已变化，请重新核对后提交。', 409, code='higgsfield_reference_changed')
             manifest.append(dict(item, transmission='content'))
             if kind == 'text':
-                texts.append(reference_text(data))
+                texts[item['assetId']] = reference_text(data)
             else:
                 media.append(dict(item, mimeType=_sand_media(data, meta, kind, rules, totals)))
         links = task.get('parameters', {}).get('referenceMediaUrls', [])
@@ -306,8 +286,22 @@ class SandMagiGeneration(MagiGeneration):
             (item['assetId'], item['kind'], role) for item in media
             for role in ([r['role'] for r in bindings if r['assetId'] == item['assetId']] or ['reference'])
         ], links)
-        prompt = project_content(task['promptContent'])[0] if task.get('promptContent') is not None else task['prompt']
-        prompt = '\n'.join([prompt, *texts] if prompt.strip() else texts)
+        labels = {}
+        if frames:
+            for role, asset in frames.items():
+                labels[asset] = labels.get(asset, '') + f'[{role}]'
+        else:
+            counts = Counter()
+            for item in media:
+                kind = item['kind']
+                counts[kind] += 1
+                labels[item['assetId']] = f'[{kind} {counts[kind]}]'
+        labels.update({asset: f'[text {index}]' for index, asset in enumerate(texts, 1)})
+        prompt, mentioned = task['prompt'], []
+        if task.get('promptContent') is not None:
+            prompt, mentioned = project_content(task['promptContent'], reference_labels=labels)
+        context = [f'{labels[asset]} {text}' if asset in mentioned else text for asset, text in texts.items()]
+        prompt = '\n'.join([prompt, *context] if prompt.strip() else context)
         if complete and ((not media and not links and not prompt.strip()) or len(prompt) > rules['maxPromptCharacters']):
             raise ProjectError('请填写 MAGI-2 提示词，最多 15,000 字。', 422, code='opendev_magi_prompt')
         return dict(profile=rules['profile'], references=manifest, prompt=prompt, media=media, frames=frames or None)
