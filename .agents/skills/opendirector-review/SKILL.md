@@ -6,8 +6,12 @@ description: Review one OpenDirector pull request tip, verify evidence, and repo
 # OpenDirector review
 
 Review one pull request tip and post a short verdict in the room or chat.
-The verdict is the review record. This repository has no signed-verdict
-bot, attestation file, or extra status check; do not invent one.
+Chat verdicts and candidate scores do not satisfy the GitHub merge gate.
+For an authorized scoring Review on GitHub, follow the
+[independent review score contract](../../../CONTRIBUTING.md#review-score-gate).
+Put `Score: N/100` on line one and the verdict on line two. Use Approve
+only for PASS at 80 or higher, and only when authorized to approve.
+When withholding a total, omit the score and start with WITHHOLD.
 
 Verify claims in the PR body, commit messages, and chat against the diff,
 remote check runs, and attached or linked evidence.
@@ -127,7 +131,8 @@ provider evidence, no credentials in the diff).
 Required CI is the **Release checks** workflow
 (`.github/workflows/ci.yml`, reusable job in
 `.github/workflows/release-checks.yml`) plus any other required status on
-the repository. Attribute a run only when its head SHA is this tip.
+the repository except `review-score-gate`, which consumes this verdict.
+Require that gate separately before merge. Attribute a run only when its head SHA is this tip.
 
 ```bash
 gh pr checks <number> --repo ThinkFlowLab/OpenDirector
@@ -243,7 +248,7 @@ fine while CI is unsettled.
 
 ## Advisory score
 
-Score on request. Base the score on the pinned diff and evidence. Choose
+Score on request or for a scoring GitHub Review. Base the score on the pinned diff and evidence. Choose
 the review verdict independently using the criteria above.
 
 | Dimension | Weight | What to assess |
@@ -290,10 +295,12 @@ remaining action when there is one.
 
 ## Output
 
-English. Short enough to post in the room or chat. First line is the
+English. For a scored GitHub Review, prepend the score line specified above.
+For all formats, begin the remaining report with the
 verdict, the tip short SHA (at least 7 hex digits), and the `Fixes` /
 `Refs` numbers. Then findings, then `Ran:` and `Not run:`. If requested,
-append the advisory score after the test record. On PASS, the last line
+include dimension ratings after the test record. For chat, include the
+requested total there too. On PASS, the last line
 names the Coordinator. Use "no actionable findings" only on PASS.
 
 ```text

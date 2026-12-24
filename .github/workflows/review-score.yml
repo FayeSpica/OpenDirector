@@ -1,0 +1,37 @@
+name: Independent review score
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  workflow_run:
+    workflows: [Review score event]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number / PR 编号
+        required: true
+        type: number
+permissions: {}
+concurrency:
+  group: review-score-${{ github.event.workflow_run.display_title || format('PR-{0}', github.event.pull_request.number || inputs.number) }}
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: scripts/github
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            await require('./scripts/github/review-score.cjs').run({ github, context })

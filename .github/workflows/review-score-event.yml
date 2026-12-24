@@ -1,0 +1,11 @@
+name: Review score event
+run-name: PR-${{ github.event.pull_request.number }}
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Refresh independent review scores / 重新核对独立评分"

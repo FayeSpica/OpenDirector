@@ -68,6 +68,36 @@ The default GitHub labels `bug`, `enhancement` and `documentation` were retired 
 - A pull request carries at least one `type:` and one `area:` label, so the change appears in both filters.
 - When a label does not fit, open an issue with `type:meta` and propose the new dimension instead of inventing a free-form tag.
 
+## Review score gate
+
+Every PR to `main` needs a GitHub **Approve** review from a non-author user with write access or higher. Put one plain score on the first line of the review body, replacing 85 with the actual integer (0–100). Use the [review rubric](.agents/skills/opendirector-review/SKILL.md#advisory-score). A score of at least 80 is required. Review the other required CI results before scoring. The score check itself waits for your review.
+
+所有面向 `main` 的 PR 都需要一位有写入或更高权限的非作者用户在 GitHub Review 中选择 **Approve**。按[评审标准](.agents/skills/opendirector-review/SKILL.md#advisory-score)打分，首行按下例填写一次，使用 0–100 的整数替换 85，至少 80 分才达标。先核对其他必需 CI，评分检查会等待本次评审。
+
+```text
+Score: 85/100
+PASS abc1234 Refs #123
+```
+
+GitHub's review `commit_id` must match the current PR head. The gate ignores PR descriptions, issue comments, bots, dismissed reviews and previous commits. A score in a Comment review cannot approve. Each eligible reviewer's latest scored review or blocking verdict counts separately. A low score, malformed score field, WITHHOLD, REQUEST CHANGES or native change request blocks until that reviewer submits a passing scored approval or the blocking review is dismissed. Plain LGTM does not clear a block. Only the format above is supported for scores. Submit a new review after a push.
+
+以 GitHub Review 的 `commit_id` 匹配当前 PR 提交。正文、普通留言、机器人、被撤销的 Review 和旧提交均不计分。Comment 中的评分不能放行。按每位合资格评审者最近一次评分或阻塞意见分别判断。低分、评分字段格式错误、WITHHOLD、REQUEST CHANGES 或原生请求修改均阻塞，需要同一人重新打分批准，或撤销该阻塞评审。单独回复 LGTM 无效。评分只支持上述格式。推送新提交后需重新评审。
+
+### Activation / 启用
+
+1. Merge the workflows to the default branch first. Run **Independent review score** manually on `main` for existing open PR numbers. Verify a missing score fails, an 80-point approval passes, and dismissal or a new head blocks again. The check to require is `review-score-gate` on the PR head, not the workflow job.
+   先将工作流合入默认分支。已有 PR 在 `main` 上手动运行 **Independent review score** 并填写编号。验证缺分失败、80 分批准通过、撤销或推送后重新阻塞。必需检查选择 PR 提交上的 `review-score-gate`，不要选择工作流任务名。
+2. A rules administrator can apply the [GitHub.com ruleset](.github/review-score-ruleset.json) once with the command below. It adds a separate active rule with no bypass, one native approval, stale approval dismissal and the required check from GitHub Actions (app 15368). Preserve other required checks. If the rule already exists, edit it in Settings → Rules → Rulesets. Verify merge is disabled on a failing PR.
+   由规则管理员一次性执行以下命令，新增独立生效的规则，保留其他检查。规则不设绕过，要求一次原生批准、新推送撤销过期批准，并限定检查来源为 GitHub Actions。已有同名规则时在 Settings → Rules → Rulesets 编辑。用未达标 PR 确认无法合入。
+
+```sh
+gh api --method POST repos/ThinkFlowLab/OpenDirector/rulesets --input .github/review-score-ruleset.json
+```
+
+The read-only Review event workflow signals the privileged workflow with just a PR number. It reloads the PR, reviews and permissions and runs only main-branch code. Recompute manually after permission changes, a missed or delayed fork event, an API failure or closing a duplicate PR sharing the head. Checks are asynchronous and scoped to a commit. Protect workflow changes, since the GitHub Actions app identity is shared across workflows. This configuration targets direct PR merges, not merge queues. Test locally with `node --test tests/web/ci/reviewScore.test.ts`.
+
+只读工作流仅传递 PR 编号。写检查的工作流只执行 main 代码并重新读取 PR、评审和权限。权限变化、fork 事件遗漏或延迟、API 失败、共用提交的重复 PR 关闭后可手动重算。检查异步执行且按提交生效。各工作流共用 GitHub Actions 身份，须保护工作流变更。此配置用于直接合入 PR，未接入合并队列。本地测试运行 `node --test tests/web/ci/reviewScore.test.ts`。
+
 ## Automatic reviewer requests / 自动邀请审查人
 
 Edit [`.github/reviewer-routing.json`](.github/reviewer-routing.json) to maintain label-to-reviewer mappings and the fallback list. Open, ready-for-review, reopened and label-change events invite **all** owners of all matching labels, deduplicated. The PR author, already requested reviewers and people who submitted a review are excluded. With no matching label, all fallback reviewers are considered; a matched label whose only owner is the author does not activate fallback. Drafts are skipped. Existing invitations are never removed, including after label removal. Removing a label never adds fallback reviewers when no mapped labels remain. New commits do not re-request review. Existing PRs need a label change or reopening to trigger routing after installation.
