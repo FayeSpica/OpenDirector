@@ -934,7 +934,8 @@ def test_unusable_default_inference_logs_allow_explicit_recovery(tmp_path, monke
     assert logs.read_text() == 'preserve'
 
 
-def test_inaccessible_configuration_cannot_be_fixed_by_switching_projects(tmp_path, monkeypatch):
+@pytest.mark.parametrize('launcher', [False, True], ids=['desktop', 'launcher'])
+def test_inaccessible_configuration_cannot_be_fixed_by_switching_projects(tmp_path, monkeypatch, launcher):
     from opendirector import installation
 
     monkeypatch.setattr(installation, '_host_folders', None)
@@ -948,7 +949,7 @@ def test_inaccessible_configuration_cannot_be_fixed_by_switching_projects(tmp_pa
     choice = tmp_path / 'project-location.json'
     saved = json.dumps({'initialize': str(project)})
     choice.write_text(saved)
-    installation.initialize_folders()
+    installation.initialize_folders(installation.folders().serialize() if launcher else None)
     with TestClient(create_app(), headers={'X-OpenDirector-Request': '1'}) as client:
         issues = client.get('/api/settings/folders/unavailable').json()
         assert issues == {'APP_CONFIG': str(state.resolve())}

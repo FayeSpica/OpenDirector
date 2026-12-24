@@ -207,12 +207,11 @@ def folders() -> FolderSnapshot:
 def initialize_folders(payload: str | None = None) -> FolderSnapshot:
     global _host_folders
     _host_folders = FolderSnapshot.parse(payload) if payload else folders()
-    if payload is None:
-        configuration = WorkspaceDirectories(_host_folders.repository)
-        try:
-            configuration.check_configuration()
-        except (OSError, ValueError):
-            _host_folders = replace(_host_folders, unavailable={'APP_CONFIG': str(configuration.state)})
+    configuration = WorkspaceDirectories(_host_folders.repository)
+    try:
+        configuration.check_configuration()
+    except (OSError, ValueError):
+        _host_folders = replace(_host_folders, unavailable={'APP_CONFIG': str(configuration.state)})
     return _host_folders
 
 
