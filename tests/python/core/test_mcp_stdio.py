@@ -96,6 +96,45 @@ def test_mcp_stdio_project_and_generation(tmp_path, monkeypatch):
             assert [j["id"] for j in snapshot["jobs"]] == [job]
             assert (await client.call_tool("job_show", {"job_id": job})).structuredContent["id"] == job
 
+    run_with_api(tmp_path, check)
+
+
+def test_mcp_unicode_and_large_motion(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENDIRECTOR_DESKTOP_DATA", str(tmp_path / "desktop"))
+    monkeypatch.setenv("PATH", sysconfig.get_path("scripts"), prepend=os.pathsep)
+    project = str(uuid4())
+
+    async def check(url):
+        params = StdioServerParameters(command="opendirector", args=["--url", url, "mcp", "--toolset", "core",
+                                                                  "--toolset", "motion"],
+                                       env={"OPENDIRECTOR_LANGUAGE": "zh-CN", "PYTHONUTF8": "0"})
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+
+            async def call(tool, **args):
+                response = await client.call_tool(tool, dict(projectId=project, **args))
+                assert not response.isError, response.content[0].text[:500]
+                return response.structuredContent
+
+            title = "星海 🎬"
+            await call("project_create", name=title)
+            assert (await call("project_show", summary=True))["project"]["name"] == title
+            payload = dict(markdown="# 星海 🌏", title=title, x=0, y=0, operationId=str(uuid4()))
+            first = await call("canvas_text_create", **payload)
+            assert (await call("canvas_text_create", **payload))["itemId"] == first["itemId"]
+            assert (await call("canvas_text_show", id=first["itemId"]))["text"] == payload["markdown"]
+            stars = "".join(f'<circle cx="{n % 640}" cy="{n // 640}" r="1"><title>星</title></circle>'
+                            for n in range(2350))
+            html = f'<div data-clip-id="hero" data-track="shape" data-start="0" data-end="5"><svg>{stars}</svg></div>'
+            assert len(html.encode()) > 131072
+            saved = await call("motion_save_files", create=True, html=html, duration=5)
+            scene = await call("query_object_get", objectId=saved["editorId"])
+            assert scene["data"]["web"]["html"] == html
+
+    run_with_api(tmp_path, check)
+
+
+def run_with_api(tmp_path, check):
     async def run():
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))

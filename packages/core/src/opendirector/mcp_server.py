@@ -73,6 +73,7 @@ MESSAGES = {
     "output": ("Invalid or oversized CLI result. Check the receipt before retrying.", "命令结果无效或过大，请先查询回执再重试。"),
     "tool": ("Tool unavailable", "工具不可用"),
     "operation": ("Reuse this UUID only for identical retries.", "仅在相同输入重试时复用这个操作 UUID。"),
+    "size": ("CLI input exceeds 16 MiB. Split the request.", "命令输入超过 16 MiB，请拆分请求。"),
     "start": ("Could not start the CLI.", "无法启动命令行工具。"),
 }
 
@@ -271,10 +272,13 @@ async def invoke(route, settings, arguments, available_tools):
         args, data, operation = route.invocation(settings, arguments)
     except (ValueError, OSError) as exc:
         return result({"error": str(exc)}, True)
+    request = json.dumps(args, ensure_ascii=False).encode("utf-8") + b"\n" + data
+    if len(request) > 16 * 1024 * 1024:
+        return result({"error": localized(MESSAGES["size"])}, True)
     with TemporaryFile() as output, TemporaryFile() as errors:
         try:
-            process = await anyio.run_process([sys.executable, "-I", "-m", "opendirector.cli", *args],
-                                              input=data, stdout=output, stderr=errors, check=False)
+            process = await anyio.run_process([sys.executable, "-I", "-X", "utf8", "-m", "opendirector.mcp_worker"],
+                                              input=request, stdout=output, stderr=errors, check=False)
         except OSError:
             return result({"error": localized(MESSAGES["start"])}, True)
         output.seek(0)
