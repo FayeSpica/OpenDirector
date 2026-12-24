@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from opendirector.infrastructure.directories import WorkspaceDirectories
+from opendirector.workspace_directories import WorkspaceDirectories
 
 PACKAGE = Path(__file__).resolve().parent
 BUNDLED = PACKAGE / '_bundled'

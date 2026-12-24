@@ -8,7 +8,7 @@ from filelock import FileLock
 
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.settings import FolderBrowse, FolderSelection
-from opendirector.infrastructure.directories import WorkspaceDirectories
+from opendirector.workspace_directories import WorkspaceDirectories
 from opendirector.infrastructure.local_projects import write_json
 from opendirector.installation import FolderSnapshot, Location, checked_folder, preference_bytes, preference_token
 

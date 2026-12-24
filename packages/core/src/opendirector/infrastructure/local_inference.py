@@ -22,7 +22,7 @@ from starlette.routing import Route
 import uvicorn
 
 from opendirector import local_hardware
-from opendirector.infrastructure.directories import ensure_private
+from opendirector.workspace_directories import ensure_private
 from opendirector.domain.providers.local_models import ERRORS, ModelRecipe, ProgressEvent, RuntimeSpec, load_catalog, local_error
 from opendirector.local_download_sources import ORIGINS, SourceRoute, config_root
 from opendirector.infrastructure.download_sources import sync_runtime

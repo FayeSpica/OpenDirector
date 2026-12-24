@@ -14,7 +14,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from opendirector.installation import folders
-from opendirector.infrastructure.directories import WorkspaceDirectories
+from opendirector.workspace_directories import WorkspaceDirectories
 
 
 DEFAULTS = Path(__file__).parent / 'domain' / 'download-sources.toml'

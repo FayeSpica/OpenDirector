@@ -10,7 +10,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from filelock import FileLock
 
-from opendirector.infrastructure.directories import WorkspaceDirectories, ensure_private
+from opendirector.workspace_directories import WorkspaceDirectories, ensure_private
 from opendirector.domain.projects import ProjectError, identifier
 from opendirector.domain.providers import bailian
 from opendirector.domain.providers.happywan import validate_connection as validate_happywan_connection

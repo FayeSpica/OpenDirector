@@ -18,7 +18,7 @@ from filelock import FileLock
 from opendirector.domain.projects import ProjectError, identifier
 from opendirector.infrastructure.process import pid_alive
 from opendirector.installation import folders
-from opendirector.infrastructure.directories import WorkspaceDirectories, ensure_private
+from opendirector.workspace_directories import WorkspaceDirectories, ensure_private
 
 class _DatabaseCoordinator:
     def __init__(self):
