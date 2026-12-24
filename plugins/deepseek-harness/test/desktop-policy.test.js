@@ -103,3 +103,24 @@ test('system curl resolves the stable Windows installer using one HEAD response'
   assert.equal(version, '1.2.3')
   assert.deepEqual(methods, ['HEAD'])
 })
+
+test('HTML instead of a release redirect falls back without pinning the installer source', async () => {
+  const policy = { ...downloadPolicy(), selections: new Map() }
+  const hosts = []
+  const version = await latestDesktopVersion(
+    'Windows x64',
+    async (_, args) => {
+      const host = new URL(args.at(-1)).hostname
+      hosts.push(host)
+      return {
+        stdout:
+          host === 'atomgit.com' ? 'HTTP/1.1 200 OK\r\n\r\n' : 'HTTP/2 302\r\nLocation: tag/v1.2.3\r\n\r\n',
+      }
+    },
+    policy,
+    async (url) => (url.startsWith('https://atomgit.com/') ? 1 : 2),
+  )
+  assert.equal(version, '1.2.3')
+  assert.deepEqual(hosts, ['atomgit.com', 'gh-proxy.com'])
+  assert.equal(policy.selections.has('desktop'), false)
+})
