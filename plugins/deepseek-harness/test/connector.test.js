@@ -629,8 +629,14 @@ import { ensureDesktop, latestDesktopVersion } from '../desktop-upgrade.js'
 
 test('first install resolves only official stable tags and never guesses a version', async () => {
   const prefix = 'https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v'
-  const resolve = (location) => latestDesktopVersion('macOS arm64', async () => ({ stdout: location }))
+  const resolve = (location, status = 302) =>
+    latestDesktopVersion('macOS arm64', async () => ({
+      stdout: `HTTP/1.1 ${status} Response\r\nLocation: ${location}\r\n\r\n`,
+    }))
+  await assert.rejects(resolve(prefix + '1.2.3', 200), /desktopVerify/)
+  await assert.rejects(resolve(prefix + '1.2.3\r\nLocation: ' + prefix + '4.5.6'), /desktopVerify/)
   assert.equal(await resolve(prefix + '1.2.3'), '1.2.3')
+  assert.equal(await resolve('tag/v1.2.3', 307), '1.2.3')
   for (const url of ['https://example.org/tag/v1.2.3', prefix + '1.2.3-rc.1', prefix + '1.2.3/path'])
     await assert.rejects(resolve(url), /desktopVerify/)
   await assert.rejects(resolve(''), /desktopVerify/)
