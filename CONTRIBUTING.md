@@ -76,7 +76,6 @@ Every PR to `main` needs a GitHub **Approve** review from a non-author user with
 
 ```text
 Score: 85/100
-PASS abc1234 Refs #123
 ```
 
 GitHub's review `commit_id` must match the current PR head. The gate ignores PR descriptions, issue comments, bots, dismissed reviews and previous commits. A score in a Comment review cannot approve. Each eligible reviewer's latest scored review or blocking verdict counts separately. A low score, malformed score field, WITHHOLD, REQUEST CHANGES or native change request blocks until that reviewer submits a passing scored approval or the blocking review is dismissed. Plain LGTM does not clear a block. Only the format above is supported for scores. Submit a new review after a push.

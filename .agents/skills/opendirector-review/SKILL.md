@@ -9,7 +9,8 @@ Review one pull request tip and post a short verdict in the room or chat.
 Chat verdicts and candidate scores do not satisfy the GitHub merge gate.
 For an authorized scoring Review on GitHub, follow the
 [independent review score contract](../../../CONTRIBUTING.md#review-score-gate).
-Put `Score: N/100` on line one and the verdict on line two. Use Approve
+Put `Score: N/100` on line one. For a passing GitHub Review, this line
+alone is sufficient. Use Approve
 only for PASS at 80 or higher, and only when authorized to approve.
 When withholding a total, omit the score and start with WITHHOLD.
 
@@ -295,8 +296,9 @@ remaining action when there is one.
 
 ## Output
 
-English. For a scored GitHub Review, prepend the score line specified above.
-For all formats, begin the remaining report with the
+English. For a passing GitHub Review, the score line alone is sufficient.
+For other scored GitHub Reviews, put findings after the score line.
+For chat reports, begin with the
 verdict, the tip short SHA (at least 7 hex digits), and the `Fixes` /
 `Refs` numbers. Then findings, then `Ran:` and `Not run:`. If requested,
 include dimension ratings after the test record. For chat, include the
