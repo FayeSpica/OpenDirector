@@ -266,7 +266,7 @@ def result(value, failed=False):
                                 isError=failed)
 
 
-async def invoke(route, settings, arguments):
+async def invoke(route, settings, arguments, available_tools):
     try:
         args, data, operation = route.invocation(settings, arguments)
     except (ValueError, OSError) as exc:
@@ -295,6 +295,8 @@ async def invoke(route, settings, arguments):
                 value["next"] = {"tool": "generation_submit", "arguments": {**scope, **value["next"]["arguments"]}}
             elif value.get("status") == "accepted" and value.get("jobIds"):
                 value["next"] = {"tool": "job_wait", "arguments": {**scope, "job_ids": value["jobIds"], "timeout": 30}}
+            if value["next"].get("tool") not in available_tools:
+                del value["next"]
         return result(value, process.returncode != 0)
 
 
@@ -310,7 +312,7 @@ async def serve_stdio(settings):
     async def call_tool(name, arguments):
         if name not in routes:
             return result({"error": localized(MESSAGES["tool"])}, True)
-        return await invoke(routes[name], settings, arguments)
+        return await invoke(routes[name], settings, arguments, routes.keys())
 
     async with stdio_server() as streams:
         await server.run(*streams, server.create_initialization_options())

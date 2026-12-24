@@ -75,6 +75,13 @@ def test_mcp_stdio_project_and_generation(tmp_path, monkeypatch):
             assert submitted["status"] == "accepted"
             job, = submitted["jobIds"]
 
+        params.args = ["--url", url, "--project", project, "mcp", "--toolset", "video"]
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            draft = await client.call_tool("video_create", dict(model=model["id"], prompt="Second draft",
+                                                                duration=5, x=840, y=10, reference_item=[item["itemId"]]))
+            assert not draft.isError and "next" not in draft.structuredContent
+
         params.args = ["--url", url, "--project", project, "mcp", "--read-only"]
         params.env = {"OPENDIRECTOR_LANGUAGE": "zh-CN"}
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
