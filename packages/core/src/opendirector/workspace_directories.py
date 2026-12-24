@@ -2,6 +2,17 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import tempfile
+from uuid import uuid4
+
+
+def check_writable(path: Path) -> None:
+    if os.name == 'nt':
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY
+        os.close(os.open(path / f'.probe-{uuid4().hex}', flags))
+    else:
+        with tempfile.TemporaryFile(dir=path):
+            pass
 
 
 def _check_link(path: Path) -> None:
@@ -46,12 +57,13 @@ class WorkspaceDirectories:
                     pass
             except FileNotFoundError:
                 return
+            check_writable(path)
 
     def check_configuration(self) -> None:
         self._check_existing(self.state)
 
     def check_inference(self) -> None:
-        """Read-only preflight. A missing directory can be created on first use."""
+        """A missing directory can be created on first use."""
         if os.environ.get('OPENDIRECTOR_LOCAL_MODELS_ROOT'):
             return
         self._check_existing(self.state, self.inference, self.inference / 'logs')

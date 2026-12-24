@@ -40,7 +40,7 @@ for (const first of [true, false]) {
   assert.equal(state.connected.kind, 'desktop')
   assert.equal(state.desktopControl.external, false)
   if (first) {
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+    execFileSync('pwsh.exe', ['-NoProfile', '-NonInteractive', '-Command', `
 $ErrorActionPreference = 'Stop'
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 foreach ($dir in @($env:OD_INFERENCE, (Join-Path $env:OD_INFERENCE 'logs'))) {

@@ -8,9 +8,8 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 
-from opendirector.workspace_directories import WorkspaceDirectories
+from opendirector.workspace_directories import WorkspaceDirectories, check_writable
 
 PACKAGE = Path(__file__).resolve().parent
 BUNDLED = PACKAGE / '_bundled'
@@ -82,8 +81,7 @@ def checked_folder(key: str, value: str) -> Path:
             continue
         if key == 'OPENDIRECTOR_ROOT' and directory.is_symlink():
             raise ValueError(directory)
-        with tempfile.TemporaryFile(dir=directory):
-            pass
+        check_writable(directory)
     if key == 'OPENDIRECTOR_ROOT':
         WorkspaceDirectories(root).check_inference()
         catalog = root / '.opendirector/catalog.sqlite3'
