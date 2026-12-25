@@ -385,8 +385,8 @@ class CreationGeneration(GenerationRuntime):
             from opendirector.domain.media.image_output import resolve_image_output
             params['size'] = resolve_image_output(config, input_rules(config), intent)
             if config['protocol'] == 'comfyui':
-                from opendirector.integrations.comfyui import moss_sampling
-                params = dict(size=params['size'], seed=new_seed(), **moss_sampling(config))
+                from opendirector.integrations.comfyui import comfy_image_sampling
+                params = dict(size=params['size'], seed=new_seed(), **comfy_image_sampling(config))
             if input_rules(config)['profile'] == 'vllm-omni-moss-image':
                 if adapter := config.get('imageAdapter'):
                     params.update(adapter['sampling'], imageAdapterId=adapter['id'])
@@ -1796,8 +1796,8 @@ class CreationGeneration(GenerationRuntime):
                     valid = draft_connection_matches(config, job)
                 if valid and job.inputSnapshot.spec.kind == 'image':
                     if config['protocol'] == 'comfyui':
-                        from opendirector.integrations.comfyui import moss_sampling_matches
-                        valid = moss_sampling_matches(config, job.adapterParameters)
+                        from opendirector.integrations.comfyui import comfy_image_sampling_matches
+                        valid = comfy_image_sampling_matches(config, job.adapterParameters)
                     else:
                         valid = config.get('imageAdapter', {}).get('id') == job.adapterParameters.get('imageAdapterId')
                 if valid and job.inputSnapshot.spec.kind == 'audio' and job.inputSnapshot.spec.parameters.voiceSelection is not None:

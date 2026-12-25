@@ -46,6 +46,8 @@ ENGLISH_BY_CODE = {
 
     'local_moss_generation': 'Local MOSS image generation failed.',
     'local_moss_output': 'ComfyUI did not return the requested PNG image.',
+    'local_image_mode': 'The local image model configuration changed. Review the task before retrying.',
+    'local_image_generation': 'Local ComfyUI image generation failed.',
     'local_moss_mode': 'The MOSS memory profile or acceleration mode changed. Review the task before retrying.',
     'harness_settings': 'Could not read the Harness capability settings.',
     'harness_unsupported': 'The selected Harness has no integration for this capability.',

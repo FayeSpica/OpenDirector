@@ -134,6 +134,7 @@
       "tests/python/media_tools/test_tool_task_history.py",
       "tests/python/media_tools/test_tool_tasks.py",
       "tests/python/media_tools/test_video_blockout.py",
+      "tests/python/providers/test_comfy_shared.py",
       "tests/python/providers/test_local_runtime_install.py",
       "tests/python/providers/test_self_hosted.py",
       "tests/python/providers/test_speech_transcription.py",

@@ -47,7 +47,7 @@ class LocalH3Manager:
                      in self.installer.status().capabilities.items() if ready]
         return hardware.checks(capabilities, self.layout.root, self.layout.models,
                                runtime_ready=self.installer.runtime_ready(), installed=installed,
-                               verify=self.installer.verify_space_cache)
+                               verify=self.installer.verify_space_cache, runtime_dir=self.layout.shared)
 
     @property
     def layout(self):

@@ -195,7 +195,7 @@ class Running:
 
 class Supervisor:
     def __init__(self, installer: Installer, *, vram_headroom_gb: float = 0.8, fast_disk: bool = True,
-                 port: int | None = None, extra_args_env: str = "OPENDIRECTOR_LOCAL_H3_ARGS"):
+                 port: int | None = None, extra_args_env: str | None = "OPENDIRECTOR_LOCAL_H3_ARGS"):
         self.installer = installer
         self.layout: Layout = installer.layout
         self.vram_headroom_gb = vram_headroom_gb
@@ -216,7 +216,9 @@ class Supervisor:
                 running = Running(int(value['pid']), int(value['port']),
                                   int(value.get('startedAt') or 0), str(value.get('token') or ''))
                 cache = value.get('models')
-                matches = self._ours(running.port) if cache is None else Path(cache) == self.layout.models
+                matches = (cache is None or Path(cache) == self.layout.models)
+                if matches and (cache is None or self.layout.shared):
+                    matches = self._ours(running.port)
                 if matches and self.healthy(running.port):
                     owner = _pid_on_port(running.port)
                     if owner and owner != running.pid:
@@ -240,9 +242,11 @@ class Supervisor:
         try:
             folder.mkdir(parents=True, exist_ok=True)
             if not path.is_file() or path.read_text(encoding='utf-8') != _AUTH_NODE:
-                path.write_text(_AUTH_NODE, encoding='utf-8')
-        except OSError:
-            pass
+                temporary = path.with_suffix(f'.{secrets.token_hex(8)}.tmp')
+                temporary.write_text(_AUTH_NODE, encoding='utf-8')
+                temporary.replace(path)
+        except OSError as error:
+            raise LocalH3Error('local_h3_start', detail=str(error)) from error
 
     def _remember(self, running: Running) -> None:
         try:
@@ -265,6 +269,12 @@ class Supervisor:
                 return False
             argv = ' '.join(args).lower()
             root = str(self.layout.root).lower()
+            if self.layout.shared:
+                if '--user-directory' not in args:
+                    return False
+                index = args.index('--user-directory') + 1
+                if index >= len(args) or Path(args[index]) != self.layout.user:
+                    return False
             return root in argv and 'comfyui' in argv
         except (httpx.HTTPError, ValueError, AttributeError):
             return False
@@ -319,7 +329,8 @@ class Supervisor:
             args.append('--fast-disk')
         args.extend(low_memory_args())
         args.extend(low_vram_args() if vram_args is None else vram_args)
-        args.extend(os.environ.get(self.extra_args_env, '').split())
+        if self.extra_args_env:
+            args.extend(os.environ.get(self.extra_args_env, '').split())
         environment = {key: value for key, value in os.environ.items()
                        if key not in {'PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV'}}
         environment.update(self.layout.temporary_env())
