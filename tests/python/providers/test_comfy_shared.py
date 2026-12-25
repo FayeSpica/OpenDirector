@@ -17,6 +17,7 @@ from opendirector.application.providers.local_engines import H3ImageEngine, Loca
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.local_h3 import catalog, h3_image
 from opendirector.local_h3.client import ComfyUIClient
+from opendirector.local_h3.errors import LocalH3Error
 from opendirector.domain.projects import ProjectError
 from opendirector.local_h3.supervisor import Supervisor
 from opendirector.local_h3.installer import Installer, MSVC_LIBRARIES
@@ -190,3 +191,17 @@ def test_relocate_preserves_comfy_runtime_choice(tmp_path, monkeypatch, private)
         assert manager.layout.python.is_relative_to(target)
     else:
         assert manager.layout.python == original == MossManager().layout.python
+
+
+@pytest.mark.parametrize(('supported', 'code'), [(False, 'local_h3_platform'), (True, 'local_h3_not_installed')])
+def test_fresh_shared_start_does_not_create_runtime(tmp_path, monkeypatch, supported, code):
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'data'))
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'video'))
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path / 'models'))
+    monkeypatch.setattr(Installer, 'platform_ok', supported)
+    manager = LocalH3Manager()
+    assert manager.layout.shared and not manager.layout.runtime.exists()
+    with pytest.raises(LocalH3Error) as error:
+        manager.start()
+    assert error.value.code == code
+    assert not manager.layout.runtime.exists()
