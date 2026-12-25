@@ -92,6 +92,7 @@ class LocalH3Manager:
         target.mkdir(parents=True, exist_ok=True)
         save_root(target)
         self.installer = Installer(target)
+        self.installer.layout.select_runtime()
         self.supervisor = Supervisor(self.installer)
         return self.status()
 

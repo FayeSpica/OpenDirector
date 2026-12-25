@@ -167,3 +167,26 @@ async def test_comfy_image_edit_persists_graph_result(tmp_path):
     assert job.inputSnapshot.model.localRecipeId == 'comfyui-h3-image'
     assert job.adopted and job.asset.assetId == store.snapshot(pid).assets[-1].id
     assert requests == ['/upload/image', '/prompt', '/history/edit', '/view', '/prompt', '/history/edit', '/view']
+
+
+@pytest.mark.parametrize('private', [False, True])
+def test_relocate_preserves_comfy_runtime_choice(tmp_path, monkeypatch, private):
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
+    monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'app'))
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'old'))
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
+    if private:
+        Installer(tmp_path / 'old').layout.portable.mkdir(parents=True)
+    manager = LocalH3Manager()
+    manager.layout.ensure()
+    original = manager.layout.python
+    original.parent.mkdir(parents=True, exist_ok=True)
+    original.touch()
+    target = tmp_path / 'new'
+    manager.relocate(str(target))
+    assert manager.layout.python.is_file()
+    if private:
+        assert manager.layout.shared is None
+        assert manager.layout.python.is_relative_to(target)
+    else:
+        assert manager.layout.python == original == MossManager().layout.python
