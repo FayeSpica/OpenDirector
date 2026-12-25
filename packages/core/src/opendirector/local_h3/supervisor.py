@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+from filelock import FileLock
 
 from opendirector import local_hardware
 from opendirector.local_model_paths import huggingface_paths
@@ -288,6 +289,12 @@ class Supervisor:
 
     def start(self, *, timeout: float = 240.0, cuda_uuid: str | None = None,
               vram_args: tuple[str, ...] | None = None) -> Running:
+        if self.layout.shared:
+            with FileLock(str(self.layout.runtime / 'prepare.lock')):
+                return self._start(timeout, cuda_uuid, vram_args)
+        return self._start(timeout, cuda_uuid, vram_args)
+
+    def _start(self, timeout: float, cuda_uuid: str | None, vram_args: tuple[str, ...] | None) -> Running:
         if not self.installer.platform_ok:
             raise LocalH3Error('local_h3_platform')
         if not self.installer.status().installed:
@@ -409,8 +416,12 @@ class Supervisor:
 
     def runtime_pids(self) -> list[int] | None:
         """Process ids whose command line points at this root's ComfyUI entry."""
+        return self.pids_in(self.layout.root)
+
+    @staticmethod
+    def pids_in(root: Path) -> list[int] | None:
         if os.name != 'nt':
-            output = _command_output(['pgrep', '-f', f'{self.layout.root}.*main.py'], timeout=10)
+            output = _command_output(['pgrep', '-f', f'{root}.*main.py'], timeout=10)
             return [int(value) for value in output.split() if value.isdigit()]
         script = ("$ErrorActionPreference = 'Stop'; $root = $env:OPENDIRECTOR_H3_ROOT; $ids = @("
                   "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
@@ -419,7 +430,7 @@ class Supervisor:
                   "$_.CommandLine -like '*main.py*' } | "
                   "Select-Object -ExpandProperty ProcessId); ConvertTo-Json -InputObject $ids -Compress")
         output = _command_output(['powershell', '-NoProfile', '-Command', script], timeout=20,
-                                 env={**os.environ, 'OPENDIRECTOR_H3_ROOT': str(self.layout.root)})
+                                 env={**os.environ, 'OPENDIRECTOR_H3_ROOT': str(root)})
         try:
             pids = json.loads(output)
         except json.JSONDecodeError:

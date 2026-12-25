@@ -17,7 +17,8 @@ from opendirector.application.providers.local_engines import H3ImageEngine, Loca
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.local_h3 import catalog, h3_image
 from opendirector.local_h3.client import ComfyUIClient
-from opendirector.local_h3.errors import LocalH3Error
+from opendirector.domain.projects import ProjectError
+from opendirector.local_h3.supervisor import Supervisor
 from opendirector.local_h3.installer import Installer, MSVC_LIBRARIES
 from opendirector.local_h3.manager import LocalH3Manager
 from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager
@@ -36,14 +37,14 @@ def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypa
 
     def source(self):
         calls.append('checkout')
-        self.layout.source.mkdir(parents=True)
+        self.layout.source.mkdir(parents=True, exist_ok=True)
         (self.layout.source / 'main.py').touch()
         (self.layout.source / 'comfyui_version.py').write_text(f'__version__ = "{catalog.COMFYUI_VERSION}"')
         return catalog.COMFYUI_VERSION
 
     def env(self):
         calls.append('env')
-        self.layout.python.parent.mkdir(parents=True)
+        self.layout.python.parent.mkdir(parents=True, exist_ok=True)
         self.layout.python.touch()
         for name in MSVC_LIBRARIES:
             self.layout.python.with_name(name).touch()
@@ -73,10 +74,20 @@ def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypa
     assert managers[1].installer.runtime_ready()
     assert managers[2].installer._enabled_capabilities() == {'i2i'}
     managers[1].layout.python.with_name(MSVC_LIBRARIES[0]).unlink()
-    with pytest.raises(LocalH3Error) as damaged:
-        managers[2].installer.install(accept_license=True, capabilities=['t2i'])
-    assert damaged.value.code == 'local_h3_python'
-    assert calls == ['checkout', 'env']
+    peer_weight = managers[1].layout.models / 'retained.safetensors'
+    peer_weight.parent.mkdir(parents=True, exist_ok=True)
+    peer_weight.write_bytes(b'preserved')
+    for active in ([41], None):
+        monkeypatch.setattr(Supervisor, 'pids_in', staticmethod(lambda path: active))
+        with pytest.raises(ProjectError) as damaged:
+            managers[2].installer.install(accept_license=True, capabilities=['t2i'])
+        assert damaged.value.code == 'local_runtime_in_use'
+        assert calls == ['checkout', 'env']
+    monkeypatch.setattr(Supervisor, 'pids_in', staticmethod(lambda path: []))
+    managers[2].installer.install(accept_license=True, capabilities=['t2i'])
+    assert MossManager().installer.install(accept_license=True, capabilities=['t2i']).env_ready
+    assert calls == ['checkout', 'env'] * 2
+    assert peer_weight.read_bytes() == b'preserved'
     original_python = managers[1].layout.python
     monkeypatch.setattr(catalog, 'COMFYUI_VERSION', '99.0.0')
     assert H3ImageManager().layout.runtime != managers[2].layout.runtime

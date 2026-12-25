@@ -20,6 +20,7 @@ import httpx
 from filelock import FileLock
 
 from opendirector import local_hardware
+from opendirector.domain.providers.local_models import local_error
 from opendirector.local_download_sources import ORIGINS, SourceRoute, config_root, hub_offline
 from opendirector.local_h3 import catalog, modelscope
 from opendirector.local_h3.errors import LocalH3Error
@@ -537,8 +538,10 @@ class Installer:
         runtime.mkdir(parents=True, exist_ok=True)
         with FileLock(str(runtime / 'prepare.lock')):
             if not self.runtime_ready():
-                if self.layout.shared and (self.layout.portable / 'ready').exists():
-                    raise LocalH3Error('local_h3_python', detail=str(self.layout.portable))
+                if self.layout.shared and self.layout.portable.exists():
+                    from opendirector.local_h3.supervisor import Supervisor
+                    if Supervisor.pids_in(self.layout.portable) != []:
+                        raise local_error('local_runtime_in_use')
                 version = self.ensure_source()
                 if version != catalog.COMFYUI_VERSION:
                     raise LocalH3Error('local_h3_source', detail=f'ComfyUI {version} != {catalog.COMFYUI_VERSION}')
