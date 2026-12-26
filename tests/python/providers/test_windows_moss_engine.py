@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import httpx
@@ -264,7 +265,7 @@ def test_portable_transfer_reports_current_file_and_resets_on_retry(tmp_path, mo
     installer = engine.manager.installer
     attempts = []
 
-    def transfer(client, url, target, *, size, sha256, progress):
+    def transfer(client, url, target, *, size, sha256, progress, cancel=None):
         progress(0, size)
         progress(100, size)
         current = asyncio.run(engine.deployment(moss.RECIPE_ID))['progress']
@@ -430,6 +431,174 @@ def test_moss_install_failure_keeps_child_output(tmp_path, monkeypatch):
     assert logs['options'][0]['error'] == 'local_model_runtime'
     assert logs['parts'][0]['rows'] == [
         ['error', 'ERROR: missing wheel'], ['error', 'ERROR [local_h3_python]']]
+
+
+def test_cancel_comfy_download_resumes_only_completed_ranges(tmp_path):
+    from opendirector.local_comfyui import modelscope
+
+    chunk = 512 * 1024
+    data = b'a' * chunk + b'b' * chunk + b'c'
+    digest = hashlib.sha256(data).hexdigest()
+    target = tmp_path / 'model.bin'
+    cancel = threading.Event()
+    requested = []
+
+    class Interrupted(httpx.SyncByteStream):
+        def __iter__(self):
+            yield data[chunk:chunk + chunk // 2]
+            cancel.set()
+            yield data[chunk + chunk // 2:2 * chunk]
+
+    def serve(request):
+        requested.append(request.headers['Range'])
+        start, end = map(int, requested[-1].removeprefix('bytes=').split('-'))
+        if start == chunk and not cancel.is_set():
+            return httpx.Response(206, stream=Interrupted())
+        return httpx.Response(206, content=data[start:end + 1])
+
+    options = dict(size=len(data), sha256=digest, chunk_bytes=chunk, workers=1)
+    with httpx.Client(transport=httpx.MockTransport(serve)) as client:
+        url = 'https://huggingface.co/model.bin'
+        with pytest.raises(ComfyUIError) as failed:
+            modelscope.download(client, url, target, **options, cancel=cancel)
+        assert failed.value.code == 'local_h3_download'
+        assert not target.exists()
+        assert requested == [f'bytes=0-{chunk - 1}', f'bytes={chunk}-{2 * chunk - 1}']
+        requested.clear()
+        assert modelscope.download(client, url, target, **options) == 'downloaded'
+    assert requested == [f'bytes={chunk}-{2 * chunk - 1}', f'bytes={2 * chunk}-{2 * chunk}']
+    assert target.read_bytes() == data
+    assert not list(tmp_path.glob('*.part*'))
+
+
+def test_cancel_comfy_weight_request_stops_retry_and_fallback(tmp_path, monkeypatch):
+    item = catalog.Artifact('weights.bin', 4, hashlib.sha256(b'data').hexdigest())
+    monkeypatch.setattr(moss, 'LORA', item)
+    requests = []
+
+    async def probe(client, url, size, timeout):
+        return 1
+
+    def serve(request):
+        requests.append(request.url.host)
+        if request.headers['Range'] == 'bytes=0-0':
+            return httpx.Response(206, headers={'content-range': 'bytes 0-0/4'}, content=b'd')
+        installer.cancel.set()
+        raise httpx.ReadTimeout('interrupted', request=request)
+
+    monkeypatch.setattr(local_download_sources, 'artifact_probe', probe)
+    with httpx.Client(transport=httpx.MockTransport(serve)) as client:
+        installer = MossInstaller(tmp_path, client=client)
+        with pytest.raises(ComfyUIError) as failed:
+            installer.ensure_models(capabilities=['accelerated'])
+    assert failed.value.code == 'local_h3_download'
+    assert requests == ['modelscope.cn', 'modelscope.cn']
+    assert not (tmp_path / 'source-health.json').exists()
+    assert not (installer.layout.models / item.path).exists()
+
+
+@pytest.mark.parametrize('stall', ['probe', 'body'])
+def test_shutdown_interrupts_stalled_comfy_download(tmp_path, monkeypatch, stall):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from opendirector.local_comfyui import modelscope
+
+    manager = MossManager(tmp_path)
+    monkeypatch.setattr(manager.supervisor, 'running', lambda: None)
+    waiting, release = threading.Event(), threading.Event()
+
+    def progress(done, total):
+        if done == 1:
+            waiting.set()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            probe = self.headers['Range'] == 'bytes=0-0'
+            if not probe or stall == 'body':
+                self.send_response(206)
+                self.send_header('Content-Range', 'bytes 0-0/4' if probe else 'bytes 0-3/4')
+                self.send_header('Content-Length', '1' if probe else '4')
+                self.end_headers()
+                self.wfile.write(b'd')
+                if probe:
+                    return
+            else:
+                waiting.set()
+            release.wait(10)
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, ThreadPoolExecutor() as pool:
+        serving = pool.submit(server.serve_forever)
+        client, _ = manager.installer._client_or_new()
+        try:
+            with client:
+                transfer = pool.submit(modelscope.download, client, f'http://127.0.0.1:{server.server_port}/model',
+                                       tmp_path / 'model', size=4, sha256=hashlib.sha256(b'data').hexdigest(),
+                                       cancel=manager.installer.cancel, progress=progress)
+                assert waiting.wait(5)
+                manager.shutdown()
+                with pytest.raises(ComfyUIError) as interrupted:
+                    transfer.result(timeout=3)
+                assert interrupted.value.code == 'local_h3_download'
+        finally:
+            release.set()
+            server.shutdown()
+            serving.result(timeout=3)
+    assert not (tmp_path / 'model').exists()
+
+
+def test_cancel_comfy_environment_reaps_silent_child(tmp_path, monkeypatch):
+    import subprocess
+
+    installer = MossInstaller(tmp_path)
+    installer.layout.portable.mkdir(parents=True)
+    started = threading.Event()
+    installer.on_output = lambda line: started.set()
+    popen = subprocess.Popen
+    children = []
+
+    def launch(args, **kwargs):
+        child = popen([sys.executable, '-c', 'import time; print("ready"); time.sleep(30)'], **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(subprocess, 'Popen', launch)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        job = pool.submit(installer.ensure_env)
+        try:
+            assert started.wait(5)
+            installer.cancel.set()
+            with pytest.raises(ComfyUIError) as failed:
+                job.result(timeout=3)
+            assert failed.value.code == 'local_h3_python'
+            assert children[0].poll() is not None
+            assert not (installer.layout.portable / 'ready').exists()
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=3)
+
+
+def test_cancel_comfy_install_while_another_recipe_holds_the_lock(tmp_path, monkeypatch):
+    from filelock import FileLock
+    from opendirector.local_comfyui.installer import runtime_lock_path
+
+    installer = MossInstaller(tmp_path)
+    waiting = threading.Event()
+    acquire = FileLock.acquire
+
+    def wait_for_lock(lock, *args, **kwargs):
+        waiting.set()
+        return acquire(lock, *args, **kwargs)
+
+    monkeypatch.setattr(installer, 'ensure_source', lambda: pytest.fail('started installation after cancellation'))
+    with ThreadPoolExecutor(max_workers=1) as pool, FileLock(str(runtime_lock_path(installer.layout))):
+        monkeypatch.setattr(FileLock, 'acquire', wait_for_lock)
+        job = pool.submit(installer.ensure_runtime, lock_timeout=-1)
+        assert waiting.wait(5)
+        installer.cancel.set()
+        with pytest.raises(ComfyUIError):
+            job.result(timeout=3)
+    assert not installer.layout.portable.exists()
 
 
 def test_moss_corrupt_cached_weight_requires_replacement_space(tmp_path, monkeypatch):

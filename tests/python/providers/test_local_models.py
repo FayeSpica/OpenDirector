@@ -1729,3 +1729,66 @@ def test_cuda_preflight_explains_the_manager_device_decision(tmp_path, monkeypat
         assert status['recipes'][0]['requirement'] == 'Linux x86_64 · NVIDIA CUDA · 24 GiB'
         assert status['runtime']['versions']['vllm'] == backend.spec['versions']['vllm']
         assert not service.tasks and not service.records and not backend.runtime.exists()
+
+
+@pytest.mark.parametrize('framework', [False, True])
+def test_host_exit_waits_for_comfy_install_and_prevents_late_registration(tmp_path, monkeypatch, framework):
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path / 'models'))
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'h3'))
+    entered, closing, released = threading.Event(), threading.Event(), threading.Event()
+
+    def pause():
+        with (tmp_path / 'inflight.part').open('wb') as output:
+            entered.set()
+            assert closing.wait(5)
+            output.write(b'final block')
+        released.set()
+
+    def connection(*args, **kwargs):
+        pause()
+        return {'kind': 'video', 'url': 'http://127.0.0.1:18188', 'modelId': h3_lite.MODEL_ID,
+                'localCapabilities': ['t2v']}
+
+    with application(tmp_path) as (client, service, _):
+        service.device.update(platform='Windows', arch='AMD64')
+        engine, _ = client.app.state.local_engines.resolve('comfyui-h3-lite')
+        monkeypatch.setattr(engine.manager.supervisor, 'stop_all', lambda: closing.set() or 0)
+        if framework:
+            monkeypatch.setattr(engine.manager.installer, 'ensure_runtime', lambda **kwargs: pause())
+            engine.install_framework(engine.framework_id)
+        else:
+            monkeypatch.setattr(engine, 'install_runtime', lambda *_: None)
+            monkeypatch.setattr(engine.manager, 'connection', connection)
+            engine.begin_install(True, ['t2v'])
+        assert entered.wait(5)
+    assert not (engine.installing or engine.runtime_installing)
+    assert released.is_set()
+    assert not engine.connections()
+    (tmp_path / 'inflight.part').unlink()
+
+
+def test_comfy_shutdown_reports_a_blocked_worker_and_rejects_new_installs(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'h3'))
+    entered, release = threading.Event(), threading.Event()
+
+    def block(**kwargs):
+        entered.set()
+        assert release.wait(5)
+
+    with application(tmp_path) as (client, service, _):
+        service.device.update(platform='Windows', arch='AMD64')
+        engine, _ = client.app.state.local_engines.resolve('comfyui-h3-lite')
+        monkeypatch.setattr(engine.manager.installer, 'ensure_runtime', block)
+        engine.install_framework(engine.framework_id)
+        try:
+            assert entered.wait(5)
+            with pytest.raises(ComfyUIError) as busy:
+                engine.shutdown(timeout=0)
+            assert busy.value.code == 'local_model_busy'
+        finally:
+            release.set()
+        engine.shutdown()
+        assert not engine.runtime_installing
+        with pytest.raises(ComfyUIError):
+            engine.install_framework(engine.framework_id)
+        assert not engine.runtime_installing

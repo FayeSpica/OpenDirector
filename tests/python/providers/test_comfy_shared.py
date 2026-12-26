@@ -2,11 +2,13 @@ import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from threading import Event
 from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
 import pytest
+from filelock import FileLock
 from PIL import Image
 
 from generation_helpers import command, new_project, settled
@@ -288,3 +290,126 @@ def test_fresh_shared_start_does_not_create_runtime(tmp_path, monkeypatch, suppo
         manager.start()
     assert error.value.code == code
     assert not manager.layout.runtime.exists()
+
+
+@pytest.fixture
+def managed_comfy(tmp_path, monkeypatch):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
+    manager = MossManager(tmp_path)
+    manager.layout.ensure()
+    monkeypatch.setattr(ComfyUIInstaller, 'platform_ok', True)
+    monkeypatch.setattr(manager.installer, 'status', lambda: SimpleNamespace(installed=True))
+    monkeypatch.setattr(manager.supervisor, 'runtime_pids', lambda: [])
+    return manager
+
+
+@pytest.mark.parametrize('action', ['stop', 'shutdown'])
+@pytest.mark.parametrize('phase', ['preparing', 'starting', 'ready', 'reuse', 'adoption'])
+def test_stop_interrupts_comfy_launch_without_publishing_a_dead_pid(managed_comfy, monkeypatch, action, phase):
+    manager = managed_comfy
+    runtime = manager.supervisor
+    paused, resume = Event(), Event()
+    spawned, killed = [], []
+    listener = supervisor.Running(4222, runtime.port, 0)
+
+    def launch(*args, **kwargs):
+        pid = 4242 + len(spawned)
+        spawned.append(pid)
+        return SimpleNamespace(pid=pid, poll=lambda: 1 if pid in killed else None, wait=lambda timeout: 1)
+
+    def pause():
+        paused.set()
+        assert resume.wait(5)
+
+    def prepare():
+        if phase == 'preparing':
+            pause()
+        return []
+
+    def probe(port):
+        ready = phase != 'starting' or resume.is_set()
+        if phase != 'preparing':
+            pause()
+        return ready
+
+    monkeypatch.setattr(runtime, 'running', lambda: listener if phase == 'reuse' and not paused.is_set() else None)
+    monkeypatch.setattr(runtime, '_watch_exit', lambda process: None)
+    monkeypatch.setattr(runtime, 'healthy', probe)
+    monkeypatch.setattr(runtime, '_ours', lambda port: True)
+    monkeypatch.setattr(supervisor, '_port_available', lambda port: phase != 'adoption' or resume.is_set())
+    monkeypatch.setattr(supervisor, '_pid_on_port', lambda port: listener.pid)
+    monkeypatch.setattr(supervisor, 'low_memory_args', prepare)
+    monkeypatch.setattr(supervisor, '_guard_child', lambda process: None)
+    monkeypatch.setattr(supervisor, '_terminate', killed.append)
+    monkeypatch.setattr(supervisor.subprocess, 'Popen', launch)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        start = pool.submit(runtime.start, timeout=10)
+        try:
+            assert paused.wait(5)
+            assert pool.submit(getattr(manager, action)).result(timeout=3) == int(phase in {'starting', 'ready'})
+        finally:
+            resume.set()
+        with pytest.raises(ComfyUIError) as stopped:
+            start.result(timeout=3)
+    assert stopped.value.code == 'local_h3_start'
+    assert killed == spawned == ([4242] if phase in {'starting', 'ready'} else [])
+    assert not manager.layout.runtime_state.exists()
+    if action == 'stop':
+        restarted = runtime.start()
+        assert restarted.pid == spawned[-1] == json.loads(manager.layout.runtime_state.read_text())['pid']
+        assert manager.shutdown() == 1
+    assert manager.shutdown() == 0
+    with pytest.raises(ComfyUIError):
+        runtime.start()
+    assert killed == spawned
+    assert not manager.layout.runtime_state.exists()
+
+
+@pytest.mark.parametrize('action', ['stop', 'shutdown'])
+@pytest.mark.parametrize('known', [False, True])
+def test_status_cannot_restore_a_stopped_listener(managed_comfy, monkeypatch, action, known):
+    runtime = managed_comfy.supervisor
+    paused, resume = Event(), Event()
+    if known:
+        runtime.layout.runtime_state.write_text(json.dumps({'pid': 4242, 'port': runtime.port}))
+
+    def owner(port):
+        if not paused.is_set():
+            paused.set()
+            assert resume.wait(5)
+        return 4242
+
+    killed = []
+    monkeypatch.setattr(runtime, 'healthy', lambda port, timeout=2: not killed)
+    monkeypatch.setattr(runtime, '_ours', lambda port: True)
+    monkeypatch.setattr(supervisor, '_pid_on_port', owner)
+    monkeypatch.setattr(supervisor, '_terminate', killed.append)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        status = pool.submit(runtime.running)
+        try:
+            assert paused.wait(5)
+            pool.submit(getattr(managed_comfy, action)).result(timeout=3)
+        finally:
+            resume.set()
+        assert status.result(timeout=3) is None
+    assert killed == [4242]
+    assert not managed_comfy.layout.runtime_state.exists()
+
+
+def test_shutdown_interrupts_start_waiting_for_runtime_lock(managed_comfy, monkeypatch):
+    waiting = Event()
+
+    def status():
+        waiting.set()
+        return SimpleNamespace(installed=True)
+
+    monkeypatch.setattr(managed_comfy.installer, 'status', status)
+    monkeypatch.setattr(managed_comfy.supervisor, 'running', lambda: None)
+    with ThreadPoolExecutor() as pool:
+        with FileLock(str(runtime_lock_path(managed_comfy.layout))):
+            start = pool.submit(managed_comfy.supervisor.start, timeout=10)
+            assert waiting.wait(5)
+            managed_comfy.shutdown()
+            with pytest.raises(ComfyUIError) as stopped:
+                start.result(timeout=3)
+        assert stopped.value.code == 'local_h3_start'
