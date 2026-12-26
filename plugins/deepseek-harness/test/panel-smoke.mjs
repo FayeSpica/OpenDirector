@@ -14,13 +14,18 @@ const harness = buildSync({
  import React from 'react'
  import {createRoot} from 'react-dom/client'
  window.__ModuleLoader__={load(module){
-  let Panel,strings
+  const slots = {}
+  let strings
   module.factory(()=>React).apply({
    effect:fn=>fn(),
    locale:{register:(_,s)=>strings=s,bind:()=>key=>strings[window.language][key]},
-   slots:{inject:(_,fn)=>fn(),register:({name},component)=>{if(name==='main')Panel=component}},
+   slots:{inject:(_,fn)=>fn(),register:({name},component)=>{slots[name]=component}},
   })
-  createRoot(document.body).render(React.createElement(Panel))
+  const h = React.createElement
+  createRoot(document.body).render(h(React.Fragment, null,
+    h('aside', {hidden:true}, ...[16,18].map(size => h(slots['sidebar.panellist'], {size, key:size}))),
+    h(slots.main)
+  ))
  }}
  `,
   },
@@ -66,6 +71,22 @@ try {
       desktopState: 'desktopStopped',
       desktopControl: { ...desktop, state: 'stopped' },
     })
+    const sidebar = page.locator('aside')
+    const icons = sidebar.locator('svg')
+    const sizes = await icons.evaluateAll((nodes) => nodes.map((s) => [s.width.baseVal.value, s.height.baseVal.value]))
+    assert.deepEqual(sizes, [
+      [16, 16],
+      [18, 18],
+    ])
+    for (const color of ['rgb(249, 250, 251)', 'rgb(15, 17, 21)']) {
+      await sidebar.evaluate((el, color) => (el.style.color = color), color)
+      for (const icon of await icons.all()) {
+        const shapes = await icon.locator('path, rect').evaluateAll((nodes) =>
+          nodes.map((node) => [getComputedStyle(node).stroke, getComputedStyle(node).fill]),
+        )
+        assert(shapes.length && shapes.every(([stroke, fill]) => stroke === color && fill === 'none'))
+      }
+    }
     const plugin = page.locator('.odc header .odc-plugin')
     await plugin.waitFor()
     assert.equal(await plugin.innerText(), 'dsh-opendirector v0.2.5')
