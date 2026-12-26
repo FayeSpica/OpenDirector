@@ -686,6 +686,7 @@ class ComfyImageEngine(ComfyEngine):
     kind = 'image'
     manager: ComfyImageManager
     install_accelerated = True
+    starting = False
 
     def cached_weight(self) -> CachedWeight | None:
         if not self.recipes() or not self.manager.layout.models.is_dir():
@@ -724,6 +725,9 @@ class ComfyImageEngine(ComfyEngine):
                 record['state'] = 'ready'
             record['accelerated'] = self.install_accelerated if self.installing else self.manager.accelerated
             record['configId'] = next((item['id'] for item in self.connections()), None)
+            if self.starting:
+                record.update(state='starting', progress={'phase': 'launching_process'})
+                return record
             if self.failure:
                 record.update(state='failed', errorCode=self.failure)
             if progress := record.get('progress'):
@@ -778,6 +782,7 @@ class ComfyImageEngine(ComfyEngine):
             raise local_error('local_model_recipe', 404)
         if command.action == 'stop':
             await self.perform(command)
+            self.failure = None
             return
         async with self.lock:
             self.check_idle()
@@ -801,14 +806,23 @@ class ComfyImageEngine(ComfyEngine):
                                                name=f'{recipe.id}-install', daemon=True)
                 self.worker.start()
                 return
-            if command.action == 'restart':
-                await asyncio.to_thread(self.manager.stop)
-            self.logs.mark('start', begin=True)
+            self.failure = None
+            self.starting = True
             try:
+                self.logs.mark('start', begin=True)
+                if command.action == 'restart':
+                    await asyncio.to_thread(self.manager.stop)
                 await asyncio.to_thread(self.start_and_connect, command.accelerated)
-            except Exception:
-                self.logs.mark('failed', error='local_model_start')
+            except Exception as error:
+                code = error.code if isinstance(error, (ProjectError, LocalH3Error)) else 'local_model_start'
+                if code != 'local_model_busy':
+                    self.failure = code
+                self.logs.mark('failed', error=code)
+                if isinstance(error, LocalH3Error):
+                    raise ProjectError(str(error), error.status, code=code) from None
                 raise
+            finally:
+                self.starting = False
 
 
 class MossEngine(ComfyImageEngine):

@@ -15,7 +15,7 @@ from opendirector.local_h3.client import ComfyUIClient
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer, _read_json, managed_runtime_root
 from opendirector.local_h3.manager import LocalH3Manager
-from opendirector.local_h3.supervisor import Running, Supervisor
+from opendirector.local_h3.supervisor import DEFAULT_START_TIMEOUT, Running, Supervisor
 
 
 class ComfyImageInstaller(Installer):
@@ -156,6 +156,7 @@ class QwenImageInstaller(FixedImageInstaller):
 
 class ComfyImageManager(LocalH3Manager):
     installer: ComfyImageInstaller
+    start_timeout = DEFAULT_START_TIMEOUT
 
     def __init__(self, root: Path | None = None):
         installer = self.installer_type(root or managed_runtime_root(self.folder))
@@ -204,20 +205,20 @@ class ComfyImageManager(LocalH3Manager):
     def start(self, accelerated: bool | None = None) -> Running:
         mode = self.accelerated if accelerated is None else accelerated
         gpu = self.installer.check_device()
-        vram_args = self.launch_args(gpu)
+        launch = dict(cuda_uuid=gpu.uuid, vram_args=self.launch_args(gpu), timeout=self.start_timeout)
         if not self.installer.status().installed:
             raise local_error('local_model_runtime')
         if self.supervisor.running():
             if mode != self.accelerated:
                 raise local_error('local_model_busy')
-            return self.supervisor.start(cuda_uuid=gpu.uuid, vram_args=vram_args)
+            return self.supervisor.start(**launch)
         self.check_cuda()
         if mode:
             try:
                 self.installer.ensure_models(capabilities=['accelerated'])
             except (LocalH3Error, OSError, httpx.HTTPError) as error:
                 raise local_error('local_model_download') from error
-        running = self.supervisor.start(cuda_uuid=gpu.uuid, vram_args=vram_args)
+        running = self.supervisor.start(**launch)
         try:
             state = _read_json(self.layout.state)
             state['accelerated'] = mode
@@ -282,3 +283,4 @@ class QwenImageManager(FixedImageManager):
     installer_type = QwenImageInstaller
     folder = 'local-qwen-image-21-turbo'
     port = 18488
+    start_timeout = 480.0

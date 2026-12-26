@@ -458,4 +458,6 @@ On Windows x64 with an NVIDIA CUDA GPU, go to **Settings → Model connections �
 
 Check the space needed on each drive, accept the license if you agree, then click **Download and start**. The [Comfy-Org weights](https://huggingface.co/Comfy-Org/Qwen-Image-2.1) total about 16.1 GiB. Setup reuses a compatible ComfyUI environment or downloads and extracts the portable runtime. The first request loads the weights.
 
+We tested on Windows 11 with an RTX 3090 (24 GiB VRAM), 32 GiB of system RAM and NVIDIA driver 581.80. Minimum memory requirements are unknown. If memory runs out, close other GPU apps and retry at 1024 × 1024 with one reference image for edits.
+
 Choose the local model in an image node or the assistant. Use a prompt alone to generate an image. For edits, add the image to change first. You can use up to ten images in total. Refer to them in order, for example, `Keep the shape of the cup in <image1> and give it the blue glaze from <image2>.`

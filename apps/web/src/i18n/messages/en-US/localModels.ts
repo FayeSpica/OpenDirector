@@ -7,7 +7,7 @@ export const localModels = {
   "localModels.profile.int8": "INT8",
   "localModels.profile.lowVram": "INT8 · Low VRAM (experimental)",
   "localModels.h3ImageWindows": "Generate or edit images on Windows with NVIDIA CUDA. Setup reuses a compatible ComfyUI environment and downloads W4A8 model weights and an INT8 text encoder from Hugging Face. The first reference is the image to edit.",
-  "localModels.qwenImageWindows": "Generate or edit images on Windows with NVIDIA CUDA. Setup reuses a compatible ComfyUI environment. For edits, put the image to change first and add up to nine more references.",
+  "localModels.qwenImageWindows": "Tested on Windows 11 with an RTX 3090 (24 GiB VRAM), 32 GiB RAM and NVIDIA driver 581.80. Setup reuses a compatible ComfyUI environment. For edits, put the image to change first and add up to nine more references. If memory runs out, close other GPU apps and try one reference image at 1024 × 1024.",
   "localModels.qwenLicense": "Qwen Research License",
   "localModels.acceptQwenLicense": "I accept the license for non-commercial research and evaluation only.",
   "localModels.mossWindows": "Text to image on Windows x64 with NVIDIA CUDA. Setup downloads the weights from Hugging Face. Enabling Turbo LoRA downloads the adapter on first use.",

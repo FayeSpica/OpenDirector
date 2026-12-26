@@ -191,7 +191,9 @@ async function checkQwenImageSetup(page, dialog, locale, zh) {
   const repository = "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo";
   assert.equal(await dialog.locator(".cw-local-facts").getByRole("link").getAttribute("href"), repository);
   await dialog.locator(".cw-local-facts").getByText("16.1 GiB").waitFor();
-  await dialog.getByText(zh ? /待修改的图片放在第一位/ : /image to change first/).waitFor();
+  const guidance = await dialog.getByText(zh ? /待修改的图片放在第一位/ : /image to change first/).innerText();
+  assert.match(guidance, /Windows 11.*RTX 3090.*24 GiB.*32 GiB.*581\.80/);
+  assert.match(guidance, zh ? /1 张参考图.*1024 × 1024/ : /one reference image.*1024 × 1024/);
   assert.equal(await dialog.getByRole("switch").count(), 0);
   const license = dialog.getByRole("link", { name: zh ? "Qwen 研究许可协议" : "Qwen Research License" });
   assert.equal(await license.getAttribute("href"), repository + "/blob/main/LICENSE");

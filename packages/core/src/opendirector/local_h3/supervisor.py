@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 from opendirector import local_hardware
 from opendirector.local_model_paths import huggingface_paths
@@ -23,6 +23,7 @@ from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer, Layout, runtime_lock_path
 
 logger = logging.getLogger(__name__)
+DEFAULT_START_TIMEOUT = 240.0
 
 _AUTH_NODE = '''"""Loopback token gate for the managed OpenDirector runtime."""
 import os
@@ -287,7 +288,7 @@ class Supervisor:
         except (httpx.HTTPError, ValueError):
             return False
 
-    def start(self, *, timeout: float = 480.0, cuda_uuid: str | None = None,
+    def start(self, *, timeout: float = DEFAULT_START_TIMEOUT, cuda_uuid: str | None = None,
               vram_args: tuple[str, ...] | None = None) -> Running:
         if not self.installer.platform_ok:
             raise LocalH3Error('local_h3_platform')
@@ -296,8 +297,11 @@ class Supervisor:
         if not self.layout.shared and not self.installer.status().installed:
             raise LocalH3Error('local_h3_not_installed')
         self.layout.runtime.parent.mkdir(parents=True, exist_ok=True)
-        with FileLock(str(runtime_lock_path(self.layout))):
-            return self._start(timeout, cuda_uuid, vram_args)
+        try:
+            with FileLock(str(runtime_lock_path(self.layout)), timeout=timeout):
+                return self._start(timeout, cuda_uuid, vram_args)
+        except Timeout:
+            raise LocalH3Error('local_model_busy') from None
 
     def _start(self, timeout: float, cuda_uuid: str | None, vram_args: tuple[str, ...] | None) -> Running:
         if not self.installer.status().installed:
