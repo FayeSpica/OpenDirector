@@ -555,7 +555,6 @@ class ComfyUIInstaller:
             if progress:
                 progress({'step': step, **extra})
 
-        # Keep the model in the installation phase until its weights are ready.
         def runtime_progress(step: str) -> None:
             if step == 'environment':
                 emit(step)

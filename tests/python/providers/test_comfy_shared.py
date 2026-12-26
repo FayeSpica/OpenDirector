@@ -39,7 +39,6 @@ def test_existing_windows_deployments_reopen_without_downloading(tmp_path, monke
     monkeypatch.delenv('OPENDIRECTOR_LOCAL_H3_PORT', raising=False)
     monkeypatch.setattr(ComfyUIInstaller, 'platform_ok', True)
 
-    # Seed the on-disk format independently of the new managers and layout helpers.
     saved_root = tmp_path / 'OpenDirector' / 'local-h3-root.json'
     saved_root.parent.mkdir()
     saved_root.write_text(json.dumps({'root': str(tmp_path / 'moved-video')}), encoding='utf-8')

@@ -368,8 +368,6 @@ class H3LiteManager(ComfyUIManager):
         self.supervisor.require_stopped()
         moving = move and current.exists() and any(current.iterdir())
         if moving:
-            # shutil.move nests the source inside an existing directory. The
-            # folder picker normally returns an already-created empty folder.
             if existed:
                 target.rmdir()
             else:

@@ -347,7 +347,6 @@ async function checkH3DeployBlockers(page, locale, zh, evidence) {
   const removal = page.waitForRequest(actions);
   await remove.click();
   assert.deepEqual((await removal).postDataJSON(), { action: "remove", deploymentId: "comfyui-h3-lite", capabilities });
-  // Clearing the selection hides the action before the updated setup response arrives.
   await installed.first().waitFor({ state: "detached" });
   await waitReason(copy.noCapability);
   await remove.waitFor({ state: "detached" });

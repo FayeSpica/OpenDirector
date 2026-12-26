@@ -426,7 +426,6 @@ class Supervisor:
         if os.name != 'nt':
             output = _command_output(['pgrep', '-f', f'{root}.*main.py'], timeout=10)
             return [int(value) for value in output.split() if value.isdigit()]
-        # A sibling deployment can have the same prefix, e.g. local and local-moss-sft.
         prefix = ntpath.join(str(root), '')
         script = ("$ErrorActionPreference = 'Stop'; $root = $env:OPENDIRECTOR_COMFYUI_ROOT; $ids = @("
                   "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
