@@ -18,6 +18,7 @@ from opendirector import local_hardware
 from opendirector.local_comfyui import catalog
 from opendirector.local_comfyui.models import moss
 from opendirector.local_comfyui.image_runtime import MossManager
+from opendirector.workspace_directories import ensure_private
 from opendirector_api.main import create_app
 
 
@@ -84,12 +85,18 @@ def exercise(workspace, weights, received):
         layout = installer.layout
         assert layout.root == workspace.resolve() / '.opendirector/local-inference/local-moss-sft'
         assert not layout.source.exists() and not layout.python.exists()
+        inference = ensure_private(layout.root.parent)
+        (inference / 'download-sources.toml').write_text('[sources.comfyui-portable]\nmirrors = []\n', encoding='utf-8')
         server = uvicorn.Server(uvicorn.Config(app, log_level='warning', timeout_graceful_shutdown=15))
         thread = Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
         thread.start()
         try:
+            setup_seconds = 900
+            launch_seconds = engine.manager.start_timeout + 30
+            print(f'MOSS smoke: portable from GitHub, setup {setup_seconds}s, launch {launch_seconds}s', flush=True)
             subprocess.run(['node', Path(__file__).with_name('smoke-moss.mjs'), base,
-                            os.environ['HF_ENDPOINT'] + '/v1'], check=True, timeout=960)
+                            os.environ['HF_ENDPOINT'] + '/v1', str(setup_seconds), str(launch_seconds)],
+                           check=True, timeout=setup_seconds + launch_seconds + 60)
             record = httpx.get(base + url, headers=headers).raise_for_status().json()['deployment']
             supervisor = engine.manager.supervisor
             port = supervisor.running().port
