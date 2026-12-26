@@ -287,7 +287,7 @@ class Supervisor:
         except (httpx.HTTPError, ValueError):
             return False
 
-    def start(self, *, timeout: float = 240.0, cuda_uuid: str | None = None,
+    def start(self, *, timeout: float = 480.0, cuda_uuid: str | None = None,
               vram_args: tuple[str, ...] | None = None) -> Running:
         if not self.installer.platform_ok:
             raise LocalH3Error('local_h3_platform')

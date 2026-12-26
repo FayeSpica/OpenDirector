@@ -681,8 +681,10 @@ def test_local_h3_api_status_and_license(tmp_path, monkeypatch):
         assert rejected.json()['code'] == 'local_h3_license'
 
 
-def test_supervisor_detaches_runtime_from_inherited_stdin(tmp_path, monkeypatch):
+@pytest.mark.parametrize('ready_after', [0, 250])
+def test_supervisor_starts_detached_runtime_and_waits_for_readiness(tmp_path, monkeypatch, ready_after):
     import subprocess
+    from types import SimpleNamespace
     from opendirector.local_h3 import supervisor as module
     from opendirector.local_h3.installer import Installer
 
@@ -715,11 +717,19 @@ def test_supervisor_detaches_runtime_from_inherited_stdin(tmp_path, monkeypatch)
     monkeypatch.setattr(module, '_port_available', lambda port: True)
     monkeypatch.setattr(module, '_guard_child', lambda process: None)
     monkeypatch.setattr(module.subprocess, 'Popen', fake_popen)
-    monkeypatch.setattr(running, 'healthy', lambda port, timeout=2: True)
+    clock = SimpleNamespace(seconds=0)
+
+    def advance(seconds):
+        clock.seconds += seconds
+
+    monkeypatch.setattr(module, 'time', SimpleNamespace(time=lambda: 1, monotonic=lambda: clock.seconds, sleep=advance))
+    monkeypatch.setattr(running, 'healthy', lambda port: clock.seconds >= ready_after)
     monkeypatch.setattr(running, '_ours', lambda port: False)
     monkeypatch.setattr(running, '_watch_exit', lambda process: None)
+    monkeypatch.setattr(running, 'stop', lambda: pytest.fail('stopped during a cold start'))
 
-    started = running.start(timeout=5)
+    started = running.start()
+    assert clock.seconds == ready_after
 
     assert started.pid == 4242 and started.port == 18188
     for key in ('TMPDIR', 'TEMP', 'TMP'):
