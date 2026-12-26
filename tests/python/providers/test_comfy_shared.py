@@ -413,3 +413,37 @@ def test_shutdown_interrupts_start_waiting_for_runtime_lock(managed_comfy, monke
             with pytest.raises(ComfyUIError) as stopped:
                 start.result(timeout=3)
         assert stopped.value.code == 'local_h3_start'
+
+
+def test_shutdown_retries_unresolved_listener_only_until_cleanup_succeeds(managed_comfy, monkeypatch):
+    runtime = managed_comfy.supervisor
+    killed = []
+    monkeypatch.setattr(runtime, 'healthy', lambda port, timeout=2: not killed)
+    monkeypatch.setattr(runtime, '_ours', lambda port: True)
+    monkeypatch.setattr(supervisor, '_terminate', killed.append)
+    monkeypatch.setattr(supervisor, '_pid_on_port', lambda port: 0)
+    with pytest.raises(ComfyUIError) as unresolved:
+        managed_comfy.shutdown()
+    assert unresolved.value.code == 'local_model_busy'
+    monkeypatch.setattr(supervisor, '_pid_on_port', lambda port: 4242)
+    assert managed_comfy.shutdown() == 1
+    assert killed == [4242]
+    monkeypatch.setattr(runtime, 'running', lambda: pytest.fail('checked a replacement runtime'))
+    assert managed_comfy.shutdown() == 0
+    assert not managed_comfy.stop()
+
+
+def test_delayed_status_cannot_replace_a_new_launch_token(managed_comfy, monkeypatch):
+    runtime = managed_comfy.supervisor
+    state = runtime.layout.runtime_state
+    monkeypatch.setattr(runtime, 'healthy', lambda port: True)
+    monkeypatch.setattr(runtime, '_ours', lambda port: True)
+
+    def owner(port):
+        runtime._process = SimpleNamespace(pid=4242, poll=lambda: None)
+        state.write_text(json.dumps({'pid': 4242, 'port': port, 'token': 'new-launch'}))
+        return 4242
+
+    monkeypatch.setattr(supervisor, '_pid_on_port', owner)
+    runtime.running()
+    assert json.loads(state.read_text())['token'] == 'new-launch'

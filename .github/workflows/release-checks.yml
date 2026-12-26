@@ -148,6 +148,13 @@ jobs:
           tests/python/assets/test_creation_assets.py::test_upload_staging_sweep_respects_cross_process_handle_lock
           tests/python/assets/test_creation_assets.py::test_project_trash_probe_preserves_upload_lock_with_open_content_on_windows
           tests/python/assets/test_creation_assets.py::test_upload_staging_sweep_retains_open_content_on_windows
+      - name: Verify ComfyUI shutdown releases Windows files and processes
+        run: >-
+          python -m pytest -q
+          tests/python/providers/test_windows_moss_engine.py::test_shutdown_interrupts_stalled_comfy_download
+          tests/python/providers/test_windows_moss_engine.py::test_cancel_comfy_environment_reaps_silent_child
+          tests/python/providers/test_windows_moss_engine.py::test_cancel_comfy_download_resumes_only_completed_ranges
+          tests/python/providers/test_local_models.py::test_host_exit_waits_for_comfy_install_and_prevents_late_registration
       - name: Verify Windows MOSS live storage selection and restart
         run: >-
           python -m pytest -q

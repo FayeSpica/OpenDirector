@@ -12,9 +12,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import socket
 import threading
 import time
+import weakref
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
@@ -27,6 +30,54 @@ from opendirector.local_comfyui.errors import ComfyUIError
 CHUNK_BYTES = 32 * 1024 ** 2
 WORKERS = 6
 RETRIES = 5
+
+
+class DownloadCancellation(threading.Event):
+    def __init__(self) -> None:
+        super().__init__()
+        self._lock = threading.Lock()
+        self._sockets: weakref.WeakSet[socket.socket] = weakref.WeakSet()
+
+    def track(self, request: httpx.Request) -> None:
+        tcp = handshake = None
+
+        def trace(event: str, info: dict) -> None:
+            nonlocal tcp, handshake
+            if event.endswith('.connect_tcp.complete'):
+                tcp = info['return_value'].get_extra_info('socket')
+                self._watch(tcp)
+            elif event.endswith('.start_tls.started') and tcp is not None:
+                handshake = tcp.dup()
+                self._watch(handshake)
+                tcp = None
+            elif event.endswith(('.start_tls.complete', '.start_tls.failed')):
+                if event.endswith('.complete'):
+                    self._watch(info['return_value'].get_extra_info('socket'))
+                if handshake:
+                    handshake.close()
+                    handshake = None
+
+        request.extensions['trace'] = trace
+
+    def _watch(self, sock: socket.socket | None) -> None:
+        if sock is None:
+            return
+        with self._lock:
+            if self.is_set():
+                self._interrupt(sock)
+            else:
+                self._sockets.add(sock)
+
+    @staticmethod
+    def _interrupt(sock: socket.socket) -> None:
+        with suppress(OSError):
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+    def set(self) -> None:
+        with self._lock:
+            super().set()
+            for sock in list(self._sockets):
+                self._interrupt(sock)
 
 
 @dataclass(frozen=True)
@@ -55,16 +106,24 @@ def resolve_url(repo: str, revision: str, path: str, endpoint: str = ORIGINS['mo
     return f'{endpoint}/models/{repo}/resolve/{revision}/{path}'
 
 
-def sha256_file(path: Path, block: int = 8 * 1024 ** 2) -> str:
+def _check_cancelled(cancel: threading.Event | None, path: Path) -> None:
+    if cancel is not None and cancel.is_set():
+        raise ComfyUIError('local_h3_download', path=path.name)
+
+
+def sha256_file(path: Path, block: int = 8 * 1024 ** 2, *, cancel: threading.Event | None = None) -> str:
     digest = hashlib.sha256()
     with path.open('rb') as handle:
         while chunk := handle.read(block):
+            _check_cancelled(cancel, path)
             digest.update(chunk)
     return digest.hexdigest()
 
 
-def verify(path: Path, size: int, sha256: str) -> bool:
-    return path.is_file() and path.stat().st_size == size and sha256_file(path) == sha256
+def verify(path: Path, size: int, sha256: str, *, cancel: threading.Event | None = None) -> bool:
+    _check_cancelled(cancel, path)
+    return (path.is_file() and path.stat().st_size == size
+            and sha256_file(path, cancel=cancel) == sha256)
 
 
 def _chunks(size: int, chunk_bytes: int) -> list[tuple[int, int, int]]:
@@ -123,19 +182,22 @@ def _range_target(client: httpx.Client, url: str, size: int) -> str:
 
 
 def _fetch_range(client: httpx.Client, url: str, start: int, end: int, part: Path,
-                 received: Callable[[int], None] | None = None) -> int:
+                 received: Callable[[int], None] | None, cancel: threading.Event | None) -> int:
     last_error: Exception | None = None
     expected = end - start + 1
     for attempt in range(RETRIES):
+        _check_cancelled(cancel, part)
         try:
             with client.stream('GET', url, headers={'Range': f'bytes={start}-{end}'}) as response:
                 if response.status_code != 206:
                     raise httpx.HTTPStatusError('range not satisfied',
                                                 request=response.request, response=response)
+                _check_cancelled(cancel, part)
                 written = 0
                 with part.open('r+b') as handle:
                     handle.seek(start)
-                    for block in response.iter_bytes(256 * 1024):
+                    for block in response.iter_bytes(None if cancel is not None else 256 * 1024):
+                        _check_cancelled(cancel, part)
                         handle.write(block)
                         written += len(block)
                         if received and written < expected:
@@ -145,7 +207,11 @@ def _fetch_range(client: httpx.Client, url: str, start: int, end: int, part: Pat
                 return written
         except (httpx.HTTPError, OSError) as error:
             last_error = error
-            time.sleep(min(2 ** attempt, 10))
+            delay = min(2 ** attempt, 10)
+            if cancel is None:
+                time.sleep(delay)
+            elif cancel.wait(delay):
+                break
     raise ComfyUIError('local_h3_download', path=part.name) from last_error
 
 
@@ -154,13 +220,18 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
              progress: Callable[[int, int], None] | None = None,
              cancel: threading.Event | None = None) -> str:
     """Download one immutable artifact; returns 'reused' or 'downloaded'."""
-    if verify(destination, size, sha256):
+    if verify(destination, size, sha256, cancel=cancel):
         if progress:
             progress(size, size)
         return 'reused'
     destination.parent.mkdir(parents=True, exist_ok=True)
     part = destination.with_name(destination.name + '.part')
-    final_url = url if url.startswith(ORIGINS['huggingface'] + '/') else _range_target(client, url, size)
+    try:
+        final_url = url if url.startswith(ORIGINS['huggingface'] + '/') else _range_target(client, url, size)
+    except httpx.HTTPError:
+        _check_cancelled(cancel, destination)
+        raise
+    _check_cancelled(cancel, destination)
     done = _load_meta(part, size, sha256)
     if not part.is_file() or part.stat().st_size != size:
         done = []
@@ -191,7 +262,7 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
                     progress(transferred + sum(inflight.values()), size)
                     last_sample = now
 
-        written = _fetch_range(client, final_url, start, end, part, received if progress else None)
+        written = _fetch_range(client, final_url, start, end, part, received if progress else None, cancel)
         with lock:
             done.append([index, start, end])
             done.sort()
@@ -223,15 +294,16 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
                 error = future.exception()
                 if error is not None and failure is None:
                     failure = error
-            if failure is None and not (cancel is not None and cancel.is_set()):
+            if failure is None:
                 fill()
-        if cancel is not None and cancel.is_set():
-            raise ComfyUIError('local_h3_download', path=destination.name)
+        _check_cancelled(cancel, destination)
         if failure is not None:
             raise failure
     if progress:
         progress(size, size)
-    if sha256_file(part) != sha256:
+    digest = sha256_file(part, cancel=cancel)
+    _check_cancelled(cancel, destination)
+    if digest != sha256:
         part.unlink(missing_ok=True)
         part.with_name(part.name + '.json').unlink(missing_ok=True)
         raise ComfyUIError('local_h3_integrity', path=destination.name)

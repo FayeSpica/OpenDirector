@@ -211,10 +211,13 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
                     try:
                         await local_models.close()
                     finally:
-                        await asyncio.to_thread(h3_lite.shutdown)
-                        for engine in images:
-                            if engine.recipes():
-                                await asyncio.to_thread(engine.manager.shutdown)
+                        results = await asyncio.gather(
+                            *(asyncio.to_thread(engine.shutdown) for engine in (comfy, *images) if engine.recipes()),
+                            return_exceptions=True,
+                        )
+                        for result in results:
+                            if isinstance(result, BaseException):
+                                raise result
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.10", lifespan=lifespan)
     event_hub = ProjectEventHub()

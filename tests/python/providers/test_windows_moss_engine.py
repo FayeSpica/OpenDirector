@@ -497,7 +497,7 @@ def test_cancel_comfy_weight_request_stops_retry_and_fallback(tmp_path, monkeypa
     assert not (installer.layout.models / item.path).exists()
 
 
-@pytest.mark.parametrize('stall', ['probe', 'body'])
+@pytest.mark.parametrize('stall', ['handshake', 'probe', 'body'])
 def test_shutdown_interrupts_stalled_comfy_download(tmp_path, monkeypatch, stall):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from opendirector.local_comfyui import modelscope
@@ -511,6 +511,13 @@ def test_shutdown_interrupts_stalled_comfy_download(tmp_path, monkeypatch, stall
             waiting.set()
 
     class Handler(BaseHTTPRequestHandler):
+        def handle(self):
+            if stall != 'handshake':
+                return super().handle()
+            if self.connection.recv(1) == b'\x16':
+                waiting.set()
+                release.wait(10)
+
         def do_GET(self):
             probe = self.headers['Range'] == 'bytes=0-0'
             if not probe or stall == 'body':
@@ -530,7 +537,9 @@ def test_shutdown_interrupts_stalled_comfy_download(tmp_path, monkeypatch, stall
         client, _ = manager.installer._client_or_new()
         try:
             with client:
-                transfer = pool.submit(modelscope.download, client, f'http://127.0.0.1:{server.server_port}/model',
+                scheme = 'https' if stall == 'handshake' else 'http'
+                url = f'{scheme}://127.0.0.1:{server.server_port}/model'
+                transfer = pool.submit(modelscope.download, client, url,
                                        tmp_path / 'model', size=4, sha256=hashlib.sha256(b'data').hexdigest(),
                                        cancel=manager.installer.cancel, progress=progress)
                 assert waiting.wait(5)
@@ -543,6 +552,8 @@ def test_shutdown_interrupts_stalled_comfy_download(tmp_path, monkeypatch, stall
             server.shutdown()
             serving.result(timeout=3)
     assert not (tmp_path / 'model').exists()
+    if stall == 'body':
+        (tmp_path / 'model.part').rename(tmp_path / 'released.part')
 
 
 def test_cancel_comfy_environment_reaps_silent_child(tmp_path, monkeypatch):

@@ -865,6 +865,7 @@ def test_supervisor_detaches_and_bounds_startup(tmp_path, monkeypatch, qwen, rea
         clock.seconds += seconds
 
     monkeypatch.setattr(module, 'time', SimpleNamespace(time=lambda: 1, monotonic=lambda: clock.seconds, sleep=advance))
+    monkeypatch.setattr(installer.cancel, 'wait', advance)
     monkeypatch.setattr(running, 'healthy', lambda port: clock.seconds >= ready_after)
     monkeypatch.setattr(running, '_ours', lambda port: False)
     monkeypatch.setattr(running, '_watch_exit', lambda process: None)
@@ -876,7 +877,7 @@ def test_supervisor_detaches_and_bounds_startup(tmp_path, monkeypatch, qwen, rea
             manager.start()
         assert failed.value.code == 'local_h3_timeout' and clock.seconds == expires
         assert stopped == [4242] and not installer.layout.runtime_state.exists()
-        with module.FileLock(str(module.runtime_lock_path(installer.layout)), timeout=0):
+        with installer.runtime_lock(0):
             with pytest.raises(ComfyUIError) as busy:
                 running.start(timeout=0)
             assert busy.value.code == 'local_model_busy'
@@ -1160,9 +1161,9 @@ def test_h3_verifies_same_size_weight_once_and_invalidates_on_change(tmp_path, m
     original_sha = modelscope.sha256_file
     original_verify = modelscope.verify
 
-    def counting_sha(path):
+    def counting_sha(path, *, cancel=None):
         hashes.append(Path(path))
-        return original_sha(Path(path))
+        return original_sha(Path(path), cancel=cancel)
 
     def counting_verify(path, size, sha):
         verify_calls.append(Path(path))
