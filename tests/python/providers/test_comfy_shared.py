@@ -22,7 +22,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.local_h3.supervisor import Supervisor
 from opendirector.local_h3.installer import Installer, MSVC_LIBRARIES
 from opendirector.local_h3.manager import LocalH3Manager
-from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager
+from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager, QwenImageManager
 
 
 pytestmark = pytest.mark.cpu
@@ -33,7 +33,7 @@ def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypa
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'video'))
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
     monkeypatch.setattr(Installer, 'platform_ok', True)
-    managers = [LocalH3Manager(), MossManager(), H3ImageManager()]
+    managers = [LocalH3Manager(), MossManager(), H3ImageManager(), QwenImageManager()]
     calls = []
 
     def source(self):
@@ -55,15 +55,15 @@ def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypa
     monkeypatch.setattr(Installer, 'ensure_env', env)
     monkeypatch.setattr(Installer, 'ensure_models', lambda *a, **kw: None)
     monkeypatch.setattr('opendirector.local_h3.installer.require_space', lambda *args: None)
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = [pool.submit(manager.installer.install, accept_license=True, capabilities=[cap])
-                for manager, cap in zip(managers, ['t2v', 't2i', 'i2i'])]
+                for manager, cap in zip(managers, ['t2v', 't2i', 'i2i', 't2i'])]
         assert all(job.result().env_ready for job in jobs)
     assert calls == ['checkout', 'env']
     assert len({m.layout.python for m in managers}) == 1
-    assert len({m.layout.user for m in managers}) == 3
+    assert len({m.layout.user for m in managers}) == 4
     temporary_dirs = {m.layout.temporary_env()['TEMP'] for m in managers}
-    assert len(temporary_dirs) == 3
+    assert len(temporary_dirs) == 4
     for original in managers:
         reopened = type(original)()
         assert reopened.layout.python == original.layout.python
@@ -74,6 +74,8 @@ def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypa
     assert managers[0].installer._enabled_capabilities() == set()
     assert managers[1].installer.runtime_ready()
     assert managers[2].installer._enabled_capabilities() == {'i2i'}
+    assert managers[3].installer._enabled_capabilities() == {'t2i'}
+    assert managers[3].layout.models == managers[2].layout.models
     managers[1].layout.python.with_name(MSVC_LIBRARIES[0]).unlink()
     peer_weight = managers[1].layout.models / 'retained.safetensors'
     peer_weight.parent.mkdir(parents=True, exist_ok=True)

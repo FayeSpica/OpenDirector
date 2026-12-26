@@ -7,14 +7,14 @@ import httpx
 import pytest
 
 from opendirector import local_download_sources, local_hardware
-from opendirector.application.providers.local_engines import ComfyEngine, LocalAction, LocalEngines, MossEngine
+from opendirector.application.providers.local_engines import ComfyEngine, LocalAction, LocalEngines, MossEngine, QwenImageEngine
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.local_catalog import model_library
 from opendirector.infrastructure.model_configs import ModelConfigs
-from opendirector.local_h3 import catalog, moss
+from opendirector.local_h3 import catalog, moss, qwen_image
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.manager import LocalH3Manager
-from opendirector.local_h3.moss_runtime import MossInstaller, MossManager
+from opendirector.local_h3.moss_runtime import MossInstaller, MossManager, QwenImageManager
 from opendirector.local_h3.supervisor import Running
 
 
@@ -860,3 +860,57 @@ def test_comfy_framework_remove_clears_mixed_legacy_and_shared_runtimes(tmp_path
     result = asyncio.run(engines.remove_framework('comfyui-cuda'))
     assert result['installed'] is False
     assert not legacy.exists() and not shared_runtime().exists()
+
+
+def test_qwen_deploy_consent_and_independent_removal(tmp_path, monkeypatch):
+    host = SimpleNamespace(device={'platform': 'Windows', 'arch': 'AMD64'},
+                           configs=ModelConfigs(tmp_path), busy=lambda _: False)
+    manager = QwenImageManager()
+    engine = QwenImageEngine(manager, host)
+    engines = LocalEngines(engine)
+    key = qwen_image.RECIPE_ID
+    installer = manager.installer
+    monkeypatch.setattr(type(installer), 'platform_ok', True)
+    with pytest.raises(ProjectError) as missing:
+        asyncio.run(engines.execute(key, LocalAction(action='deploy')))
+    assert missing.value.code == 'local_qwen_image_license'
+    assert not engine.worker and not engine.connections()
+
+    monkeypatch.setattr(local_hardware, 'disk_free_bytes', lambda _: 100 * 1024 ** 3)
+    monkeypatch.setattr(installer, 'runtime_ready', lambda: True)
+    monkeypatch.setattr(installer, '_version', lambda: catalog.COMFYUI_VERSION)
+    monkeypatch.setattr(installer, 'env_ready', lambda: True)
+    monkeypatch.setattr(manager, 'check_cuda', lambda: None)
+    manager.layout.source.mkdir(parents=True)
+    (manager.layout.source / 'main.py').touch()
+    content = b'qwen'
+    files = tuple(catalog.Artifact(a.path, len(content), hashlib.sha256(content).hexdigest())
+                  for a in qwen_image.ARTIFACTS)
+    monkeypatch.setattr(qwen_image, 'ARTIFACTS', files)
+    requested = []
+
+    def download(client, url, destination, **kwargs):
+        requested.append(url)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(content)
+        return 'downloaded'
+
+    monkeypatch.setattr('opendirector.local_h3.modelscope.download', download)
+    running = []
+    monkeypatch.setattr(manager.supervisor, 'running', lambda: next(iter(running), None))
+    monkeypatch.setattr(manager.supervisor, 'start',
+                        lambda **kw: running.append(Running(99, manager.port, 0)) or running[0])
+    monkeypatch.setattr(manager.supervisor, 'stop', lambda: running.pop() if running else None)
+    monkeypatch.setattr(manager.supervisor, 'require_stopped', lambda: None)
+    asyncio.run(engines.execute(key, LocalAction(action='deploy', accept_license=True)))
+    engine.worker.join(5)
+    assert asyncio.run(engines.deployment(key))['state'] == 'ready'
+    assert requested == [qwen_image.url(a) for a in files]
+    config, = engine.connections()
+    assert config['modelId'] == qwen_image.MODEL_ID
+    assert config['localCapabilities'] == ['t2i', 'i2i']
+    assert engine.cached_weight().complete
+    asyncio.run(engines.execute(key, LocalAction(action='stop', deployment_id=key)))
+    asyncio.run(engines.execute(key, LocalAction(action='remove', deployment_id=key, models=True)))
+    assert not engine.connections() and engine.cached_weight() is None
+    assert (manager.layout.source / 'main.py').exists()

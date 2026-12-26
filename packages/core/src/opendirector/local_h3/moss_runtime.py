@@ -10,7 +10,7 @@ from opendirector.domain.providers.local_models import local_error
 from opendirector.local_download_sources import (
     ORIGINS, ArtifactRoute, ArtifactSource, config_root, hf_override, hub_offline, load_policy,
 )
-from opendirector.local_h3 import catalog, hardware, h3_image, moss
+from opendirector.local_h3 import catalog, hardware, h3_image, moss, qwen_image
 from opendirector.local_h3.client import ComfyUIClient
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import Installer, _read_json, managed_runtime_root
@@ -120,10 +120,17 @@ class MossInstaller(ComfyImageInstaller):
         self.profile = moss.MemoryProfile.for_device(self.check_device().vram_mb)
 
 
-class H3ImageInstaller(ComfyImageInstaller):
-    artifact_url = staticmethod(h3_image.url)
-    all_files = h3_image.ARTIFACTS
-    capabilities = tuple(catalog.Capability(key, h3_image.ARTIFACTS) for key in h3_image.CAPABILITIES)
+class FixedImageInstaller(ComfyImageInstaller):
+    @property
+    def all_files(self):
+        return self.model.ARTIFACTS
+
+    @property
+    def capabilities(self):
+        return tuple(catalog.Capability(key, self.all_files) for key in self.model.CAPABILITIES)
+
+    def artifact_url(self, artifact):
+        return self.model.url(artifact)
 
     def model_files(self, capabilities=None, reference=False):
         return list(self.all_files)
@@ -133,10 +140,18 @@ class H3ImageInstaller(ComfyImageInstaller):
         return hardware.artifact_space_plan(
             self.layout.root, self.layout.models, files, retained=files,
             runtime_ready=self.runtime_ready(), runtime_dir=self.layout.shared, verify=True,
-            capabilities=capabilities or h3_image.CAPABILITIES, installed_capabilities=sorted(installed))
+            capabilities=capabilities or self.model.CAPABILITIES, installed_capabilities=sorted(installed))
 
     def select_profile(self):
         self.check_device()
+
+
+class H3ImageInstaller(FixedImageInstaller):
+    model = h3_image
+
+
+class QwenImageInstaller(FixedImageInstaller):
+    model = qwen_image
 
 
 class ComfyImageManager(LocalH3Manager):
@@ -240,17 +255,30 @@ class MossManager(ComfyImageManager):
         return moss.capabilities(self.accelerated, self.memory_profile)
 
 
-class H3ImageManager(ComfyImageManager):
-    model = h3_image
-    installer_type = H3ImageInstaller
-    folder = 'local-minimax-image'
-    port = 18388
+class FixedImageManager(ComfyImageManager):
     extra_args_env = None
     accelerated = False
-    memory_profile = 'w4a8-int8'
+
+    @property
+    def memory_profile(self):
+        return self.model.sampling()['memoryProfile']
 
     def launch_args(self, gpu):
         return ('--lowvram', '--disable-smart-memory')
 
     def local_capabilities(self):
-        return list(h3_image.CAPABILITIES)
+        return list(self.model.CAPABILITIES)
+
+
+class H3ImageManager(FixedImageManager):
+    model = h3_image
+    installer_type = H3ImageInstaller
+    folder = 'local-minimax-image'
+    port = 18388
+
+
+class QwenImageManager(FixedImageManager):
+    model = qwen_image
+    installer_type = QwenImageInstaller
+    folder = 'local-qwen-image-21-turbo'
+    port = 18488

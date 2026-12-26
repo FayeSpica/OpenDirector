@@ -18,7 +18,7 @@ from opendirector.application.providers.local_models import LocalModels
 from opendirector.domain.providers.local_catalog import ActionName, Recipe, model_library
 from opendirector.domain.providers.local_models import CachedWeight, local_error, recipe_requirement
 from opendirector.domain.projects import ProjectError
-from opendirector.local_h3 import catalog, h3_image, moss
+from opendirector.local_h3 import catalog, h3_image, moss, qwen_image
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.installer import runtime_lock_path
 from opendirector.local_h3.manager import LocalH3Manager
@@ -828,17 +828,34 @@ class MossEngine(ComfyImageEngine):
         )]
 
 
-class H3ImageEngine(ComfyImageEngine):
-    model = h3_image
-    directory_key = h3_image.RECIPE_ID
+class FixedImageEngine(ComfyImageEngine):
+    license = None
+
+    @property
+    def directory_key(self):
+        return self.model.RECIPE_ID
 
     def recipes(self) -> list[Recipe]:
         if not catalog.supported_host(self.device['platform'], self.device['arch']):
             return []
         return [Recipe(
-            id=self.directory_key, model_id=self.model.MODEL_ID, name='MiniMax-H3-Image', kind='image',
-            engine='comfyui', backend='cuda', capabilities=h3_image.CAPABILITIES,
+            id=self.directory_key, model_id=self.model.MODEL_ID, name=self.model.MODEL_ID.split('/')[-1], kind='image',
+            engine='comfyui', backend='cuda', capabilities=self.model.CAPABILITIES,
             actions=('deploy', 'start', 'stop', 'restart', 'remove'), platform_supported=True,
-            requirement='Windows x64 · NVIDIA CUDA', download_bytes=catalog.artifact_bytes(h3_image.ARTIFACTS),
-            experimental=True,
+            requirement='Windows x64 · NVIDIA CUDA', download_bytes=catalog.artifact_bytes(self.model.ARTIFACTS),
+            experimental=True, license=self.license,
         )]
+
+
+class H3ImageEngine(FixedImageEngine):
+    model = h3_image
+
+
+class QwenImageEngine(FixedImageEngine):
+    model = qwen_image
+    license = 'https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE'
+
+    async def execute(self, recipe: Recipe, command: LocalAction) -> None:
+        if command.action == 'deploy' and not command.accept_license:
+            raise local_error('local_qwen_image_license', 422)
+        await super().execute(recipe, command)

@@ -183,6 +183,39 @@ async function checkScrolling(page, section) {
   await page.setViewportSize({ width: 998, height: 774 });
 }
 
+async function checkQwenImageSetup(page, dialog, locale, zh) {
+  const card = page.locator(".cw-local-card").filter({ hasText: "Qwen-Image-2.1-Turbo" });
+  await card.getByText("ComfyUI · CUDA", { exact: true }).waitFor();
+  const setup = card.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true });
+  await setup.click();
+  const repository = "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo";
+  assert.equal(await dialog.locator(".cw-local-facts").getByRole("link").getAttribute("href"), repository);
+  await dialog.locator(".cw-local-facts").getByText("16.1 GiB").waitFor();
+  await dialog.getByText(zh ? /待修改的图片放在第一位/ : /image to change first/).waitFor();
+  assert.equal(await dialog.getByRole("switch").count(), 0);
+  const license = dialog.getByRole("link", { name: zh ? "Qwen 研究许可协议" : "Qwen Research License" });
+  assert.equal(await license.getAttribute("href"), repository + "/blob/main/LICENSE");
+  const consent = dialog.getByRole("checkbox", { name: zh ? /非商业研究和评估/ : /non-commercial research and evaluation/ });
+  const download = dialog.getByRole("button", { name: zh ? "下载并启动" : "Download and start", exact: true });
+  await dialog.locator(".cw-local-space").getByRole("status").first().waitFor();
+  assert.ok(!await consent.isChecked());
+  assert.ok(await download.isDisabled());
+  await consent.check();
+  assert.ok(await download.isEnabled());
+  if (evidence) await dialog.screenshot({ path: evidence + "/qwen-image-" + locale + ".png" });
+  await dialog.locator(".cw-local-back").click();
+  await setup.click();
+  assert.ok(!await consent.isChecked());
+  const action = "**/api/local-models/recipes/comfyui-qwen-image-21-turbo/actions";
+  await page.route(action, route => route.fulfill({ json: {} }));
+  const submitted = page.waitForRequest(action);
+  await consent.check();
+  await download.click();
+  assert.deepEqual((await submitted).postDataJSON(), { action: "deploy", acceptLicense: true });
+  await page.unroute(action);
+  await dialog.locator(".cw-local-back").click();
+}
+
 async function checkH3DeployBlockers(page, locale, zh, evidence) {
   const copy = zh ? {
     license: "我已了解并接受 ComfyUI（GPL-3.0）与 MiniMax H3 社区许可",
@@ -550,7 +583,7 @@ try {
     const vram = dialog.getByRole("meter", { name: zh ? /显存/ : /VRAM/ });
     await vram.waitFor();
     assert.equal(await vram.getAttribute("aria-valuenow"), "50");
-    assert.equal(await cards.count(), 3);
+    assert.equal(await cards.count(), 4);
     const h3Image = cards.filter({ hasText: "MiniMax-H3-Image" });
     await h3Image.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
     await dialog.getByText(zh ? /第一张参考图是待编辑的图片/ : /first reference is the image to edit/).waitFor();
@@ -1055,7 +1088,8 @@ try {
     await page.getByRole("tab", { name: zh ? "本地模型" : "Local models", exact: true }).click();
     const video = page.locator(".cw-local-card").filter({hasText: "MiniMax H3 Lite"});
     await video.waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 3);
+    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    await checkQwenImageSetup(page, dialog, locale, zh);
     await video.getByRole("button", {name: zh ? "部署模型" : "Set up model", exact: true}).click();
     await page.locator(".cw-local-dialog .cw-local-hardware table tbody tr").first().waitFor();
     const weights = page.locator(".cw-local-dialog").getByText("MiniMaxAI/MiniMax-H3", { exact: true });

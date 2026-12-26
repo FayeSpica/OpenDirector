@@ -12,8 +12,8 @@ from PIL import Image
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.local_models import local_error
 from opendirector.integrations.reference_inputs import generation_references
-from opendirector.local_h3 import h3_image, moss
-from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager
+from opendirector.local_h3 import h3_image, moss, qwen_image
+from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager, QwenImageManager
 from opendirector.local_h3.client import ComfyUIClient
 from opendirector.local_h3.errors import LocalH3Error
 from opendirector.local_h3.manager import LocalH3Manager
@@ -126,8 +126,9 @@ class ComfyLocalGeneration(_ComfyGeneration):
 
 
 def comfy_image_sampling(config):
-    if config['modelId'] == h3_image.MODEL_ID:
-        return h3_image.sampling()
+    for model in (h3_image, qwen_image):
+        if config['modelId'] == model.MODEL_ID:
+            return model.sampling()
     capabilities = config['localCapabilities']
     profile = next((name for name in moss.PROFILES if name in capabilities), 'bf16')
     return moss.sampling('accelerated' in capabilities, profile)
@@ -230,14 +231,12 @@ class ComfyMossGeneration(_ComfyImageGeneration):
                              'imageAdapterId' in params, params['memoryProfile'])
 
 
-class ComfyH3ImageGeneration(_ComfyImageGeneration):
+class _ComfyReferenceImageGeneration(_ComfyImageGeneration):
     mode_error = 'local_image_mode'
     generation_error = 'local_image_generation'
-    manager_type = H3ImageManager
-    model_id = h3_image.MODEL_ID
 
     def _capabilities(self):
-        return list(h3_image.CAPABILITIES)
+        return self.manager.local_capabilities()
 
     async def _graph(self, client, prepared, width, height, params):
         images = []
@@ -245,4 +244,14 @@ class ComfyH3ImageGeneration(_ComfyImageGeneration):
         for index, uri in enumerate(prepared['images'], 1):
             name, data = _decode_frame(uri, index)
             images.append(await client.upload_image(f'{prefix}_{name}', data))
-        return h3_image.workflow(prepared['prompt'], width, height, params['seed'], images)
+        return self.manager.model.workflow(prepared['prompt'], width, height, params['seed'], images)
+
+
+class ComfyH3ImageGeneration(_ComfyReferenceImageGeneration):
+    manager_type = H3ImageManager
+    model_id = h3_image.MODEL_ID
+
+
+class ComfyQwenImageGeneration(_ComfyReferenceImageGeneration):
+    manager_type = QwenImageManager
+    model_id = qwen_image.MODEL_ID

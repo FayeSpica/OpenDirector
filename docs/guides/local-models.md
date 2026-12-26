@@ -10,9 +10,9 @@ Open **Settings → General → Local models folder**. Click **Choose folder**, 
 2. With no selection, OpenDirector checks `HF_HUB_CACHE`, then `hub` under `HF_HOME`, then `huggingface/hub` under `XDG_CACHE_HOME`.
 3. Otherwise, the cache defaults to `~/.cache/huggingface/hub`.
 
-Use **Clear selection** to follow the environment or defaults again. Changes take effect immediately. System variables and existing files stay unchanged. H3 and MOSS download new weights to this cache. They can still read matching weights from the installation’s `models` folder when missing from the cache.
+Use **Clear selection** to follow the environment or defaults again. Changes take effect immediately. System variables and existing files stay unchanged. Windows ComfyUI models download new weights to this cache. They can still read matching weights from the installation’s `models` folder when missing from the cache.
 
-Open **Change storage locations** in Windows MOSS setup or **Settings → General**. The project data folder holds projects, assets and project records. Inference environments default to its `.opendirector/local-inference/` subfolder. Choose a trusted private folder. App configuration stays under `~/.opendirector` by default. Change only **Local models folder** for weights and cache. Setup rechecks space automatically. Changing the project folder saves the current project and refreshes the workspace. Wait for tasks to finish and stop local models before switching. Existing files stay in place. Changing projects may require preparing the environment again.
+Open **Change storage locations** in Windows ComfyUI image model setup or **Settings → General**. The project data folder holds projects, assets and project records. Inference environments default to its `.opendirector/local-inference/` subfolder. Choose a trusted private folder. App configuration stays under `~/.opendirector` by default. Change only **Local models folder** for weights and cache. Setup rechecks space automatically. Changing the project folder saves the current project and refreshes the workspace. Wait for tasks to finish and stop local models before switching. Existing files stay in place. Changing projects may require preparing the environment again.
 
 ## Model library
 
@@ -28,7 +28,7 @@ Cards and list rows use the publisher avatar bundled with the app. If no avatar 
 
 **Weights** lists cached catalog revisions and their dependencies. Open a snapshot folder entry to copy its path. Select a linked deployment to manage it. Remove all linked deployments before deleting a revision. Check other applications that use the same cache first. Shared files can reduce the space reclaimed.
 
-On Windows, **Overall setup** tracks three stages for MOSS-Image-SFT. It prepares the environment and dependencies, downloads the model weights, then starts and registers the model. Each stage can take a different amount of time. **Current file** shows the percentage and speed for one package and resets for each new file. When the size is unknown, the panel shows bytes received. **All weights** measures the combined bytes of the required weights, including verified files reused from the cache. The model is available when the status changes to **Running**.
+On Windows, **Overall setup** tracks three stages for ComfyUI image models. It prepares the environment and dependencies, downloads the model weights, then starts and registers the model. Each stage can take a different amount of time. **Current file** shows the percentage and speed for one package and resets for each new file. When the size is unknown, the panel shows bytes received. **All weights** measures the combined bytes of the required weights, including verified files reused from the cache. The model is available when the status changes to **Running**.
 
 **Download source** identifies the selected mirror or official index. If pip reports a different host for the file link, **File host** shows it separately.
 
@@ -256,7 +256,7 @@ inference evidence.
 ## Local model download sources
 
 Create `download-sources.toml` in the local inference directory above and restart
-OpenDirector. All local model installers share it, including Windows H3 and MOSS.
+OpenDirector. All local model installers share it, including Windows ComfyUI models.
 The example keeps the default third-party Hugging Face mirror and replaces the PyPI
 mirror list. Only add sources you trust with your IP and requested package or model
 paths. Some models execute repository code. A matching revision alone cannot
@@ -300,7 +300,7 @@ mirrors = ["https://pypi.tuna.tsinghua.edu.cn/packages/"]
 | `torch-mac` | PyTorch nightly CPU wheel prefix. Defaults to Alibaba Cloud |
 | `github` | Prefix replacing the GitHub host for hashed wheels and archives |
 | `python` | uv managed CPython release download prefix for CUDA |
-| `huggingface` | Hub API and resolve endpoint for snapshots, dependencies, adapters and Windows MOSS |
+| `huggingface` | Hub API and resolve endpoint for snapshots, dependencies, adapters and Windows ComfyUI image models |
 | `modelscope` | ModelScope base URL for H3 files |
 | `comfyui-portable` | Proxy prefix for the full GitHub release URL. Defaults to gh-proxy.com |
 
@@ -451,3 +451,11 @@ Startup and encoding can take minutes. Queued jobs stop for review if the adapte
 Select **MiniMax-H3-Image** under **Local models**, check available space on each drive and choose **Download and start**. A first installation needs about 38.1 GiB of weights plus space to download and extract portable ComfyUI. Compatible shared installations are reused. System Git and Python are optional.
 
 Choose the local model in an image node or the assistant. Use a prompt alone to generate an image. To edit, put the image to change first in the references and describe the change. The first request loads the weights.
+
+## Qwen-Image-2.1-Turbo on Windows
+
+On Windows x64 with an NVIDIA CUDA GPU, go to **Settings → Model connections → Local models**. Choose **Qwen-Image-2.1-Turbo** and click **Set up model**. Review the [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE). It allows non-commercial research and evaluation only. Commercial use requires a separate license.
+
+Check the space needed on each drive, accept the license if you agree, then click **Download and start**. The [Comfy-Org weights](https://huggingface.co/Comfy-Org/Qwen-Image-2.1) total about 16.1 GiB. Setup reuses a compatible ComfyUI environment or downloads and extracts the portable runtime. The first request loads the weights.
+
+Choose the local model in an image node or the assistant. Use a prompt alone to generate an image. For edits, add the image to change first. You can use up to ten images in total. Refer to them in order, for example, `Keep the shape of the cup in <image1> and give it the blue glaze from <image2>.`

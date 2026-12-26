@@ -869,7 +869,7 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 8 + int(h3_supported)
+        assert len(models) == 8 + 2 * int(h3_supported)
         cuda = [r for model in models for r in model['recipes']
                 if r['engine'] == 'vllm-omni' and r['backend'] == 'cuda']
         assert len(cuda) == 7
@@ -878,7 +878,16 @@ def test_library_reports_platform_support_without_starting_deployments(
                            json={'action': 'deploy'}).status_code == 409
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         assert ('moss-image-sft-comfyui' in recipes) is h3_supported
+        qwen_id = 'comfyui-qwen-image-21-turbo'
+        assert (qwen_id in recipes) is h3_supported
         if h3_supported:
+            qwen = recipes[qwen_id]
+            assert qwen['capabilities'] == ['t2i', 'i2i']
+            assert qwen['downloadBytes'] == 17_283_095_877
+            assert qwen['license'] == 'https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE'
+            endpoint = f'/api/local-models/recipes/{qwen_id}'
+            assert client.post(endpoint + '/actions', json={'action': 'deploy'}).status_code == 422
+            assert client.get(endpoint + '/space').json()['totals']['newDownloadBytes'] >= qwen['downloadBytes']
             image = recipes['comfyui-h3-image']
             assert image['capabilities'] == ['t2i', 'i2i']
             assert image['downloadBytes'] == 40_859_641_994
