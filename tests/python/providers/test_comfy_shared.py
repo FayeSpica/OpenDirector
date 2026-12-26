@@ -450,3 +450,63 @@ def test_delayed_status_cannot_replace_a_new_launch_token(managed_comfy, monkeyp
     monkeypatch.setattr(supervisor, '_pid_on_port', owner)
     runtime.running()
     assert json.loads(state.read_text())['token'] == 'new-launch'
+
+
+@pytest.mark.parametrize('has_state', [False, True])
+def test_shutdown_verifies_orphans_before_retiring_the_deployment(managed_comfy, monkeypatch, has_state):
+    runtime = managed_comfy.supervisor
+    state = runtime.layout.runtime_state
+    if has_state:
+        state.write_text(json.dumps({'pid': 4242, 'port': runtime.port + 1}))
+    killed = []
+    monkeypatch.setattr(runtime, 'healthy', lambda *args, **kwargs: False)
+    monkeypatch.setattr(supervisor, '_terminate', lambda pid, **kwargs: killed.append(pid))
+    monkeypatch.setattr(runtime, 'runtime_pids', lambda **kwargs: None)
+    with pytest.raises(ComfyUIError) as unknown:
+        managed_comfy.shutdown()
+    assert unknown.value.code == 'local_model_busy'
+    assert state.exists() == has_state
+    assert not killed
+
+    monkeypatch.setattr(runtime, 'runtime_pids', lambda **kwargs: [4242])
+    with pytest.raises(ComfyUIError) as busy:
+        managed_comfy.shutdown()
+    assert busy.value.code == 'local_model_busy'
+    assert killed == [4242]
+    assert state.exists() == has_state
+
+    observations = iter(([4242], []))
+    monkeypatch.setattr(runtime, 'runtime_pids', lambda **kwargs: next(observations))
+    assert managed_comfy.shutdown() == 1
+    assert killed == [4242, 4242]
+    assert not state.exists()
+    assert managed_comfy.shutdown() == 0
+
+
+def test_windows_shutdown_shares_one_deadline_for_kill_wait_and_enumeration(managed_comfy, monkeypatch):
+    runtime = managed_comfy.supervisor
+    clock = SimpleNamespace(now=10.0)
+    budgets = []
+
+    def spend(*, timeout):
+        budgets.append(timeout)
+        clock.now += 1
+
+    def terminate(command, **kwargs):
+        assert command == ['taskkill', '/PID', '4242', '/T', '/F']
+        spend(timeout=kwargs['timeout'])
+
+    def query(command, **kwargs):
+        assert command[0] == 'powershell'
+        def communicate(*, timeout):
+            spend(timeout=timeout)
+            return b'[]', None
+        return SimpleNamespace(communicate=communicate)
+
+    monkeypatch.setattr(supervisor, 'os', SimpleNamespace(name='nt', environ={}, getpid=lambda: 1234))
+    monkeypatch.setattr(supervisor, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(supervisor, 'subprocess', SimpleNamespace(run=terminate, Popen=query, PIPE=-1, DEVNULL=-3))
+    monkeypatch.delattr(runtime, 'runtime_pids')
+    runtime._process = SimpleNamespace(pid=4242, poll=lambda: None, wait=spend)
+    assert managed_comfy.shutdown(deadline=14) == 1
+    assert budgets == [4, 3, 2]

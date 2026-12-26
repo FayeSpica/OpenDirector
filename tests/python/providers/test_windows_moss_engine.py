@@ -556,37 +556,74 @@ def test_shutdown_interrupts_stalled_comfy_download(tmp_path, monkeypatch, stall
         (tmp_path / 'model.part').rename(tmp_path / 'released.part')
 
 
-def test_cancel_comfy_environment_reaps_silent_child(tmp_path, monkeypatch):
+@pytest.mark.parametrize('cancel', [True, False])
+def test_cancel_comfy_environment_reaps_silent_child(tmp_path, monkeypatch, cancel):
     import subprocess
+    import time
+    from opendirector.infrastructure.process import pid_alive
 
     installer = MossInstaller(tmp_path)
     installer.layout.portable.mkdir(parents=True)
+    marker = installer.layout.portable / 'ready'
+    stage = tmp_path / 'stage'
+    finish = tmp_path / 'finish'
+    release = tmp_path / 'release'
     started = threading.Event()
-    installer.on_output = lambda line: started.set()
-    popen = subprocess.Popen
-    children = []
+    pids = []
 
-    def launch(args, **kwargs):
-        child = popen([sys.executable, '-c', 'import time; print("ready"); time.sleep(30)'], **kwargs)
-        children.append(child)
-        return child
+    def record(line):
+        pids.extend(map(int, line.split()))
+        started.set()
 
-    monkeypatch.setattr(subprocess, 'Popen', launch)
+    parent = """
+import os, subprocess, sys, time
+subprocess.Popen(sys.argv[2:])
+while not os.path.exists(sys.argv[1]):
+    time.sleep(.02)
+"""
+    grandchild = """
+import os, sys, time
+with open(sys.argv[1], 'wb'):
+    print(os.getppid(), os.getpid(), flush=True)
+    while not os.path.exists(sys.argv[2]):
+        time.sleep(.02)
+"""
+    installer.on_output = record
+    run = installer._run
+    monkeypatch.setattr(installer, '_run', lambda args: run(
+        [sys.executable, '-c', parent, finish, sys.executable, '-c', grandchild, stage, release]))
+    sentinel = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
     with ThreadPoolExecutor(max_workers=1) as pool:
         job = pool.submit(installer.ensure_env)
         try:
             assert started.wait(5)
-            installer.cancel.set()
-            with pytest.raises(ComfyUIError) as failed:
+            assert len(pids) == 2 and all(map(pid_alive, pids))
+            if cancel:
+                installer.cancel.set()
+                with pytest.raises(ComfyUIError) as failed:
+                    job.result(timeout=3)
+                assert failed.value.code == 'local_h3_python'
+                assert not marker.exists()
+            else:
+                finish.touch()
                 job.result(timeout=3)
-            assert failed.value.code == 'local_h3_python'
-            assert children[0].poll() is not None
-            assert not (installer.layout.portable / 'ready').exists()
+                assert marker.exists()
+            deadline = time.monotonic() + 1
+            while any(map(pid_alive, pids)) and time.monotonic() < deadline:
+                time.sleep(.02)
+            assert not any(map(pid_alive, pids))
+            stage.rename(tmp_path / 'released').unlink()
+            retry = MossInstaller(tmp_path)
+            probe = retry._run
+            monkeypatch.setattr(retry, '_run', lambda args: probe([sys.executable, '-c', 'pass']))
+            retry.ensure_env()
+            assert marker.exists()
+            assert sentinel.poll() is None
         finally:
-            for child in children:
-                if child.poll() is None:
-                    child.kill()
-                    child.wait(timeout=3)
+            finish.touch()
+            release.touch()
+            sentinel.kill()
+            sentinel.wait(timeout=3)
 
 
 def test_cancel_comfy_install_while_another_recipe_holds_the_lock(tmp_path, monkeypatch):

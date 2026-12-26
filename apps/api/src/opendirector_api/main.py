@@ -3,6 +3,7 @@ from dataclasses import replace
 from contextlib import asynccontextmanager
 import logging
 import sqlite3
+import time
 from urllib.parse import urlparse
 from uuid import UUID
 
@@ -173,6 +174,20 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
     active_agents = {}
     creation_projects.register_activity_checker(active_agents.__contains__)
 
+    comfy_shutdown = None
+
+    def begin_comfy_shutdown():
+        nonlocal comfy_shutdown
+        if comfy_shutdown is None:
+            deadline = time.monotonic() + 15
+            deployments = [engine for engine in (comfy, *images) if engine.recipes()]
+            for engine in deployments:
+                engine.manager.installer.cancel.set()
+            comfy_shutdown = asyncio.gather(
+                *(asyncio.to_thread(engine.shutdown, deadline=deadline) for engine in deployments),
+                return_exceptions=True,
+            )
+
     @asynccontextmanager
     async def lifespan(app):
         if creation_projects.media_bindings is not None:
@@ -192,6 +207,7 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
             await pipelines.start()
             yield
         finally:
+            begin_comfy_shutdown()
             if linked_imports:
                 await asyncio.to_thread(linked_imports.close)
             agents = [entry.task for runs in list(active_agents.values()) for entry in list(runs.values()) if entry.task is not None]
@@ -209,17 +225,14 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
                     availability.probe.close()
                 finally:
                     try:
-                        await local_models.close()
-                    finally:
-                        results = await asyncio.gather(
-                            *(asyncio.to_thread(engine.shutdown) for engine in (comfy, *images) if engine.recipes()),
-                            return_exceptions=True,
-                        )
-                        for result in results:
+                        for result in await comfy_shutdown:
                             if isinstance(result, BaseException):
                                 raise result
+                    finally:
+                        await local_models.close()
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.10", lifespan=lifespan)
+    app.state.begin_comfy_shutdown = begin_comfy_shutdown
     event_hub = ProjectEventHub()
     if desktop_media is not None:
         from opendirector.application.library.linked_imports import LinkedImports

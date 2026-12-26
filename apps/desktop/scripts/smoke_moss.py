@@ -1,21 +1,26 @@
 """Exercise the installed deployment API with miniature weights and simulated GPU and real CPU ComfyUI."""
+from contextlib import suppress
 import hashlib
+import json
 import os
 import sys
+import time
 from tempfile import TemporaryDirectory
 import socket
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread, Timer
 from unittest.mock import patch
 
 import httpx
 import uvicorn
 from fastapi.testclient import TestClient
+from filelock import FileLock, Timeout
 
 from opendirector import local_hardware
 from opendirector.local_comfyui import catalog
+from opendirector.local_comfyui.errors import ComfyUIError
 from opendirector.local_comfyui.models import moss
 from opendirector.local_comfyui.image_runtime import MossManager
 from opendirector.workspace_directories import ensure_private
@@ -143,6 +148,76 @@ assert sys.version_info[:2] == (3, 13) and torch.version.cuda == '13.0'
         print('MOSS restart retained the connection and reused weights')
 
 
+def stalled_app(**kwargs):
+    app = create_app(**kwargs)
+    engine, _ = app.state.local_engines.resolve(moss.RECIPE_ID)
+    installer = engine.manager.installer
+    opened = Event()
+    installer.on_output = lambda line: opened.set() if line == 'holding' else None
+
+    def stall(**kwargs):
+        child = "import time; f = open('probe.part', 'x'); print('holding', flush=True); time.sleep(60)"
+        try:
+            installer._run([sys.executable, '-I', '-B', '-c', child])
+        except ComfyUIError:
+            if not installer.cancel.is_set():
+                raise
+            Path('probe.part').rename('released.part')
+
+    installer.ensure_runtime = stall
+    engine.install_framework(engine.framework_id)
+    assert opened.wait(15)
+    return app
+
+
+def quit_during_install(root: Path):
+    workspace = root / 'workspace'
+    env = {k: v for k, v in os.environ.items() if not k.startswith('OPENDIRECTOR_')}
+    env.update(HOME=str(root), USERPROFILE=str(root), OPENDIRECTOR_ROOT=str(workspace),
+               OPENDIRECTOR_DESKTOP_DATA=str(root), HF_HOME=str(root / 'weights'), HF_HUB_CACHE=str(root / 'weights/hub'))
+    lock = FileLock(workspace / '.opendirector/local-inference/manager.lock', timeout=0)
+    for mode in ('stall', 'relaunch'):
+        command = [sys.executable, '-I', '-B', '-X', 'utf8', __file__, '--host', mode]
+        with subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True, encoding='utf-8') as host:
+            timeout = Timer(120, host.kill)
+            timeout.start()
+            try:
+                host.stdin.write('{"type":"initialize","version":1,"port":0}\n')
+                host.stdin.flush()
+                assert json.loads(host.stdout.readline())['type'] == 'starting'
+                ready = json.loads(host.stdout.readline())
+                assert ready['type'] == 'ready' and Path(ready['workspace']) == workspace, ready
+                with suppress(Timeout), lock:
+                    raise AssertionError('Desktop Host did not acquire manager.lock')
+                if mode == 'stall':
+                    assert (root / 'probe.part').is_file()
+            finally:
+                timeout.cancel()
+                start = time.monotonic()
+                try:
+                    output, _ = host.communicate('{"type":"shutdown","requestId":1}\n', timeout=20)
+                except subprocess.TimeoutExpired:
+                    host.kill()
+                    raise
+                elapsed = time.monotonic() - start
+        assert host.returncode == 0 and json.loads(output) == {'type': 'shutdown-complete'}, output
+        assert elapsed < 20 and (root / 'released.part').is_file(), elapsed
+        with lock:
+            print(f'MOSS Host {mode} shutdown-complete in {elapsed:.3f}s, file and manager.lock released', flush=True)
+
+
 sys.stdout.reconfigure(encoding='utf-8')
+if sys.argv[1] == '--host':
+    from opendirector_api import desktop
+
+    app_factory = stalled_app if sys.argv[2] == 'stall' else create_app
+    with patch.object(desktop, 'runtime_check', return_value={}), patch.object(desktop, 'create_app', app_factory):
+        desktop.main()
+    sys.exit(0)
+
+with TemporaryDirectory() as directory:
+    quit_during_install(Path(directory).resolve())
+
 with TemporaryDirectory() as directory:
     deploy(Path(directory), Path(sys.argv[1]).resolve(strict=True))

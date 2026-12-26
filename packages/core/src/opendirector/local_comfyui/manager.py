@@ -24,9 +24,9 @@ class ComfyUIManager:
     def stop(self) -> bool:
         return self.supervisor.stop()
 
-    def shutdown(self) -> int:
+    def shutdown(self, *, deadline: float | None = None) -> int:
         """Stop processes owned by this deployment, called when OpenDirector exits."""
-        return self.supervisor.shutdown()
+        return self.supervisor.shutdown(deadline=deadline)
 
     def uninstall(self, capabilities=None, *, models: bool = False,
                   framework: bool = False) -> InstallStatus:

@@ -7,10 +7,12 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -209,7 +211,7 @@ class ComfyUIInstaller:
     def __init__(self, root: Path, *, client: httpx.Client | None = None):
         self.layout = Layout(Path(root))
         self._client = client
-        self.cancel = modelscope.DownloadCancellation()
+        self.cancel = threading.Event()
         self.on_output: Callable[[str], None] | None = None
         self.transfer: DownloadTransfer | None = None
         self.source_host = ''
@@ -227,14 +229,16 @@ class ComfyUIInstaller:
         return lock.acquire(timeout=timeout, cancel_check=self.cancel.is_set)
 
     def _run(self, args, cwd: Path | None = None) -> str:
+        from opendirector.local_comfyui import supervisor
+
         self._check_cancelled()
         env = {**os.environ, **self.layout.temporary_env(),
                'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
         detail = ''
         process = subprocess.Popen([str(item) for item in args], cwd=str(cwd) if cwd else None,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   encoding='utf-8', errors='replace', env=env)
-
+                                   encoding='utf-8', errors='replace', env=env, start_new_session=os.name != 'nt')
+        job = supervisor._guard_child(process)
         output_error = None
 
         def read_output():
@@ -250,16 +254,31 @@ class ComfyUIInstaller:
                 output_error = error
 
         reader = threading.Thread(target=read_output, daemon=True)
-        reader.start()
-        while process.poll() is None:
-            if self.cancel.wait(.1):
-                process.kill()
+        try:
+            reader.start()
+            while process.poll() is None:
+                if self.cancel.wait(.1):
+                    break
+        finally:
+            if job:
                 try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired as error:
-                    raise ComfyUIError('local_h3_python', detail=type(error).__name__) from error
-                break
-        reader.join(timeout=5)
+                    supervisor._close_job(job)
+                except OSError:
+                    job = None
+            if os.name != 'nt':
+                with suppress(OSError):
+                    os.killpg(process.pid, signal.SIGKILL)
+            elif not job and process.poll() is None:
+                supervisor._terminate(process.pid)
+            while process.poll() is None:
+                with suppress(OSError):
+                    process.kill()
+                with suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=1)
+            if reader.ident is None:
+                process.stdout.close()
+            else:
+                reader.join()
         self._check_cancelled()
         if output_error:
             raise output_error
@@ -416,11 +435,10 @@ class ComfyUIInstaller:
                    'import torch, torchvision, torchaudio; print(torch.__version__, torch.version.cuda)'])
         marker.touch()
 
-    def _client_or_new(self) -> tuple[httpx.Client, bool]:
+    def _client_or_new(self) -> tuple[httpx.Client | modelscope.DownloadClient, bool]:
         if self._client is not None:
             return self._client, False
-        return httpx.Client(follow_redirects=True, timeout=httpx.Timeout(120, connect=20),
-                            event_hooks={'request': [self.cancel.track]}), True
+        return modelscope.DownloadClient(self.cancel), True
 
     def capability_ready(self, capability: str) -> bool:
         spec = next((item for item in self.capabilities if item.id == capability), None)

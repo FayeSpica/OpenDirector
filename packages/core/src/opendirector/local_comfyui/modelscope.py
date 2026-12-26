@@ -12,17 +12,17 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import socket
 import threading
 import time
-import weakref
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from contextlib import suppress
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Callable, Iterable
 
 import httpx
+from anyio.from_thread import start_blocking_portal
 
 from opendirector.local_download_sources import ORIGINS
 from opendirector.local_comfyui.errors import ComfyUIError
@@ -32,52 +32,43 @@ WORKERS = 6
 RETRIES = 5
 
 
-class DownloadCancellation(threading.Event):
-    def __init__(self) -> None:
+class DownloadClient(ExitStack):
+    def __init__(self, cancel: threading.Event) -> None:
         super().__init__()
-        self._lock = threading.Lock()
-        self._sockets: weakref.WeakSet[socket.socket] = weakref.WeakSet()
+        self.cancel = cancel
+        self._portal = self.enter_context(start_blocking_portal())
+        try:
+            client = httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(120, connect=20))
+            self._client = self.enter_context(self._portal.wrap_async_context_manager(client))
+        except BaseException:
+            self.close()
+            raise
 
-    def track(self, request: httpx.Request) -> None:
-        tcp = handshake = None
+    def _read(self, path: Path, operation):
+        _check_cancelled(self.cancel, path)
+        future = self._portal.start_task_soon(operation)
+        while not future.done():
+            wait([future], timeout=.1)
+            if self.cancel.is_set():
+                future.cancel()
+                _check_cancelled(self.cancel, path)
+        return future.result()
 
-        def trace(event: str, info: dict) -> None:
-            nonlocal tcp, handshake
-            if event.endswith('.connect_tcp.complete'):
-                tcp = info['return_value'].get_extra_info('socket')
-                self._watch(tcp)
-            elif event.endswith('.start_tls.started') and tcp is not None:
-                handshake = tcp.dup()
-                self._watch(handshake)
-                tcp = None
-            elif event.endswith(('.start_tls.complete', '.start_tls.failed')):
-                if event.endswith('.complete'):
-                    self._watch(info['return_value'].get_extra_info('socket'))
-                if handshake:
-                    handshake.close()
-                    handshake = None
+    @contextmanager
+    def stream(self, method: str, url: str, *, headers: dict[str, str]):
+        request = self._client.build_request(method, url, headers=headers)
+        response = self._read(Path(request.url.path), partial(self._client.send, request, stream=True))
+        try:
+            yield response
+        finally:
+            self._portal.call(response.aclose)
 
-        request.extensions['trace'] = trace
-
-    def _watch(self, sock: socket.socket | None) -> None:
-        if sock is None:
-            return
-        with self._lock:
-            if self.is_set():
-                self._interrupt(sock)
-            else:
-                self._sockets.add(sock)
-
-    @staticmethod
-    def _interrupt(sock: socket.socket) -> None:
-        with suppress(OSError):
-            socket.socket.shutdown(sock, socket.SHUT_RDWR)
-
-    def set(self) -> None:
-        with self._lock:
-            super().set()
-            for sock in list(self._sockets):
-                self._interrupt(sock)
+    def blocks(self, response: httpx.Response):
+        chunks = response.aiter_bytes()
+        path = Path(response.url.path)
+        receive = partial(anext, chunks, None)
+        while (block := self._read(path, receive)) is not None:
+            yield block
 
 
 @dataclass(frozen=True)
@@ -168,7 +159,7 @@ def _write_meta(part: Path, size: int, sha256: str, done: list[list[int]]) -> No
     os.replace(temporary, meta)
 
 
-def _range_target(client: httpx.Client, url: str, size: int) -> str:
+def _range_target(client: httpx.Client | DownloadClient, url: str, size: int) -> str:
     """Follow the ModelScope redirect once; the signed CDN URL serves ranges."""
     with client.stream('GET', url, headers={'Range': 'bytes=0-0'}) as response:
         if response.status_code != 206:
@@ -181,7 +172,7 @@ def _range_target(client: httpx.Client, url: str, size: int) -> str:
         return str(response.url)
 
 
-def _fetch_range(client: httpx.Client, url: str, start: int, end: int, part: Path,
+def _fetch_range(client: httpx.Client | DownloadClient, url: str, start: int, end: int, part: Path,
                  received: Callable[[int], None] | None, cancel: threading.Event | None) -> int:
     last_error: Exception | None = None
     expected = end - start + 1
@@ -196,7 +187,8 @@ def _fetch_range(client: httpx.Client, url: str, start: int, end: int, part: Pat
                 written = 0
                 with part.open('r+b') as handle:
                     handle.seek(start)
-                    for block in response.iter_bytes(None if cancel is not None else 256 * 1024):
+                    blocks = client.blocks(response) if isinstance(client, DownloadClient) else response.iter_bytes(256 * 1024)
+                    for block in blocks:
                         _check_cancelled(cancel, part)
                         handle.write(block)
                         written += len(block)
@@ -215,7 +207,7 @@ def _fetch_range(client: httpx.Client, url: str, start: int, end: int, part: Pat
     raise ComfyUIError('local_h3_download', path=part.name) from last_error
 
 
-def download(client: httpx.Client, url: str, destination: Path, *, size: int, sha256: str,
+def download(client: httpx.Client | DownloadClient, url: str, destination: Path, *, size: int, sha256: str,
              workers: int = WORKERS, chunk_bytes: int = CHUNK_BYTES,
              progress: Callable[[int, int], None] | None = None,
              cancel: threading.Event | None = None) -> str:
@@ -312,7 +304,7 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
     return 'downloaded'
 
 
-def download_all(client: httpx.Client, base: Path, entries: Iterable[tuple[str, str, int, str]],
+def download_all(client: httpx.Client | DownloadClient, base: Path, entries: Iterable[tuple[str, str, int, str]],
                  progress: Callable[[int, int], None] | None = None,
                  cancel: threading.Event | None = None) -> dict[str, str]:
     """entries: (relative path, url, size, sha256). Returns path -> status."""

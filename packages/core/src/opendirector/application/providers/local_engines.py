@@ -395,10 +395,9 @@ class ComfyEngine:
         self.failure: str | None = None
         self.lock = asyncio.Lock()
 
-    def shutdown(self, timeout: float = 30.0) -> None:
-        deadline = time.monotonic() + timeout
+    def shutdown(self, *, deadline: float) -> None:
         try:
-            self.manager.shutdown()
+            self.manager.shutdown(deadline=deadline)
         finally:
             for worker in (self.worker, self.runtime_worker):
                 if worker is not None and worker.is_alive():

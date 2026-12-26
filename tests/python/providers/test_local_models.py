@@ -1783,11 +1783,11 @@ def test_comfy_shutdown_reports_a_blocked_worker_and_rejects_new_installs(tmp_pa
         try:
             assert entered.wait(5)
             with pytest.raises(ComfyUIError) as busy:
-                engine.shutdown(timeout=0)
+                engine.shutdown(deadline=time.monotonic())
             assert busy.value.code == 'local_model_busy'
         finally:
             release.set()
-        engine.shutdown()
+        engine.shutdown(deadline=time.monotonic() + 5)
         assert not engine.runtime_installing
         with pytest.raises(ComfyUIError):
             engine.install_framework(engine.framework_id)

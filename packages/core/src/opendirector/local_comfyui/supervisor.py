@@ -5,6 +5,7 @@ import json
 import logging
 import ntpath
 import os
+import re
 import secrets
 import signal
 import socket
@@ -13,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +28,7 @@ from opendirector.local_comfyui.installer import ComfyUIInstaller, Layout
 
 logger = logging.getLogger(__name__)
 DEFAULT_START_TIMEOUT = 240.0
+_shutdown_deadline: ContextVar[float | None] = ContextVar('comfyui_shutdown_deadline', default=None)
 VramArgs = Sequence[str] | Callable[[], Sequence[str]]
 
 _AUTH_NODE = '''"""Loopback token gate for the managed OpenDirector runtime."""
@@ -74,6 +77,13 @@ def _decode_output(data) -> str:
     return data.decode('utf-8', 'replace')
 
 
+def _remaining(seconds: float) -> float:
+    deadline = _shutdown_deadline.get()
+    if deadline is None:
+        return seconds
+    return max(0, min(seconds, deadline - time.monotonic()))
+
+
 def _command_output(args: list[str], timeout: float = 15.0, env: dict | None = None) -> str:
     """Read diagnostic command output as bytes; console codepages vary."""
     try:
@@ -82,10 +92,11 @@ def _command_output(args: list[str], timeout: float = 15.0, env: dict | None = N
     except OSError:
         return ''
     try:
-        data, _ = process.communicate(timeout=timeout)
+        data, _ = process.communicate(timeout=_remaining(timeout))
     except subprocess.TimeoutExpired:
         process.kill()
-        process.communicate()
+        with suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=_remaining(1))
         return ''
     except (OSError, subprocess.SubprocessError):
         return ''
@@ -109,7 +120,7 @@ def _terminate(pid: int) -> None:
     try:
         if os.name == 'nt':
             subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'],
-                           capture_output=True, text=True)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_remaining(5))
         else:
             os.kill(pid, signal.SIGKILL)
     except (OSError, subprocess.SubprocessError):
@@ -125,6 +136,7 @@ def _guard_child(process: subprocess.Popen):
         from ctypes import wintypes
 
         kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
         kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
         kernel32.CreateJobObjectW.restype = wintypes.HANDLE
         kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int,
@@ -174,6 +186,12 @@ def _guard_child(process: subprocess.Popen):
         return job
     except (OSError, AttributeError):
         return None
+
+
+def _close_job(job) -> None:
+    if job:
+        import _winapi
+        _winapi.CloseHandle(job)
 
 
 def low_memory_args() -> list[str]:
@@ -281,7 +299,7 @@ class Supervisor:
     def _ours(self, port: int) -> bool:
         """Only adopt a listener whose ComfyUI argv points at this deployment root."""
         try:
-            value = httpx.get(f'http://127.0.0.1:{port}/system_stats', timeout=2).json()
+            value = httpx.get(f'http://127.0.0.1:{port}/system_stats', timeout=_remaining(2)).json()
             args = value.get('system', {}).get('argv') or []
             if '--models-directory' not in args:
                 return False
@@ -302,7 +320,7 @@ class Supervisor:
 
     def healthy(self, port: int, timeout: float = 2.0) -> bool:
         try:
-            response = httpx.get(f'http://127.0.0.1:{port}/system_stats', timeout=timeout)
+            response = httpx.get(f'http://127.0.0.1:{port}/system_stats', timeout=_remaining(timeout))
             return response.status_code == 200 and 'system' in response.json()
         except (httpx.HTTPError, ValueError):
             return False
@@ -405,18 +423,29 @@ class Supervisor:
             self.stop()
         raise ComfyUIError('local_h3_timeout', seconds=int(timeout))
 
-    def shutdown(self) -> int:
-        with self._lifecycle:
-            if self._shutdown_complete:
-                return 0
-            self.installer.cancel.set()
-            stopped = self.stop_all()
-            self._shutdown_complete = True
-            return stopped
+    def shutdown(self, *, deadline: float | None = None) -> int:
+        self.installer.cancel.set()
+        token = _shutdown_deadline.set(deadline if deadline is not None else time.monotonic() + 15)
+        try:
+            if not self._lifecycle.acquire(timeout=_remaining(15)):
+                raise ComfyUIError('local_model_busy')
+            try:
+                if self._shutdown_complete:
+                    return 0
+                stopped = self.stop_all()
+                self._shutdown_complete = True
+                return stopped
+            finally:
+                self._lifecycle.release()
+        finally:
+            _shutdown_deadline.reset(token)
 
     def stop(self, *, timeout: float = 30.0) -> bool:
         with self._lifecycle:
-            return False if self._shutdown_complete else self._stop(timeout)
+            if self._shutdown_complete or not self._stop(timeout):
+                return False
+            self._forget()
+            return True
 
     def _stop(self, timeout: float) -> bool:
         self._generation += 1
@@ -424,7 +453,7 @@ class Supervisor:
         if process is not None and process.poll() is None:
             _terminate(process.pid)
             try:
-                process.wait(timeout=timeout)
+                process.wait(timeout=_remaining(timeout))
             except subprocess.TimeoutExpired:
                 raise ComfyUIError('local_model_busy') from None
         else:
@@ -435,30 +464,46 @@ class Supervisor:
             if not pid:
                 raise ComfyUIError('local_model_busy')
             _terminate(pid)
-            deadline = time.monotonic() + timeout
+            deadline = time.monotonic() + _remaining(timeout)
             while self.healthy(current.port, timeout=0.5):
                 if time.monotonic() >= deadline:
                     raise ComfyUIError('local_model_busy')
-                time.sleep(0.5)
+                time.sleep(_remaining(0.5))
+        return True
+
+    def _forget(self) -> None:
         self.layout.runtime_state.unlink(missing_ok=True)
         self._process = None
-        return True
+        _close_job(self._job)
+        self._job = None
+
+    def _owned_pids(self) -> set[int]:
+        pids = self.runtime_pids()
+        if pids is None:
+            raise ComfyUIError('local_model_busy')
+        return set(pids) - {os.getpid()}
 
     def stop_all(self) -> int:
         """Stop every runtime deployed from this root, including orphans."""
         with self._lifecycle:
-            pending = self._process is not None or self.layout.runtime_state.exists()
-            stopped = int(self.stop())
-            if not pending and not stopped:
+            if self._shutdown_complete:
                 return 0
-            for pid in self.runtime_pids() or ():
-                if pid == os.getpid():
-                    continue
+            stopped = int(self._stop(30))
+            if not stopped and self._process is None and not self.layout.root.is_dir():
+                return 0
+            orphans = self._owned_pids()
+            for pid in orphans:
                 _terminate(pid)
-                stopped += 1
-            self.layout.runtime_state.unlink(missing_ok=True)
-            self._process = None
-            return stopped
+            if orphans:
+                deadline = time.monotonic() + _remaining(2)
+                while self._owned_pids():
+                    if time.monotonic() >= deadline:
+                        raise ComfyUIError('local_model_busy')
+                    time.sleep(_remaining(.1))
+            if _remaining(1) <= 0:
+                raise ComfyUIError('local_model_busy')
+            self._forget()
+            return stopped + len(orphans)
 
     def require_stopped(self) -> None:
         process = self._process
@@ -475,7 +520,7 @@ class Supervisor:
     @staticmethod
     def pids_in(root: Path) -> list[int] | None:
         if os.name != 'nt':
-            output = _command_output(['pgrep', '-f', f'{root}.*main.py'], timeout=10)
+            output = _command_output(['pgrep', '-f', rf'{re.escape(str(root))}/.*main[.]py'], timeout=10)
             return [int(value) for value in output.split() if value.isdigit()]
         prefix = ntpath.join(str(root), '')
         script = ("$ErrorActionPreference = 'Stop'; $root = $env:OPENDIRECTOR_COMFYUI_ROOT; $ids = @("
