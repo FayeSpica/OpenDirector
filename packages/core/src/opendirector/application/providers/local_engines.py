@@ -130,6 +130,8 @@ class LocalEngines:
     def _framework_groups(self, framework_id: str) -> list[list[tuple[object, dict[str, object]]]]:
         groups: dict[object, list[tuple[object, dict[str, object]]]] = {}
         for engine in self._framework_engines(framework_id):
+            if isinstance(engine, ComfyEngine) and engine.lock.locked():
+                raise local_error('local_framework_busy')
             status = next(item for item in engine.frameworks() if item['id'] == framework_id)
             directory = status.get('directory')
             key = (os.path.normcase(os.path.abspath(str(directory)))

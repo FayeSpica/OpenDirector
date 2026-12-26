@@ -1793,6 +1793,13 @@ def test_h3_relocation_and_generation_share_admission(h3_client, tmp_path, monke
         pending = asyncio.create_task(asyncio.to_thread(move, target))
         try:
             assert await asyncio.to_thread(barrier.wait, 10)
+            with monkeypatch.context() as guard:
+                guard.setattr(manager.installer, 'runtime_ready', lambda: False)
+                for action in ('install', 'remove'):
+                    guard.setattr(engine, f'{action}_framework', lambda _: pytest.fail('mutated during relocation'))
+                    url = f'/api/local-models/frameworks/{engine.framework_id}/{action}'
+                    blocked = await asyncio.to_thread(h3_client.post, url)
+                    assert blocked.status_code == 409 and blocked.json()['code'] == 'local_framework_busy'
             busy = await runner.execute(command(project, config), session=session)
             assert busy.status == 'rejected' and busy.issues[0].message == str(ComfyUIError('local_model_busy'))
             assert not store.snapshot(pid).jobs and not starts
@@ -1823,3 +1830,33 @@ def test_h3_relocation_and_generation_share_admission(h3_client, tmp_path, monke
         assert H3LiteManager().root == target.resolve()
 
     asyncio.run(run())
+
+
+def test_cancelled_h3_start_keeps_relocation_blocked_until_worker_exits(h3_client, tmp_path, monkeypatch):
+    import asyncio
+
+    engine, _ = h3_client.app.state.local_engines.resolve(h3_lite.RECIPE_ID)
+    starting, resume = threading.Event(), threading.Event()
+
+    def start(**kwargs):
+        starting.set()
+        assert resume.wait(10)
+
+    monkeypatch.setattr(engine.manager.supervisor, 'start', start)
+    target = tmp_path / 'new'
+
+    async def run():
+        worker = asyncio.create_task(asyncio.to_thread(engine.manager.start))
+        try:
+            assert await asyncio.to_thread(starting.wait, 5)
+            worker.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await worker
+            response = await asyncio.to_thread(h3_client.put, f'{H3_RECIPE}/root', json={'path': str(target)})
+            assert response.status_code == 409 and response.json()['code'] == 'local_model_busy'
+            assert not target.exists()
+        finally:
+            resume.set()
+
+    asyncio.run(run())
+    assert h3_client.put(f'{H3_RECIPE}/root', json={'path': str(target)}).status_code == 200
