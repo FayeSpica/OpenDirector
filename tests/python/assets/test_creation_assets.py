@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -863,6 +864,353 @@ def test_interrupted_http_upload_releases_lock_and_partial_bytes(storage):
         assert writer.finish().status == 'ready'
     finally:
         writer.abort()
+
+
+def age_upload_staging(projects, project_id, handle, age_seconds):
+    folder = upload_directory(projects.state_dir, project_id, handle)
+    lock = projects.state_dir / f'creation-upload-{project_id}-{handle}.lock'
+    if not lock.exists():
+        lock.write_bytes(b'')
+    stamp = time.time() - age_seconds
+    for path in (lock, folder, *folder.iterdir()):
+        os.utime(path, (stamp, stamp))
+    os.utime(folder, (stamp, stamp))
+
+
+def test_expired_upload_staging_and_locks_are_swept_on_startup(storage):
+    projects, project_id, session = storage
+    asset, _, imported = import_asset(storage)
+    unused = upload(storage, 'unused.png')
+    (upload_directory(projects.state_dir, project_id, unused.id) / '.partial-leftover').write_bytes(b'partial')
+    cancelled_handle = uuid4()
+    writer = CreationUploads(projects).begin(project_id, cancelled_handle, session, 'cancelled.png')
+    writer.write(png()[:10])
+    writer.abort()
+    assert CreationUploads(projects).cancel(project_id, cancelled_handle, session).status == 'cancelled'
+    orphan_handle = uuid4()
+    orphan_lock = projects.state_dir / f'creation-upload-{project_id}-{orphan_handle}.lock'
+    orphan_lock.write_bytes(b'')
+    age_upload_staging(projects, project_id, imported.id, 8 * 86400)
+    age_upload_staging(projects, project_id, unused.id, 8 * 86400)
+    age_upload_staging(projects, project_id, cancelled_handle, 8 * 86400)
+    stamp = time.time() - 8 * 86400
+    os.utime(orphan_lock, (stamp, stamp))
+
+    restored = CreationProjects(LocalProjects(projects.local.repository))
+
+    for handle in (imported.id, unused.id, cancelled_handle, orphan_handle):
+        assert not upload_directory(projects.state_dir, project_id, handle).exists()
+        assert not (projects.state_dir / f'creation-upload-{project_id}-{handle}.lock').exists()
+    stream, returned = CreationAssets(restored).open_media(project_id, asset.id)
+    with stream:
+        assert stream.read() == png()
+    assert returned == asset
+    assert (project_dir(restored, project_id) / asset.path).is_file()
+
+
+def test_upload_staging_sweep_respects_active_locks_and_configurable_ttl(storage, monkeypatch):
+    projects, project_id, session = storage
+    active = upload(storage, 'active.png')
+    recent = upload(storage, 'recent.png')
+    age_upload_staging(projects, project_id, active.id, 8 * 86400)
+    age_upload_staging(projects, project_id, recent.id, 2 * 86400)
+    active_lock = CreationUploads(projects).lock(project_id, active.id)
+    active_lock.acquire()
+    try:
+        monkeypatch.delenv('OPENDIRECTOR_CREATION_UPLOAD_RETENTION_DAYS', raising=False)
+        CreationProjects(LocalProjects(projects.local.repository))
+        assert upload_directory(projects.state_dir, project_id, active.id).exists()
+        assert (projects.state_dir / f'creation-upload-{project_id}-{active.id}.lock').exists()
+        assert upload_directory(projects.state_dir, project_id, recent.id).exists()
+        assert (projects.state_dir / f'creation-upload-{project_id}-{recent.id}.lock').exists()
+    finally:
+        active_lock.release()
+
+    monkeypatch.setenv('OPENDIRECTOR_CREATION_UPLOAD_RETENTION_DAYS', 'invalid')
+    CreationProjects(LocalProjects(projects.local.repository))
+    assert upload_directory(projects.state_dir, project_id, recent.id).exists()
+
+    monkeypatch.setenv('OPENDIRECTOR_CREATION_UPLOAD_RETENTION_DAYS', '1')
+    CreationProjects(LocalProjects(projects.local.repository))
+    for handle in (active.id, recent.id):
+        assert not upload_directory(projects.state_dir, project_id, handle).exists()
+        assert not (projects.state_dir / f'creation-upload-{project_id}-{handle}.lock').exists()
+
+
+def test_project_trash_clears_unoccupied_upload_staging_and_locks(storage):
+    projects, project_id, session = storage
+    ready = upload(storage, 'ready.png')
+    cancelled_handle = uuid4()
+    writer = CreationUploads(projects).begin(project_id, cancelled_handle, session, 'cancelled.png')
+    writer.write(png()[:10])
+    writer.abort()
+    CreationUploads(projects).cancel(project_id, cancelled_handle, session)
+    for handle in (ready.id, cancelled_handle):
+        (projects.state_dir / f'creation-upload-{project_id}-{handle}.lock').touch(exist_ok=True)
+    projects.local.release(session)
+    trash = parse_command(dict(projectId=project_id, commandId=uuid4(), type='project.trash', payload={},
+                               expectedVersions=[dict(objectType='project', id=project_id, revision=1)]))
+    receipt = projects.execute(trash)
+    assert receipt.status == 'noop'
+    assert not (projects.state_dir / 'creation-uploads' / str(project_id)).exists()
+    assert not list(projects.state_dir.glob(f'creation-upload-{project_id}-*.lock'))
+
+
+def test_upload_staging_sweep_leaves_an_unremovable_lock_and_continues(storage, monkeypatch):
+    projects, project_id, session = storage
+    info = upload(storage, 'locked.png')
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    lock = projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock'
+    original = Path.unlink
+
+    def deny_lock(self, *args, **kwargs):
+        if self == lock:
+            raise PermissionError('lock is open')
+        return original(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, 'unlink', deny_lock)
+        CreationProjects(LocalProjects(projects.local.repository))
+        assert not upload_directory(projects.state_dir, project_id, info.id).exists()
+        assert lock.exists()
+    CreationProjects(LocalProjects(projects.local.repository))
+    assert not lock.exists()
+
+
+def test_upload_staging_sweep_uses_pre_acquire_lock_mtime(storage, monkeypatch):
+    from opendirector.infrastructure import creation_uploads_retention
+
+    projects, project_id, _ = storage
+    handle = uuid4()
+    lock = projects.state_dir / f'creation-upload-{project_id}-{handle}.lock'
+    lock.write_bytes(b'')
+    stamp = time.time() - 8 * 86400
+    os.utime(lock, (stamp, stamp))
+    original = creation_uploads_retention._acquire_lock
+
+    def refreshing(path):
+        acquired = original(path)
+        if acquired is not None and path == lock:
+            path.write_bytes(b'')
+            os.utime(path, None)
+        return acquired
+
+    monkeypatch.setattr(creation_uploads_retention, '_acquire_lock', refreshing)
+    CreationProjects(LocalProjects(projects.local.repository))
+    assert not lock.exists()
+
+
+def test_startup_sweep_preserves_staging_referenced_by_pending_commit(storage):
+    projects, project_id, session = storage
+    info = upload(storage, 'recover.png')
+    operation = import_command(project_id, info)
+
+    def crash(stage):
+        if stage == 'journaled':
+            raise OSError('simulated shutdown')
+
+    projects._checkpoint = crash
+    with pytest.raises(OSError):
+        projects.execute(operation, session=session)
+    assert (projects.intents / f'{project_id}.json').exists()
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    blocking = projects._publication_lock(project_id)
+    blocking.acquire()
+    try:
+        blocked = CreationProjects(LocalProjects(projects.local.repository))
+        folder = upload_directory(projects.state_dir, project_id, info.id)
+        assert (folder / 'content').read_bytes() == png()
+        assert blocked.snapshot(project_id).assets == ()
+    finally:
+        blocking.release()
+
+    restored = CreationProjects(LocalProjects(projects.local.repository))
+    asset = restored.snapshot(project_id).assets[0]
+    stream, returned = CreationAssets(restored).open_media(project_id, asset.id)
+    with stream:
+        assert stream.read() == png()
+    assert returned == asset
+    assert restored.receipt(project_id, operation.commandId).status == 'applied'
+
+
+def test_startup_sweep_preserves_orphan_lock_referenced_by_pending_commit(storage):
+    projects, project_id, session = storage
+    info = upload(storage, 'orphan.png')
+    operation = import_command(project_id, info)
+
+    def crash(stage):
+        if stage == 'journaled':
+            raise OSError('simulated shutdown')
+
+    projects._checkpoint = crash
+    with pytest.raises(OSError):
+        projects.execute(operation, session=session)
+    folder = upload_directory(projects.state_dir, project_id, info.id)
+    shutil.rmtree(folder)
+    lock = projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock'
+    lock.write_bytes(b'')
+    stamp = time.time() - 8 * 86400
+    os.utime(lock, (stamp, stamp))
+    blocking = projects._publication_lock(project_id)
+    blocking.acquire()
+    try:
+        CreationProjects(LocalProjects(projects.local.repository))
+        assert lock.exists()
+        assert not folder.exists()
+    finally:
+        blocking.release()
+
+
+def test_startup_sweep_preserves_staging_for_invalid_schema_journal(storage):
+    projects, project_id, session = storage
+    info = upload(storage, 'blocked.png')
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    (projects.intents / f'{project_id}.json').write_text('[]', encoding='utf-8')
+
+    restored = CreationProjects(LocalProjects(projects.local.repository))
+
+    assert str(project_id) in restored._blocked
+    folder = upload_directory(projects.state_dir, project_id, info.id)
+    assert (folder / 'content').read_bytes() == png()
+    assert (projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock').exists()
+
+
+def test_startup_sweep_preserves_staging_for_symlink_journal(storage, tmp_path):
+    projects, project_id, session = storage
+    info = upload(storage, 'linked.png')
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    target = tmp_path / 'journal.json'
+    target.write_text('[]', encoding='utf-8')
+    journal = projects.intents / f'{project_id}.json'
+    try:
+        journal.symlink_to(target)
+    except OSError:
+        if os.name == 'nt':
+            pytest.skip('file symlinks require an optional Windows privilege')
+        raise
+
+    restored = CreationProjects(LocalProjects(projects.local.repository))
+
+    assert str(project_id) in restored._blocked
+    folder = upload_directory(projects.state_dir, project_id, info.id)
+    assert (folder / 'content').read_bytes() == png()
+    assert (projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock').exists()
+
+
+def test_sweep_skips_expiry_when_pending_journal_enumeration_fails(storage, monkeypatch):
+    from opendirector.infrastructure import creation_uploads_retention
+
+    projects, project_id, session = storage
+    info = upload(storage, 'unreadable-journal-dir.png')
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    original = creation_uploads_retention.os.scandir
+
+    def deny_intents(path):
+        if Path(path) == projects.intents:
+            raise PermissionError('journal directory is unreadable')
+        return original(path)
+
+    monkeypatch.setattr(creation_uploads_retention.os, 'scandir', deny_intents)
+    result = creation_uploads_retention.sweep_expired_uploads(projects.state_dir)
+
+    assert result == {'handles': 0, 'locks': 0}
+    folder = upload_directory(projects.state_dir, project_id, info.id)
+    assert (folder / 'content').read_bytes() == png()
+    assert (projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock').exists()
+
+
+@pytest.mark.parametrize('kind', ['file', 'symlink'])
+def test_sweep_skips_expiry_when_pending_journal_path_is_invalid(storage, tmp_path, kind):
+    from opendirector.infrastructure.creation_uploads_retention import sweep_expired_uploads
+
+    projects, project_id, session = storage
+    info = upload(storage, f'invalid-journal-{kind}.png')
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    projects.intents.rmdir()
+    if kind == 'file':
+        projects.intents.write_text('[]', encoding='utf-8')
+    else:
+        target = tmp_path / 'intents-target'
+        target.mkdir()
+        try:
+            projects.intents.symlink_to(target, target_is_directory=True)
+        except OSError:
+            if os.name == 'nt':
+                pytest.skip('directory symlinks require an optional Windows privilege')
+            raise
+
+    result = sweep_expired_uploads(projects.state_dir)
+
+    assert result == {'handles': 0, 'locks': 0}
+    folder = upload_directory(projects.state_dir, project_id, info.id)
+    assert (folder / 'content').read_bytes() == png()
+    assert (projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock').exists()
+
+
+def test_sweep_removes_expired_staging_when_pending_journal_dir_absent(storage):
+    from opendirector.infrastructure.creation_uploads_retention import sweep_expired_uploads
+
+    projects, project_id, session = storage
+    info = upload(storage, 'no-journal-dir.png')
+    age_upload_staging(projects, project_id, info.id, 8 * 86400)
+    projects.intents.rmdir()
+
+    result = sweep_expired_uploads(projects.state_dir)
+
+    assert result == {'handles': 1, 'locks': 1}
+    assert not upload_directory(projects.state_dir, project_id, info.id).exists()
+    assert not (projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock').exists()
+
+
+def test_upload_begin_recreates_project_parent_removed_by_sweep(storage, monkeypatch):
+    from opendirector.infrastructure import creation_uploads
+    from opendirector.infrastructure.creation_uploads_retention import sweep_expired_uploads
+
+    projects, project_id, session = storage
+    root = projects.state_dir / 'creation-uploads'
+    original = creation_uploads.sync_directory
+    swept = []
+
+    def race(path):
+        original(path)
+        if path == root and not swept:
+            swept.append(path)
+            sweep_expired_uploads(projects.state_dir)
+
+    monkeypatch.setattr(creation_uploads, 'sync_directory', race)
+    handle = uuid4()
+    writer = CreationUploads(projects).begin(project_id, handle, session, 'raced.png')
+    try:
+        writer.write(png())
+        info = writer.finish()
+    finally:
+        writer.abort()
+
+    assert swept
+    assert info.status == 'ready'
+    assert upload_directory(projects.state_dir, project_id, handle).is_dir()
+
+
+def test_cleanup_unreadable_clears_upload_staging_without_media_bindings(storage, monkeypatch):
+    from opendirector.infrastructure import creation_projects
+
+    monkeypatch.setattr(creation_projects.recycle, 'remove',
+                        lambda path, *, recoverable: shutil.rmtree(path))
+    projects, project_id, session = storage
+    info = upload(storage, 'unreadable.png')
+    lock = projects.state_dir / f'creation-upload-{project_id}-{info.id}.lock'
+    lock.touch(exist_ok=True)
+    head = projects.head(project_id)
+    (project_dir(projects, project_id) / 'commits' / f'{head}.json').write_text('{broken')
+    projects.local.release(session)
+    assert projects.media_bindings is None
+
+    result = projects.cleanup_unreadable()
+
+    assert len(result['removed']) == 1 and result['failed'] == []
+    assert not upload_directory(projects.state_dir, project_id, info.id).exists()
+    assert not (projects.state_dir / 'creation-uploads' / str(project_id)).exists()
+    assert not lock.exists()
 
 
 def test_canvas_thumbnail_uses_the_committed_head_but_checks_asset_bytes(storage, monkeypatch):

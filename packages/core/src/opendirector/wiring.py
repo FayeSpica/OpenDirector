@@ -5,6 +5,7 @@ entrypoints call ``configure_runtime`` before executing commands or opening
 storage-backed services.
 """
 import asyncio
+import threading
 from pathlib import Path
 
 from opendirector.application.creation.creation_commands import register_creation_commands
@@ -36,6 +37,8 @@ class InfrastructureGateway:
 
     def __init__(self) -> None:
         self._motion_frames = ChromeMotionFrameProvider()
+        self._library_lock = threading.Lock()
+        self._libraries: dict[Path, LibraryStore] = {}
 
     def child(self, directory: Path, name: str) -> Path:
         return child_path(directory, name)
@@ -102,7 +105,14 @@ class InfrastructureGateway:
         return GenerationResults(directory, task_id, video_limit_mib=video_limit_mib)
 
     def library(self, state_dir: Path):
-        return LibraryStore(state_dir)
+        key = Path(state_dir).resolve()
+        with self._library_lock:
+            store = self._libraries.get(key)
+            if store is None:
+                store = LibraryStore(key, maintain=False)
+                self._libraries[key] = store
+        store.ensure_maintained()
+        return store
 
     def skill_library(self, state_dir: Path):
         return SkillLibraryStore(state_dir)

@@ -160,7 +160,7 @@ class CreationUploads:
             self._scope(project_id, session, trusted)
             folder = upload_directory(self.projects.state_dir, project_id, handle)
             for parent in [folder.parent.parent, folder.parent, folder]:
-                directory(parent).mkdir(mode=0o700, exist_ok=True)
+                directory(parent).mkdir(mode=0o700, parents=True, exist_ok=True)
                 sync_directory(parent.parent)
             owner_path = child(folder, 'owner.json')
             if owner_path.exists():

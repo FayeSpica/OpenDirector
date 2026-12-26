@@ -34,6 +34,7 @@ from opendirector.infrastructure.execution_scheduler import ExecutionScheduler
 from opendirector.infrastructure.creation_catalog import ProjectCatalog
 from opendirector.infrastructure.creation_commit_log import CommitLog
 from opendirector.infrastructure.creation_publication import CommitPublication
+from opendirector.infrastructure.creation_uploads_retention import sweep_expired_uploads
 from opendirector.infrastructure.creation_records import CommitIntent, CommitRecord, durable_json, object_changes
 from opendirector.infrastructure.directories import directory, sync_directory
 from opendirector.infrastructure.local_projects import LocalProjects, child, read_json
@@ -106,6 +107,7 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
         self._warmed = OrderedDict()
         with local.transaction():
             self._recover()
+        sweep_expired_uploads(self.state_dir)
 
     def _checkpoint(self, stage):
         """Fault-injection boundary. Never participates in production decisions."""

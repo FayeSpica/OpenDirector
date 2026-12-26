@@ -120,6 +120,8 @@ ENGLISH_BY_CODE = {
     'skill_cursor_stale': 'The skill list changed since this cursor was created. Reload the list.',
     'skill_source_stale': 'The read-only skill files kept changing while they were read. Retry shortly.',
     'skill_operation_conflict': 'This operation ID was already used with different input. Use a new operation ID or repeat the original request.',
+    'library_index_invalid': 'The library index is damaged or incomplete. Original files were kept. Restore the index and try again.',
+    'library_index_missing': 'The library index is missing. Original files were kept. Restore the index and try again.',
     'skill_storage_corrupt': 'The skill library index is damaged or uses an unsupported version. It was not overwritten.',
     'skill_blob_missing': 'The stored skill content is missing. Re-import the skill.',
     'skill_blob_corrupt': 'The stored skill content failed its checksum verification. Re-import the skill.',

@@ -7,8 +7,11 @@ import re
 from filelock import FileLock
 
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.settings import (DEFAULT_TIMELINE_PACKAGE_IMPORT_TTL_DAYS,
-    DEFAULT_VIDEO_LIMIT_MIB, GeneralSettingsPatch, SettingsRecord)
+from opendirector.domain.settings import (
+    DEFAULT_CREATION_UPLOAD_RETENTION_DAYS, DEFAULT_TIMELINE_PACKAGE_IMPORT_TTL_DAYS,
+    DEFAULT_VIDEO_LIMIT_MIB, MAX_CREATION_UPLOAD_RETENTION_DAYS, GeneralSettingsPatch,
+    SettingsRecord,
+)
 from opendirector.infrastructure.local_projects import child, read_json, write_json
 from opendirector.installation import legacy_state_file
 
@@ -18,6 +21,17 @@ def default_video_limit_mib():
     if re.fullmatch(r'[0-9]{1,4}', value) and 1 <= int(value) <= 1024:
         return int(value)
     return DEFAULT_VIDEO_LIMIT_MIB
+
+
+def default_creation_upload_retention_days():
+    value = os.environ.get('OPENDIRECTOR_CREATION_UPLOAD_RETENTION_DAYS', '')
+    if re.fullmatch(r'[0-9]{1,4}', value) and 1 <= int(value) <= MAX_CREATION_UPLOAD_RETENTION_DAYS:
+        return int(value)
+    return DEFAULT_CREATION_UPLOAD_RETENTION_DAYS
+
+
+def creation_upload_retention_seconds():
+    return default_creation_upload_retention_days() * 86400
 
 
 def default_timeline_package_import_ttl_days():
