@@ -34,6 +34,11 @@ The OpenCode hang tracked as #162 is unrelated and was not verified here.
 - Release checks 先运行静态门禁，再并行运行 Python、前端/打包、浏览器旅程和桌面安装检查。测试线失败不取消其他测试线。最终汇总允许按变更范围跳过的检查和明确关闭的静态检查。判别时同时查看静态检查、各测试线和最终汇总。
 - Release checks runs the static gate first, followed by independent Python, frontend/package, browser and desktop installer checks. The aggregate accepts skips justified by the change scope or an explicitly disabled static gate. Check the static result, individual jobs and aggregate when diagnosing a failure.
 
+## Local model settings and restart checks / 本地模型设置与重启检查
+
+- [Live folders](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/51941879905/job/160594234642) received HTTP 409 while the picker still ignored Escape. Delay response parsing to reproduce the blocked Settings click. Wait for the picker alert, press Escape and verify the picker closes. / 文件夹选择器收到 409 时仍可能忽略 Escape。延迟解析响应可复现设置按钮被遮挡。应等错误提示出现后再按 Escape，并确认选择器已关闭。
+- [Windows x64 MOSS](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/51941879905/job/160594234701) reached ready, then a connection reset preceded a restart blocked by the first host’s `manager.lock`. Check the first host’s shutdown before investigating the cleanup error. Match the desktop server’s graceful shutdown deadline and verify the server thread exits before restart. / Windows x64 上 MOSS 首次启动成功，连接重置后重启却遇到旧服务仍持有的 `manager.lock`。先检查首次关闭过程，再处理临时目录清理错误。冒烟测试应与桌面服务使用相同的优雅关闭时限，重启前确认服务线程已退出。
+
 ## 已知时序敏感模式（2026-11 观测）
 
 | 模式 | 涉及用例 | 现象 |

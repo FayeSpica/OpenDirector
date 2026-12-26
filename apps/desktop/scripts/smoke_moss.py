@@ -84,7 +84,7 @@ def exercise(workspace, weights, received):
         layout = installer.layout
         assert layout.root == workspace.resolve() / '.opendirector/local-inference/local-moss-sft'
         assert not layout.source.exists() and not layout.python.exists()
-        server = uvicorn.Server(uvicorn.Config(app, log_level='warning'))
+        server = uvicorn.Server(uvicorn.Config(app, log_level='warning', timeout_graceful_shutdown=15))
         thread = Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
         thread.start()
         try:
@@ -105,7 +105,9 @@ def exercise(workspace, weights, received):
             raise
         finally:
             server.should_exit = True
-            thread.join(30)
+            thread.join(60)
+            if thread.is_alive():
+                raise RuntimeError('The first desktop API did not shut down before the restart test')
         assert record['state'] == 'ready' and record['configId'] and record['accelerated'], record
         subprocess.run([layout.python, '-s', '-X', 'utf8', '-c', '''
 import ctypes, sys, torch, torchvision, torchaudio
