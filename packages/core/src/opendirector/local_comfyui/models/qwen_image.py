@@ -1,10 +1,15 @@
+"""Pinned Qwen-Image-2.1-Turbo weights and ComfyUI editing graph."""
 from opendirector.domain.providers.local_models import QWEN_COMFY_MAX_IMAGES
 from opendirector.local_download_sources import ORIGINS
-from opendirector.local_h3.catalog import Artifact
+from opendirector.local_comfyui.catalog import Artifact
 
 MODEL_ID = 'Qwen/Qwen-Image-2.1-Turbo'
 RECIPE_ID = 'comfyui-qwen-image-21-turbo'
 REVISION = 'aacf31a6d48e707f352ecba714cee0680da3479b'
+LICENSE = 'https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE'
+START_TIMEOUT = 480.0
+PORT = 18488
+FOLDER = 'local-qwen-image-21-turbo'
 CAPABILITIES = ('t2i', 'i2i')
 
 DIFFUSION = Artifact('diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors',

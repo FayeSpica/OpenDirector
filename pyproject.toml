@@ -80,3 +80,22 @@ forbidden_modules = [
   "opendirector.ports",
   "opendirector.wiring",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Shared ComfyUI services do not depend on model implementations"
+type = "forbidden"
+source_modules = [
+  "opendirector.local_comfyui.catalog",
+  "opendirector.local_comfyui.client",
+  "opendirector.local_comfyui.errors",
+  "opendirector.local_comfyui.hardware",
+  "opendirector.local_comfyui.image_base",
+  "opendirector.local_comfyui.installer",
+  "opendirector.local_comfyui.manager",
+  "opendirector.local_comfyui.modelscope",
+  "opendirector.local_comfyui.supervisor",
+]
+forbidden_modules = [
+  "opendirector.local_comfyui.models",
+  "opendirector.local_comfyui.image_runtime",
+]

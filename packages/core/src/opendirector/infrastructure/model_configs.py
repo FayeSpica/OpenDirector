@@ -23,7 +23,7 @@ from opendirector.domain.providers.video_capabilities import check_video_config
 from opendirector.domain.creation.harness_sources import HARNESS_CAPABILITIES, HARNESS_CONFIG_KINDS, HARNESS_REQUESTABLE, capability_fingerprint, codex_accepts_images, harness_config
 from opendirector.infrastructure.local_projects import child, read_json, write_json
 from opendirector.installation import legacy_state_file
-from opendirector.local_h3 import h3_image, moss, qwen_image
+from opendirector.local_comfyui.models import h3_image, moss, qwen_image
 
 MODEL_KINDS = ("agent", "image", "video", "audio", "vision")
 LOCAL_CAPABILITIES = ("t2v", "i2v", "flf2v", "r2v")

@@ -102,7 +102,7 @@ def test_corrupt_lock_is_rejected_before_any_installer_runs(tmp_path, monkeypatc
     monkeypatch.setattr(local_inference, 'RUNTIME_PROJECT', project)
 
     async def forbidden(*_, **__):
-        pytest.fail('Installer ran with a corrupt lock')
+        pytest.fail('H3LiteInstaller ran with a corrupt lock')
 
     monkeypatch.setattr(backend, '_run', forbidden)
     with pytest.raises(ProjectError) as failure:
@@ -480,17 +480,17 @@ def test_windows_shared_routes_stop_on_failure_and_reuse(tmp_path_factory):
 
 
 def check_windows_shared_routes_stop_on_failure_and_reuse(tmp_path, monkeypatch, family):
-    from opendirector.local_h3 import catalog, modelscope
-    from opendirector.local_h3.errors import LocalH3Error
-    from opendirector.local_h3.installer import Installer
-    from opendirector.local_h3.moss_runtime import MossInstaller
+    from opendirector.local_comfyui import catalog, modelscope
+    from opendirector.local_comfyui.errors import ComfyUIError
+    from opendirector.local_comfyui.models.h3_lite import H3LiteInstaller
+    from opendirector.local_comfyui.models.moss import MossInstaller
 
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     monkeypatch.setenv('HF_ENDPOINT', 'https://explicit.test')
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
     (tmp_path / 'download-sources.toml').write_text(
         '[policy]\nmode="custom"\n[sources.modelscope]\nmirrors=["https://backup.test"]')
-    installer = (MossInstaller if family == 'huggingface' else Installer)(tmp_path / 'windows')
+    installer = (MossInstaller if family == 'huggingface' else H3LiteInstaller)(tmp_path / 'windows')
     item = catalog.Artifact('model.bin', 3, hashlib.sha256(b'abc').hexdigest())
     monkeypatch.setattr(installer, 'model_files', lambda *args: [item])
     requests = []
@@ -501,13 +501,13 @@ def check_windows_shared_routes_stop_on_failure_and_reuse(tmp_path, monkeypatch,
     def transfer(client, url, destination, **kwargs):
         requests.append(url)
         if len(requests) == 1:
-            raise LocalH3Error('local_h3_download', path=item.path)
+            raise ComfyUIError('local_h3_download', path=item.path)
         destination.write_bytes(b'abc')
         return 'downloaded'
 
     monkeypatch.setattr(sources, 'endpoint_probe', probe)
     monkeypatch.setattr(modelscope, 'download', transfer)
-    with pytest.raises(LocalH3Error):
+    with pytest.raises(ComfyUIError):
         installer.ensure_models()
     assert len(requests) == 1
     assert installer.ensure_models()[item.path] == 'downloaded'
@@ -518,13 +518,13 @@ def check_windows_shared_routes_stop_on_failure_and_reuse(tmp_path, monkeypatch,
 
 
 def test_windows_weights_probe_once_for_multiple_files(tmp_path, monkeypatch):
-    from opendirector.local_h3 import catalog, modelscope
-    from opendirector.local_h3.installer import Installer
+    from opendirector.local_comfyui import catalog, modelscope
+    from opendirector.local_comfyui.models.h3_lite import H3LiteInstaller
 
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
     (tmp_path / 'download-sources.toml').write_text('[sources.modelscope]\nmirrors=["https://model.test"]')
-    installer = Installer(tmp_path / 'windows')
+    installer = H3LiteInstaller(tmp_path / 'windows')
     items = [catalog.Artifact(name, 3, hashlib.sha256(b'abc').hexdigest()) for name in ('a.bin', 'b.bin')]
     monkeypatch.setattr(installer, 'model_files', lambda *args: items)
     events = []
@@ -548,8 +548,8 @@ def test_windows_weights_probe_once_for_multiple_files(tmp_path, monkeypatch):
 
 def test_portable_rejects_corruption_and_retries_without_touching_weights(tmp_path, monkeypatch):
     import httpx
-    from opendirector.local_h3 import catalog, installer as module
-    from opendirector.local_h3.errors import LocalH3Error
+    from opendirector.local_comfyui import catalog, installer as module
+    from opendirector.local_comfyui.errors import ComfyUIError
 
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     monkeypatch.setenv('HF_HOME', str(tmp_path / 'weights'))
@@ -587,7 +587,7 @@ def test_portable_rejects_corruption_and_retries_without_touching_weights(tmp_pa
     monkeypatch.setattr(sources, 'probe', unavailable)
     monkeypatch.setattr(sources, 'endpoint_probe', probe)
     with httpx.Client(transport=httpx.MockTransport(serve)) as client:
-        installer = module.Installer(tmp_path / 'windows', client=client)
+        installer = module.ComfyUIInstaller(tmp_path / 'windows', client=client)
         layout = installer.layout
         layout.ensure()
         weight = layout.models / 'keep'
@@ -609,7 +609,7 @@ def test_portable_rejects_corruption_and_retries_without_touching_weights(tmp_pa
                 assert args[0] == layout.python and args[0] != incomplete
 
         monkeypatch.setattr(installer, '_run', run)
-        with pytest.raises(LocalH3Error) as error:
+        with pytest.raises(ComfyUIError) as error:
             installer.ensure_source()
         assert error.value.code == 'local_h3_integrity'
         assert not layout.portable.exists() and not installer.runtime_ready()
@@ -629,15 +629,15 @@ def test_portable_rejects_corruption_and_retries_without_touching_weights(tmp_pa
 
 def test_comfyui_children_use_writable_model_temp_without_changing_host(tmp_path, monkeypatch):
     import os
-    from opendirector.local_h3.installer import Installer
-    from opendirector.local_h3.moss_runtime import MossInstaller
+    from opendirector.local_comfyui.models.h3_lite import H3LiteInstaller
+    from opendirector.local_comfyui.models.moss import MossInstaller
 
     blocked = tmp_path / 'not a directory'
     blocked.touch()
     keys = ('TMPDIR', 'TEMP', 'TMP')
     for key in keys:
         monkeypatch.setenv(key, str(blocked))
-    for installer in (Installer(tmp_path / 'h3'), MossInstaller(tmp_path / 'moss')):
+    for installer in (H3LiteInstaller(tmp_path / 'h3'), MossInstaller(tmp_path / 'moss')):
         installer._run([sys.executable, '-I', '-c', """
 import os, sys, tempfile
 from pathlib import Path
@@ -760,8 +760,8 @@ def test_artifact_route_skips_failed_probe_and_records_cooldown(tmp_path, monkey
 
 
 def test_moss_artifact_route_includes_modelscope_and_huggingface(tmp_path, monkeypatch):
-    from opendirector.local_h3 import moss
-    from opendirector.local_h3.moss_runtime import MossInstaller
+    from opendirector.local_comfyui.models import moss
+    from opendirector.local_comfyui.models.moss import MossInstaller
 
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     monkeypatch.delenv('HF_ENDPOINT', raising=False)

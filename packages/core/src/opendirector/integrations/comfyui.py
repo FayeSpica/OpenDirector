@@ -12,11 +12,11 @@ from PIL import Image
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.local_models import local_error
 from opendirector.integrations.reference_inputs import generation_references
-from opendirector.local_h3 import h3_image, moss, qwen_image
-from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager, QwenImageManager
-from opendirector.local_h3.client import ComfyUIClient
-from opendirector.local_h3.errors import LocalH3Error
-from opendirector.local_h3.manager import LocalH3Manager
+from opendirector.local_comfyui.models import h3_image, moss, qwen_image
+from opendirector.local_comfyui.image_runtime import H3ImageManager, MossManager, QwenImageManager
+from opendirector.local_comfyui.client import ComfyUIClient
+from opendirector.local_comfyui.errors import ComfyUIError
+from opendirector.local_comfyui.models.h3_lite import H3LiteManager
 
 
 def _decode_frame(data_uri: str, index: int) -> tuple[str, bytes]:
@@ -40,16 +40,16 @@ class _ComfyGeneration:
 class ComfyLocalGeneration(_ComfyGeneration):
     """Video adapter for the managed local H3 runtime."""
 
-    def __init__(self, store, transport=None, poll_interval=3, manager: LocalH3Manager | None = None,
+    def __init__(self, store, transport=None, poll_interval=3, manager: H3LiteManager | None = None,
                  client_factory=None):
         self.store, self.transport, self.poll_interval = store, transport, poll_interval
-        self.manager = manager or LocalH3Manager()
+        self.manager = manager or H3LiteManager()
         self.client_factory = client_factory
 
     def _status(self) -> dict:
         try:
             return self.manager.status()
-        except LocalH3Error as error:
+        except ComfyUIError as error:
             raise ProjectError(str(error), 409, code=error.code) from None
 
     def _client(self) -> ComfyUIClient:
@@ -107,7 +107,7 @@ class ComfyLocalGeneration(_ComfyGeneration):
                     steps=parameters.get('steps'), first_frame=first, last_frame=last,
                     on_submitted=None if external_id else submitted, poll=self.poll_interval,
                     client=self._client(), resume_prompt_id=external_id)
-        except LocalH3Error as error:
+        except ComfyUIError as error:
             raise ProjectError(str(error), 502, code=error.code) from None
         return 'mp4', result['data']
 
@@ -121,7 +121,7 @@ class ComfyLocalGeneration(_ComfyGeneration):
             return 'not-ready'
         try:
             return 'accepted' if await self._client().cancel(external_id) else 'not-ready'
-        except (LocalH3Error, LookupError, ProjectError):
+        except (ComfyUIError, LookupError, ProjectError):
             return 'not-ready'
 
 
@@ -140,7 +140,7 @@ def comfy_image_sampling_matches(config, parameters):
 
 
 def _image_error(code, status=409):
-    return ProjectError(str(LocalH3Error(code)), status, code=code)
+    return ProjectError(str(ComfyUIError(code)), status, code=code)
 
 
 def _verify_png(data, size):
@@ -198,7 +198,7 @@ class _ComfyImageGeneration(_ComfyGeneration):
             if len(images) != 1:
                 raise _image_error('local_moss_output', 502)
             data = await client.view(images[0]['filename'], images[0].get('subfolder', ''))
-        except LocalH3Error as error:
+        except ComfyUIError as error:
             if error.code == 'local_h3_prompt':
                 raise ProjectError(str(error), 502, code=error.code) from None
             raise _image_error(self.generation_error, 502) from error
@@ -213,7 +213,7 @@ class _ComfyImageGeneration(_ComfyGeneration):
         try:
             client = await asyncio.to_thread(self._client, config)
             return 'accepted' if await client.cancel(external_id) else 'not-ready'
-        except (LocalH3Error, ProjectError, httpx.HTTPError):
+        except (ComfyUIError, ProjectError, httpx.HTTPError):
             return 'not-ready'
 
 

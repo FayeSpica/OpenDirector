@@ -297,37 +297,62 @@ async function checkH3DeployBlockers(page, locale, zh, evidence) {
   for (let index = 0; index < 4; index += 1) await abilities.nth(index).check();
   await reason.waitFor({ state: "detached" });
   assert.equal(await download.isEnabled(), true);
-  let installing = false;
-  let installBody;
-  const submitted = Promise.withResolvers();
+  let phase = "idle";
   const release = Promise.withResolvers();
-  await page.route("**/api/local-h3/status*", async (route) => {
+  const h3Recipe = "**/api/local-models/recipes/comfyui-h3-lite";
+  const actions = `${h3Recipe}/actions`;
+  const capabilities = ["t2v", "i2v", "flf2v", "r2v"];
+  await page.route(`${h3Recipe}/setup`, async (route) => {
     const response = await route.fetch();
     const value = await response.json();
-    if (installing) value.install = { running: true, error: null, progress: { step: "weights", percent: 42 } };
+    if (phase === "installing") {
+      value.status.install = { running: true, error: null, progress: { step: "weights", percent: 42 } };
+    } else if (phase === "installed") {
+      value.status.installed = true;
+      value.status.capabilities = Object.fromEntries(capabilities.map(id => [id, true]));
+    }
     await route.fulfill({ response, json: value });
   });
-  await page.route("**/api/local-h3/install", async (route) => {
-    installBody = route.request().postDataJSON();
-    submitted.resolve();
+  await page.route(actions, async (route) => {
+    if (route.request().postDataJSON().action === "remove") {
+      phase = "idle";
+      await route.fulfill({ json: { deployment: null } });
+      return;
+    }
     await release.promise;
-    installing = true;
-    await route.fulfill({ json: { started: true } });
+    phase = "installing";
+    await route.fulfill({ json: { deployment: {
+      id: "comfyui-h3-lite", recipeId: "comfyui-h3-lite", state: "downloading", installed: false,
+    } } });
   });
+  const submitted = page.waitForRequest(actions);
   await download.click();
-  await submitted.promise;
-  assert.deepEqual(installBody, { acceptLicense: true, capabilities: ["t2v", "i2v", "flf2v", "r2v"] });
-  await waitReason(copy.busy);
-  await snap("busy");
-  installing = true;
-  release.resolve();
+  try {
+    assert.deepEqual((await submitted).postDataJSON(), { action: "deploy", acceptLicense: true, capabilities });
+    await waitReason(copy.busy);
+    await snap("busy");
+  } finally {
+    release.resolve();
+  }
   await waitReason(copy.installing);
   await page.waitForFunction(({ expected }) =>
     document.querySelector(".cw-local-dialog-actions .cw-settings-button-primary")?.innerText.trim() === expected,
   { expected: copy.installingButton });
   await snap("installing");
-  await page.unroute("**/api/local-h3/status*");
-  await page.unroute("**/api/local-h3/install");
+  phase = "installed";
+  const remove = h3.getByRole("button", { name: zh ? "卸载所选能力" : "Uninstall selected", exact: true });
+  await remove.waitFor();
+  const installed = h3.locator(".cw-local-ability-state.is-installed");
+  assert.equal(await installed.count(), capabilities.length);
+  const removal = page.waitForRequest(actions);
+  await remove.click();
+  assert.deepEqual((await removal).postDataJSON(), { action: "remove", deploymentId: "comfyui-h3-lite", capabilities });
+  // Clearing the selection hides the action before the updated setup response arrives.
+  await installed.first().waitFor({ state: "detached" });
+  await waitReason(copy.noCapability);
+  await remove.waitFor({ state: "detached" });
+  await page.unroute(`${h3Recipe}/setup`);
+  await page.unroute(actions);
   await h3.getByRole("button", { name: copy.close, exact: true }).click();
   await h3.waitFor({ state: "detached" });
 }

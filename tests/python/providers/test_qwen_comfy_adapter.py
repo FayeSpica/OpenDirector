@@ -17,8 +17,8 @@ from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.reference_inputs import generation_references
-from opendirector.local_h3 import qwen_image
-from opendirector.local_h3.client import ComfyUIClient
+from opendirector.local_comfyui.models import qwen_image
+from opendirector.local_comfyui.client import ComfyUIClient
 
 pytestmark = pytest.mark.cpu
 URL = 'http://127.0.0.1:18488'

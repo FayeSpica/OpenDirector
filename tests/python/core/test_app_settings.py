@@ -72,7 +72,7 @@ def test_folders_switch_live_and_clear_to_environment(tmp_path, monkeypatch):
     monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'current'))
     monkeypatch.setenv('HF_HOME', str(tmp_path / 'home'))
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
-    from opendirector.local_h3.moss_runtime import MossManager
+    from opendirector.local_comfyui.image_runtime import MossManager
     from opendirector.local_download_sources import config_root
     monkeypatch.delenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', raising=False)
     monkeypatch.setenv('OPENDIRECTOR_DESKTOP_USER_DATA', str(tmp_path / 'desktop'))

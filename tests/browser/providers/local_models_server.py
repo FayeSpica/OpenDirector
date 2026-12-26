@@ -13,8 +13,8 @@ from fastapi import File, Form
 from opendirector import local_hardware
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.infrastructure.local_projects import LocalProjects
-from opendirector.local_h3 import catalog as h3_catalog, hardware as h3_hardware
-from opendirector.local_h3 import modelscope as h3_modelscope
+from opendirector.local_comfyui import catalog, hardware, modelscope
+from opendirector.local_comfyui.models import h3_lite
 from opendirector.local_model_paths import huggingface_paths
 from opendirector_api.main import create_app
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'python' / 'providers'))
@@ -77,7 +77,7 @@ for model in load_catalog()['models']:
 app = create_app(LocalProjects(root), local_inference_backend=backend)
 original_engines = app.state.local_engines.engines
 original_existing_parent = local_hardware.existing_parent
-original_modelscope_verify = h3_modelscope.verify
+original_modelscope_verify = modelscope.verify
 sparse_runtime_files: set[str] = set()
 
 
@@ -92,7 +92,7 @@ def fixture_verify(path: Path, size: int, sha256: str) -> bool:
     return original_modelscope_verify(path, size, sha256)
 
 
-h3_modelscope.verify = fixture_verify
+modelscope.verify = fixture_verify
 
 
 @app.post('/fixture/{deployment_id}/v1/audio/transcriptions')
@@ -140,9 +140,9 @@ async def windows(low: bool = False, distinct: bool = False) -> dict[str, str]:
     if distinct:
         local_hardware.existing_parent = lambda path: SimpleNamespace(
             stat=lambda: SimpleNamespace(st_dev=2 if is_models(path) else 1))
-        h3_hardware.volume_label = lambda path: 'D:\\' if is_models(path) else 'C:\\'
+        hardware.volume_label = lambda path: 'D:\\' if is_models(path) else 'C:\\'
     else:
-        h3_hardware.volume_label = lambda path: 'C:\\'
+        hardware.volume_label = lambda path: 'C:\\'
     if low:
         card = local_hardware.NvidiaGpu(uuid='GPU-B', name='NVIDIA RTX 3060 Laptop GPU', vram_mb=6144, driver='590.2')
     local_hardware.nvidia_gpus = lambda: (card,)
@@ -182,8 +182,8 @@ async def moss_runtime(state: str = 'missing') -> dict[str, object]:
     if runtime_dir.exists():
         shutil.rmtree(runtime_dir)
     sparse_runtime_files.clear()
-    artifacts = getattr(h3_catalog, 'RUNTIME_ARTIFACTS', ())
-    if state in ('full', 'partial') and artifacts:
+    artifacts = catalog.RUNTIME_ARTIFACTS
+    if state in ('full', 'partial'):
         runtime_dir.mkdir(parents=True)
         if state == 'full':
             for item in artifacts:
@@ -193,7 +193,7 @@ async def moss_runtime(state: str = 'missing') -> dict[str, object]:
                 sparse_runtime_files.add(str(target.resolve()))
         else:
             portable = artifacts[0]
-            chunk = h3_modelscope.CHUNK_BYTES
+            chunk = modelscope.CHUNK_BYTES
             cached_chunks = min(32, (portable.size + chunk - 1) // chunk)
             part = runtime_dir / (portable.filename + '.part')
             with part.open('wb') as handle:
@@ -203,8 +203,6 @@ async def moss_runtime(state: str = 'missing') -> dict[str, object]:
             part.with_name(part.name + '.json').write_text(json.dumps({
                 'size': portable.size, 'sha256': portable.sha256,
                 'done': done}), encoding='utf-8')
-    elif state in ('full', 'partial'):
-        state = 'legacy-missing'
     return {'state': state}
 
 
@@ -212,10 +210,10 @@ async def moss_runtime(state: str = 'missing') -> dict[str, object]:
 async def verified_weights() -> dict[str, int]:
     _, models = huggingface_paths()
     count = 0
-    for artifact in h3_catalog.artifacts_for(h3_catalog.CAPABILITY_IDS):
+    for artifact in h3_lite.artifacts_for(h3_lite.CAPABILITY_IDS):
         path = models / artifact.path
         if path.is_file() and path.stat().st_size == artifact.size:
-            h3_hardware.remember_verified_weight(path, artifact)
+            hardware.remember_verified_weight(path, artifact)
             count += 1
     return {'verified': count}
 

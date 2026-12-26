@@ -1,3 +1,4 @@
+import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
@@ -14,26 +15,106 @@ from test_creation_generation_service import anyio_backend  # noqa: F401
 from opendirector.agent.tools import AgentTools
 from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.application.providers.local_engines import H3ImageEngine, LocalEngines
-from opendirector.infrastructure.model_configs import ModelConfigs
-from opendirector.local_h3 import catalog, h3_image
-from opendirector.local_h3.client import ComfyUIClient
-from opendirector.local_h3.errors import LocalH3Error
 from opendirector.domain.projects import ProjectError
-from opendirector.local_h3.supervisor import Supervisor
-from opendirector.local_h3.installer import Installer, MSVC_LIBRARIES
-from opendirector.local_h3.manager import LocalH3Manager
-from opendirector.local_h3.moss_runtime import H3ImageManager, MossManager, QwenImageManager
+from opendirector.infrastructure.model_configs import ModelConfigs
+from opendirector.local_comfyui import catalog, supervisor
+from opendirector.local_comfyui.client import ComfyUIClient
+from opendirector.local_comfyui.errors import ComfyUIError
+from opendirector.local_comfyui.image_runtime import H3ImageManager, MossManager, QwenImageManager
+from opendirector.local_comfyui.installer import ComfyUIInstaller, MSVC_LIBRARIES, runtime_lock_path
+from opendirector.local_comfyui.models import h3_image, h3_lite, moss, qwen_image
+from opendirector.local_comfyui.models.h3_lite import H3LiteInstaller, H3LiteManager
+from opendirector.local_comfyui.supervisor import Supervisor
 
 
 pytestmark = pytest.mark.cpu
+
+
+def test_existing_windows_deployments_reopen_without_downloading(tmp_path, monkeypatch):
+    weights = tmp_path / 'weights'
+    monkeypatch.setenv('HF_HUB_CACHE', str(weights))
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_H3_ROOT', raising=False)
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_H3_PORT', raising=False)
+    monkeypatch.setattr(ComfyUIInstaller, 'platform_ok', True)
+
+    # Seed the on-disk format independently of the new managers and layout helpers.
+    saved_root = tmp_path / 'OpenDirector' / 'local-h3-root.json'
+    saved_root.parent.mkdir()
+    saved_root.write_text(json.dumps({'root': str(tmp_path / 'moved-video')}), encoding='utf-8')
+    runtime = tmp_path / 'engines' / 'comfyui-nvidia-0.49.0-e9b0c0ca2cb1'
+    portable = runtime / 'portable-0.49.0'
+    source = portable / 'ComfyUI'
+    source.mkdir(parents=True)
+    (source / 'main.py').touch()
+    (source / 'comfyui_version.py').write_text('__version__ = "0.49.0"', encoding='utf-8')
+    python = portable / 'python_embeded' / 'python.exe'
+    python.parent.mkdir()
+    python.touch()
+    for name in MSVC_LIBRARIES:
+        python.with_name(name).touch()
+    (portable / 'ready').touch()
+    lock = runtime.parent / '.comfyui-portable-0.49.0.lock'
+    lock.touch()
+
+    def cache(item):
+        data = item.path.encode()
+        path = weights / item.path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return catalog.Artifact(item.path, len(data), hashlib.sha256(data).hexdigest())
+
+    video = catalog.Capability('t2v', (cache(h3_lite.FRAME_MODEL),))
+    monkeypatch.setattr(h3_lite, 'COMMON_ARTIFACTS', ())
+    monkeypatch.setattr(h3_lite, 'CAPABILITIES', (video, *h3_lite.CAPABILITIES[1:]))
+    monkeypatch.setattr(moss, 'ARTIFACTS', (cache(moss.DIFFUSION), moss.LORA))
+    for model in (h3_image, qwen_image):
+        monkeypatch.setattr(model, 'ARTIFACTS', (cache(model.DIFFUSION),))
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail('A verified Windows deployment should not contact a download source')
+
+    monkeypatch.setattr(ComfyUIInstaller, '_from_source', unexpected_download)
+    deployments = [
+        (H3LiteManager, 'moved-video', 18188, 't2v', h3_lite.FRAME_MODEL),
+        (MossManager, 'local-moss-sft', 18288, 't2i', moss.DIFFUSION),
+        (H3ImageManager, 'local-minimax-image', 18388, 'i2i', h3_image.DIFFUSION),
+        (QwenImageManager, 'local-qwen-image-21-turbo', 18488, 't2i', qwen_image.DIFFUSION),
+    ]
+    for manager_type, folder, port, capability, weight in deployments:
+        root = tmp_path / folder
+        root.mkdir()
+        state = {'enabledCapabilities': [capability]}
+        if manager_type is MossManager:
+            state.update(memoryProfile='bf16', accelerated=False)
+        (root / 'state.json').write_text(json.dumps(state), encoding='utf-8')
+        manager = manager_type()
+        assert manager.root == root and manager.supervisor.port == port
+        assert manager.layout.python == python and manager.layout.models == weights
+        assert runtime_lock_path(manager.layout) == lock
+        assert manager.installer.ensure_runtime() == '0.49.0'
+        assert manager.installer.ensure_models(capabilities=[capability]) == {weight.path: 'reused'}
+        status = manager.installer.status()
+        assert status.installed
+        assert [name for name, ready in status.capabilities.items() if ready] == [capability]
+
+    monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_PORT', '19001')
+    assert H3LiteManager().supervisor.port == 19001
+    assert [manager().supervisor.port for manager, *_ in deployments[1:]] == [18288, 18388, 18488]
+    assert not MossManager().accelerated
+    QwenImageManager().installer.uninstall(models=True, framework=True)
+    assert not (weights / qwen_image.DIFFUSION.path).exists()
+    for manager_type, *_ in deployments[:-1]:
+        assert manager_type().installer.status().installed
 
 
 def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypatch):
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'video'))
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
-    monkeypatch.setattr(Installer, 'platform_ok', True)
-    managers = [LocalH3Manager(), MossManager(), H3ImageManager(), QwenImageManager()]
+    monkeypatch.setattr(ComfyUIInstaller, 'platform_ok', True)
+    managers = [H3LiteManager(), MossManager(), H3ImageManager(), QwenImageManager()]
     calls = []
 
     def source(self):
@@ -51,10 +132,10 @@ def test_concurrent_comfy_preparation_and_independent_removal(tmp_path, monkeypa
             self.layout.python.with_name(name).touch()
         (self.layout.portable / 'ready').touch()
 
-    monkeypatch.setattr(Installer, 'ensure_source', source)
-    monkeypatch.setattr(Installer, 'ensure_env', env)
-    monkeypatch.setattr(Installer, 'ensure_models', lambda *a, **kw: None)
-    monkeypatch.setattr('opendirector.local_h3.installer.require_space', lambda *args: None)
+    monkeypatch.setattr(ComfyUIInstaller, 'ensure_source', source)
+    monkeypatch.setattr(ComfyUIInstaller, 'ensure_env', env)
+    monkeypatch.setattr(ComfyUIInstaller, 'ensure_models', lambda *a, **kw: None)
+    monkeypatch.setattr('opendirector.local_comfyui.installer.require_space', lambda *args: None)
     with ThreadPoolExecutor(max_workers=4) as pool:
         jobs = [pool.submit(manager.installer.install, accept_license=True, capabilities=[cap])
                 for manager, cap in zip(managers, ['t2v', 't2i', 'i2i', 't2i'])]
@@ -108,7 +189,7 @@ def test_stale_image_port_cannot_adopt_another_recipe(tmp_path, monkeypatch):
     args = [str(image.layout.source / 'main.py'), '--models-directory', str(image.layout.models),
             '--user-directory', str(other.layout.user)]
     monkeypatch.setattr(httpx, 'get', lambda *a, **kw: httpx.Response(200, json={'system': {'argv': args}}))
-    monkeypatch.setattr('opendirector.local_h3.supervisor._pid_on_port', lambda _: 36)
+    monkeypatch.setattr(supervisor, '_pid_on_port', lambda _: 36)
     assert image.supervisor.running() is None
     args[-1] = str(image.layout.user)
     assert image.supervisor.running().pid == 36
@@ -174,13 +255,14 @@ async def test_comfy_image_edit_persists_graph_result(tmp_path):
 
 @pytest.mark.parametrize('private', [False, True])
 def test_relocate_preserves_comfy_runtime_choice(tmp_path, monkeypatch, private):
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'appdata'))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path))
     monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'app'))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'old'))
     monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights'))
     if private:
-        Installer(tmp_path / 'old').layout.portable.mkdir(parents=True)
-    manager = LocalH3Manager()
+        H3LiteInstaller(tmp_path / 'old').layout.portable.mkdir(parents=True)
+    manager = H3LiteManager()
     manager.layout.ensure()
     original = manager.layout.python
     original.parent.mkdir(parents=True, exist_ok=True)
@@ -200,10 +282,10 @@ def test_fresh_shared_start_does_not_create_runtime(tmp_path, monkeypatch, suppo
     monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'data'))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'video'))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path / 'models'))
-    monkeypatch.setattr(Installer, 'platform_ok', supported)
-    manager = LocalH3Manager()
+    monkeypatch.setattr(ComfyUIInstaller, 'platform_ok', supported)
+    manager = H3LiteManager()
     assert manager.layout.shared and not manager.layout.runtime.exists()
-    with pytest.raises(LocalH3Error) as error:
+    with pytest.raises(ComfyUIError) as error:
         manager.start()
     assert error.value.code == code
     assert not manager.layout.runtime.exists()

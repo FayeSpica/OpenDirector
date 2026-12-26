@@ -15,9 +15,8 @@ from opendirector.infrastructure import local_inference, local_model_worker
 from opendirector.infrastructure.cuda_inference import MODEL, CudaInferenceBackend, inference_backend
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
 from opendirector.infrastructure.local_model_worker import DownloadProgress
-from opendirector.local_h3 import hardware, supervisor
-from opendirector.local_h3.errors import LocalH3Error
-from opendirector.local_h3.manager import LocalH3Manager
+from opendirector.local_comfyui.errors import ComfyUIError
+from opendirector.local_comfyui.models.h3_lite import H3LiteManager, checks, low_vram_args
 
 pytestmark = pytest.mark.cpu
 
@@ -41,11 +40,11 @@ def test_discrete_gpus_keep_their_own_identity_and_memory(monkeypatch: pytest.Mo
         local_hardware.NvidiaGpu(uuid='GPU-B', name='Large', vram_mb=24576, driver='590.2'),
     )
     assert '--query-gpu=uuid,name,memory.total,driver_version' in query.call_args.args[0]
-    detected = hardware.checks(['t2v'], tmp_path)['detected']
+    detected = checks(['t2v'], tmp_path)['detected']
     assert detected['gpu'] == 'Large'
     assert detected['driver'] == '590.2'
     assert detected['vramMb'] == 24576
-    assert supervisor.low_vram_args() == []
+    assert low_vram_args() == []
 
 
 def test_distinguish_empty_inventory_from_invalid_output():
@@ -96,7 +95,7 @@ def check_h3_checks_the_install_volume(monkeypatch: pytest.MonkeyPatch, tmp_path
     disk_usage = Mock(wraps=shutil.disk_usage)
     monkeypatch.setattr(shutil, 'disk_usage', disk_usage)
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
-    report = LocalH3Manager(target).hardware(['t2v'])
+    report = H3LiteManager(target).hardware(['t2v'])
     disk_usage.assert_called_once_with((target if has_install_dir else volume).resolve())
     assert report['detected']['diskFreeBytes'] > 0
     assert target.exists() is has_install_dir
@@ -106,7 +105,7 @@ def test_windows_arm_does_not_pass_x64_check(monkeypatch: pytest.MonkeyPatch, tm
     host = local_hardware.Host(system='Windows', arch='ARM64', memory_bytes=32 << 30)
     monkeypatch.setattr(local_hardware, 'host', lambda: host)
     monkeypatch.setattr(local_hardware, 'nvidia_gpus', lambda: ())
-    rows = hardware.checks(['t2v'], tmp_path)['checks']
+    rows = checks(['t2v'], tmp_path)['checks']
     os_check = next(row for row in rows if row['id'] == 'os')
     assert not os_check['ok']
     assert os_check['detected'] == 'Windows ARM64'
@@ -125,12 +124,12 @@ def check_h3_install_and_start_require_windows_x64(
     monkeypatch.setattr(platform, 'system', lambda: 'Windows')
     monkeypatch.setattr(platform, 'machine', lambda: arch)
     root = tmp_path / 'h3'
-    manager = LocalH3Manager(root)
+    manager = H3LiteManager(root)
     assert manager.installer.status().platform_ok is supported
-    with pytest.raises(LocalH3Error) as install:
+    with pytest.raises(ComfyUIError) as install:
         manager.installer.install(accept_license=False)
     assert install.value.code == ('local_h3_license' if supported else 'local_h3_platform')
-    with pytest.raises(LocalH3Error) as start:
+    with pytest.raises(ComfyUIError) as start:
         manager.start()
     assert start.value.code == ('local_h3_not_installed' if supported else 'local_h3_platform')
     assert not root.exists()

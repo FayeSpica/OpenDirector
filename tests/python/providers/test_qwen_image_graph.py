@@ -1,6 +1,6 @@
 import pytest
 
-from opendirector.local_h3 import qwen_image
+from opendirector.local_comfyui.models import qwen_image
 
 
 pytestmark = pytest.mark.cpu

@@ -22,7 +22,7 @@ from typing import Callable, Iterable
 import httpx
 
 from opendirector.local_download_sources import ORIGINS
-from opendirector.local_h3.errors import LocalH3Error
+from opendirector.local_comfyui.errors import ComfyUIError
 
 CHUNK_BYTES = 32 * 1024 ** 2
 WORKERS = 6
@@ -113,12 +113,12 @@ def _range_target(client: httpx.Client, url: str, size: int) -> str:
     """Follow the ModelScope redirect once; the signed CDN URL serves ranges."""
     with client.stream('GET', url, headers={'Range': 'bytes=0-0'}) as response:
         if response.status_code != 206:
-            raise LocalH3Error('local_h3_download', path=Path(url).name)
+            raise ComfyUIError('local_h3_download', path=Path(url).name)
         content_range = response.headers.get('content-range', '')
         _, separator, total = content_range.rpartition('/')
         total = total.strip()
         if not separator or not total.isascii() or not total.isdigit() or int(total) != size:
-            raise LocalH3Error('local_h3_download', path=Path(url).name)
+            raise ComfyUIError('local_h3_download', path=Path(url).name)
         return str(response.url)
 
 
@@ -146,7 +146,7 @@ def _fetch_range(client: httpx.Client, url: str, start: int, end: int, part: Pat
         except (httpx.HTTPError, OSError) as error:
             last_error = error
             time.sleep(min(2 ** attempt, 10))
-    raise LocalH3Error('local_h3_download', path=part.name) from last_error
+    raise ComfyUIError('local_h3_download', path=part.name) from last_error
 
 
 def download(client: httpx.Client, url: str, destination: Path, *, size: int, sha256: str,
@@ -226,7 +226,7 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
             if failure is None and not (cancel is not None and cancel.is_set()):
                 fill()
         if cancel is not None and cancel.is_set():
-            raise LocalH3Error('local_h3_download', path=destination.name)
+            raise ComfyUIError('local_h3_download', path=destination.name)
         if failure is not None:
             raise failure
     if progress:
@@ -234,7 +234,7 @@ def download(client: httpx.Client, url: str, destination: Path, *, size: int, sh
     if sha256_file(part) != sha256:
         part.unlink(missing_ok=True)
         part.with_name(part.name + '.json').unlink(missing_ok=True)
-        raise LocalH3Error('local_h3_integrity', path=destination.name)
+        raise ComfyUIError('local_h3_integrity', path=destination.name)
     os.replace(part, destination)
     part.with_name(part.name + '.json').unlink(missing_ok=True)
     return 'downloaded'

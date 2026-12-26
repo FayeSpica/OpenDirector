@@ -15,8 +15,9 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from opendirector import local_hardware
-from opendirector.local_h3 import catalog, moss
-from opendirector.local_h3.moss_runtime import MossManager
+from opendirector.local_comfyui import catalog
+from opendirector.local_comfyui.models import moss
+from opendirector.local_comfyui.image_runtime import MossManager
 from opendirector_api.main import create_app
 
 
