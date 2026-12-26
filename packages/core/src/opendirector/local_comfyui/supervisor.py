@@ -260,8 +260,9 @@ class Supervisor:
         with self._lifecycle:
             if generation != self._generation:
                 return None
-            if save and not running.token and self._process is not None and self._process.poll() is None:
-                return None
+            if save and self._process is not None and self._process.poll() is None:
+                if not running.token or running.pid == self._process.pid:
+                    return None
             if save and not self.installer.cancel.is_set():
                 with suppress(OSError):
                     self._write_state(running)

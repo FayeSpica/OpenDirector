@@ -433,9 +433,12 @@ def test_shutdown_retries_unresolved_listener_only_until_cleanup_succeeds(manage
     assert not managed_comfy.stop()
 
 
-def test_delayed_status_cannot_replace_a_new_launch_token(managed_comfy, monkeypatch):
+@pytest.mark.parametrize('stale', [False, True])
+def test_delayed_status_cannot_replace_a_new_launch_token(managed_comfy, monkeypatch, stale):
     runtime = managed_comfy.supervisor
     state = runtime.layout.runtime_state
+    if stale:
+        state.write_text(json.dumps({'pid': 4123, 'port': runtime.port, 'token': 'previous-launch'}))
     monkeypatch.setattr(runtime, 'healthy', lambda port: True)
     monkeypatch.setattr(runtime, '_ours', lambda port: True)
 
