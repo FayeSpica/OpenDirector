@@ -197,7 +197,13 @@ Windows folder picker on the API host. Changing the path stops the service and
 moves the model directory to the chosen absolute path. The shared engine and
 separate weight cache stay in place. OpenDirector saves the new path in
 `%LOCALAPPDATA%\OpenDirector\local-h3-root.json` so later starts reuse it.
-The target must be empty.
+Choose an empty or new folder outside other model directories, the engine
+directory and the weight cache. This includes locations reserved for models
+you have yet to install. Wait for generation to finish before moving H3.
+During the move, new H3 requests are rejected and can be submitted again
+after it finishes. When changing drives, OpenDirector keeps the source until
+the copy and the new setting are saved. A directory junction inside the
+installation prevents a cross-drive move.
 
 ## Uninstalling
 

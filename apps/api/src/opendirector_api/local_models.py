@@ -192,11 +192,7 @@ def local_model_routes(service: LocalModels, engines: LocalEngines, *images: Com
     async def set_root(recipe_id: str, body: RootRequest) -> dict[str, object]:
         engine = setup_engine(recipe_id, require_supported=True)
         try:
-            async with engine.lock:
-                engine.check_idle()
-                value = await asyncio.to_thread(engine.relocate, body.path, move=body.move)
-                value['install'] = {'running': False, 'error': None, 'progress': engine.progress()}
-                return value
+            return await asyncio.shield(engines.relocate_h3(engine, body.path, move=body.move))
         except ValueError as error:
             raise ProjectError(str(error), 422, code='local_h3_path') from None
         except ComfyUIError as error:

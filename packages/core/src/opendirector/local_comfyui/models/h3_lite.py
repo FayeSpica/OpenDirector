@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
+import logging
 import os
 import shutil
+import tempfile
+import threading
 import time
 import uuid
 from collections.abc import Iterable
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -23,6 +28,7 @@ from opendirector.local_comfyui.installer import ComfyUIInstaller, InstallStatus
 from opendirector.local_comfyui.manager import ComfyUIManager
 from opendirector.local_comfyui.models.h3_workflow import align_frames, build_h3_reference_workflow, build_h3_workflow
 from opendirector.local_comfyui.supervisor import Running, Supervisor
+from opendirector.workspace_directories import is_reparse_or_link
 
 RECIPE_ID = 'comfyui-h3-lite'
 MODELSCOPE_REPO = 'Comfy-Org/minimax-H3'
@@ -317,11 +323,65 @@ def _supervisor(installer: H3LiteInstaller) -> Supervisor:
     return Supervisor(installer, port=port, extra_args_env='OPENDIRECTOR_LOCAL_H3_ARGS')
 
 
+def _reject_junctions(directory, names):
+    for name in names:
+        path = Path(directory, name)
+        if is_reparse_or_link(path) and not path.is_symlink():
+            raise ComfyUIError('local_h3_path', detail=str(path))
+    return ()
+
+
+def _move_installation(current: Path, target: Path) -> None:
+    try:
+        current.rename(target)
+    except OSError as error:
+        if error.errno != errno.EXDEV and getattr(error, 'winerror', None) != 17:
+            raise
+    else:
+        try:
+            save_root(target)
+        except OSError:
+            target.rename(current)
+            raise
+        return
+
+    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+        staged = Path(scratch, 'installation')
+        shutil.copytree(current, staged, symlinks=True, ignore=_reject_junctions)
+        staged.rename(target)
+        try:
+            save_root(target)
+        except OSError:
+            target.rename(staged)
+            raise
+    try:
+        shutil.rmtree(current)
+    except OSError:
+        logging.getLogger(__name__).warning('Could not clean up previous installation %s', current, exc_info=True)
+
+
 class H3LiteManager(ComfyUIManager):
     def __init__(self, root: Path | None = None, *, installer: H3LiteInstaller | None = None,
                  supervisor: Supervisor | None = None):
         installer = installer or H3LiteInstaller(root)
         super().__init__(installer, supervisor or _supervisor(installer))
+        self._access_lock = threading.Lock()
+        self._users = 0
+        self._relocating = False
+
+    @contextmanager
+    def runtime_access(self, *, relocating: bool = False):
+        with self._access_lock:
+            if self._relocating or (relocating and self._users):
+                raise ComfyUIError('local_model_busy')
+            self._users += 1
+            self._relocating = relocating
+        try:
+            yield
+        finally:
+            with self._access_lock:
+                self._users -= 1
+                self._relocating = False
 
     def start(self) -> Running:
         return self.supervisor.start(vram_args=low_vram_args)
@@ -350,7 +410,7 @@ class H3LiteManager(ComfyUIManager):
                       runtime_ready=self.installer.runtime_ready(), installed=installed,
                       verify=self.installer.verify_space_cache, runtime_dir=self.layout.shared)
 
-    def relocate(self, path: str, *, move: bool = True) -> dict:
+    def relocate(self, path: str, *, move: bool = True, reserved: Iterable[Path] = ()) -> dict:
         """Move the managed root (or switch to an empty one) and persist it."""
         target = Path(path).expanduser()
         if not target.is_absolute():
@@ -361,6 +421,10 @@ class H3LiteManager(ComfyUIManager):
             return self.status()
         if current in target.parents:
             raise ValueError('安装路径不能位于当前安装目录内部。')
+        for root in (*reserved, self.layout.models):
+            owner = root.resolve()
+            if target.is_relative_to(owner) or owner.is_relative_to(target):
+                raise ComfyUIError('local_h3_path', detail=path)
         existed = target.exists()
         if existed and (not target.is_dir() or any(target.iterdir())):
             raise ComfyUIError('local_h3_path', detail='目标目录不为空，请选择空目录。')
@@ -373,11 +437,8 @@ class H3LiteManager(ComfyUIManager):
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
             try:
-                shutil.move(str(current), str(target))
-                save_root(target)
-            except OSError:
-                if not current.exists() and target.exists():
-                    shutil.move(str(target), str(current))
+                _move_installation(current, target)
+            except (OSError, ComfyUIError):
                 if existed:
                     target.mkdir(exist_ok=True)
                 raise

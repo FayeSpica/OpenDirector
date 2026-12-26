@@ -7,6 +7,7 @@ import shutil
 import stat
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
@@ -21,7 +22,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.local_comfyui import catalog
 from opendirector.local_comfyui.models import h3_image, h3_lite, moss, qwen_image
 from opendirector.local_comfyui.errors import ComfyUIError
-from opendirector.local_comfyui.installer import runtime_lock_path
+from opendirector.local_comfyui.installer import managed_runtime_root, runtime_lock_path
 from opendirector.local_comfyui.manager import ComfyUIManager
 from opendirector.local_comfyui.image_base import ComfyImageManager
 from opendirector.workspace_directories import is_reparse_or_link
@@ -216,6 +217,23 @@ class LocalEngines:
             raise local_error('local_model_recipe', 404)
         source = DeploymentLogs(engine.directories()['logs'], recipe.id, comfy=recipe.engine == 'comfyui')
         return await asyncio.to_thread(source.read, attempt, cursors, previous)
+
+    def _reserved_roots(self) -> set[Path]:
+        roots = {managed_runtime_root('engines'), managed_runtime_root('cache')}
+        for peer in self.engines:
+            if isinstance(peer, ComfyImageEngine):
+                roots.update((peer.manager.root, peer.manager.layout.models, managed_runtime_root(peer.model.FOLDER)))
+            elif isinstance(peer, OmniEngine):
+                roots.update((peer.service.backend.runtime, peer.service.backend.cache))
+        return roots
+
+    async def relocate_h3(self, engine: 'H3LiteEngine', path: str, *, move: bool) -> dict:
+        async with engine.lock:
+            with engine.manager.runtime_access(relocating=True):
+                engine.check_idle()
+                value = await asyncio.to_thread(engine.relocate, path, move=move, reserved=self._reserved_roots())
+                value['install'] = {'running': False, 'error': None, 'progress': engine.progress()}
+                return value
 
     def resolve(self, recipe_id: str) -> tuple[Engine, Recipe]:
         matches = [(engine, recipe) for engine in self.engines for recipe in engine.recipes()
@@ -617,10 +635,10 @@ class H3LiteEngine(ComfyEngine):
     def recipes(self) -> list[Recipe]:
         return [h3_lite.library_recipe(system=self.device['platform'], arch=self.device['arch'])]
 
-    def relocate(self, path: str, *, move: bool) -> dict:
+    def relocate(self, path: str, *, move: bool, reserved: set[Path]) -> dict:
         if self.runtime_installing:
             raise local_error('local_framework_busy')
-        status = self.manager.relocate(path, move=move)
+        status = self.manager.relocate(path, move=move, reserved=reserved)
         self._bind_logs()
         return status
 

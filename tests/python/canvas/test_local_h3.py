@@ -358,16 +358,12 @@ def test_frames_follow_image_roles():
     assert first[1] == b'x' and last[1] == b'x'
 
 
-def test_adapter_requires_installed_runtime():
+def test_adapter_requires_installed_runtime(tmp_path):
     from opendirector.domain.projects import ProjectError
     from opendirector.integrations.comfyui import ComfyLocalGeneration
 
-    class Manager:
-        def status(self):
-            return {'installed': False}
-
     with pytest.raises(ProjectError) as error:
-        ComfyLocalGeneration(None, manager=Manager()).validate('video', {})
+        ComfyLocalGeneration(None, manager=H3LiteManager(tmp_path)).validate('video', {})
     assert error.value.code == 'local_h3_not_installed'
 
 
@@ -441,6 +437,9 @@ def h3_client(tmp_path, monkeypatch):
     from opendirector_api.main import create_app
 
     monkeypatch.setenv('OPENDIRECTOR_ROOT', str(tmp_path / 'data'))
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_DATA', str(tmp_path / 'desktop'))
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'appdata'))
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'weights' / 'hub'))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_MODELS_ROOT', str(tmp_path / 'models'))
     monkeypatch.setenv('OPENDIRECTOR_LOCAL_H3_ROOT', str(tmp_path / 'h3'))
     with TestClient(create_app(), headers={'x-opendirector-request': '1'}) as client:
@@ -697,6 +696,57 @@ def test_h3_relocation_restores_installation_if_saving_root_fails(tmp_path, monk
         manager.relocate(str(target))
     assert manager.layout.state.read_text(encoding='utf-8') == '{}'
     assert not list(target.iterdir())
+
+
+@pytest.mark.parametrize('move', [True, False])
+def test_local_h3_api_protects_reserved_roots(h3_client, tmp_path, monkeypatch, move):
+    import subprocess
+    from opendirector.local_comfyui.image_runtime import QwenImageManager
+    from opendirector.local_comfyui.models import h3_image, moss, qwen_image
+
+    engines = h3_client.app.state.local_engines
+    video = engines.resolve(h3_lite.RECIPE_ID)[0].manager
+    qwen = engines.resolve(qwen_image.RECIPE_ID)[0].manager
+    video.root.mkdir(exist_ok=True)
+    video.installer._write_enabled({'t2v'})
+    h3_lite.save_root(video.root)
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_H3_ROOT')
+    shared = tmp_path / 'models'
+    shared.mkdir(exist_ok=True)
+    alias = tmp_path / 'alias'
+    if os.name == 'nt':
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(alias), str(shared)], check=True)
+    else:
+        alias.symlink_to(shared, target_is_directory=True)
+
+    with monkeypatch.context() as guard:
+        custom = tmp_path / 'custom' / 'moss'
+        guard.setattr(engines.resolve(moss.RECIPE_ID)[0].manager.layout, 'root', custom)
+        guard.setattr(video.supervisor, 'stop_all', lambda: pytest.fail('unexpected stop'))
+        for target in (qwen.root, qwen.root / 'nested', custom, custom.parent,
+                       shared / moss.FOLDER, shared / h3_image.FOLDER, h3_client.app.state.local_models.backend.runtime,
+                       alias / qwen_image.FOLDER, shared / 'engines' / 'future', shared / 'cache',
+                       video.layout.models / 'nested', video.layout.models.parent):
+            assert not target.exists()
+            result = h3_client.put(f'{H3_RECIPE}/root', json={'path': str(target), 'move': move})
+            assert result.status_code == 409 and result.json()['code'] == 'local_h3_path'
+            assert not target.exists()
+        qwen.root.mkdir()
+        result = h3_client.put(f'{H3_RECIPE}/root', json={'path': str(qwen.root), 'move': move})
+        assert result.status_code == 409 and result.json()['code'] == 'local_h3_path'
+        assert not list(qwen.root.iterdir())
+    monkeypatch.setattr(type(qwen.installer), 'platform_ok', True)
+    monkeypatch.setattr(type(qwen.installer), 'env_ready', lambda self: True)
+    qwen.layout.source.mkdir(parents=True)
+    (qwen.layout.source / 'main.py').touch()
+    (qwen.layout.source / 'comfyui_version.py').write_text(f'__version__ = "{catalog.COMFYUI_VERSION}"')
+    weight = catalog.Artifact(qwen_image.DIFFUSION.path, 4, hashlib.sha256(b'qwen').hexdigest())
+    monkeypatch.setattr(qwen_image, 'ARTIFACTS', (weight,))
+    qwen.layout.weight(weight).parent.mkdir(parents=True)
+    qwen.layout.weight(weight).write_bytes(b'qwen')
+    assert qwen.installer.install(accept_license=True, capabilities=['t2i']).installed
+    assert QwenImageManager().installer.status().capabilities == {'t2i': True, 'i2i': False}
+    assert H3LiteManager().installer._enabled_capabilities() == {'t2v'}
 
 
 def test_local_h3_api_relocate(h3_client, tmp_path, monkeypatch):
@@ -1614,3 +1664,162 @@ def test_local_h3_api_hardware_space_plan_and_empty_selection(h3_client):
     assert catalog_body['commonBytes'] == catalog.artifact_bytes(h3_lite.COMMON_ARTIFACTS)
     assert set(catalog_body['artifactBytes']) == {
         item.path for item in h3_lite.artifacts_for(h3_lite.CAPABILITY_IDS)}
+
+
+@pytest.mark.parametrize('fault', ['copy', 'save', None])
+def test_h3_cross_device_move_keeps_source_until_commit(tmp_path, monkeypatch, fault):
+    import errno
+    import shutil
+
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    old, target = tmp_path / 'private', tmp_path / 'destination'
+    old.mkdir()
+    target.mkdir()
+    source = old / 'state.json'
+    source.write_bytes(b'{}')
+    manager = H3LiteManager(old)
+    rename, copytree, save = Path.rename, shutil.copytree, h3_lite.save_root
+
+    def different_volumes(path, dst):
+        if path == old:
+            raise OSError(errno.EXDEV, 'different volumes')
+        return rename(path, dst)
+
+    def copy(src, dst, **kwargs):
+        if fault == 'copy':
+            Path(dst).mkdir(exist_ok=True)
+            (Path(dst) / 'partial').touch()
+            raise OSError(errno.ENOSPC, 'disk full')
+        return copytree(src, dst, **kwargs)
+
+    def commit(path):
+        assert source.read_bytes() == (target / 'state.json').read_bytes()
+        if fault == 'save':
+            raise PermissionError
+        save(path)
+
+    monkeypatch.setattr(Path, 'rename', different_volumes)
+    monkeypatch.setattr(shutil, 'copytree', copy)
+    monkeypatch.setattr(h3_lite, 'save_root', commit)
+    if fault:
+        with pytest.raises(OSError):
+            manager.relocate(str(target))
+        assert source.read_bytes() == b'{}'
+        assert manager.root == old and h3_lite.saved_root() is None
+        assert not list(target.iterdir())
+    else:
+        manager.relocate(str(target))
+        assert not old.exists() and h3_lite.saved_root() == target.resolve()
+        assert manager.layout.state.read_bytes() == b'{}'
+
+
+@pytest.mark.parametrize('mode', ['first_frame', 'reference'])
+def test_h3_relocation_and_generation_share_admission(h3_client, tmp_path, monkeypatch, mode):
+    import asyncio
+    from generation_helpers import command, new_project, settled
+    from test_creation_canvas_service import image_material
+    from test_tool_tasks import mp4
+    from opendirector.application.creation.creation_generation import CreationGeneration
+    from opendirector.infrastructure.creation_projects import CreationProjects
+    from opendirector.infrastructure.model_configs import ModelConfigs
+    from opendirector.local_comfyui.installer import MSVC_LIBRARIES
+
+    monkeypatch.delenv('OPENDIRECTOR_LOCAL_H3_ROOT')
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    engines = h3_client.app.state.local_engines
+    engine, _ = engines.resolve(h3_lite.RECIPE_ID)
+    manager = engine.manager
+    layout = manager.layout
+    layout.shared = None
+    layout.source.mkdir(parents=True)
+    (layout.source / 'main.py').touch()
+    (layout.source / 'comfyui_version.py').write_text(f'__version__ = "{catalog.COMFYUI_VERSION}"')
+    layout.python.parent.mkdir()
+    for name in (*MSVC_LIBRARIES, 'python.exe'):
+        layout.python.with_name(name).touch()
+    (layout.portable / 'ready').touch()
+    artifact = catalog.Artifact('diffusion_models/test.bin', 3, hashlib.sha256(b'abc').hexdigest())
+    weight = layout.root / 'models' / artifact.path
+    weight.parent.mkdir(parents=True)
+    weight.write_bytes(b'abc')
+    monkeypatch.setattr(h3_lite, 'COMMON_ARTIFACTS', ())
+    monkeypatch.setattr(h3_lite, 'CAPABILITIES', tuple(
+        catalog.Capability(key, (artifact,)) for key in h3_lite.CAPABILITY_IDS))
+    manager.installer._write_enabled(set(h3_lite.CAPABILITY_IDS))
+    config = engine.register_connection(None, True)
+    project = new_project(tmp_path / 'projects')
+    store, pid, session = project
+    runner = CreationGeneration(store, engine.configs)
+    runner.local_engines = engines
+    runner.provider.comfyui.manager = manager
+    target = tmp_path / 'moved'
+    barrier, resume = threading.Event(), threading.Event()
+    started, finish = asyncio.Event(), asyncio.Event()
+    starts = []
+
+    def pause_move():
+        barrier.set()
+        assert resume.wait(15)
+
+    class Client:
+        async def upload_image(self, name, data):
+            assert data.startswith(b'\x89PNG')
+            return name
+
+        async def queue_prompt(self, graph, client_id):
+            inputs = graph['6']['inputs']
+            keys = (['first_frame', 'last_frame'] if mode == 'first_frame' else
+                    ['ref_images.ref_image_0', 'ref_images.ref_image_1'])
+            names = [graph[inputs[key][0]]['inputs']['image'] for key in keys]
+            assert names[0].endswith('frame_1.png') and names[1].endswith('frame_2.png')
+            return 'local-prompt'
+
+        async def wait(self, prompt_id, **kwargs):
+            started.set()
+            await finish.wait()
+            return {'outputs': {'15': {'videos': [{'filename': 'done.mp4'}]}}}
+
+        async def view(self, *args):
+            return mp4(size='832x480')
+
+    def move(path):
+        return h3_client.put(f'{H3_RECIPE}/root', json={'path': str(path)})
+
+    monkeypatch.setattr(manager.supervisor, 'stop_all', pause_move)
+    monkeypatch.setattr(manager, 'start', lambda: starts.append(manager.root))
+    monkeypatch.setattr(manager, 'client', Client)
+
+    async def run():
+        pending = asyncio.create_task(asyncio.to_thread(move, target))
+        try:
+            assert await asyncio.to_thread(barrier.wait, 10)
+            busy = await runner.execute(command(project, config), session=session)
+            assert busy.status == 'rejected' and busy.issues[0].message == str(ComfyUIError('local_model_busy'))
+            assert not store.snapshot(pid).jobs and not starts
+        finally:
+            resume.set()
+            outcome = await pending
+        assert outcome.status_code == 200, outcome.text
+        assert H3LiteManager().status()['installed']
+        assets = [image_material(project, label)[1].id for label in ('start', 'end')]
+        request = command(project, config, parameters={'videoMode': mode}, references=assets,
+                          roles=['first_frame', 'last_frame'] if mode == 'first_frame' else [])
+        receipt = await runner.execute(request, session=session)
+        assert receipt.status == 'accepted', receipt
+        try:
+            await asyncio.wait_for(started.wait(), 5)
+            rejected = await asyncio.to_thread(move, tmp_path / 'another')
+            assert rejected.status_code == 409 and rejected.json()['code'] == 'local_model_busy'
+        finally:
+            finish.set()
+            await settled(runner)
+            await runner.close()
+        assert set(starts) == {target.resolve()}
+        job, = CreationProjects(store.local).snapshot(pid).jobs
+        assert job.id == receipt.jobIds[0] and job.status == 'succeeded' and job.adopted
+        assert job.externalTaskId == 'local-prompt' and job.inputSnapshot.model.localRecipeId == h3_lite.RECIPE_ID
+        saved, = ModelConfigs(h3_client.app.state.project_store.repository).list()
+        assert saved['id'] == config['id']
+        assert H3LiteManager().root == target.resolve()
+
+    asyncio.run(run())

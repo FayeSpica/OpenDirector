@@ -46,11 +46,9 @@ class ComfyLocalGeneration(_ComfyGeneration):
         self.manager = manager or H3LiteManager()
         self.client_factory = client_factory
 
-    def _status(self) -> dict:
-        try:
-            return self.manager.status()
-        except ComfyUIError as error:
-            raise ProjectError(str(error), 409, code=error.code) from None
+    def _require_installed(self):
+        if not self.manager.status()['installed']:
+            raise ProjectError('本地 H3 运行时尚未安装。', 409, code='local_h3_not_installed')
 
     def _client(self) -> ComfyUIClient:
         try:
@@ -61,8 +59,11 @@ class ComfyLocalGeneration(_ComfyGeneration):
     def validate(self, kind, config):
         if kind != 'video':
             raise ProjectError('本地 H3 只用于视频生成。', 409, code='local_h3_kind')
-        if not self._status()['installed']:
-            raise ProjectError('本地 H3 运行时尚未安装。', 409, code='local_h3_not_installed')
+        try:
+            with self.manager.runtime_access():
+                self._require_installed()
+        except ComfyUIError as error:
+            raise ProjectError(str(error), 409, code=error.code) from None
 
     def _frames(self, prepared: dict):
         images = prepared.get('images') or []
@@ -77,9 +78,14 @@ class ComfyLocalGeneration(_ComfyGeneration):
         return first, last
 
     async def generate(self, config, task, submitted, *, result_ready=None):
-        status = self._status()
-        if not status['installed']:
-            raise ProjectError('本地 H3 运行时尚未安装。', 409, code='local_h3_not_installed')
+        try:
+            with self.manager.runtime_access():
+                self._require_installed()
+                return await self._generate(config, task, submitted)
+        except ComfyUIError as error:
+            raise ProjectError(str(error), error.status, code=error.code) from None
+
+    async def _generate(self, config, task, submitted):
         prepared = await asyncio.to_thread(generation_references, self.store, task, config)
         parameters = task['parameters']
         size = str(parameters.get('size') or '').lower()
