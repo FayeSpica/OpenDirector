@@ -102,7 +102,7 @@ def test_corrupt_lock_is_rejected_before_any_installer_runs(tmp_path, monkeypatc
     monkeypatch.setattr(local_inference, 'RUNTIME_PROJECT', project)
 
     async def forbidden(*_, **__):
-        pytest.fail('H3LiteInstaller ran with a corrupt lock')
+        pytest.fail('Installer ran with a corrupt lock')
 
     monkeypatch.setattr(backend, '_run', forbidden)
     with pytest.raises(ProjectError) as failure:
