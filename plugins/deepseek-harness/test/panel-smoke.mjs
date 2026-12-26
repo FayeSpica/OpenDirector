@@ -23,7 +23,8 @@ const harness = buildSync({
   })
   const h = React.createElement
   createRoot(document.body).render(h(React.Fragment, null,
-    h('aside', {hidden:true}, ...[16,18].map(size => h(slots['sidebar.panellist'], {size, key:size}))),
+    h('aside', {style:{position:'absolute', visibility:'hidden'}},
+      ...[16, 18].map(size => h(slots['sidebar.panellist'], {size, key:size}))),
     h(slots.main)
   ))
  }}
@@ -73,18 +74,26 @@ try {
     })
     const sidebar = page.locator('aside')
     const icons = sidebar.locator('svg')
-    const sizes = await icons.evaluateAll((nodes) => nodes.map((s) => [s.width.baseVal.value, s.height.baseVal.value]))
-    assert.deepEqual(sizes, [
-      [16, 16],
-      [18, 18],
+    const geometry = await icons.evaluateAll((nodes) =>
+      nodes.map((svg) => {
+        const { width, height } = svg.getBoundingClientRect()
+        const box = svg.getBBox()
+        const scale = 16 / svg.viewBox.baseVal.width
+        const bounds = [box.x, box.y, box.width, box.height].map((n) => Math.round(n * scale))
+        return { size: [width, height], bounds }
+      }),
+    )
+    assert.deepEqual(geometry, [
+      { size: [16, 16], bounds: [2, 1, 12, 14] },
+      { size: [18, 18], bounds: [2, 1, 12, 14] },
     ])
     for (const color of ['rgb(249, 250, 251)', 'rgb(15, 17, 21)']) {
       await sidebar.evaluate((el, color) => (el.style.color = color), color)
       for (const icon of await icons.all()) {
-        const shapes = await icon.locator('path, rect').evaluateAll((nodes) =>
-          nodes.map((node) => [getComputedStyle(node).stroke, getComputedStyle(node).fill]),
+        const paints = await icon.locator('path, rect').evaluateAll((nodes) =>
+          nodes.flatMap((node) => [getComputedStyle(node).stroke, getComputedStyle(node).fill]),
         )
-        assert(shapes.length && shapes.every(([stroke, fill]) => stroke === color && fill === 'none'))
+        assert.deepEqual([...new Set(paints.filter((paint) => paint !== 'none'))], [color])
       }
     }
     const plugin = page.locator('.odc header .odc-plugin')

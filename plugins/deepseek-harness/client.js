@@ -8,24 +8,26 @@ window.__ModuleLoader__.load({
     function SidebarIcon({ size }) {
       return h(
         'svg',
-        {
-          width: size,
-          height: size,
-          viewBox: '0 0 16 16',
+        { width: size, height: size, viewBox: '0 0 64 64', fill: 'currentColor', 'aria-hidden': true },
+        h('path', {
+          d: 'M9.5 14.5L16 12.7L15 21L11.5 22Q9.5 22.5 9 20.5L8 17Q7.5 15 9.5 14.5Z ' +
+            'M22.5 11L28 9.5L27 17.8L21.3 19.4Z M34.5 7.7L40 6.2L39 14.5L33.3 16Z ' +
+            'M46.5 4.4L50.5 3.3Q52.5 2.7 53 4.7L54.1 8.5Q54.6 10.2 52.6 10.7L45.3 12.7Z',
+        }),
+        h('path', {
+          d: 'M16 22H37a18 18 0 0 1 0 36H16a6 6 0 0 1-6-6v-24a6 6 0 0 1 6-6Z',
           fill: 'none',
           stroke: 'currentColor',
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-          'aria-hidden': true,
-        },
-        h(
-          'g',
-          { transform: 'rotate(-14 2 7)' },
-          h('rect', { x: 2, y: 4, width: 12.5, height: 3, rx: 0.75, vectorEffect: 'non-scaling-stroke' }),
-          h('path', { d: 'M5.25 7l2-3m2 3 2-3', vectorEffect: 'non-scaling-stroke' }),
+          vectorEffect: 'non-scaling-stroke',
+        }),
+        [27, 37.5].map((x) =>
+          h('path', {
+            key: x,
+            transform: 'translate(' + x + ' 39)',
+            fillRule: 'evenodd',
+            d: 'M-3.5 0a3.5 4.5 0 1 0 7 0a3.5 4.5 0 1 0-7 0 M0-1.75a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0',
+          }),
         ),
-        h('path', { d: 'M2 7h8a3.75 3.75 0 0 1 0 7.5H3.5A1.5 1.5 0 0 1 2 13Z', vectorEffect: 'non-scaling-stroke' }),
-        h('path', { d: 'M6.5 10v1.5M9.5 10v1.5', strokeWidth: 1.25, vectorEffect: 'non-scaling-stroke' }),
       )
     }
     const strings = {
