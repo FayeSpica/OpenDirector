@@ -193,6 +193,7 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
         if creation_projects.media_bindings is not None:
             await asyncio.to_thread(creation_projects.media_bindings.recover)
         await local_models.start()
+        app.state.begin_comfy_shutdown = begin_comfy_shutdown
         try:
             await asyncio.to_thread(prune_all, store.root, store.state_dir / 'agent-work')
         except Exception:
@@ -232,7 +233,6 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
                         await local_models.close()
 
     app = FastAPI(title="OpenDirector Local API", version="0.1.10", lifespan=lifespan)
-    app.state.begin_comfy_shutdown = begin_comfy_shutdown
     event_hub = ProjectEventHub()
     if desktop_media is not None:
         from opendirector.application.library.linked_imports import LinkedImports

@@ -158,6 +158,7 @@ jobs:
           tests/python/providers/test_comfy_shared.py::test_shutdown_verifies_orphans_before_retiring_the_deployment
           tests/python/providers/test_comfy_shared.py::test_shutdown_only_targets_the_deployment_entry_and_user_directory
           tests/python/desktop/test_desktop_host.py::test_desktop_cancels_setup_before_teardown_and_rejects_failed_cleanup
+          tests/python/desktop/test_desktop_host.py::test_desktop_early_quit_respects_another_hosts_model_lock
       - name: Verify Windows MOSS live storage selection and restart
         run: >-
           python -m pytest -q
