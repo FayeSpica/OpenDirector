@@ -17,6 +17,7 @@ from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
+from subprocess import list2cmdline
 
 import httpx
 from filelock import Timeout
@@ -514,23 +515,45 @@ class Supervisor:
             raise ComfyUIError('local_model_busy')
 
     def runtime_pids(self) -> list[int] | None:
-        """Process ids whose command line points at this root's ComfyUI entry."""
-        return self.pids_in(self.layout.root)
+        """Match the managed entry point and this deployment's user directory."""
+        entry = ['-s', str(self.layout.source / 'main.py')]
+        user = ['--user-directory', str(self.layout.user)]
+        if os.name == 'nt':
+            return self._windows_pids(f' {list2cmdline(user)} ', f' {list2cmdline(entry)} ')
+        output = _command_output(['ps', '-axww', '-o', 'pid=,command='], timeout=10)
+        if not output.strip():
+            return None
+        script = f" {' '.join(entry)} "
+        directory = f" {' '.join(user)} "
+        pids = []
+        for line in output.splitlines():
+            fields = line.split(None, 1)
+            if len(fields) != 2 or not fields[0].isdigit():
+                continue
+            interpreter, match, args = fields[1].partition(script)
+            if match and re.fullmatch(r'python[0-9.]*', Path(interpreter).name, re.IGNORECASE):
+                if directory in f' {args} ':
+                    pids.append(int(fields[0]))
+        return pids
 
     @staticmethod
     def pids_in(root: Path) -> list[int] | None:
         if os.name != 'nt':
             output = _command_output(['pgrep', '-f', rf'{re.escape(str(root))}/.*main[.]py'], timeout=10)
             return [int(value) for value in output.split() if value.isdigit()]
-        prefix = ntpath.join(str(root), '')
-        script = ("$ErrorActionPreference = 'Stop'; $root = $env:OPENDIRECTOR_COMFYUI_ROOT; $ids = @("
+        return Supervisor._windows_pids(ntpath.join(str(root), ''), 'main.py')
+
+    @staticmethod
+    def _windows_pids(root: str, entry: str) -> list[int] | None:
+        script = ("$ErrorActionPreference = 'Stop'; $ids = @("
                   "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
-                  "Where-Object { $_.CommandLine -and "
-                  "$_.CommandLine.IndexOf($root, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and "
-                  "$_.CommandLine -like '*main.py*' } | "
+                  "Where-Object { $cmd = ' ' + $_.CommandLine + ' '; "
+                  "$cmd.IndexOf($env:OPENDIRECTOR_COMFYUI_ROOT, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and "
+                  "$cmd.IndexOf($env:OPENDIRECTOR_COMFYUI_ENTRY, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 } | "
                   "Select-Object -ExpandProperty ProcessId); ConvertTo-Json -InputObject $ids -Compress")
         output = _command_output(['powershell', '-NoProfile', '-Command', script], timeout=20,
-                                 env={**os.environ, 'OPENDIRECTOR_COMFYUI_ROOT': prefix})
+                                 env={**os.environ, 'OPENDIRECTOR_COMFYUI_ROOT': root,
+                                      'OPENDIRECTOR_COMFYUI_ENTRY': entry})
         try:
             pids = json.loads(output)
         except json.JSONDecodeError:

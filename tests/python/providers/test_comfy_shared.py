@@ -510,3 +510,59 @@ def test_windows_shutdown_shares_one_deadline_for_kill_wait_and_enumeration(mana
     runtime._process = SimpleNamespace(pid=4242, poll=lambda: None, wait=spend)
     assert managed_comfy.shutdown(deadline=14) == 1
     assert budgets == [4, 3, 2]
+
+
+@pytest.mark.parametrize('shared', [False, True])
+def test_shutdown_only_targets_the_deployment_entry_and_user_directory(tmp_path, monkeypatch, shared):
+    import subprocess
+    import sys
+
+    manager = MossManager(tmp_path / 'model root')
+    layout = manager.layout
+    layout.shared = tmp_path / 'shared runtime' if shared else None
+    runtime = manager.supervisor
+    monkeypatch.setattr(runtime, 'healthy', lambda *args, **kwargs: False)
+    script = layout.source / 'main.py'
+    unrelated = layout.root / 'tools' / 'main.py'
+    for path in (script, unrelated):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("import time\nprint('ready', flush=True)\ntime.sleep(60)")
+
+    children = []
+
+    def launch(path, user):
+        child = subprocess.Popen([sys.executable, '-s', path, '--listen', '127.0.0.1', '--port',
+                                  str(runtime.port + 1), '--user-directory', user],
+                                 stdout=subprocess.PIPE, text=True)
+        children.append(child)
+        assert child.stdout.readline().strip() == 'ready'
+        return child
+
+    try:
+        other = launch(unrelated, layout.user)
+        sibling = launch(script, layout.user.with_name('user-other'))
+        owned = launch(script, layout.user)
+
+        def terminate(pid):
+            assert pid == owned.pid
+            owned.kill()
+            owned.wait(timeout=5)
+
+        monkeypatch.setattr(supervisor, '_terminate', terminate)
+        assert manager.shutdown() == 1
+        assert owned.poll() is not None
+        assert other.poll() is None and sibling.poll() is None
+    finally:
+        for child in children:
+            child.kill()
+            child.wait(timeout=5)
+            child.stdout.close()
+
+
+def test_runtime_enumeration_failure_is_not_an_empty_deployment(managed_comfy, monkeypatch):
+    monkeypatch.delattr(managed_comfy.supervisor, 'runtime_pids')
+    monkeypatch.setattr(supervisor, '_command_output', lambda *args, **kwargs: '')
+    monkeypatch.setattr(managed_comfy.supervisor, 'running', lambda: None)
+    assert managed_comfy.supervisor.runtime_pids() is None
+    with pytest.raises(ComfyUIError):
+        managed_comfy.shutdown()
