@@ -9,11 +9,12 @@ window.__ModuleLoader__.load({
       return h(
         'svg',
         { width: size, height: size, viewBox: '0 0 64 64', fill: 'currentColor', 'aria-hidden': true },
-        h('path', {
-          d: 'M9.5 14.5L16 12.7L15 21L11.5 22Q9.5 22.5 9 20.5L8 17Q7.5 15 9.5 14.5Z ' +
-            'M22.5 11L28 9.5L27 17.8L21.3 19.4Z M34.5 7.7L40 6.2L39 14.5L33.3 16Z ' +
-            'M46.5 4.4L50.5 3.3Q52.5 2.7 53 4.7L54.1 8.5Q54.6 10.2 52.6 10.7L45.3 12.7Z',
-        }),
+        h(
+          'g',
+          { transform: 'rotate(-14 10.5 22)', fill: 'none', stroke: 'currentColor', strokeWidth: 0.9 },
+          h('rect', { x: 10.5, y: 14, width: 45, height: 8, rx: 2, vectorEffect: 'non-scaling-stroke' }),
+          h('path', { d: 'M20 22l4-8 M31 22l4-8 M42 22l4-8', vectorEffect: 'non-scaling-stroke' }),
+        ),
         h('path', {
           d: 'M16 22H37a18 18 0 0 1 0 36H16a6 6 0 0 1-6-6v-24a6 6 0 0 1 6-6Z',
           fill: 'none',

@@ -90,6 +90,10 @@ try {
     for (const color of ['rgb(249, 250, 251)', 'rgb(15, 17, 21)']) {
       await sidebar.evaluate((el, color) => (el.style.color = color), color)
       for (const icon of await icons.all()) {
+        const outline = await icon.locator('rect').evaluateAll((nodes) =>
+          nodes.map((node) => [getComputedStyle(node).stroke, getComputedStyle(node).fill]),
+        )
+        assert.deepEqual(outline, [[color, 'none']])
         const paints = await icon.locator('path, rect').evaluateAll((nodes) =>
           nodes.flatMap((node) => [getComputedStyle(node).stroke, getComputedStyle(node).fill]),
         )
