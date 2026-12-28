@@ -253,7 +253,7 @@ def _adapter_rules(config):
             rules.update(profile='magi2-base', allowedKinds=['text', 'image', 'video', 'audio'],
                          maxImages=51, maxVideos=11, maxAudios=21, audioReferenceStandalone=True,
                          imageBytes=30 * 1024**2, videoBytes=50 * 1024**2, audioBytes=15 * 1024**2,
-                         requestBytes=160 * 1024**2, referenceMediaMinSeconds=2, referenceMediaSeconds=60,
+                         requestBytes=100 * 1024**2, referenceMediaMinSeconds=2, referenceMediaSeconds=60,
                          videoModes=['reference', 'first_frame'], aspectRatios=list(SIZES['720P']),
                          generateAudioOptions=[True])
             return rules

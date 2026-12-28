@@ -110,6 +110,7 @@ def prepare(task, result, text_context):
                 raise invalid()
             sources[kind] = items[index]
     files, order, ids, durations = [], [], {}, {}
+    silent_videos = set()
     counts = dict(image=0, video=0, audio=0)
     for upload in uploads:
         kind = upload['kind']
@@ -118,6 +119,8 @@ def prepare(task, result, text_context):
                       (upload['name'], upload['data'], upload['mime'])))
         if not source:
             slot = (kind, counts[kind])
+            if kind == 'video' and upload.get('hasAudio') is False:
+                silent_videos.add(slot[1])
             ids[slot] = upload['assetId']
             durations[slot] = upload.get('durationMs')
             order.append(slot)
@@ -143,6 +146,8 @@ def prepare(task, result, text_context):
     for number, group in enumerate(groups, 1):
         if not isinstance(group, dict) or set(group) not in ({'image'}, {'video'}, {'audio'}, {'video', 'audio'}):
             raise invalid()
+        if group.get('audio') == 'track' and type(group.get('video')) is int and group['video'] in silent_videos:
+            raise ProjectError('参考视频没有音轨，请移除 track 或使用外部音频。', 422, code='magi2_silent_track')
         for kind, index in group.items():
             if kind == 'audio' and index == 'track' and 'video' in group:
                 continue

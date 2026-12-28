@@ -241,3 +241,82 @@ def test_thirty_second_mixed_request(tmp_path, image_count):
 
     provider = GenerationProviders(runner.store, httpx.MockTransport(handle), poll_interval=0)
     assert asyncio.run(provider.generate(config, task, submitted)) == ('mp4', b'fixture')
+
+
+def test_mixed_upload_budget(tmp_path, monkeypatch):
+    from opendirector.integrations import reference_inputs
+
+    model = ModelConfigs(tmp_path).save('video', 'http://localhost:19000/v1', 'local', '',
+        connection_type='self_hosted', video_adapter='magi2_base')
+    mib = 1024**2
+    assert model['inputRules']['requestBytes'] == 100 * mib
+    monkeypatch.setattr(reference_inputs, 'data_uri', lambda data, mime: 'unused')
+    clip = bytes(45 * mib)
+    inputs = {key: (clip, dict(id=key, fingerprint=key, name=key+'.mp4', type='video/mp4', durationMs=3000))
+              for key in ('a', 'b')}
+    task = dict(kind='video', projectId='p', prompt='Scene', videoMode='reference', referenceIds=['a', 'b', 'c'])
+    for extra in (0, 1):
+        inputs['c'] = (bytes(10 * mib + extra), dict(id='c', fingerprint='c', name='sound.wav', type='audio/wav', durationMs=3000))
+        if extra:
+            with pytest.raises(ProjectError, match='100 MB'):
+                reference_inputs.generation_references(None, task, model, overrides=inputs)
+        else:
+            assert len(reference_inputs.generation_references(None, task, model, overrides=inputs)['magiFiles']) == 3
+
+
+def test_grouped_audio_edit_and_saved_remote_job(tmp_path):
+    import subprocess
+    from test_creation_artifacts import wav
+    from test_tool_tasks import mp4
+
+    project = new_project(tmp_path)
+    projects, owner, session = project
+    configs = ModelConfigs(tmp_path)
+    model = configs.save('video', 'http://localhost:19000/v1', 'local', '',
+                         connection_type='self_hosted', video_adapter='magi2_base')
+    movie = tmp_path / 'track.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x48:r=25',
+                    '-f', 'lavfi', '-i', 'anullsrc', '-t', '3', '-c:v', 'mpeg4', '-c:a', 'aac', str(movie)], check=True)
+    files = {'track.mp4': movie.read_bytes(), 'silent.mp4': mp4(3), 'sound.wav': wav(3), 'source.mp4': mp4(4)}
+    assets = CreationToolAssets(projects)
+    ids = [assets.import_file(owner, uuid4(), name, data, session)['id'] for name, data in files.items()]
+    runner = CreationGeneration(projects, configs)
+    groups = [dict(video=0, audio='track'), dict(video=1, audio=0)]
+    opts = dict(reference_groups=groups, source_video=2, video_noise_mask=0)
+    parameters = dict(videoMode='reference', durationSeconds=4, magi2=dict(conditions=json.dumps(opts)))
+    with pytest.raises(ProjectError, match='音轨'):
+        prepared(runner, project, model, references=[ids[1], ids[0], *ids[2:]], parameters=parameters)
+    task, _, config = prepared(runner, project, model, references=ids, parameters=parameters)
+    calls = []
+
+    def handle(request):
+        calls.append(request.method)
+        if request.method == 'POST':
+            message = BytesParser(policy=default).parsebytes(
+                b'Content-Type: '+request.headers['content-type'].encode()+b'\r\n\r\n'+request.content)
+            parts = [(p.get_param('name', header='content-disposition'), p.get_payload(decode=True))
+                     for p in message.iter_parts()]
+            form = dict(parts)
+            assert [v for k, v in parts if k == 'input_references'] == list(files.values())[:3]
+            assert form['source_video'] == files['source.mp4']
+            assert json.loads(form['video_noise_mask']) == 0
+            assert json.loads(form['extra_params']) == dict(first_frame=False, reference_groups=groups)
+            return httpx.Response(200, json={'id': 'grouped'})
+        if request.url.path.endswith('/content'):
+            return httpx.Response(200, content=files['source.mp4'])
+        assert request.url.path == '/v1/videos/grouped'
+        return httpx.Response(200, json={'status': 'completed'})
+
+    async def submitted(remote):
+        task.update(status='running', phase='poll', externalTaskId=remote)
+        runner.checkpoint(owner, task, None)
+
+    async def run():
+        provider = GenerationProviders(runner.store, httpx.MockTransport(handle), poll_interval=0)
+        await provider.generate(config, task, submitted)
+        restored = runner.task(runner.get_job(owner, task['id']))
+        assert restored['externalTaskId'] == 'grouped'
+        assert await provider.generate(config, restored, submitted) == ('mp4', files['source.mp4'])
+        assert calls == ['POST', 'GET', 'GET', 'GET', 'GET']
+
+    asyncio.run(run())

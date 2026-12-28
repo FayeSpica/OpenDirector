@@ -175,6 +175,20 @@ import { sameJsonValue } from "../../../apps/web/src/backend/sameJsonValue.ts";
     assert.ok(backendBlocker(extend, [...videos, media("video")], [muse]));
   });
 
+  test("MAGI-2 Base admits exactly 100 MiB of mixed references", () => {
+    const mib = 1024 * 1024;
+    const base = config("video", {
+      profile: "magi2-base", maxVideos: 11, maxAudios: 21,
+      videoBytes: 50 * mib, audioBytes: 15 * mib, requestBytes: 100 * mib,
+    });
+    const inputs = [createNode("video", undefined, { src: "v1", byteSize: 45 * mib }),
+      createNode("video", undefined, { src: "v2", byteSize: 45 * mib }),
+      createNode("audio", undefined, { src: "a1", byteSize: 10 * mib })];
+    assert.equal(referenceBudgetIssue(inputs, base), null);
+    inputs[2].data.byteSize = 10 * mib + 1;
+    assert.ok(referenceBudgetIssue(inputs, base));
+  });
+
   test("Backend Rules — MAGI-2 keeps ordinary image references, optional media prompts and native clip budgets", () => {
     // MAGI-2 keeps ordinary image references, optional media prompts and native clip budgets
     {

@@ -283,6 +283,7 @@ ENGLISH_BY_CODE = {
     'seedance_ratio': 'Choose an aspect ratio supported by Seedance 2.6.',
     'seedance_reference': 'Switch to reference mode and add reference media.',
     'seedance_video': 'Editing requires a 4–30 second video. Extension requires a 2–30 second video.',
+    'magi2_silent_track': 'This reference video has no audio track. Remove track or pair it with external audio.',
     'magi2_reference_size': 'Above 12 reference files, each media type must fit in 1 MiB after encoding. Compress the files or use fewer references.',
     'magi2_base_options': 'Check MAGI-2 Base output settings, reference groups, edit sources and masks.',
     'seedance_dimensions': 'Check reference dimensions, pixel count and frame rate against Seedance 2.6 limits.',

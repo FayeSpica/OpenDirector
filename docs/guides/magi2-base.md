@@ -32,6 +32,8 @@ Expand **Mixed references and local edits (JSON)** in reference mode. Agents use
 
 Choose edit sources by zero-based index within each media kind. After removing sources, index the remaining images, videos and audio separately from zero. A locked opening occupies an image index but no group. Use each other index exactly once. Group order defines ref_1, ref_2 and so on. By default each upload gets a group in connection order and videos contribute only their picture. Check manual indices after rewiring.
 
+For example, connect a video with sound, a silent video and an audio file in that order. In the canvas conditions field enter `{"reference_groups":[{"video":0,"audio":"track"},{"video":1,"audio":0}]}`. The agent can use the same JSON string in `magi2.conditions`. Switching the two video indices without moving the soundtrack rejects the request when the first group selects a known silent video. Use a video-only group or pair that video with external audio instead.
+
 Experimental masks accept values from 0 (protect) to 1 (regenerate). Video accepts scalars, 2D grids, per-frame 3D arrays, flattened latent grids or an object with noise and alpha. A region is left, top, width and height in output pixels. Leave the opening unlocked for masked video. Audio accepts a scalar or one value per hop, with length equal to actual duration times 44100/1024 rounded up. Unmasked streams are generated normally. Protection precedes lossy encoding.
 
 ## Limits and recovery

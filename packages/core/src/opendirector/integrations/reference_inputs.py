@@ -533,7 +533,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         raise ProjectError(f'视频参考最多 {segment_video_limit} 段，总时长不超过 {media_seconds} 秒。')
     if rules['profile'] == 'fasth3-omni' and len(result['images']) + len(result['videos']) + len(result['audios']) > FASTH3_MEDIA_REFERENCE_LIMIT:
         raise ProjectError(f'FastH3-Omni 的图片、视频和音频参考合计最多 {FASTH3_MEDIA_REFERENCE_LIMIT} 项。')
-    if media_bytes > 100 * 1024 * 1024:
+    media_limit = rules['requestBytes'] if rules['profile'] == 'magi2-base' else 100 * 1024 * 1024
+    if media_bytes > media_limit:
         raise ProjectError('参考素材合计超过 100 MB，请缩小文件。', 413)
     if complete and not rules.get('audioReferenceStandalone') and result['audios'] and not (result['images'] or result['videos']) and mode != 'continuation':
         raise ProjectError('音频参考须搭配至少一张参考图片或一段参考视频。')
@@ -554,6 +555,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         validate_moss_image_prompt(result['prompt'])
     if len(result['prompt']) > 20000:
         raise ProjectError('正文及文本参考超过当前生成长度限制，请缩短后重试。')
+    if rules['profile'] == 'magi2-base':
+        return result
     guide_bytes = sum(4 * ((len(guide['data']) + 2) // 3) for guide in result['guides'])
     request_size({key: result[key] for key in ('prompt', 'images', 'audios', 'videos')}, rules['requestBytes'] - 4096 - guide_bytes)
     return result
