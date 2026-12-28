@@ -15,6 +15,12 @@ Add a self-hosted video connection using vLLM-Omni. Choose **MAGI-2 Base (open w
 | 540P | 896×512 | 512×896 | 832×624 | 624×832 | 720×720 | 1120×480 |
 | 720P | 1280×720 | 720×1280 | 1120×832 | 832×1120 | 960×960 | 1472×640 |
 
+## Optimize a draft
+
+Select **Optimize prompt** on the video node or ask the assistant to use `magi2-base-prompt-optimization`. The selected chat model receives the draft and supported reference material. The skill uses the configured duration, distinguishes a locked opening from ordinary references and keeps dialogue and sound cues tied to the action. For example, ask it to keep the person in ref_1 facing the door in ref_2 for a single 30-second take.
+
+The canvas rejects a rewrite that drops, adds or reorders inline markers or literal group labels. Review the rewritten draft before generating. Optimization does not submit a video job. This OpenDirector skill uses the [public caption structure](https://github.com/SandAI-org/MAGI-2#prompt-enhancement) as guidance and also handles grouped references. Normal generation sends your prompt unchanged.
+
 ## Mixed references and local edits
 
 Expand **Mixed references and local edits (JSON)** in reference mode. Agents use the same parameters, for example `{"videoMode":"reference","seed":42,"magi2":{"fps":25,"steps":16,"conditions":"{\"first_frame\":0}"}}`. The optional conditions string contains one JSON object.

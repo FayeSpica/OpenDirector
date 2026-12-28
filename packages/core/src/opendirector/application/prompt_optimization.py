@@ -43,7 +43,9 @@ class PromptOptimizationInputError(ProjectError):
 
 
 MARKER = re.compile(r"\[\[OD_REF_[1-9][0-9]*\]\]")
+MAGI_TOKENS = re.compile(MARKER.pattern + r'|(?<![a-zA-Z0-9_])ref_[0-9]+(?![a-zA-Z0-9_])')
 SKILLS = {
+    'magi2-base': 'magi2-base-prompt-optimization',
     'fasth3-omni': H3_OFFICIAL_PROMPT_SKILL,
     'vllm-omni-h3': H3_OFFICIAL_PROMPT_SKILL,
     'comfyui-h3': H3_OFFICIAL_PROMPT_SKILL,
@@ -208,6 +210,19 @@ class PromptOptimization:
             rules += '\n\n' + (builtin_skills() / skill / 'SKILL.md').read_text(encoding='utf-8')
         info = {'generationModel': generation.get('modelId'), 'mode': mode,
                 'durationSeconds': getattr(spec.parameters, 'durationSeconds', None) if spec else None}
+        if skill == SKILLS['magi2-base']:
+            options = spec.parameters.magi2
+            try:
+                conditions = json.loads(options.conditions) if options and options.conditions else {}
+            except (ValueError, RecursionError):
+                conditions = {}
+            if not isinstance(conditions, dict):
+                conditions = {}
+            opening = conditions.get('first_frame', 0 if mode == 'first_frame' else False)
+            info.update(aspectRatio=spec.parameters.aspectRatio, resolution=spec.parameters.resolution,
+                        mediaKinds=sorted(kinds.intersection({'image', 'video', 'audio'})),
+                        lockedOpening='image' in kinds and type(opening) is int and opening >= 0,
+                        editing=bool({'source_video', 'source_audio'} & conditions.keys()))
         pictures = {}
         if h3_image:
             skill = H3_IMAGE_PROMPT_SKILL
@@ -326,8 +341,9 @@ class PromptOptimization:
             raise ProjectError('右侧 Agent 的 CLI 未完成提示词优化，请检查模型和登录。', 502,
                                code='prompt_optimization_cli') from None
         result = result.strip()
-        if (not result or len(result) > PROMPT_MAX_LENGTH or not MARKER.sub('', result).strip() or
-                MARKER.findall(result) != MARKER.findall(draft)):
+        tokens = MAGI_TOKENS if skill == SKILLS['magi2-base'] else MARKER
+        if (not result or len(result) > PROMPT_MAX_LENGTH or not tokens.sub('', result).strip() or
+                tokens.findall(result) != tokens.findall(draft)):
             raise ProjectError('模型未返回有效提示词，原提示词已保留。', 502, code='prompt_optimization_result')
         return {'prompt': result, 'skill': skill, 'audioOmitted': audio_omitted,
                 'videoOmitted': video_omitted}

@@ -219,7 +219,8 @@ async def test_codex_reports_account_model_rejection(monkeypatch):
 
 
 @pytest.mark.merge
-def test_rewrite_uses_actual_project_assets_and_h3_skill_without_generating(tmp_path, monkeypatch):
+@pytest.mark.parametrize('adapter,locked', [('fasth3', False), ('magi2_base', False), ('magi2_base', True)])
+def test_video_rewrite_uses_project_assets_and_model_skill_without_generating(tmp_path, monkeypatch, adapter, locked):
     received = []
     outputs = iter(['Keep the shot [[OD_REF_1]] and the spoken line.', 'Lost the inline reference.', 'Improved image.'])
 
@@ -234,9 +235,10 @@ def test_rewrite_uses_actual_project_assets_and_h3_skill_without_generating(tmp_
     text = configs.save('agent', 'http://127.0.0.1:12345/v1', 'text-only', '', auth_mode='none')
     vision = configs.save('agent', 'http://127.0.0.1:12345/v1', 'vision-text', '', auth_mode='none',
                           input_modalities=['text', 'image'])
-    video = configs.save('video', 'http://127.0.0.1:12345/v1', 'FastH3-Omni-INT8', '',
+    video = configs.save('video', 'http://127.0.0.1:12345/v1', 'FastH3-Omni-INT8' if adapter == 'fasth3' else 'local', '',
                          protocol='vllm_omni', connection_type='self_hosted', auth_mode='none',
-                         video_adapter='fasth3')
+                         video_adapter=adapter)
+    profile = 'magi2-base' if adapter == 'magi2_base' else 'fasth3-omni'
     project, node_id, spec_id, reference_id, image_id, upload = map(str, (uuid4() for _ in range(6)))
     root = f'/api/creation/projects/{project}'
     app = create_app(local, chat_provider=ChatCompletions(httpx.MockTransport(model)))
@@ -257,9 +259,12 @@ def test_rewrite_uses_actual_project_assets_and_h3_skill_without_generating(tmp_
         before = c.get(root).json()
         assets = {a['kind']: {**{k: a[k] for k in ('kind', 'revision', 'fingerprint')}, 'assetId': a['id']}
                   for a in before['assets']}
+        params = {'videoMode': 'reference', 'durationSeconds': 5}
+        if locked:
+            params.update(durationSeconds=30, magi2={'conditions': '{"first_frame":0}'})
         operations = [
             {'type': 'generationSpec.create', 'payload': {'spec': {'id': spec_id, 'projectId': project,
-             'kind': 'video', 'modelConfigId': video['id'], 'parameters': {'videoMode': 'reference', 'durationSeconds': 5}}}},
+             'kind': 'video', 'modelConfigId': video['id'], 'parameters': params}}},
             {'type': 'canvas.show', 'payload': {'item': {'id': node_id, 'projectId': project, 'kind': 'video',
              'position': {'x': 100, 'y': 50}, 'binding': {'role': 'generation',
              'objectRef': {'objectType': 'generation_spec', 'id': spec_id}}}}},
@@ -278,14 +283,19 @@ def test_rewrite_uses_actual_project_assets_and_h3_skill_without_generating(tmp_
                           json={'prompt': 'Continue with [[OD_REF_1]]', 'inlineReferences': [reference_id]})
         assert response.status_code == 200, response.text
         assert response.json() == {'prompt': 'Keep the shot [[OD_REF_1]] and the spoken line.',
-                                   'skill': SKILLS['fasth3-omni'], 'audioOmitted': False,
+                                   'skill': SKILLS[profile], 'audioOmitted': False,
                                    'videoOmitted': False}
         first = received[0]
         assert first['model'] == vision['modelId']
-        rules = (builtin_skills() / SKILLS['fasth3-omni'] / 'SKILL.md').read_text(encoding='utf-8')
+        rules = (builtin_skills() / SKILLS[profile] / 'SKILL.md').read_text(encoding='utf-8')
         assert rules in first['messages'][0]['content']
         parts = first['messages'][1]['content']
         assert 'Continue with [[OD_REF_1]]' in parts[0]['text']
+        if adapter == 'magi2_base':
+            settings = json.loads(parts[0]['text'].splitlines()[0].removeprefix('Generation settings: '))
+            assert settings['lockedOpening'] is locked
+            assert settings['durationSeconds'] == params['durationSeconds']
+            assert 'timeline_segments' in rules
         assert any(p.get('text') == 'Keep the exact spoken line.' for p in parts)
         data_url = next(p['image_url']['url'] for p in parts if p['type'] == 'image_url')
         with Image.open(BytesIO(base64.b64decode(data_url.split(',')[1]))) as input_image:
@@ -659,19 +669,26 @@ def test_windows_prompt_cli_uses_existing_package_entry(tmp_path, monkeypatch, r
 
 
 @pytest.mark.merge
-def test_seedance_video_draft_uses_the_seedance_skill(tmp_path):
+@pytest.mark.parametrize('magi', [False, True])
+def test_text_only_video_draft_uses_provider_skill(tmp_path, magi):
     received = []
 
     def model(request):
         received.append(json.loads(request.content))
-        delta = {'choices': [{'delta': {'content': 'A five second product shot.'}, 'finish_reason': 'stop'}]}
+        answer = {2: '保留颜色', 3: 'ref_2沿用ref_1的颜色', 4: 'ref_1走到ref_2旁边'}.get(
+            len(received), 'A five second product shot.')
+        delta = {'choices': [{'delta': {'content': answer}, 'finish_reason': 'stop'}]}
         return httpx.Response(200, text=f'data: {json.dumps(delta)}\n\ndata: [DONE]\n\n')
 
     local = LocalProjects(tmp_path)
     configs = ModelConfigs(tmp_path)
     configs.save('agent', 'http://127.0.0.1:12345/v1', 'text-only', '', auth_mode='none')
-    video = configs.save('video', 'https://ark.cn-beijing.volces.com/api/plan/v3',
-                         'doubao-seedance-2.0', 'key')
+    if magi:
+        video = configs.save('video', 'http://localhost:19000/v1', 'local', '',
+                             connection_type='self_hosted', video_adapter='magi2_base')
+    else:
+        video = configs.save('video', 'https://ark.cn-beijing.volces.com/api/plan/v3',
+                             'doubao-seedance-2.0', 'key')
     project, node_id, spec_id = map(str, (uuid4() for _ in range(3)))
     root = f'/api/creation/projects/{project}'
     app = create_app(local, chat_provider=ChatCompletions(httpx.MockTransport(model)))
@@ -694,6 +711,24 @@ def test_seedance_video_draft_uses_the_seedance_skill(tmp_path):
         ]})
         response = c.post(root + f'/items/{node_id}/optimize-prompt', json={'prompt': '一只猫在公园里玩球'})
         assert response.status_code == 200, response.text
+        if magi:
+            from opendirector.agent.skills import installed_catalog
+            skill = 'magi2-base-prompt-optimization'
+            assert response.json()['skill'] == skill
+            assert any(entry['name'] == skill for entry in installed_catalog())
+            messages = received[0]['messages']
+            assert 'global_layer' in messages[0]['content']
+            assert '"mediaKinds": []' in messages[1]['content']
+            before = c.get(root).json()
+            lost = c.post(root + f'/items/{node_id}/optimize-prompt', json={'prompt': '保留ref_1的颜色'})
+            assert lost.status_code == 502 and lost.json()['code'] == 'prompt_optimization_result'
+            draft = {'prompt': 'ref_1走向ref_2'}
+            swapped = c.post(root + f'/items/{node_id}/optimize-prompt', json=draft)
+            assert swapped.status_code == 502 and swapped.json()['code'] == 'prompt_optimization_result'
+            kept = c.post(root + f'/items/{node_id}/optimize-prompt', json=draft)
+            assert kept.status_code == 200 and kept.json()['prompt'] == 'ref_1走到ref_2旁边'
+            assert c.get(root).json() == before
+            return
         assert response.json()['skill'] == 'seedance-prompt-optimization'
         system = received[0]['messages'][0]['content']
         seedance = (builtin_skills() / 'seedance-prompt-optimization' / 'SKILL.md').read_text(encoding='utf-8')
