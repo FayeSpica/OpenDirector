@@ -2,6 +2,7 @@
 import json
 import math
 
+from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.magi2_base import SIZES, invalid
 from opendirector.domain.references import project_content
 
@@ -74,6 +75,22 @@ def masks(options, params, sources, files):
     return extra
 
 
+def reference_fields(result, sources):
+    fields = {}
+    for kind in ('image', 'video', 'audio'):
+        items = [{kind + '_url': uri}
+                 for upload, uri in zip((u for u in result['uploads'] if u['kind'] == kind),
+                                        result[kind + 's'], strict=True)
+                 if upload is not sources.get(kind)]
+        if items:
+            value = json.dumps(items, separators=(',', ':'))
+            if len(value.encode()) > 1024**2:
+                raise ProjectError('超过 12 个参考文件时，每类参考编码后不得超过 1 MiB。请压缩素材或减少文件数。',
+                                   413, code='magi2_reference_size')
+            fields[kind + '_reference'] = value
+    return fields
+
+
 def prepare(task, result, text_context):
     params = task.get('parameters', {})
     try:
@@ -105,8 +122,6 @@ def prepare(task, result, text_context):
             durations[slot] = upload.get('durationMs')
             order.append(slot)
             counts[kind] += 1
-    if len(order) > 12:
-        raise invalid()
     locked = task.get('videoMode') == 'first_frame' and counts['image']
     first = options.pop('first_frame', 0 if locked else False)
     remaining = set(order)
@@ -120,6 +135,9 @@ def prepare(task, result, text_context):
         raise invalid()
     groups = options.pop('reference_groups', [{k: i} for k, i in order if (k, i) in remaining])
     if not isinstance(groups, list):
+        raise invalid()
+    if counts['image'] - int(first is not False) > 50 or counts['video'] > 10 or sum(
+            isinstance(group, dict) and set(group) == {'audio'} for group in groups) > 10:
         raise invalid()
     totals = {'video': 0, 'audio': 0}
     for number, group in enumerate(groups, 1):
@@ -141,6 +159,9 @@ def prepare(task, result, text_context):
             labels[ids[kind, index]] = f'ref_{number}'
     if remaining:
         raise invalid()
+    if len(order) > 12:
+        result['magiFields'] = reference_fields(result, sources)
+        files = [part for part in files if part[0] != 'input_references']
     extra = masks(options, params, sources, files)
     if options:
         raise invalid()

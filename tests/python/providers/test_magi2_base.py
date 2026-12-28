@@ -1,5 +1,6 @@
 """Offline contract tests for the open MAGI-2 Base vLLM-Omni adapter."""
 import asyncio
+import base64
 import io
 import json
 from email.parser import BytesParser
@@ -108,8 +109,6 @@ def test_mixed_conditions_and_edit():
 def test_invalid_groups_and_edits(options):
     with pytest.raises(ProjectError):
         plan(['image'], **options)
-    with pytest.raises(ProjectError):
-        plan(['image']*13)
 
 
 def test_edit_source_real_file_and_precheck(tmp_path):
@@ -163,3 +162,82 @@ def test_per_kind_indices_and_paired_audio_limits():
     assert result['magiExtra']['reference_groups'] == groups
     with pytest.raises(ProjectError):
         plan(['video'], source_video=0, video_noise_mask=[0, 1])
+
+
+@pytest.mark.parametrize('kind', ['image', 'video', 'audio'])
+def test_reference_limits(kind):
+    with pytest.raises(ProjectError):
+        plan([kind] * (51 if kind == 'image' else 11))
+
+
+def test_large_reference_fields_and_edit_source():
+    uploads = [dict(kind=k, assetId=str(i), name=str(i), mime=k, data=b'x', durationMs=6000)
+               for i, k in enumerate(['image'] * 50 + ['video'] * 11 + ['audio'] * 10)]
+    result = dict(uploads=uploads, images=list(map(str, range(50))),
+                  videos=list(map(str, range(11))), audios=list(map(str, range(10))))
+    task = dict(prompt='Scene', parameters=dict(fps=25, duration=30, size='1280x720',
+                conditions=json.dumps(dict(source_video=0, video_noise_mask=0))))
+    prepare(task, result, [])
+    assert [key for key, _ in result['magiFiles']] == ['source_video', 'video_noise_mask']
+    assert json.loads(result['magiFields']['video_reference']) == [{'video_url': str(i)} for i in range(1, 11)]
+    assert len(result['magiExtra']['reference_groups']) == 70
+    result['images'][0] = 'x' * 1024**2
+    with pytest.raises(ProjectError) as exc:
+        prepare(task, result, [])
+    assert exc.value.code == 'magi2_reference_size'
+
+
+@pytest.mark.parametrize('image_count', [8, 9])
+def test_thirty_second_mixed_request(tmp_path, image_count):
+    from test_creation_artifacts import wav
+    from test_tool_tasks import mp4
+
+    project = new_project(tmp_path)
+    projects, owner, session = project
+    configs = ModelConfigs(tmp_path)
+    model = configs.save('video', 'http://localhost:19000/v1', 'local', '',
+                         connection_type='self_hosted', video_adapter='magi2_base')
+    files = {}
+    for i in range(image_count):
+        out = io.BytesIO()
+        Image.new('RGB', (320, 320), (i, 0, 0)).save(out, 'PNG')
+        files[f'{i}.png'] = out.getvalue()
+    for i in range(2):
+        files[f'{i}.mp4'] = mp4(30, size=f'{64 + 2*i}x36')
+        files[f'{i}.wav'] = wav(30, rate=6000 + i)
+    assets = CreationToolAssets(projects)
+    ids = [assets.import_file(owner, uuid4(), name, data, session)['id'] for name, data in files.items()]
+    runner = CreationGeneration(projects, configs)
+    task, _, config = prepared(runner, project, model, references=ids, parameters=dict(
+        videoMode='reference', resolution='720P', aspectRatio='16:9', durationSeconds=30,
+        seed=42, magi2=dict(fps=25, steps=16)))
+    groups = [{'image': i} for i in range(image_count)] + [
+        {'video': 0}, {'audio': 0}, {'video': 1}, {'audio': 1}]
+
+    def handle(request):
+        if request.method == 'POST':
+            message = BytesParser(policy=default).parsebytes(
+                b'Content-Type: '+request.headers['content-type'].encode()+b'\r\n\r\n'+request.content)
+            parts = [(p.get_param('name', header='content-disposition'), p.get_payload(decode=True))
+                     for p in message.iter_parts()]
+            form = dict(parts)
+            assert [form[key] for key in ('seconds', 'size', 'fps')] == [b'30', b'1280x720', b'25']
+            assert json.loads(form['extra_params']) == dict(first_frame=False, reference_groups=groups)
+            if image_count == 8:
+                assert [v for k, v in parts if k == 'input_references'] == list(files.values())
+            else:
+                assert 'input_references' not in form
+                for kind, suffix in [('image', '.png'), ('video', '.mp4'), ('audio', '.wav')]:
+                    items = json.loads(form[kind + '_reference'])
+                    assert [base64.b64decode(item[kind + '_url'].split(',')[1]) for item in items] == [
+                        data for name, data in files.items() if name.endswith(suffix)]
+            return httpx.Response(200, json={'id': 'mixed'})
+        if request.url.path.endswith('/content'):
+            return httpx.Response(200, content=b'fixture')
+        return httpx.Response(200, json={'status': 'completed'})
+
+    async def submitted(remote):
+        assert remote == 'mixed'
+
+    provider = GenerationProviders(runner.store, httpx.MockTransport(handle), poll_interval=0)
+    assert asyncio.run(provider.generate(config, task, submitted)) == ('mp4', b'fixture')

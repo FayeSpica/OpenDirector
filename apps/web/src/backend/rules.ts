@@ -1087,6 +1087,11 @@ export function referenceBudgetIssue(
     return tNow("errors.rules.referenceBudget");
   const grouped = config.inputRules.profile === "magi2-base" && settings?.magi2?.conditions;
   if (!grouped && config.inputRules.profile === "magi2-base" &&
+      (usable.filter((source) => source.type === "image").length > 50 ||
+       usable.filter((source) => source.type === "video").length > 10 ||
+       usable.filter((source) => source.type === "audio").length > 10))
+    return tNow("errors.rules.referenceCount");
+  if (!grouped && config.inputRules.profile === "magi2-base" &&
       usable.some((source) => ["video", "audio"].includes(source.type ?? "") &&
         (source.data.media?.durationSeconds ?? 0) > 30))
     return tNow("errors.rules.referenceDuration", { minimum: 2, maximum: 30 });

@@ -334,6 +334,7 @@ class GenerationProviders(VolcengineGeneration):
                         if 'size' in parameters: form['size'] = parameters['size']
                         if 'magiFiles' in prepared:
                             form.update({k: str(parameters[k]) for k in ('seed', 'num_inference_steps', 'fps')})
+                            form.update(prepared.get('magiFields', {}))
                             if prepared['magiExtra']:
                                 form['extra_params'] = json.dumps(prepared['magiExtra'])
                         if fast:
