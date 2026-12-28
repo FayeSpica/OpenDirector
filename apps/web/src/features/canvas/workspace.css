@@ -345,6 +345,23 @@
     transition: none;
   }
 }
+.cw-topbar .cw-home {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 6px 0 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cw-topbar .cw-home:hover { background: rgb(128 128 140 / 18%); }
+@media (max-width: 1199px) {
+  html:not([data-desktop-chrome]) .cw-home span { display: none; }
+  .cw-topbar .cw-home { padding-right: 0; }
+}
 .cw-brand {
   width: 36px;
   height: 36px;

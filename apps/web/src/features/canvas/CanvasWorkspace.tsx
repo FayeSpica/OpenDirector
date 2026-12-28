@@ -13,18 +13,22 @@ import { useWorkspaceRuntime } from "./workspace/useWorkspaceRuntime.ts";
 import { useWorkspaceSelection } from "./workspace/useWorkspaceSelection.ts";
 import { useWorkspaceTransfer } from "./workspace/useWorkspaceTransfer.ts";
 
-export default function CanvasWorkspace() {
+import type { HomeEntry } from "../home/Home";
+
+type Props = { entry?: HomeEntry };
+
+export default function CanvasWorkspace({ entry }: Props) {
   return (
     <TooltipProvider>
       <ReactFlowProvider>
-        <Workspace />
+        <Workspace entry={entry} />
       </ReactFlowProvider>
     </TooltipProvider>
   );
 }
 
-function Workspace() {
-  const rt = useWorkspaceRuntime();
+function Workspace({ entry }: Props) {
+  const rt = useWorkspaceRuntime(entry);
   const editing = useSyncExternalStore(subscribeEditingState, () => getEditingState(rt.doc.id));
   const readOnly = editing?.mode === "preview";
   useWorkspaceSelection(rt);
@@ -35,5 +39,6 @@ function Workspace() {
   useWorkspaceGeneration(rt, readOnly || editSession.working);
   useWorkspaceTransfer(rt, readOnly);
   useWorkspaceInteraction(rt, readOnly);
-  return <WorkspaceView rt={rt} editingState={editing} editSession={editSession} />;
+  return <WorkspaceView rt={rt} editingState={editing} editSession={editSession}
+    enterCanvas={entry === "idea" || entry === "blank"} />;
 }

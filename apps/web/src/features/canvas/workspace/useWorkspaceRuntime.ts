@@ -42,11 +42,14 @@ import type { FlowNode, ServiceRun } from "./workspaceChrome.tsx";
 
 import { useWorkspaceStore } from "./state.ts";
 
-export function useWorkspaceRuntime(): WorkspaceRuntime {
+import type { HomeEntry } from "../../home/Home";
+
+export function useWorkspaceRuntime(entry?: HomeEntry): WorkspaceRuntime {
   const rt = useRef<WorkspaceRuntime | null>(null);
   if (!rt.current) rt.current = {} as WorkspaceRuntime;
   const runtime = rt.current;
-  const store = useWorkspaceStore();
+  const fromIdea = entry === "idea";
+  const store = useWorkspaceStore(fromIdea);
   Object.assign(runtime, store);
   const {
     actionSession,
@@ -120,7 +123,8 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
     }
   })();
   const { notifications, notify, dismiss } = useCanvasNotifications();
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => needsFirstCanvasSetup() ? "agent" : readWorkspaceMode());
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
+    needsFirstCanvasSetup() ? "agent" : fromIdea || entry === "blank" ? "canvas" : readWorkspaceMode());
   const preferenceWarningShown = useRef(false);
   const changeWorkspaceMode: WorkspaceRuntime["changeWorkspaceMode"] = (mode, options) => {
     if (mode !== workspaceMode) {
@@ -230,7 +234,7 @@ export function useWorkspaceRuntime(): WorkspaceRuntime {
         ?.querySelector<HTMLButtonElement>(".cw-chat-button")
         ?.focus(),
     );
-  }, workspaceMode, setAssistantOpen);
+  }, workspaceMode, setAssistantOpen, fromIdea);
   const assistantVisible = workspaceMode === "agent" || assistantOpen;
   const canvasVisible = workspaceMode === "canvas" && (!assistantLayout.mobile || !assistantOpen);
   const toolbarElement = useRef<HTMLDivElement>(null);

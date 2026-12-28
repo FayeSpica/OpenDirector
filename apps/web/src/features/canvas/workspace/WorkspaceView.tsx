@@ -119,7 +119,8 @@ const NodeVersionHistory = lazy(() => import("../NodeVersionHistory").then((m) =
 
 
 
-export function WorkspaceView({ rt, editingState, editSession }: {
+export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
+  enterCanvas?: boolean;
   rt: WorkspaceRuntime;
   editingState?: EditingState;
   editSession: EditSession;
@@ -469,6 +470,15 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     openModelSettings("image");
     return new Promise(resolve => { canvasEntry.current = resolve; });
   }
+  const pendingCanvasEntry = useRef(enterCanvas && workspaceMode === "agent");
+  useEffect(() => {
+    if (!pendingCanvasEntry.current || !ready || backendCatalog.loading) return;
+    pendingCanvasEntry.current = false;
+    if (workspaceMode !== "agent" || readOnly || canvasEntry.current) return;
+    void Promise.resolve(requestCanvasEntry()).then(allowed => {
+      if (allowed) changeWorkspaceMode("canvas");
+    });
+  }, [ready, backendCatalog.loading, workspaceMode, readOnly]);
   const { viewChatResult, locateCanvasItem, placeDocument } = useChatResultLocation(rt, requestCanvasEntry);
 
   const waitForCanvasFrame = () =>
@@ -1078,6 +1088,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       }}
     >
       <WorkspaceTopbar
+        onHome={() => void leaveWorkspace(async () => {
+          window.location.replace("/?home");
+          return true;
+        }).catch(error => notify(errorMessage(error)))}
         docId={doc.id}
         docTitle={doc.title}
         docDefaultNameIndex={doc.defaultNameIndex}
