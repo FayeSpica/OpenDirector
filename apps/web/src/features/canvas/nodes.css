@@ -2187,6 +2187,7 @@
 }
 .cw-text-resize span { font-size: 12px; line-height: 1; }
 
+.cw-magi-base > label,
 .cw-seedance > label {
   display: flex;
   align-items: center;
@@ -2194,6 +2195,23 @@
   font-size: 12px;
   margin: 6px 0;
 }
+.cw-magi-base {
+  min-width: 0;
+  border: none;
+  padding: 0;
+  font-size: 12px;
+}
+.cw-magi-base summary { cursor: pointer; }
+.cw-magi-base textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #8885;
+  border-radius: 6px;
+}
+.cw-magi-base :is(select, input[type="number"]),
 .cw-seedance :is(select, input[type="number"]) {
   max-width: 58%;
   border: 1px solid #8885;

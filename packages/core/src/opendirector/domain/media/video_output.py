@@ -30,6 +30,14 @@ def apply_video_resolution(parameters, node, records, config, output):
     rules = input_rules(config)
     capabilities = rules.get('videoCapabilities')
     chosen = output.get('resolution')
+    if rules['profile'] == 'magi2-base':
+        from opendirector.domain.providers.magi2_base import output_size
+        resolution = chosen if chosen and chosen != 'auto' else capabilities['defaultResolution']
+        if resolution == 'auto':
+            resolution = capabilities['outputs'][0]['resolution']
+        validate_video_duration(config, parameters['duration'], resolution)
+        parameters['size'] = output_size(resolution, output.get('aspectRatio'))
+        return
     resolution = chosen if chosen is not None else (None if node.get('videoMode') == 'continuation'
                                                     else (capabilities or {}).get('defaultResolution'))
     # Only a user selection is checked against the declared duration grid: an

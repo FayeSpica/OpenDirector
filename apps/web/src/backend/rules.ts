@@ -37,7 +37,7 @@ import type { ModelAvailability } from "../contracts/generated.ts";
 /** Model configurations and input rules published by the local API. */
 export type ModelKind = "agent" | "image" | "video" | "audio" | "vision";
 export type BackendVideoMode = "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
-export type VideoAdapter = "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
+export type VideoAdapter = "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
 export interface VideoCapabilities {
   outputs: {
     resolution: string;
@@ -707,6 +707,11 @@ export function serviceVideoSettings(
   )
     next.videoMode = "first-last";
   const seedance26 = config.inputRules.profile === "seedance-2.6";
+  if (modelChanged && config.inputRules.profile === "magi2-base") next.videoMode = "reference";
+  if (config.inputRules.profile !== "magi2-base") {
+    delete next.magi2;
+    delete next.magiSeed;
+  }
   if (!seedance26) delete next.seedance;
   else if (next.seedance && next.videoMode !== "reference")
     next.seedance = { ...next.seedance, taskType: "auto" };
@@ -1080,8 +1085,13 @@ export function referenceBudgetIssue(
   }
   if (total > (config.inputRules.requestBytes ?? Infinity))
     return tNow("errors.rules.referenceBudget");
+  const grouped = config.inputRules.profile === "magi2-base" && settings?.magi2?.conditions;
+  if (!grouped && config.inputRules.profile === "magi2-base" &&
+      usable.some((source) => ["video", "audio"].includes(source.type ?? "") &&
+        (source.data.media?.durationSeconds ?? 0) > 30))
+    return tNow("errors.rules.referenceDuration", { minimum: 2, maximum: 30 });
   const maximumSeconds = config.inputRules.referenceMediaSeconds;
-  if (maximumSeconds != null) {
+  if (!grouped && maximumSeconds != null) {
     const minimumSeconds = config.inputRules.referenceMediaMinSeconds ?? 0;
     for (const kind of ["video", "audio"] as const) {
       const seconds = usable.filter((source) => source.type === kind)

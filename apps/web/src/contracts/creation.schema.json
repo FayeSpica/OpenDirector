@@ -11251,6 +11251,43 @@
         "title": "LayerDocument",
         "type": "object"
       },
+      "Magi2Options": {
+        "additionalProperties": false,
+        "properties": {
+          "fps": {
+            "default": 25,
+            "description": "MAGI-2 Base frame rate.",
+            "enum": [
+              25,
+              12.5
+            ],
+            "title": "Fps"
+          },
+          "steps": {
+            "default": 16,
+            "description": "Denoising steps.",
+            "exclusiveMinimum": 0,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "maxLength": 8388608,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON object with first_frame, reference_groups, source_video/audio indices, video/audio_noise_mask, edit_region and edit_feather_px.",
+            "title": "Conditions"
+          }
+        },
+        "title": "Magi2Options",
+        "type": "object"
+      },
       "MaskStroke": {
         "additionalProperties": false,
         "properties": {
@@ -12069,6 +12106,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -12273,6 +12311,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -12464,6 +12503,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -12672,6 +12712,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -22392,6 +22433,10 @@
                 "type": "integer"
               },
               {
+                "const": 12.5,
+                "type": "number"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -22679,6 +22724,18 @@
       "VideoParameters": {
         "additionalProperties": false,
         "properties": {
+          "magi2": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Magi2Options"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Self-hosted MAGI-2 Base only."
+          },
           "seedance": {
             "anyOf": [
               {
@@ -22715,7 +22772,7 @@
               }
             ],
             "default": null,
-            "description": "Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.",
+            "description": "Fixed seed for FastH3 and MAGI-2 Base. Generated on acceptance if omitted.",
             "title": "Seed"
           },
           "generateAudio": {
@@ -36732,6 +36789,47 @@
         "title": "LayerDocument",
         "type": "object"
       },
+      "Magi2Options": {
+        "additionalProperties": false,
+        "properties": {
+          "fps": {
+            "default": 25,
+            "description": "MAGI-2 Base frame rate.",
+            "enum": [
+              25,
+              12.5
+            ],
+            "title": "Fps"
+          },
+          "steps": {
+            "default": 16,
+            "description": "Denoising steps.",
+            "exclusiveMinimum": 0,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "maxLength": 8388608,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON object with first_frame, reference_groups, source_video/audio indices, video/audio_noise_mask, edit_region and edit_feather_px.",
+            "title": "Conditions"
+          }
+        },
+        "required": [
+          "fps",
+          "steps"
+        ],
+        "title": "Magi2Options",
+        "type": "object"
+      },
       "MaskStroke": {
         "additionalProperties": false,
         "properties": {
@@ -37578,6 +37676,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -37773,6 +37872,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -37970,6 +38070,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -38182,6 +38283,7 @@
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
+              "magi2_base",
               "standard"
             ],
             "title": "Videoadapter",
@@ -48243,6 +48345,10 @@
                 "type": "integer"
               },
               {
+                "const": 12.5,
+                "type": "number"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -48547,6 +48653,18 @@
       "VideoParameters": {
         "additionalProperties": false,
         "properties": {
+          "magi2": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Magi2Options"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Self-hosted MAGI-2 Base only."
+          },
           "seedance": {
             "anyOf": [
               {
@@ -48583,7 +48701,7 @@
               }
             ],
             "default": null,
-            "description": "Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.",
+            "description": "Fixed seed for FastH3 and MAGI-2 Base. Generated on acceptance if omitted.",
             "title": "Seed"
           },
           "generateAudio": {

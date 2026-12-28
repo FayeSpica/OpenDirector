@@ -465,6 +465,14 @@ class CreationGeneration(GenerationRuntime):
                 params['seed'] = spec.parameters.seed if spec.parameters.seed is not None else new_seed()
                 if spec.parameters.h3Segment is None:
                     params.pop('num_frames', None)
+            elif rules['profile'] == 'magi2-base':
+                options = spec.parameters.magi2
+                params = dict(seed=spec.parameters.seed if spec.parameters.seed is not None else new_seed(),
+                              fps=options.fps if options else 25, num_inference_steps=options.steps if options else 16)
+                if options and options.conditions:
+                    params['conditions'] = options.conditions
+                if seconds is None:
+                    seconds = rules['videoCapabilities']['defaultDuration']
             elif rules['profile'] == 'standard-video':
                 params = {}
             if seconds is None and config.get('videoCapabilities') and not control:
@@ -840,12 +848,15 @@ class CreationGeneration(GenerationRuntime):
         )
         task = self.task(stub)
         try:
+            magi = public.inputRules.profile == 'magi2-base'
+            if magi:
+                task['parameters'] = self._parameters(effective_spec, config, task, records)
             if run_prepare_inputs and config['protocol'] != HARNESS_PROTOCOL and hasattr(self.provider, 'prepare_inputs'):
                 if config['protocol'] == 'sandai_magi':
                     task['parameters'] = {'referenceMediaUrls': [
                         link.model_dump() for link in effective_spec.parameters.referenceMediaUrls]}
                 self.provider.prepare_inputs(str(snapshot.project.id), task, config)
-            parameters = self._parameters(effective_spec, config, task, records)
+            parameters = task['parameters'] if magi else self._parameters(effective_spec, config, task, records)
             request_with_params = generation_request(config, effective_spec, resolved, parameters=parameters)
             if check_availability:
                 self.availability.require(config, request_with_params, capability_identity)

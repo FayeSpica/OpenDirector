@@ -64,6 +64,10 @@ def generation_capability_parameters(config, kind, parameters, *, has_images=Fal
             result = capability_parameters(*generation_fields(parameters, video_mode, has_images=has_images,
                 has_audio=has_audio, continue_size=continue_size))
             result.update(timeline_guide_fields(guide_frames))
+        elif profile == 'magi2-base':
+            result = {key: parameters[key] for key in ('size', 'fps', 'num_inference_steps', 'seed') if key in parameters}
+            if 'duration' in parameters:
+                result['seconds'] = parameters['duration']
         elif profile == 'fasth3-omni':
             from opendirector.integrations.fasth3 import generation_fields
             from opendirector.integrations.vllm_omni import timeline_guide_fields

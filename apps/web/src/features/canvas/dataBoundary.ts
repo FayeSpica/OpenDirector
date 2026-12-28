@@ -48,6 +48,8 @@ const SETTINGS_KEYS = [
   "videoMode",
   "videoAutoDuration",
   "dynamicRange",
+  "magi2",
+  "magiSeed",
   "seedance",
   "videoOutputFormat",
   "returnLastFrame",
@@ -146,6 +148,12 @@ export function isGenerationSettings(
       value.videoMode === "extend") &&
     (value.videoAutoDuration === undefined || typeof value.videoAutoDuration === "boolean") &&
     (value.dynamicRange === undefined || value.dynamicRange === "sdr" || value.dynamicRange === "hdr") &&
+    (value.magiSeed === undefined || (Number.isInteger(value.magiSeed) &&
+      Number(value.magiSeed) >= 0 && Number(value.magiSeed) <= 2147483647)) &&
+    (value.magi2 === undefined || (record(value.magi2) &&
+      (value.magi2.fps === 25 || value.magi2.fps === 12.5) &&
+      Number.isInteger(value.magi2.steps) && Number(value.magi2.steps) > 0 &&
+      (value.magi2.conditions == null || typeof value.magi2.conditions === "string"))) &&
     (value.seedance === undefined ||
       (record(value.seedance) &&
         ["auto", "reference", "edit", "extend"].includes(String(value.seedance.taskType)) &&
@@ -240,6 +248,7 @@ export function copyGenerationSettings(
     ]),
   ) as unknown as GenerationSettings;
   if (next.referenceMediaUrls) next.referenceMediaUrls = next.referenceMediaUrls.map((link) => ({ ...link }));
+  if (next.magi2) next.magi2 = { ...next.magi2 };
   if (next.seedance) next.seedance = { ...next.seedance, arkMedia: [...next.seedance.arkMedia] };
   if (next.voiceSelection) next.voiceSelection = { ...next.voiceSelection };
   // Documents written before the locale split stored the rendered "自动" label.
@@ -1099,7 +1108,7 @@ export const sameGenerationSettings = (
   b: GenerationSettings | undefined,
 ) =>
   sameOptional(a, b, (a, b) => SETTINGS_KEYS.every((key) =>
-    key === "seedance" ? JSON.stringify(a[key]) === JSON.stringify(b[key]) :
+    key === "seedance" || key === "magi2" ? JSON.stringify(a[key]) === JSON.stringify(b[key]) :
     key === "referenceMediaUrls"
       ? a[key] === b[key] || Boolean(a[key] && b[key] && a[key].length === b[key].length &&
           a[key].every((link, index) => link.kind === b[key]?.[index].kind && link.url === b[key]?.[index].url))

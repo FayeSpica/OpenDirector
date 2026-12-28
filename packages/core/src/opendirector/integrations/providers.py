@@ -312,7 +312,9 @@ class GenerationProviders(VolcengineGeneration):
                         files = []
                         fast = input_rules(config)['profile'] == 'fasth3-omni'
                         frame_indices = prepared.get('frameIndices')
-                        if frame_indices is not None:
+                        if 'magiFiles' in prepared:
+                            files = prepared['magiFiles']
+                        elif frame_indices is not None:
                             files = [('input_references', _upload(image, 'first_frame' if index == 0 else 'last_frame'))
                                      for index, image in zip(frame_indices, prepared['images'], strict=True)]
                         else:
@@ -330,6 +332,10 @@ class GenerationProviders(VolcengineGeneration):
                                 validate_video_duration(config, seconds)
                             form['seconds'] = str(int(seconds)) if float(seconds).is_integer() else str(seconds)
                         if 'size' in parameters: form['size'] = parameters['size']
+                        if 'magiFiles' in prepared:
+                            form.update({k: str(parameters[k]) for k in ('seed', 'num_inference_steps', 'fps')})
+                            if prepared['magiExtra']:
+                                form['extra_params'] = json.dumps(prepared['magiExtra'])
                         if fast:
                             values, extra = fasth3_generation_fields(parameters, frame_indices=frame_indices,
                                 continue_from=prepared.get('continueFrom'), continue_size=prepared.get('continueSize'))

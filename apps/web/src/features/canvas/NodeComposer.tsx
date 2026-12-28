@@ -751,6 +751,7 @@ export function NodeComposer({
         ? { min: MUSIC_SECONDS.min, max: MUSIC_SECONDS.max, step: 1 }
         : model?.duration;
   const serviceModes = config?.inputRules.videoModes ?? [];
+  const magi = settings.magi2 ?? { fps: 25, steps: 16 };
   const seedance26 = mode === "video" && config?.inputRules.profile === "seedance-2.6";
   const happywan = mode === "video" && config?.protocol === "happywan_video";
   const fourK = happywan4K(settings, config);
@@ -2194,6 +2195,34 @@ export function NodeComposer({
                 )}
               </div>
             </div>
+          )}
+          {mode === "video" && config?.inputRules.profile === "magi2-base" && (
+            <fieldset className="cw-parameter-section cw-magi-base" disabled={running || optimizing}>
+              <label>{t("generation.magi.seed")}
+                <input type="number" min={0} max={2147483647} placeholder={t("generation.magi.random")}
+                  value={settings.magiSeed ?? ""} onChange={({ target }) => {
+                    if (target.validity.valid) updateSettings({ magiSeed: target.value ? Number(target.value) : undefined });
+                  }} />
+              </label>
+              <label>{t("generation.magi.steps")}
+                <input type="number" min={1} value={magi.steps} onChange={({ target }) => {
+                  if (target.validity.valid && target.value) updateSettings({ magi2: { ...magi, steps: Number(target.value) } });
+                }} />
+              </label>
+              <label>{t("generation.magi.fps")}
+                <select value={magi.fps} onChange={({ target }) =>
+                  updateSettings({ magi2: { ...magi, fps: target.value === "25" ? 25 : 12.5 } })}>
+                  <option>25</option><option>12.5</option>
+                </select>
+              </label>
+              <details>
+                <summary>{t("generation.magi.conditions")}</summary>
+                <small>{t("generation.magi.hint")}</small>
+                <textarea aria-label={t("generation.magi.conditions")} rows={4}
+                  placeholder={'{"first_frame":0}'} value={magi.conditions ?? ""}
+                  onChange={({ target }) => updateSettings({ magi2: { ...magi, conditions: target.value || undefined } })} />
+              </details>
+            </fieldset>
           )}
           {seedance26 && (
             <SeedanceControls value={settings.seedance} reference={!firstLast}

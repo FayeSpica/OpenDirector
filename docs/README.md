@@ -47,6 +47,7 @@ This directory is the entry point for the repository's shared documentation. The
 | [OpenRouter](guides/openrouter.md) ([中文](guides/openrouter.zh-CN.md)) | Chat, image generation/editing, and async video generation (including Meta Muse 2) through OpenRouter | OpenRouter presets, endpoints, capability parsing, or recovery behavior change |
 | [RunningHub](guides/runninghub.md) ([中文](guides/runninghub.zh-CN.md)) | Kling 4.5 Preview text, frame inputs and draft conversion | RunningHub connection, inputs or draft eligibility change |
 | [Kling video](guides/kling-video.md) ([中文](guides/kling-video.zh-CN.md)) | Kling 4.5 Preview drafts, 4.0 and Flash setup, model-specific inputs, and recovery limits | Kling inputs, model declarations, or recovery behavior change |
+| [Self-hosted MAGI-2 Base](guides/magi2-base.md) ([中文](guides/magi2-base.zh-CN.md)) | Reference groups, sampling, local edit masks and recovery | MAGI-2 Base request or output contract changes |
 | [BigModel video](guides/bigmodel-video.md) ([中文](guides/bigmodel-video.zh-CN.md)) | CogVideoX-3 text, single-image and first/last-frame generation, task recovery and adoption | BigModel protocol, inputs, output sizes or recovery behavior change |
 | [BigModel GLM-Image](guides/bigmodel-image.md) ([中文](guides/bigmodel-image.zh-CN.md)) | Account setup, text-to-image generation, adoption and recovery | BigModel integration fields or behavior change |
 | [GLM-Image validation](development/glm-image-validation.md) | Real provider workflow screenshots and automated checks | GLM-Image acceptance is repeated |

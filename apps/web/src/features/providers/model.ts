@@ -71,6 +71,8 @@ export interface GenerationSettings {
   videoMode?: "reference" | "first-last" | "continuation" | "control" | "edit" | "extend";
   videoAutoDuration?: boolean;
   dynamicRange?: "hdr" | "sdr";
+  magi2?: import("../../contracts/generated").Magi2Options;
+  magiSeed?: number;
   seedance?: import("../../contracts/generated").SeedanceOptions;
   videoOutputFormat?: "mp4" | "mov";
   returnLastFrame?: boolean;

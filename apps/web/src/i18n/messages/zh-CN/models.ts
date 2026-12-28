@@ -305,6 +305,7 @@ export const models = {
   "models.service.adapterFastH3": "FastH3-Omni（8 步、多素材参考）",
   "models.service.adapterFastH3Dual": "FastH3-Omni（全能参考与首尾帧）",
   "models.service.adapterMiniMaxH3": "原生 MiniMax-H3（首帧、素材参考、接续）",
+  "models.service.adapterMagiBase": "MAGI-2 Base（开源，多模态参考）",
   "models.service.adapterStandard": "通用 /videos（文本、单张首帧）",
   "models.service.loadPreset": "载入适配预设",
   "models.service.readService": "读取服务声明",

@@ -75,13 +75,21 @@ class SeedanceOptions(Contract):
     expiresAfter: int = Field(default=172800, strict=True, ge=3600, le=259200, description='Remote task lifetime in seconds.')
 
 
+class Magi2Options(Contract):
+    fps: Literal[25, 12.5] = Field(default=25, description='MAGI-2 Base frame rate.')
+    steps: int = Field(default=16, strict=True, gt=0, description='Denoising steps.')
+    conditions: str | None = Field(default=None, max_length=8388608, exclude_if=lambda v: v is None,
+        description='JSON object with first_frame, reference_groups, source_video/audio indices, video/audio_noise_mask, edit_region and edit_feather_px.')
+
+
 class VideoParameters(Contract):
+    magi2: Magi2Options | None = Field(default=None, exclude_if=lambda v: v is None, description='Self-hosted MAGI-2 Base only.')
     seedance: SeedanceOptions | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Volcano Ark Seedance 2.6 only. Use reference mode for explicit reference, edit or extend.')
     h3Segment: H3Segment | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Native H3 source-video segment and optional timeline guides.')
     seed: int | None = Field(default=None, strict=True, ge=0, le=2**31 - 1, exclude_if=lambda value: value is None,
-        description='Fixed sampling seed for FastH3. Ordinary FastH3 jobs draw a seed when omitted.')
+        description='Fixed seed for FastH3 and MAGI-2 Base. Generated on acceptance if omitted.')
     generateAudio: bool = Field(default=True, description='Include audio; value must be allowed by model inputRules.generateAudioOptions.')
     videoMode: VideoMode = Field(default='first_frame', description='Video generation input mode.')
     autoDuration: bool = Field(default=False, exclude_if=lambda value: not value, description='Let the video model select the duration.')
@@ -408,7 +416,7 @@ class VideoExecution(Contract):
     durationSeconds: Annotated[float, Field(strict=True, ge=1, le=60)] | None = Field(default=None, description='Duration in seconds.')
     size: str | None = Field(default=None, pattern=r'^\d+x\d+$', description='Effective video dimensions sent to the provider.')
     resolution: str | None = Field(default=None, description='Requested output resolution.')
-    fps: PositiveInt | None = Field(default=None, description='Frames per second.')
+    fps: PositiveInt | Literal[12.5] | None = Field(default=None, description='Frames per second.')
     numFrames: PositiveInt | None = Field(default=None, description='Requested video frame count.')
     numInferenceSteps: PositiveInt | None = Field(default=None, description='Diffusion sampling step count.')
     guidanceScale: NonNegative | None = Field(default=None, description='Diffusion guidance scale.')
@@ -839,6 +847,9 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
     if keyframes:
         validate_keyframes(spec, rules, keyframes, has_reference=any(ref.asset.kind in {'image', 'video'} for ref in transmitted))
     params = spec.parameters
+    if params.magi2 is not None and rules.profile != 'magi2-base':
+        from opendirector.domain.providers.magi2_base import invalid
+        raise invalid()
     if params.seedance is not None and rules.profile != 'seedance-2.6':
         raise ProjectError('这些参数仅适用于火山方舟 Seedance 2.6。', 422, code='seedance_model')
     if rules.profile == 'seedance-2.6':
@@ -887,6 +898,10 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         raise ValueError(f'首尾帧模式最多连接 {FRAME_IMAGE_LIMIT} 个图片节点，请先断开多余连线。')
     if params.videoMode not in rules.videoModes:
         raise ValueError(f"当前模型不支持视频模式 {params.videoMode}；允许值：{', '.join(rules.videoModes)}。")
+    if submitting and rules.profile == 'magi2-base' and params.videoMode == 'first_frame' and any(
+            ref.asset.kind != 'text' and ref.transmission == 'context_only' for ref in references):
+        from opendirector.domain.providers.magi2_base import invalid
+        raise invalid()
     if submitting and model.videoAdapter == 'fasth3_dual' and params.videoMode == 'first_frame':
         # Both anchors are the point of this adapter; a lone anchor or a
         # text-to-video request belongs to another adapter or mode. Auxiliary
@@ -935,6 +950,11 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         minimum = 2 if kind == 'audio' or rules.profile == 'minimax-h3-official' else 0
         minimum = rules.referenceMediaMinSeconds if rules.referenceMediaMinSeconds is not None else minimum
         maximum = rules.referenceMediaSeconds if rules.referenceMediaSeconds is not None else REFERENCE_MEDIA_SECONDS
+        if rules.profile == 'magi2-base' and params.magi2 and params.magi2.conditions:
+            continue
+        if rules.profile == 'magi2-base' and (any(v is None or not 2 <= v <= 30 for v in seconds) or sum(seconds) > 60):
+            from opendirector.domain.providers.magi2_base import invalid
+            raise invalid()
         if any(value is None or value < minimum or value <= 0 for value in seconds) or sum(seconds) > maximum:
             label = '视频' if kind == 'video' else '音频'
             if rules.profile == 'happywan':

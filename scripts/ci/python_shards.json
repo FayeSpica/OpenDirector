@@ -139,6 +139,7 @@
       "tests/python/media_tools/test_video_blockout.py",
       "tests/python/providers/test_comfy_shared.py",
       "tests/python/providers/test_local_runtime_install.py",
+      "tests/python/providers/test_magi2_base.py",
       "tests/python/providers/test_self_hosted.py",
       "tests/python/providers/test_speech_transcription.py",
       "tests/python/providers/test_video_capability_acceptance.py",

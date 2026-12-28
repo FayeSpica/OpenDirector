@@ -283,6 +283,7 @@ ENGLISH_BY_CODE = {
     'seedance_ratio': 'Choose an aspect ratio supported by Seedance 2.6.',
     'seedance_reference': 'Switch to reference mode and add reference media.',
     'seedance_video': 'Editing requires a 4–30 second video. Extension requires a 2–30 second video.',
+    'magi2_base_options': 'Check MAGI-2 Base output settings, reference groups, edit sources and masks.',
     'seedance_dimensions': 'Check reference dimensions, pixel count and frame rate against Seedance 2.6 limits.',
     'happywan_options': 'The selected duration, aspect ratio or output options are unavailable for this model and mode.',
     'happywan_source': 'Video editing and extension require a single source video.',

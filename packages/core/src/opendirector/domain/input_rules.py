@@ -248,6 +248,15 @@ def _adapter_rules(config):
             rules.update(videoModes=['reference', 'first_frame', 'control', 'continuation'], frameRoles=['first_frame', 'last_frame'])
         return rules
     if kind == 'video' and config.get('protocol') == 'vllm_omni':
+        if adapter == 'magi2_base':
+            from .providers.magi2_base import SIZES
+            rules.update(profile='magi2-base', allowedKinds=['text', 'image', 'video', 'audio'],
+                         maxImages=12, maxVideos=10, maxAudios=10, audioReferenceStandalone=True,
+                         imageBytes=30 * 1024**2, videoBytes=50 * 1024**2, audioBytes=15 * 1024**2,
+                         requestBytes=160 * 1024**2, referenceMediaMinSeconds=2, referenceMediaSeconds=60,
+                         videoModes=['reference', 'first_frame'], aspectRatios=list(SIZES['720P']),
+                         generateAudioOptions=[True])
+            return rules
         rules.update(profile='standard-video', maxImages=1, videoModes=['first_frame'])
         return rules
     if kind == 'agent':

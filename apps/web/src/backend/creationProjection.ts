@@ -1039,6 +1039,8 @@ export class CreationProjection {
                     ...(spec.parameters.referenceMediaUrls?.length
                       ? { referenceMediaUrls: spec.parameters.referenceMediaUrls }
                       : {}),
+                    magi2: spec.parameters.magi2 ?? undefined,
+                    magiSeed: spec.parameters.seed ?? undefined,
                     seedance: spec.parameters.seedance ?? undefined,
                     videoAutoDuration: spec.parameters.autoDuration,
                     dynamicRange: spec.parameters.dynamicRange ?? undefined,
@@ -1373,6 +1375,8 @@ export class CreationProjection {
             durationSeconds: settings?.videoAutoDuration
               ? null
               : (settings?.durationSeconds ?? null),
+            ...(settings?.magi2 ? { magi2: settings.magi2 } : {}),
+            ...(settings?.magiSeed != null ? { seed: settings.magiSeed } : {}),
             ...(settings?.seedance ? { seedance: settings.seedance } : {}),
             ...(settings?.videoAutoDuration ? { autoDuration: true } : {}),
             ...(settings?.dynamicRange ? { dynamicRange: settings.dynamicRange } : {}),

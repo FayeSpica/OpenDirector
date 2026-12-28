@@ -1102,6 +1102,12 @@ export interface LayerDocumentInput extends EditorDocumentBaseInput {
   readonly data: LayerDataInput;
 }
 
+export interface Magi2OptionsInput extends ContractInput {
+  readonly fps?: 25 | 12.5;
+  readonly steps?: number;
+  readonly conditions?: string | null;
+}
+
 export interface MaskStrokeInput extends ContractInput {
   readonly mode: "erase" | "restore";
   readonly size: number;
@@ -1191,7 +1197,7 @@ export interface ModelConnectionInput extends ContractInput {
   readonly authMode: "none" | "bearer";
   readonly proxyMode?: "system" | "direct";
   readonly inputModalities?: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
-  readonly videoAdapter?: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
+  readonly videoAdapter?: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
   readonly videoCapabilities?: VideoCapabilitiesInput | null;
 }
 
@@ -1209,7 +1215,7 @@ export interface ModelSnapshotInput extends ContractInput {
   readonly connectionType: "api" | "self_hosted" | "harness";
   readonly proxyMode?: "system" | "direct";
   readonly inputModalities?: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
-  readonly videoAdapter?: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
+  readonly videoAdapter?: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
   readonly inputRules?: InputRulesInput | null;
 }
 
@@ -2359,7 +2365,7 @@ export interface VideoExecutionInput extends ContractInput {
   readonly durationSeconds?: number | null;
   readonly size?: string | null;
   readonly resolution?: string | null;
-  readonly fps?: number | null;
+  readonly fps?: number | 12.5 | null;
   readonly numFrames?: number | null;
   readonly numInferenceSteps?: number | null;
   readonly guidanceScale?: number | null;
@@ -2384,6 +2390,7 @@ export interface VideoOutputInput {
 }
 
 export interface VideoParametersInput extends ContractInput {
+  readonly magi2?: Magi2OptionsInput | null;
   readonly seedance?: SeedanceOptionsInput | null;
   readonly h3Segment?: H3SegmentInput | null;
   readonly seed?: number | null;
@@ -3719,6 +3726,12 @@ export interface LayerDocument extends EditorDocumentBase {
   readonly data: LayerData;
 }
 
+export interface Magi2Options extends Contract {
+  readonly fps: 25 | 12.5;
+  readonly steps: number;
+  readonly conditions?: string | null;
+}
+
 export interface MaskStroke extends Contract {
   readonly mode: "erase" | "restore";
   readonly size: number;
@@ -3807,7 +3820,7 @@ export interface ModelConnection extends Contract {
   readonly authMode: "none" | "bearer";
   readonly proxyMode: "system" | "direct";
   readonly inputModalities: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
-  readonly videoAdapter: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
+  readonly videoAdapter: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
   readonly videoCapabilities: VideoCapabilities | null;
 }
 
@@ -3825,7 +3838,7 @@ export interface ModelSnapshot extends Contract {
   readonly connectionType: "api" | "self_hosted" | "harness";
   readonly proxyMode?: "system" | "direct";
   readonly inputModalities?: ReadonlyArray<"text" | "image" | "video" | "audio"> | null;
-  readonly videoAdapter: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "standard";
+  readonly videoAdapter: "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
   readonly inputRules: InputRules | null;
 }
 
@@ -4975,7 +4988,7 @@ export interface VideoExecution extends Contract {
   readonly durationSeconds: number | null;
   readonly size: string | null;
   readonly resolution: string | null;
-  readonly fps: number | null;
+  readonly fps: number | 12.5 | null;
   readonly numFrames: number | null;
   readonly numInferenceSteps: number | null;
   readonly guidanceScale: number | null;
@@ -5000,6 +5013,7 @@ export interface VideoOutput {
 }
 
 export interface VideoParameters extends Contract {
+  readonly magi2?: Magi2Options | null;
   readonly seedance?: SeedanceOptions | null;
   readonly h3Segment?: H3Segment | null;
   readonly seed?: number | null;

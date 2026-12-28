@@ -301,6 +301,7 @@ export function ModelCapabilityCard({
                   <option value="fasth3_dual">
                     {t("models.service.adapterFastH3Dual")}
                   </option>
+                  <option value="magi2_base">{t("models.service.adapterMagiBase")}</option>
                   <option value="standard">
                     {t("models.service.adapterStandard")}
                   </option>

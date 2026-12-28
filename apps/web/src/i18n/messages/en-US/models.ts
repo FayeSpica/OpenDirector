@@ -325,6 +325,7 @@ export const models = {
     "FastH3-Omni (omni reference and keyframes)",
   "models.service.adapterMiniMaxH3":
     "Native MiniMax-H3 (first frame, asset references, continuation)",
+  "models.service.adapterMagiBase": "MAGI-2 Base (open weights, mixed references)",
   "models.service.adapterStandard":
     "Generic /videos (text, single first frame)",
   "models.service.loadPreset": "Load adapter preset",

@@ -270,6 +270,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     content = task.get('promptContent')
     prompt = project_content(content, speech=kind == 'audio')[0] if content is not None and not image_label else task['prompt']
     result = {'prompt': prompt, 'images': [], 'imageRoles': [], 'audios': [], 'videos': [], 'videoUrls': [], 'manifest': [], 'subtitle': None, 'rules': rules, 'adjustments': [], 'uploads': [], 'continueFrom': None, 'continueSize': None, 'control': None, 'guides': [], 'videoDurationMs': None}
+    grouped = rules['profile'] == 'magi2-base' and task.get('parameters', {}).get('conditions')
     media_seconds = rules.get('referenceMediaSeconds') or REFERENCE_MEDIA_SECONDS
     ark_video = kind == 'video' and rules['profile'] in {'seedance-2.0', 'seedance-2.5', 'seedance-2.6'}
     ark_assets = task.get('arkReferenceAssetIds', {}) if ark_video else {}
@@ -324,6 +325,10 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             result['manifest'].append(entry)
             continue
         media_bytes += len(data)
+        if (not grouped and rules['profile'] == 'magi2-base' and source_kind in {'audio', 'video'}
+                and not 2000 <= (meta.get('durationMs') or 0) <= 30000):
+            from opendirector.domain.providers.magi2_base import invalid
+            raise invalid()
         if source_kind == 'video' and kind == 'video' and mode == 'control':
             # The structure video travels as control_reference: no <Video N> tag, and its length is the output's.
             if result['control']:
@@ -471,6 +476,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             result['videos'].append(f'asset://{ark_id}' if ark_id else data_uri(data, meta['type']))
             result['uploads'].append({'assetId': str(meta['id']), 'name': meta['name'], 'kind': 'video',
                                       'mime': meta['type'], 'data': data})
+            if rules['profile'] == 'magi2-base':
+                result['uploads'][-1].update(hasAudio=meta.get('hasAudio'), durationMs=duration)
             number = len(result['videos'])
             result['prompt'] += f'\n参考{index}：{meta["name"]}，对应 <Video {number}>。'
             entry.update(role='reference_video', number=number)
@@ -478,12 +485,14 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             if meta['type'] not in {'audio/wav', 'audio/x-wav', 'audio/mpeg'} or len(data) > 15 * 1024 * 1024:
                 raise ProjectError('参考音频需为不超过 15 MB 的 WAV 或 MP3。')
             duration = meta.get('durationMs')
-            if duration is None or not 2000 <= duration <= media_seconds * 1000:
+            if duration is None or not (1 if grouped else 2000) <= duration <= media_seconds * 1000:
                 raise ProjectError(f'参考音频需为 2—{media_seconds} 秒，请先检查文件时长。')
             total_audio_ms += duration
             result['audios'].append(data_uri(data, 'audio/wav' if meta['type'] == 'audio/x-wav' else meta['type']))
             result['uploads'].append({'assetId': str(meta['id']), 'name': meta['name'], 'kind': 'audio',
                                       'mime': meta['type'], 'data': data})
+            if rules['profile'] == 'magi2-base':
+                result['uploads'][-1]['durationMs'] = duration
             number = len(result['audios'])
             result['prompt'] += f'\n参考{index}：{meta["name"]}，对应音频{number}（<Audio {number}>）。'
             entry.update(role='reference_audio', number=number)
@@ -506,7 +515,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         raise ProjectError('当前模型只按文字生成，不支持参考图片；请移除图片参考，或把外观要求写进提示词。当前输入已保留。')
     if len(result['images']) > maximum:
         raise ProjectError(f'当前生成模式最多使用 {maximum} 张参考图片；多图视频请使用素材参考模式。')
-    if len(result['audios']) > rules['maxAudios'] or total_audio_ms > media_seconds * 1000:
+    if len(result['audios']) > rules['maxAudios'] or (not grouped and total_audio_ms > media_seconds * 1000):
         raise ProjectError(f'参考音频最多 {rules["maxAudios"]} 段，总时长不超过 {media_seconds} 秒。')
     if padded_reference is not None and not result['videos']:
         raise ProjectError(f'FastH3 参考图“{padded_reference}”的两边须为 256–5760 像素，宽高比须为 0.4–2.5。',
@@ -520,7 +529,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         raise ProjectError(f'最多指定 {rules.get("maxKeyframes", 0)} 个关键帧。', 422, code='keyframe_count')
     if segment and (len(result['videos']) > segment_video_limit or complete and not result['videos']):
         raise ProjectError('H3 分段生成必须且只能引用一段源视频。', 422, code='h3_timeline_guides_source_limit')
-    if len(result['videos']) > segment_video_limit or total_video_ms > media_seconds * 1000:
+    if len(result['videos']) > segment_video_limit or (not grouped and total_video_ms > media_seconds * 1000):
         raise ProjectError(f'视频参考最多 {segment_video_limit} 段，总时长不超过 {media_seconds} 秒。')
     if rules['profile'] == 'fasth3-omni' and len(result['images']) + len(result['videos']) + len(result['audios']) > FASTH3_MEDIA_REFERENCE_LIMIT:
         raise ProjectError(f'FastH3-Omni 的图片、视频和音频参考合计最多 {FASTH3_MEDIA_REFERENCE_LIMIT} 项。')
@@ -528,6 +537,9 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         raise ProjectError('参考素材合计超过 100 MB，请缩小文件。', 413)
     if complete and not rules.get('audioReferenceStandalone') and result['audios'] and not (result['images'] or result['videos']) and mode != 'continuation':
         raise ProjectError('音频参考须搭配至少一张参考图片或一段参考视频。')
+    if rules['profile'] == 'magi2-base':
+        from opendirector.integrations.magi2_base import prepare
+        prepare(task, result, text_context)
     if rules['profile'] == 'fasth3-omni' and not dual_frames:
         from opendirector.integrations.fasth3 import native_prompt
         result['prompt'] = native_prompt(task, source_metadata) + ''.join(text_context)
