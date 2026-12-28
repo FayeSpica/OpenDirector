@@ -91,7 +91,7 @@ OpenDirector’s creative harness connects the app and CLI to a local Project Ho
   - ✨ **Motion on the canvas**. Create, preview, and adjust motion graphics in place, then fine-tune them in the redesigned studio.
   - 🗣️ **Consistent characters**. Save a default voice for each character, and guide Kling 4.5 Preview with up to nine reference images through the official Kling API.
   - 🖼️ **Local image models**. Run Qwen-Image-2.1-Turbo (non-commercial license) or the experimental MiniMax-H3-Image on Windows with an NVIDIA GPU.
-  - 📦 **Native on ARM64**. Install the Windows ARM64 desktop app, or run the Docker image on ARM64 Linux.
+  - 📦 **Native on ARM64**. Install the Windows ARM64 desktop app on NVIDIA RTX Spark or run the Linux ARM64 Docker image on NVIDIA DGX Spark.
   - 🔌 **MCP clients**. Add `opendirector mcp` to a compatible local agent so it can work on your projects.
 - [2026/12/21] We released [v0.1.9](https://github.com/ThinkFlowLab/OpenDirector/releases/tag/v0.1.9) with new ways to generate, edit, and create videos locally.
   - 🎬 **Video models**. Generate shots with HappyWan, Kling 4.5 Preview, Muse Video 2, or Seedance 2.6. Use HappyWan Prime for 4K HDR.
