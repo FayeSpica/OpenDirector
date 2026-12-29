@@ -250,18 +250,24 @@ def test_mixed_upload_budget(tmp_path, monkeypatch):
         connection_type='self_hosted', video_adapter='magi2_base')
     mib = 1024**2
     assert model['inputRules']['requestBytes'] == 100 * mib
-    monkeypatch.setattr(reference_inputs, 'data_uri', lambda data, mime: 'unused')
+    encoded = []
+    monkeypatch.setattr(reference_inputs, 'data_uri', lambda data, mime: encoded.append(len(data)) or 'unused')
     clip = bytes(45 * mib)
     inputs = {key: (clip, dict(id=key, fingerprint=key, name=key+'.mp4', type='video/mp4', durationMs=3000))
               for key in ('a', 'b')}
     task = dict(kind='video', projectId='p', prompt='Scene', videoMode='reference', referenceIds=['a', 'b', 'c'])
     for extra in (0, 1):
+        encoded.clear()
         inputs['c'] = (bytes(10 * mib + extra), dict(id='c', fingerprint='c', name='sound.wav', type='audio/wav', durationMs=3000))
         if extra:
-            with pytest.raises(ProjectError, match='100 MB'):
+            task['referenceIds'].append('unread')
+            with pytest.raises(ProjectError, match='100 MB') as error:
                 reference_inputs.generation_references(None, task, model, overrides=inputs)
+            assert error.value.status == 413
+            assert encoded == [len(clip), len(clip)]
         else:
             assert len(reference_inputs.generation_references(None, task, model, overrides=inputs)['magiFiles']) == 3
+            assert encoded == [len(clip), len(clip), 10 * mib]
 
 
 def test_grouped_audio_edit_and_saved_remote_job(tmp_path):

@@ -304,6 +304,14 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     segment_video_limit = 1 if segment else rules.get('maxVideos', 0)
     dual_frames = kind == 'video' and mode == 'first_frame' and config.get('videoAdapter') == 'fasth3_dual'
     total_audio_ms, total_video_ms, media_bytes = 0, 0, 0
+    media_limit = rules['requestBytes'] if rules['profile'] == 'magi2-base' else 100 * 1024 * 1024
+
+    def count_media(delta):
+        nonlocal media_bytes
+        media_bytes += delta
+        if media_bytes > media_limit:
+            raise ProjectError('参考素材合计超过 100 MB，请缩小文件。', 413)
+
     source_metadata, text_context = [], []
     image_labels = {}
     mentioned = {str(part['assetId']) for part in content or () if part['type'] == 'reference'}
@@ -324,7 +332,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             entry.update(role='continuation_source', transmission='latent')
             result['manifest'].append(entry)
             continue
-        media_bytes += len(data)
+        count_media(len(data))
         if (not grouped and rules['profile'] == 'magi2-base' and source_kind in {'audio', 'video'}
                 and not 2000 <= (meta.get('durationMs') or 0) <= 30000):
             from opendirector.domain.providers.magi2_base import invalid
@@ -376,21 +384,21 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                     data, guide_mime, meta.get('width'), meta.get('height'),
                     rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
                 if guide is not None:
-                    media_bytes += len(guide.data) - len(data)
+                    count_media(len(guide.data) - len(data))
                     data, guide_mime = guide.data, guide.mime
                     result['adjustments'].append({
                         'assetId': meta['id'], 'name': meta['name'],
                         'from': f'{meta.get("width")}×{meta.get("height")}',
                         'to': f'{guide.width}×{guide.height}', 'reason': 'reference_image_edges'})
+                guides_only = all(value['role'] == 'keyframe' for value in asset_roles)
+                count_media(len(data) * (len(pinned) - int(guides_only)))
                 for milliseconds in pinned:
                     result['guides'].append({'assetId': str(meta['id']), 'name': meta['name'], 'data': data, 'mime': guide_mime,
                                              'frame': keyframe_frame(milliseconds)})
                     result['manifest'].append({**entry, 'role': 'keyframe', 'frameTimeMs': milliseconds})
-                if all(value['role'] == 'keyframe' for value in asset_roles):
-                    media_bytes += len(data) * (len(pinned) - 1)
+                if guides_only:
                     source_metadata.pop()
                     continue
-                media_bytes += len(data) * len(pinned)
             mime = image_type(data)
             if rules['profile'] == 'minimax-h3-image':
                 mime = mime or heif_type(data)
@@ -400,7 +408,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             normalised = normalize_reference_image(
                 data, mime, width, height, rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
             if normalised is not None:
-                media_bytes += len(normalised.data) - len(data)
+                count_media(len(normalised.data) - len(data))
                 result['adjustments'].append({
                     'assetId': meta['id'], 'name': meta['name'],
                     'from': f'{width}×{height}', 'to': f'{normalised.width}×{normalised.height}',
@@ -417,7 +425,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                     raise ProjectError(f'“{meta["name"]}”无法转换为接口支持的参考图。', 422, code='reference_invalid') from None
                 if padded is not None:
                     padded_reference = meta['name']
-                    media_bytes += len(padded) - len(data)
+                    count_media(len(padded) - len(data))
                     if len(padded) > rules['imageBytes']:
                         raise ProjectError(f'“{meta["name"]}”调整为接口支持的画幅后超过参考图片大小限制。', 413)
                     data, mime = padded, 'image/png'
@@ -533,9 +541,6 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         raise ProjectError(f'视频参考最多 {segment_video_limit} 段，总时长不超过 {media_seconds} 秒。')
     if rules['profile'] == 'fasth3-omni' and len(result['images']) + len(result['videos']) + len(result['audios']) > FASTH3_MEDIA_REFERENCE_LIMIT:
         raise ProjectError(f'FastH3-Omni 的图片、视频和音频参考合计最多 {FASTH3_MEDIA_REFERENCE_LIMIT} 项。')
-    media_limit = rules['requestBytes'] if rules['profile'] == 'magi2-base' else 100 * 1024 * 1024
-    if media_bytes > media_limit:
-        raise ProjectError('参考素材合计超过 100 MB，请缩小文件。', 413)
     if complete and not rules.get('audioReferenceStandalone') and result['audios'] and not (result['images'] or result['videos']) and mode != 'continuation':
         raise ProjectError('音频参考须搭配至少一张参考图片或一段参考视频。')
     if rules['profile'] == 'magi2-base':
