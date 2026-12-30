@@ -1038,6 +1038,15 @@ test("Assistant Citations — cite / assistantCitationFormatter", () => {
 });
 
 // Assistant Tool Text
+test("Assistant tool errors retain Qwen output ratio limits in both languages", () => {
+  const message = "千问图像 3.5 输出宽高比须在 1:8 至 8:1 之间。";
+  assert.equal(inLocale("zh-CN", () => assistantToolText(message)), message);
+  assert.equal(
+    inLocale("en-US", () => assistantToolText(message)),
+    "Qwen-Image 3.5 requires an output aspect ratio between 1:8 and 8:1.",
+  );
+});
+
 test("Assistant Tool Text — setActiveLocale / assistantToolText", () => {
   // agent tool errors never show Chinese in the English reply card
   {

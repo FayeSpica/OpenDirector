@@ -11,6 +11,7 @@ from PIL import Image
 
 from opendirector.agent.model_gateway import ModelGateway
 from opendirector.application.providers.model_availability import requests_for
+from opendirector.domain.creation.validation import ContractError
 from opendirector.domain.generation import GenerationError
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.projects import ProjectError
@@ -710,5 +711,6 @@ async def test_qwen35_edit_tools_fit_source_sizes_to_the_provider_budget():
     for width, height in [(256, 256), (3840, 2160), (1024, 1536)]:
         await adapter.image(config, ImageRequest('A lake', width, height, image=picture(size=(width, height))))
     assert sizes == ['1024*1024', '2729*1535', '1024*1536']
-    with pytest.raises(ProjectError, match='1:8'):
+    with pytest.raises(ProjectError, match='1:8') as failure:
         adapter.image_parameters(1800, 200)
+    assert ContractError.from_error(failure.value).issue.code == 'qwen_image_ratio'

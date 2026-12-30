@@ -22,6 +22,7 @@ const DECISION_ERRORS = new Map<string, MessageKey>([
 
 const BY_MESSAGE: Record<string, MessageKey> = {
   "请使用边长不超过 8000 像素、宽高比在 1:10 至 10:1 之间的有效参考图。": "errors.rules.qwenBounds",
+  "千问图像 3.5 输出宽高比须在 1:8 至 8:1 之间。": "errors.rules.qwenRatio",
   "这些参数仅适用于千问图像 3.5。": "errors.rules.qwenModel",
   "持续编辑需要参考图，请连接上一轮结果或其他底图。": "errors.rules.qwenReference",
   "本轮工具入口已关闭。": "assistant.reply.toolClosed",
