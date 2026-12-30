@@ -707,6 +707,8 @@ async def test_qwen35_edit_tools_fit_source_sizes_to_the_provider_budget():
 
     config = {**IMAGE_CONFIG, 'modelId': 'qwen-image-3.5'}
     adapter = adapter_for(config, httpx.MockTransport(handle))
-    for width, height in [(256, 256), (3840, 2160), (1800, 200), (1024, 1536)]:
+    for width, height in [(256, 256), (3840, 2160), (1024, 1536)]:
         await adapter.image(config, ImageRequest('A lake', width, height, image=picture(size=(width, height))))
-    assert sizes == ['1024*1024', '1920*1080', '2240*960', '1024*1536']
+    assert sizes == ['1024*1024', '2729*1535', '1024*1536']
+    with pytest.raises(ProjectError, match='1:8'):
+        adapter.image_parameters(1800, 200)

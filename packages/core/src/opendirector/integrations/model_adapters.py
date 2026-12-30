@@ -41,7 +41,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.request_constraints import constraint_failure
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
-from opendirector.integrations.reference_inputs import data_uri, image_type, request_size, validate_qwen_reference
+from opendirector.integrations.reference_inputs import data_uri, image_type, request_size, prepare_qwen_reference
 from opendirector.integrations.volcengine import DEFAULT_POLL_RETRY_DELAYS, VolcengineGeneration, bounded, endpoint, retry_poll
 from opendirector.media import processing as media
 from opendirector.media.async_work import blocking
@@ -213,20 +213,17 @@ class BailianImages(_BailianAdapter):
                     mime = image_type(data)
                     if not mime:
                         raise ProjectError('请使用边长不超过 8000 像素、宽高比在 1:10 至 10:1 之间的有效参考图。', 422, code='qwen_image_bounds')
-                    await blocking(validate_qwen_reference, data)
-                    images.append(data_uri(data, mime))
+                    prepared = await blocking(prepare_qwen_reference, data, consistent=(options or {}).get('mode') == 'consistent')
+                    if len(prepared) > (self.image_policy or image_input_policy(config))['imageBytes']:
+                        raise ProjectError('图片文件过大，请压缩后重试。', 413, code='image_input_bytes')
+                    images.append(data_uri(prepared, mime if prepared is data else 'image/png'))
         elif request.image is not None or request.references:
             bailian.validate_image_input(request.prompt, has_images=True)
         settings = QwenImageOptions.model_validate(options or {'seed': request.seed})
         bailian.validate_image_input(request.prompt, has_images=bool(images), model=config['modelId'], mode=settings.mode)
         parameters = {'size': f'{request.width}*{request.height}'}
         if config['modelId'] == bailian.QWEN35:
-            width, height = request.width, request.height
-            if not (512 ** 2 <= width * height <= 2048 ** 2 and 1 / 8 <= width / height <= 8):
-                from opendirector.domain.media.image_output import keyframe_image_parameters
-                selected = keyframe_image_parameters(config, input_rules(config), width, height)
-                parameters['size'] = selected['size'].replace('x', '*')
-            parameters.update(bailian.image_parameters(settings.model_dump()), watermark=watermark)
+            parameters = bailian.image_parameters(request.width, request.height, settings.model_dump(), watermark=watermark)
         content = [{'image': uri} for uri in images] + [{'text': request.prompt}]
         payload = {'model': config['modelId'], 'input': {'messages': [{'role': 'user', 'content': content}]},
                    'parameters': parameters}
@@ -260,6 +257,13 @@ class BailianImages(_BailianAdapter):
         _, data = await VolcengineGeneration(None, transport=self.transport, retry_delays=self.retry_delays).resume_result(
             config, 'png', url, public_only=True)
         return await blocking(BigModelImages._png, data)
+
+
+class Qwen35Images(BailianImages):
+    capabilities = frozenset({'image.generate', 'image.edit'})
+
+    def image_parameters(self, width, height, *, seed=None, **options):
+        return bailian.image_parameters(width, height, {'seed': seed})
 
 
 class BailianSpeech(_BailianAdapter):
@@ -1328,11 +1332,11 @@ def adapter_for(config, transport=None, poll_interval=3, *, image_policy=None, l
         return OpenAIChat(transport, poll_interval)
     if profile == 'bigmodel-glm-image':
         return BigModelImages(transport, poll_interval)
-    if profile in {'bailian-image', 'bailian-qwen35'}:
-        adapter = BailianImages(transport, poll_interval)
-        if profile == 'bailian-qwen35':
-            adapter.capabilities = frozenset({'image.generate', 'image.edit'})
-            adapter.image_policy = policy
+    if profile == 'bailian-image':
+        return BailianImages(transport, poll_interval)
+    if profile == 'bailian-qwen35':
+        adapter = Qwen35Images(transport, poll_interval)
+        adapter.image_policy = policy
         return adapter
     if profile == 'bailian-speech':
         return BailianSpeech(transport, poll_interval)

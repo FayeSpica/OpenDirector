@@ -274,6 +274,7 @@ ENGLISH_BY_CODE = {
     'bailian_model': 'Choose a Model Studio model that supports this modality.',
     'qwen_edit_reference': 'Connect a previous result or another base image for consistent editing.',
     'qwen_image_model': 'These settings require Qwen-Image 3.5.',
+    'qwen_image_ratio': 'Qwen-Image 3.5 requires an output aspect ratio between 1:8 and 8:1.',
     'qwen_image_bounds': 'Use a valid reference image with sides up to 8000 pixels and an aspect ratio between 1:10 and 10:1.',
     'bailian_image_prompt': 'Enter a Model Studio image prompt of at most 8,000 characters.',
     'bailian_image_reference': 'Model Studio image generation accepts text prompts only. Remove reference images.',

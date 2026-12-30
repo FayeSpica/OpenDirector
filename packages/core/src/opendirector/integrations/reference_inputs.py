@@ -44,13 +44,20 @@ def image_type(data):
             'image/webp' if data[:4] == b'RIFF' and data[8:12] == b'WEBP' else None)
 
 
-def validate_qwen_reference(data):
+def prepare_qwen_reference(data, *, consistent=False):
     try:
         with Image.open(BytesIO(data)) as image:
             short, long = sorted(image.size)
             if long <= 8000 and long <= 10 * short:
+                if consistent and image.mode != 'RGB':
+                    rgba = ImageOps.exif_transpose(image).convert('RGBA')
+                    rgb = Image.new('RGB', rgba.size, 'white')
+                    rgb.paste(rgba, mask=rgba.getchannel('A'))
+                    with BytesIO() as stream:
+                        rgb.save(stream, format='PNG')
+                        return stream.getvalue()
                 image.verify()
-                return
+                return data
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         pass
     raise ProjectError('请使用边长不超过 8000 像素、宽高比在 1:10 至 10:1 之间的有效参考图。', 422,
@@ -410,7 +417,12 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
                 raise ProjectError(f'“{meta["name"]}”不是已支持的参考图片格式。')
             width, height = meta.get('width'), meta.get('height')
             if rules['profile'] == 'bailian-qwen35':
-                validate_qwen_reference(data)
+                consistent = (task.get('parameters') or {}).get('qwenImage', {}).get('mode') == 'consistent'
+                prepared = prepare_qwen_reference(data, consistent=consistent)
+                if prepared is not data:
+                    media_bytes += len(prepared) - len(data)
+                    data, mime = prepared, 'image/png'
+                    entry['adjustment'] = 'rgb_white_background'
             normalised = normalize_reference_image(
                 data, mime, width, height, rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
             if normalised is not None:

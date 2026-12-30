@@ -17,8 +17,9 @@ def generation_capability_parameters(config, kind, parameters, *, has_images=Fal
         size = parameters.get('size', '')
         if profile == 'bailian-qwen35':
             from opendirector.domain.providers import bailian
-            return dict(size=size.replace('x', '*'), watermark=parameters.get('watermark', False),
-                        **bailian.image_parameters(parameters.get('qwenImage') or {}))
+            width, height = map(int, size.split('x'))
+            return bailian.image_parameters(width, height, parameters.get('qwenImage') or {},
+                                            watermark=parameters.get('watermark', False))
         if profile == 'minimax-h3-image':
             from opendirector.integrations.model_adapters import MinimaxH3Images
             result = MinimaxH3Images.generation_parameters(size)

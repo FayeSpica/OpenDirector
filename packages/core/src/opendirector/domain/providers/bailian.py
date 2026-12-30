@@ -1,3 +1,4 @@
+import math
 import re
 
 from opendirector.domain.projects import ProjectError
@@ -34,10 +35,18 @@ def is_bailian_url(url):
     return bailian_url_parts(url) is not None
 
 
-def image_parameters(options):
+def image_parameters(width, height, options, *, watermark=False):
+    if min(width, height) < 1 or max(width, height) > 8 * min(width, height):
+        raise ProjectError('千问图像 3.5 输出宽高比须在 1:8 至 8:1 之间。', 422, code='qwen_image_ratio')
+    pixels = width * height
+    if not 512 ** 2 <= pixels <= 2048 ** 2:
+        scale = (1024 if pixels < 512 ** 2 else 2047) / math.sqrt(pixels)
+        width, height = round(width * scale), round(height * scale)
+        width, height = min(width, 8 * height), min(height, 8 * width)
     mode = options.get('mode', 'standard')
     rewrite = options.get('rewrite', 'agent')
-    params = dict(n=1, response_format='b64_json', prompt_extend=rewrite != 'off')
+    params = dict(size=f'{width}*{height}', n=1, response_format='b64_json', watermark=watermark,
+                  prompt_extend=rewrite != 'off')
     if rewrite != 'off':
         params.update(prompt_extend_mode=rewrite, enable_thinking=options.get('thinking', True))
     if mode == 'consistent':

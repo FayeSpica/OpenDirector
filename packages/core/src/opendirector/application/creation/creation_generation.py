@@ -852,6 +852,8 @@ class CreationGeneration(GenerationRuntime):
         task = self.task(stub)
         try:
             if run_prepare_inputs and config['protocol'] != HARNESS_PROTOCOL and hasattr(self.provider, 'prepare_inputs'):
+                if public.inputRules.profile == 'bailian-qwen35' and effective_spec.parameters.qwenImage:
+                    task['parameters'] = {'qwenImage': effective_spec.parameters.qwenImage.model_dump()}
                 if config['protocol'] == 'sandai_magi':
                     task['parameters'] = {'referenceMediaUrls': [
                         link.model_dump() for link in effective_spec.parameters.referenceMediaUrls]}
