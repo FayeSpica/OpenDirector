@@ -43,7 +43,8 @@ def test_macos_bundled_pi_uses_background_helper(tmp_path, monkeypatch):
     helper = contents / 'Frameworks/OpenDirector Helper.app/Contents/MacOS/OpenDirector Helper'
     helper.parent.mkdir(parents=True)
     helper.touch(mode=0o755)
-    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_EXECUTABLE', str(desktop))
+    launcher = contents / 'Resources/runtime/../../MacOS/OpenDirector'
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_EXECUTABLE', str(launcher))
     work = tmp_path / 'work'
     work.mkdir()
     args, env = native.command('default', work, str(tmp_path / 'socket'), 'token',
