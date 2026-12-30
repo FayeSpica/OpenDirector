@@ -40,6 +40,7 @@ def test_macos_bundled_pi_uses_background_helper(tmp_path, monkeypatch):
     desktop = contents / 'MacOS/OpenDirector'
     desktop.parent.mkdir(parents=True)
     desktop.touch()
+    (contents / 'Resources/runtime').mkdir(parents=True)
     helper = contents / 'Frameworks/OpenDirector Helper.app/Contents/MacOS/OpenDirector Helper'
     helper.parent.mkdir(parents=True)
     helper.touch(mode=0o755)
