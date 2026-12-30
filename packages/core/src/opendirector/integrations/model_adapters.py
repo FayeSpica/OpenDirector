@@ -221,6 +221,11 @@ class BailianImages(_BailianAdapter):
         bailian.validate_image_input(request.prompt, has_images=bool(images), model=config['modelId'], mode=settings.mode)
         parameters = {'size': f'{request.width}*{request.height}'}
         if config['modelId'] == bailian.QWEN35:
+            width, height = request.width, request.height
+            if not (512 ** 2 <= width * height <= 2048 ** 2 and 1 / 8 <= width / height <= 8):
+                from opendirector.domain.media.image_output import keyframe_image_parameters
+                selected = keyframe_image_parameters(config, input_rules(config), width, height)
+                parameters['size'] = selected['size'].replace('x', '*')
             parameters.update(bailian.image_parameters(settings.model_dump()), watermark=watermark)
         content = [{'image': uri} for uri in images] + [{'text': request.prompt}]
         payload = {'model': config['modelId'], 'input': {'messages': [{'role': 'user', 'content': content}]},
@@ -241,7 +246,8 @@ class BailianImages(_BailianAdapter):
                 if header not in {'data:image/png;base64', 'data:image/jpeg;base64', 'data:image/webp;base64'}:
                     raise protocol_failure('submit')
                 data = await blocking(base64.b64decode, encoded, validate=True)
-                return MediaResult(await blocking(BigModelImages._png, data), 'png')
+                png = await blocking(BigModelImages._png, data, stage='submit', require_alpha=settings.mode == 'rgba')
+                return MediaResult(png, 'png')
             url = _result_url(urls[0], 'submit')
         except (KeyError, TypeError, IndexError, ValueError, AttributeError):
             raise protocol_failure('submit') from None
@@ -317,21 +323,23 @@ class BigModelImages(ModelAdapter):
         return await blocking(self._png, data)
 
     @staticmethod
-    def _png(data):
+    def _png(data, *, stage='download', require_alpha=False):
         try:
             with Image.open(BytesIO(data)) as image:
                 if image.format not in {'PNG', 'JPEG', 'WEBP'} or image.width * image.height > 2 ** 22:
-                    raise protocol_failure('download')
+                    raise protocol_failure(stage)
+                if require_alpha and 'A' not in image.getbands() and 'transparency' not in image.info:
+                    raise protocol_failure(stage)
                 image.verify()
             with Image.open(BytesIO(data)) as image:
                 output = BytesIO()
-                image.convert('RGBA' if image.mode in {'RGBA', 'LA', 'P'} else 'RGB').save(output, format='PNG')
+                image.convert('RGBA' if require_alpha or image.mode in {'RGBA', 'LA', 'P'} else 'RGB').save(output, format='PNG')
                 data = output.getvalue()
             if len(data) > MAX_ASSET_BYTES:
-                raise protocol_failure('download')
+                raise protocol_failure(stage)
             return data
         except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
-            raise protocol_failure('download') from None
+            raise protocol_failure(stage) from None
 
 
 class MossImages(ModelAdapter):

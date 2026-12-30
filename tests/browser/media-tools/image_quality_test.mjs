@@ -53,7 +53,7 @@ test("image_quality_test", async () => {
         }));
       }
       const qwen = await call("/api/model-configs", {
-        kind: "image", modelId: "qwen-image-3.5", url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        kind: "image", modelId: "qwen-image-3.5", url: "https://ws-qwen35.cn-beijing.maas.aliyuncs.com/api/v1",
         apiKey: "fixture", connectionType: "api", authMode: "bearer", protocol: "bailian_image",
       });
       const id = crypto.randomUUID();
@@ -175,6 +175,10 @@ test("image_quality_test", async () => {
         throw error;
       } finally {
         await page.close();
+        const remove = await fetch(api + "/api/model-configs/" + qwen.id, {
+          method: "DELETE", headers: { "X-OpenDirector-Request": "1" },
+        });
+        assert.ok(remove.ok, await remove.text());
       }
     }
     assert.deepEqual(errors, []);

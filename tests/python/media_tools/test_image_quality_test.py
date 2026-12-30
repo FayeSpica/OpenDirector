@@ -379,7 +379,7 @@ def test_qwen35_native_generation_and_edit(context, mode, count):
                           'fixture', protocol='bailian_image')
     seen = []
     stream = BytesIO()
-    Image.new('RGB', (32, 24), (0, 100, 0)).save(stream, 'PNG')
+    Image.new('RGBA' if mode == 'rgba' else 'RGB', (32, 24), 'green').save(stream, 'PNG')
 
     def handle(request):
         assert request.method == 'POST'

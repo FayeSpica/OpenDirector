@@ -677,3 +677,36 @@ async def test_qwen35_reference_limits_modes_and_inline_alpha():
                                 options={'mode': 'consistent'})
         assert exc.value.code == code
     assert len(calls) == 1
+
+
+@pytest.mark.anyio
+async def test_qwen35_rejects_opaque_rgb_in_transparent_mode():
+    import base64
+
+    def handle(request):
+        uri = 'data:image/png;base64,' + base64.b64encode(picture()).decode()
+        return httpx.Response(200, json={'output': {'choices': [{'message': {'content': [{'image': uri}]}}]}})
+
+    config = {**IMAGE_CONFIG, 'modelId': 'qwen-image-3.5'}
+    with pytest.raises(GenerationError) as failure:
+        await adapter_for(config, httpx.MockTransport(handle)).image(
+            config, ImageRequest('A lake', 1024, 1024), options={'mode': 'rgba'})
+    assert failure.value.details.stage == 'submit'
+
+
+@pytest.mark.anyio
+async def test_qwen35_edit_tools_fit_source_sizes_to_the_provider_budget():
+    import base64
+
+    sizes = []
+
+    def handle(request):
+        sizes.append(json.loads(request.content)['parameters']['size'])
+        uri = 'data:image/png;base64,' + base64.b64encode(picture()).decode()
+        return httpx.Response(200, json={'output': {'choices': [{'message': {'content': [{'image': uri}]}}]}})
+
+    config = {**IMAGE_CONFIG, 'modelId': 'qwen-image-3.5'}
+    adapter = adapter_for(config, httpx.MockTransport(handle))
+    for width, height in [(256, 256), (3840, 2160), (1800, 200), (1024, 1536)]:
+        await adapter.image(config, ImageRequest('A lake', width, height, image=picture(size=(width, height))))
+    assert sizes == ['1024*1024', '1920*1080', '2240*960', '1024*1536']
