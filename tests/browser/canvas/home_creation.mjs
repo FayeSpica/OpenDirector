@@ -533,7 +533,7 @@ try {
   await create.click();
   await composer.waitFor();
   await checkDraft(creates.at(-1), brief);
-  assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), "dismissed");
+  assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), "chat-ready");
   assert.deepEqual(failures, []);
   assert.deepEqual(sends, []);
   console.log(JSON.stringify({ count, creates, sends, failures }));
