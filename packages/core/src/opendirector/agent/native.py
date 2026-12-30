@@ -79,7 +79,7 @@ def _pi_host() -> str | None:
     if not host or not Path(host).is_absolute() or not Path(host).is_file():
         return None
     if desktop and sys.platform == 'darwin':
-        binary = Path(desktop)
+        binary = Path(desktop).resolve()
         if binary.parent.name == 'MacOS' and binary.parent.parent.name == 'Contents':
             name = f'{binary.name} Helper'
             helper = binary.parent.parent / 'Frameworks' / f'{name}.app' / 'Contents/MacOS' / name
