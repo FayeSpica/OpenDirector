@@ -73,11 +73,25 @@ def version_command(binary: str) -> tuple[list[str], dict[str, str]]:
     return [binary, '--version'], dict(os.environ)
 
 
+def _pi_host() -> str | None:
+    desktop = os.environ.get('OPENDIRECTOR_DESKTOP_EXECUTABLE')
+    host = desktop or os.environ.get('OPENDIRECTOR_PI_NODE')
+    if not host or not Path(host).is_absolute() or not Path(host).is_file():
+        return None
+    if desktop and sys.platform == 'darwin':
+        binary = Path(desktop)
+        if binary.parent.name == 'MacOS' and binary.parent.parent.name == 'Contents':
+            name = f'{binary.name} Helper'
+            helper = binary.parent.parent / 'Frameworks' / f'{name}.app' / 'Contents/MacOS' / name
+            if helper.is_file() and os.access(helper, os.X_OK):
+                return str(helper)
+    return host
+
+
 def executable(runtime: str) -> str | None:
     if runtime == 'default':
         if bundled_engine() == 'pi':
-            host = os.environ.get('OPENDIRECTOR_DESKTOP_EXECUTABLE') or os.environ.get('OPENDIRECTOR_PI_NODE')
-            return host if host and Path(host).is_absolute() and Path(host).is_file() and pi_entry().is_file() else None
+            return _pi_host() if pi_entry().is_file() else None
         for name in ('opencode.exe', 'opencode'):
             path = ROOT / 'node_modules/opencode-ai/bin' / name
             if path.is_file():
