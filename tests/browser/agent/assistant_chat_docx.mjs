@@ -58,6 +58,7 @@ try {
   await page.addInitScript((id) => {
     if (!localStorage.getItem("opendirector.modelSetup.v1"))
       localStorage.setItem("opendirector.modelSetup.v1", "chat-ready");
+    localStorage.setItem("opendirector.workspaceMode.v1", "agent");
     localStorage.setItem("opendirector.locale.v1", "zh-CN");
     localStorage.setItem("opendirector.lastUnifiedFilesystemProject", id);
   }, projectId);

@@ -4,10 +4,8 @@ import { SaveQueue } from "../saveQueue.ts";
 import { useKeyPress, useReactFlow, type Edge } from "@xyflow/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readWorkspaceMode, saveWorkspaceMode, type WorkspaceMode } from "../workspaceMode";
-import { dismissModelSetup, needsFirstCanvasSetup } from "../../providers/ModelSetup";
 import { useNodeVersionCounts } from "../NodeVersionHistory";
 
-import { getEditingState } from "../../../backend/editSession.ts";
 import { CreationEditorSession } from "../../../backend/creationEditorSession";
 import { MediaPublication } from "../../../backend/mediaPublication";
 import { useBackendModels } from "../../../backend/models.ts";
@@ -121,10 +119,9 @@ export function useWorkspaceRuntime(enterCanvas: boolean, fromIdea: boolean): Wo
     }
   })();
   const { notifications, notify, dismiss } = useCanvasNotifications();
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
-    needsFirstCanvasSetup() ? "agent" : enterCanvas ? "canvas" : readWorkspaceMode());
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => enterCanvas ? "canvas" : readWorkspaceMode());
   const preferenceWarningShown = useRef(false);
-  const changeWorkspaceMode: WorkspaceRuntime["changeWorkspaceMode"] = (mode, options) => {
+  const changeWorkspaceMode: WorkspaceRuntime["changeWorkspaceMode"] = (mode) => {
     if (mode !== workspaceMode) {
       pointerGesture.current.cancel();
       flowSurface.current?.cancel();
@@ -132,8 +129,6 @@ export function useWorkspaceRuntime(enterCanvas: boolean, fromIdea: boolean): Wo
       runtime.setMenu(null);
       setWorkspaceMode(mode);
     }
-    if (mode === "canvas" && !options?.preserveModelSetup && needsFirstCanvasSetup() &&
-        getEditingState(doc.id)?.mode === "edit") dismissModelSetup("canvas");
     const saved = saveWorkspaceMode(mode);
     if (!saved && !preferenceWarningShown.current) {
       preferenceWarningShown.current = true;

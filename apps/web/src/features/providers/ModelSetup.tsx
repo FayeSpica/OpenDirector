@@ -2,7 +2,6 @@ import type { BackendModels } from "../../backend/models";
 import { isGenerationModel, type ModelConfig } from "../../backend/rules";
 import { useI18n } from "../../i18n/I18nProvider";
 import { CanvasIcon } from "../canvas/CanvasIcon";
-import type { WorkspaceMode } from "../canvas/workspaceMode";
 import "./model-setup.css";
 
 const kinds = ["agent", "image", "video", "audio"] as const;
@@ -12,13 +11,12 @@ let sessionProgress: string | null = null;
 function modelSetupProgress() {
   try { return sessionProgress ?? localStorage.getItem(preference); } catch { return sessionProgress; }
 }
-export function dismissModelSetup(mode: WorkspaceMode) {
-  const progress = mode === "agent" ? "chat-ready" : "dismissed";
+export function dismissModelSetup() {
+  const progress = "dismissed";
   try { localStorage.setItem(preference, progress); sessionProgress = null; }
   catch { sessionProgress = progress; }
 }
 export function shouldShowModelSetup() { return !modelSetupProgress(); }
-export function needsFirstCanvasSetup() { return modelSetupProgress() === "chat-ready"; }
 function modelSetupMissing(models: ModelConfig[]) {
   return kinds.filter(kind => !models.some(model => model.kind === kind && isGenerationModel(model)));
 }

@@ -40,6 +40,5 @@ function Workspace({ entry }: Props) {
   useWorkspaceGeneration(rt, readOnly || editSession.working);
   useWorkspaceTransfer(rt, readOnly);
   useWorkspaceInteraction(rt, readOnly);
-  return <WorkspaceView rt={rt} editingState={editing} editSession={editSession}
-    enterCanvas={enterCanvas} />;
+  return <WorkspaceView rt={rt} editingState={editing} editSession={editSession} />;
 }

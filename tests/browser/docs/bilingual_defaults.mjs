@@ -61,7 +61,7 @@ try {
   await setup.getByText(/图片、视频和音频模型可以在对话过程中按需配置/).waitFor();
   await welcome.selectOption("en-US");
   await checkModeChoices("Creation mode", "Create with chat", "Create on canvas");
-  await setup.getByText(/set up an image or video model for your first canvas/).waitFor();
+  await setup.getByText(/Set up models when you want to generate content/).waitFor();
   await welcome.selectOption("zh-CN");
   await setup.getByRole("button", { name: "画布创作", exact: true }).click();
   const videoTask = setup.getByRole("checkbox", { name: "做一段视频" });

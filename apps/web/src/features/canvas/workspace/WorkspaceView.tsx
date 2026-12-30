@@ -86,11 +86,11 @@ import {
 import { useAppShortcuts } from "./useAppShortcuts";
 import "../settings.css";
 import type { SettingsModelKind } from "../../providers/ModelServiceForm";
-import { dismissModelSetup, needsFirstCanvasSetup } from "../../providers/ModelSetup";
+import { dismissModelSetup } from "../../providers/ModelSetup";
 import type { WorkspaceMode } from "../workspaceMode";
 
 import { WelcomeScreen } from "../WelcomeScreen";
-import { firstRunCapabilities, hasFirstCanvasModel } from "../../providers/firstRunModels";
+import { firstRunCapabilities } from "../../providers/firstRunModels";
 import { newNodeGenerationSettings } from "../../providers/modelResolution";
 import { alignNodes, type Alignment } from "../snapping";
 
@@ -119,8 +119,7 @@ const NodeVersionHistory = lazy(() => import("../NodeVersionHistory").then((m) =
 
 
 
-export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
-  enterCanvas?: boolean;
+export function WorkspaceView({ rt, editingState, editSession }: {
   rt: WorkspaceRuntime;
   editingState?: EditingState;
   editSession: EditSession;
@@ -336,7 +335,6 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
     },
     [doc.id, notify, rt, t],
   );
-  const canvasEntry = useRef<((ready: boolean) => void) | null>(null);
   const historyLabel = (action: "undo" | "redo", source?: string) =>
     source === "external" || source === "agent"
       ? t(`canvas.workspace.toolbar.${action}.${source}`)
@@ -458,28 +456,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
     }
   }
 
-  function resolveCanvasEntry(ready: boolean) {
-    canvasEntry.current?.(ready);
-    canvasEntry.current = null;
-  }
-  useEffect(() => () => resolveCanvasEntry(false), [doc.id]);
-  const canvasModelReady = () => backendCatalog.connected && !backendCatalog.loading && hasFirstCanvasModel(backendCatalog.generationModels);
-  function requestCanvasEntry(): boolean | Promise<boolean> {
-    if (readOnly || !needsFirstCanvasSetup() || canvasModelReady()) return true;
-    if (canvasEntry.current) return false;
-    openModelSettings("image");
-    return new Promise(resolve => { canvasEntry.current = resolve; });
-  }
-  const pendingCanvasEntry = useRef(enterCanvas && workspaceMode === "agent");
-  useEffect(() => {
-    if (!pendingCanvasEntry.current || !ready || backendCatalog.loading) return;
-    pendingCanvasEntry.current = false;
-    if (workspaceMode !== "agent" || canvasEntry.current) return;
-    void Promise.resolve(requestCanvasEntry()).then(allowed => {
-      if (allowed) changeWorkspaceMode("canvas");
-    });
-  }, [ready, backendCatalog.loading, workspaceMode, readOnly]);
-  const { viewChatResult, locateCanvasItem, placeDocument } = useChatResultLocation(rt, requestCanvasEntry);
+  const { viewChatResult, locateCanvasItem, placeDocument } = useChatResultLocation(rt);
 
   const waitForCanvasFrame = () =>
     new Promise<void>((resolve) =>
@@ -488,7 +465,6 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
 
   const showCanvasSurface = async () => {
     if (workspaceMode !== "canvas") {
-      if (!(await requestCanvasEntry())) return false;
       if (assistantLayout.mobile) setAssistantOpen(false);
       else setAssistantOpen(true);
       changeWorkspaceMode("canvas");
@@ -497,11 +473,10 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
       setAssistantOpen(false);
       await waitForCanvasFrame();
     }
-    return true;
   };
 
   const focusCanvasItem = async (id: string) => {
-    if (!(await showCanvasSurface())) return false;
+    await showCanvasSurface();
     const current = historyRef.current.present;
     const node = current.nodes.find((candidate) => candidate.id === id);
     if (!node) return false;
@@ -520,8 +495,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
     let item = snapshot.canvasItems.find((candidate) => candidate.id === id);
     if (!item) return "missing";
     if (!visibleItems(snapshot).has(item.id)) return "hidden";
-    if (!(await showCanvasSurface()))
-      throw new Error(t("assistant.reply.canvasLink.unavailable"));
+    await showCanvasSurface();
     if (!isCurrent()) return "visible";
     await client.refresh();
     if (!isCurrent()) return "visible";
@@ -590,7 +564,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         notify(t("assistant.reply.canvasLink.missing"));
         return;
       }
-      if (!(await showCanvasSurface())) return;
+      await showCanvasSurface();
       await client.refresh();
       const item = client.snapshot.canvasItems.find(
         (candidate) => candidate.id === id,
@@ -727,7 +701,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
   }, [composerPromptFocusRequest, setComposerPromptFocusRequest]);
   const finishFirstRun = (mode: WorkspaceMode = "canvas") => {
     pendingFirstNodes.current = null;
-    if (!readOnly) dismissModelSetup(mode);
+    if (!readOnly) dismissModelSetup();
     changeWorkspaceMode(mode);
     // On narrow screens, open the canvas pane. The chat layout always shows the conversation.
     if (assistantLayout.mobile) setAssistantOpen(false);
@@ -941,7 +915,8 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
 
   const modeSwitch = <WorkspaceModeSwitch mode={workspaceMode} onChange={async mode => {
     if (mode === "agent" && !(await rt.prepareActiveEditorForAssistant())) return;
-    if (mode !== "canvas" || await requestCanvasEntry()) changeWorkspaceMode(mode);
+    if (mode === "canvas" && assistantLayout.mobile) setAssistantOpen(false);
+    changeWorkspaceMode(mode);
   }} />;
 
   const projectSnapshot = creationClient(doc.id).snapshot;
@@ -1123,7 +1098,6 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         onEnableFloatingAssistant={assistantLayout.enableFloating}
         onSetAssistantOpen={setAssistantOpen}
         onChangeWorkspaceMode={changeWorkspaceMode}
-        onRequestCanvasEntry={requestCanvasEntry}
         onSelectProject={(read) => switchDocument(read)}
         onCreateProject={createDesktopProject}
         onOpenExamples={() => void openExamplePicker()}
@@ -2538,9 +2512,6 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         rt={rt}
         settingsModelKind={settingsModelKind}
         focusVideoLimit={focusVideoLimit}
-        canvasEntryActive={Boolean(canvasEntry.current)}
-        canvasModelReady={canvasModelReady}
-        onResolveCanvasEntry={resolveCanvasEntry}
         onClearFocusVideoLimit={() => setFocusVideoLimit(false)}
         onClearSettingsModelKind={() => setSettingsModelKind(null)}
         exampleEntries={exampleEntries}

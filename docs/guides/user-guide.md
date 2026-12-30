@@ -4,7 +4,9 @@
 
 ## Choose how to create
 
-On first launch, select **Get started** and connect a language model or a ready local assistant. Choose **Create with chat** to start with an idea. You can open model settings during the conversation to add image, video, or audio models as needed. Choose **Create on canvas** to see the canvas starting options. Your first canvas requires one image or video generation model. If you use Codex and have verified image generation, you can enter without adding an image or video API. If you have none yet, choose **Create with chat instead** on that step and add a model later from the chat. You can then enter an empty canvas, start selected tasks, import media, or open an example. If you start in chat, you can complete this setup the first time you switch to the canvas.
+On first launch, choose **Edit only** to open the canvas, import your footage, and edit on the timeline without connecting an assistant or setting up any models.
+
+To use AI, choose **Get started** to connect a language model or local assistant. Then choose **Create with chat** or **Create on canvas**. You can switch to the canvas, import media, and open examples without a generation model. Set up the model you need when you choose a generation task.
 
 Choose **Home** at the top left of the editor, or open `/?home` in the web app. Type an idea or select an example to add it to your text. **Create** (`Ctrl` or `⌘` + `Enter`) opens a new canvas with an editable assistant draft. Review it and select **Send** when ready. **Blank canvas** starts a separate project and leaves your idea on Home in the same tab. Open an existing project by name to resume work.
 
@@ -20,7 +22,7 @@ In the Home project list and the Canvas and Projects pages, select a title to op
 
 Choose **Projects** in the sidebar (top bar on narrow screens) to search by name, reverse the name order, or switch between grid and list. In ascending order, episode 2 comes before episode 10. Your search, sort order and view stay in place as you switch between these three pages. To clear the search, use the clear button in the search field or choose **All projects** on Home or Canvas.
 
-If you started in chat without an image or video model, set one up before entering the canvas or choose **Back to chat** to keep working in the same project. During first-time setup, the text you brought to the canvas is also available as an unsent chat draft. Viewing a read-only canvas leaves setup available for your next editable project. If creation is interrupted, **Retry** resumes that project even after refreshing Home. Choose **Create separately** to start another project and leave the original intact.
+If creation is interrupted, **Retry** resumes that project even after refreshing Home. Choose **Create separately** to start another project and leave the original intact.
 
 - In **Create with chat**, use the composer to describe a goal or attach a reference. Open **Conversation history** from the chat header to search and switch conversations in this project. Desktop chat also uses the full workspace. Switch projects from the top bar. Select **Float on canvas** to keep chatting while you edit. Press `Shift` twice to focus the composer.
 - In **Create on canvas**, chat starts docked on the right of a wide workspace, taking up about a third of its width. The browser restores any saved dock side, width, and collapsed state. Hover over a docking icon in the chat header or focus it with `Tab` to see its destination, then activate it to switch sides.

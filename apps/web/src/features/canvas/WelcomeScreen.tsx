@@ -14,10 +14,11 @@ import staticLogo from "../../assets/open_director_logo.png";
 import welcomeCanvasZh from "../../assets/welcome/canvas-zh-CN.webp";
 import welcomeCanvasEn from "../../assets/welcome/canvas-en-US.webp";
 import { rememberedHarnessModel, rememberAgentSelection, restoreAgentSelection, separateApiModelSelection } from "../assistant/agentPreferences";
+import { TooltipButton } from "./TooltipButton";
 import { CanvasIcon } from "./CanvasIcon";
 import { HarnessLogo } from "../assistant/HarnessLogo";
 import { codexSetupHint } from "../assistant/assistantFailure";
-import { firstRunCapabilities, firstRunModelIssue, firstRunModelKind, hasFirstCanvasModel, type FirstRunCapability, type FirstRunMedia, type FirstRunSelection } from "../providers/firstRunModels";
+import { firstRunCapabilities, firstRunModelIssue, firstRunModelKind, type FirstRunCapability, type FirstRunMedia, type FirstRunSelection } from "../providers/firstRunModels";
 import { LocalModelsPanel } from "../providers/LocalModelsPanel";
 import { ModelServiceForm } from "../providers/ModelServiceForm";
 import { exampleFailureText, examplePercent } from "./workspace/example/exampleFailure";
@@ -168,8 +169,8 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
   const selections = selected.flatMap(({ capability, model }) => model ? [{ capability, model }] : []);
   const openEditors = selected.filter(({ task }) => task.type === "configure");
   const canUseCatalog = catalog.connected && !catalog.loading;
-  const taskDisabled = !canUseCatalog || Boolean(taskAction) || lockedEditor !== null;
-  const canvasReady = isTaskStep && canUseCatalog && hasFirstCanvasModel(catalog.generationModels);
+  const busy = Boolean(taskAction) || lockedEditor !== null;
+  const taskDisabled = !canUseCatalog || busy;
   const downloadingExample = taskAction === "examples" && exampleStatus?.phase === "downloading";
   const exampleProgress = downloadingExample ? examplePercent(exampleStatus) : null;
   const updateEditorLock = useCallback((capability: FirstRunCapability, locked: boolean) => {
@@ -365,7 +366,7 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
   }
 
   async function runTask(action: TaskAction, run: () => Promise<void>) {
-    if (!assistant || !canvasReady || taskDisabled || taskRunning.current) return;
+    if (busy || taskRunning.current || (action === "create" && (!assistant || !canUseCatalog))) return;
     taskRunning.current = true;
     setTaskAction(action);
     setTaskError("");
@@ -576,9 +577,16 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
             <div className="cw-welcome-intro-copy">
               <h1 id="welcome-title" ref={heading} tabIndex={-1}>{t("firstRun.welcomeTitle")}</h1>
               <p>{t("firstRun.welcomeIntro")}</p>
-              <button type="button" className="cw-welcome-primary" disabled={saving} onClick={() => navigate("assistant")}>
-                {t("firstRun.welcomeStart")}
-              </button>
+              <div className="cw-welcome-start-actions">
+                <button type="button" className="cw-welcome-primary" disabled={saving} onClick={() => navigate("assistant")}>
+                  {t("firstRun.welcomeStart")}
+                </button>
+                <TooltipButton className="cw-welcome-edit-only" disabled={saving}
+                  label={t("firstRun.editOnlyHint")} aria-label={t("firstRun.editDirectly")}
+                  onClick={() => onEnterWorkspace("canvas")}>
+                  {t("firstRun.editDirectly")}
+                </TooltipButton>
+              </div>
               <div className="cw-welcome-options">{harnessOption(dsh)}</div>
               {connectionFeedback}
               {catalogFeedback}
@@ -690,10 +698,7 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
               <>
                 <div className="cw-welcome-task-body">
                 <p className="cw-welcome-description">{t("firstRun.tasksHint")}</p>
-                {!canvasReady && canUseCatalog && <p className="cw-welcome-feedback" role="status">
-                  {t(catalog.harnessChecking ? "models.harness.checking" : "firstRun.canvasModelRequired")}
-                </p>}
-                <fieldset className="cw-welcome-task-grid" disabled={taskDisabled}>
+                <fieldset className="cw-welcome-task-grid" disabled={busy}>
                   <legend className="sr-only">{t("firstRun.tasksTitle")}</legend>
                   {taskChoices.map((choice) => (
                     <TaskOption
@@ -708,7 +713,6 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
                   ))}
                   {shortcutChoices.map((choice) => (
                     <button key={choice.id} type="button" className="cw-welcome-option cw-welcome-task-card is-compact"
-                      disabled={!canvasReady}
                       ref={choice.id === "examples" ? exampleButton : undefined}
                       aria-labelledby={`${fieldGroup}-${choice.id}`}
                       aria-describedby={`${fieldGroup}-${choice.id}-hint`}
@@ -756,7 +760,7 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
                 {!taskAction && exampleStatus?.phase === "failed" && (
                   <div className="cw-welcome-actions cw-welcome-example-controls">
                     <p className="cw-welcome-feedback" role="alert">{exampleFailureText(t, exampleStatus)}</p>
-                    <button className="cw-welcome-secondary" disabled={taskDisabled || !canvasReady}
+                    <button className="cw-welcome-secondary" disabled={busy}
                       onClick={() => void runTask("examples", onExamples)}>{t("canvas.example.action.retry")}</button>
                   </div>
                 )}
@@ -834,21 +838,12 @@ export function WelcomeScreen({ catalog, projectId, onEnterWorkspace, onCreate, 
                     {t("firstRun.back")}
                   </button>
                   {selected.length === 0 ? (
-                    <>
-                      <button className="cw-welcome-primary" disabled={!assistant || taskDisabled || !canvasReady}
-                        onClick={() => onEnterWorkspace("canvas")}>
-                        {t("firstRun.enterCanvas")}
-                      </button>
-                      {!canvasReady && canUseCatalog && (
-                        <button className="cw-welcome-secondary cw-welcome-task-chat" disabled={!assistant || taskDisabled}
-                          onClick={() => onEnterWorkspace("agent")}>
-                          {t("firstRun.startInChat")}
-                        </button>
-                      )}
-                    </>
+                    <button className="cw-welcome-primary" disabled={busy} onClick={() => onEnterWorkspace("canvas")}>
+                      {t("firstRun.enterCanvas")}
+                    </button>
                   ) : (
                     <button className="cw-welcome-primary"
-                      disabled={!assistant || !canvasReady || taskDisabled || openEditors.length > 0 || selected.length !== selections.length}
+                      disabled={!assistant || taskDisabled || openEditors.length > 0 || selected.length !== selections.length}
                       onClick={() => void runTask("create", () => onCreate(selections))}>
                       {t("firstRun.start")}
                     </button>

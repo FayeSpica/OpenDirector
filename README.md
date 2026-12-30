@@ -203,7 +203,7 @@ opendirector serve
 
 Open <http://127.0.0.1:8000>. Installation builds the frontend automatically; no separate npm commands are needed. See the [installation guide](docs/guides/installation.md) for Windows, macOS prerequisites, and updates.
 
-To use AI chat and generation, configure a service in **Settings → Model connections**. To edit existing media, upload it from your machine. See [Make your first short film](docs/guides/user-guide.md#make-your-first-short-film).
+To use AI chat and generation, configure a service in **Settings → Model connections**. To edit existing media without a model, choose **Edit only** on the welcome screen and upload files from your machine. See [Make your first short film](docs/guides/user-guide.md#make-your-first-short-film).
 
 > Use Chrome or Edge for browser-side timeline MP4 export, and keep the editor open while rendering.
 

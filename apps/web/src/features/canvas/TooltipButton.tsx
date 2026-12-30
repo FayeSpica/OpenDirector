@@ -235,7 +235,7 @@ export function TooltipButton({
             <span>{label}</span>
             {shortcut && <kbd>{shortcut}</kbd>}
           </div>,
-          document.body,
+          button.current?.closest("dialog:modal") ?? document.body,
         )}
     </>
   );

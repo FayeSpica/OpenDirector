@@ -160,7 +160,6 @@ export function SettingsDialog({
   initialCategory,
   initialModelKind = null,
   focusVideoLimit = false,
-  canvasEntry,
   onClose,
 }: {
   catalog: BackendModels;
@@ -168,7 +167,6 @@ export function SettingsDialog({
   initialCategory: "general" | "models";
   initialModelKind?: SettingsModelKind | null;
   focusVideoLimit?: boolean;
-  canvasEntry?: { ready: boolean; onContinue: () => void };
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -251,15 +249,6 @@ export function SettingsDialog({
             </h2>
           </header>
           <div className="cw-settings-body">
-            {canvasEntry && (
-              <div className="cw-settings-notice">
-                <span role="status">{t(canvasEntry.ready ? "firstRun.canvasModelReady" : "firstRun.canvasModelRequired")}</span>
-                <button type="button" disabled={!canvasEntry.ready} onClick={canvasEntry.onContinue}>{t("firstRun.enterCanvas")}</button>
-                {!canvasEntry.ready && (
-                  <button type="button" onClick={onClose}>{t("firstRun.backToChat")}</button>
-                )}
-              </div>
-            )}
             {theme.error && (
               <div className="cw-settings-notice" role="alert">
                 <span>{theme.error}</span>

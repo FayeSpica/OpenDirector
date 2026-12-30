@@ -111,7 +111,7 @@ export interface WorkspaceRuntime extends WorkspaceState, WorkspaceSetters {
   root: RefObject<HTMLDivElement | null>;
   canvasRegion: RefObject<HTMLDivElement | null>;
   workspaceMode: WorkspaceMode;
-  changeWorkspaceMode: (mode: WorkspaceMode, options?: { preserveModelSetup?: boolean }) => boolean;
+  changeWorkspaceMode: (mode: WorkspaceMode) => boolean;
   assistantVisible: boolean;
   canvasVisible: boolean;
   composerElement: RefObject<HTMLDivElement | null>;

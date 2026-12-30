@@ -50,7 +50,6 @@ export interface WorkspaceTopbarProps {
   onEnableFloatingAssistant: () => void;
   onSetAssistantOpen: (open: boolean) => void;
   onChangeWorkspaceMode: (mode: WorkspaceMode) => void;
-  onRequestCanvasEntry: () => boolean | Promise<boolean>;
   onSelectProject: (read: () => ReturnType<typeof openWorkspaceProject>) => Promise<boolean>;
   onHome: () => void;
   onCreateProject: () => void;
@@ -100,7 +99,6 @@ export function WorkspaceTopbar({
   onEnableFloatingAssistant,
   onSetAssistantOpen,
   onChangeWorkspaceMode,
-  onRequestCanvasEntry,
   onSelectProject,
   onHome,
   onCreateProject,
@@ -294,8 +292,7 @@ export function WorkspaceTopbar({
             className="cw-float-on-canvas"
             data-testid="workspace-float-chat"
             onPointerDown={preserveModeInput}
-            onClick={async () => {
-              if (!(await onRequestCanvasEntry())) return;
+            onClick={() => {
               onEnableFloatingAssistant();
               onSetAssistantOpen(true);
               onChangeWorkspaceMode("canvas");

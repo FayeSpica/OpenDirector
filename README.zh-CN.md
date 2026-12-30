@@ -203,7 +203,7 @@ opendirector serve
 
 打开 <http://127.0.0.1:8000>。安装过程自动构建前端，无需另行运行 npm 命令。Windows、macOS 环境准备及更新步骤见[安装指南](docs/guides/installation.zh-CN.md)。
 
-要使用 AI 对话和生成，先在「设置 → 模型接入」中配置模型服务。要剪辑已有素材，直接从本机上传。参阅[制作第一支短片](docs/guides/user-guide.zh-CN.md#制作第一支短片)。
+要使用 AI 对话和生成，先在「设置 → 模型接入」中配置模型服务。要剪辑已有素材，在欢迎页选择「仅剪辑」后从本机上传，无需配置模型。参阅[制作第一支短片](docs/guides/user-guide.zh-CN.md#制作第一支短片)。
 
 > 建议用 Chrome 或 Edge 从时间线导出 MP4。导出结束前，保持编辑器打开。
 

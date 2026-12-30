@@ -165,10 +165,9 @@ try {
   const settings = page.locator("#settings-dialog");
   const canvas = page.getByTestId("workspace-mode-canvas");
   await canvas.click();
-  const notice = settings.locator(".cw-settings-notice");
-  await notice.waitFor();
-  assert.ok(await notice.getByRole("button", { name: "Enter canvas" }).isDisabled());
-  await notice.getByRole("button", { name: "Back to chat" }).click();
+  await page.getByTestId("canvas-region").waitFor();
+  assert.equal(await settings.isVisible(), false);
+  await page.getByTestId("workspace-mode-agent").click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await settings.getByRole("button", { name: "Model connections", exact: true }).click();
   await settings.getByRole("tab", { name: "External Harness" }).click();
@@ -176,7 +175,7 @@ try {
   await settings.getByRole("button", { name: "Verify Image generation again" }).waitFor();
   await settings.locator(".cw-settings-close").click();
   await canvas.click();
-  await page.locator('.cw-canvas-region[data-visible="true"]').or(notice).waitFor();
+  await page.locator('.cw-canvas-region[data-visible="true"]').waitFor();
   assert.ok(!await settings.isVisible(), "A verified Harness image source must open the first canvas");
   await page.getByTestId("canvas-region").waitFor();
 
@@ -193,7 +192,7 @@ try {
   await selectCodex();
   await restoredModel;
   await welcome.getByRole("button", { name: "Create on canvas", exact: true }).click();
-  assert.ok(await welcome.getByRole("button", { name: "Enter canvas", exact: true }).isDisabled());
+  assert.ok(await welcome.getByRole("button", { name: "Enter canvas", exact: true }).isEnabled());
   await welcome.getByRole("checkbox", { name: "Generate an image" }).check();
   catalogGate.resolve();
   await welcome.getByRole("option", { name: "Codex · Image generation" }).waitFor({ state: "attached" });

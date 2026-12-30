@@ -90,8 +90,14 @@ html[data-desktop-platform="win32"]:not([data-desktop-fullscreen]) .cw-welcome {
   font-size: 16px;
   line-height: 1.7;
 }
-.cw-welcome-intro-copy > .cw-welcome-primary {
+.cw-welcome-start-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-top: 20px;
+}
+.cw-welcome-start-actions > .cw-welcome-primary {
   min-height: 46px;
   padding: 10px 20px;
   border-radius: 10px;
@@ -99,6 +105,22 @@ html[data-desktop-platform="win32"]:not([data-desktop-fullscreen]) .cw-welcome {
   font-weight: 600;
   cursor: pointer;
 }
+.cw-welcome-edit-only {
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--settings-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cw-welcome-edit-only:is(:hover, :focus-visible) {
+  background: var(--settings-hover);
+  color: var(--settings-text);
+}
+.cw-welcome > .cw-tooltip { max-width: min(280px, 100vw - 24px); }
 .cw-welcome-intro-copy .cw-welcome-options { max-width: 370px; margin-top: 20px; }
 .cw-welcome-intro-copy .cw-welcome-option:enabled { border-color: var(--cw-control-accent); }
 .cw-welcome-intro-copy .cw-welcome-option:enabled small { color: var(--settings-text); }
@@ -277,7 +299,6 @@ html[data-desktop-platform="win32"]:not([data-desktop-fullscreen]) .cw-welcome {
 }
 .cw-welcome-task-actions .cw-welcome-secondary { justify-self: start; }
 .cw-welcome-task-actions .cw-welcome-primary { grid-column: 2; min-width: 160px; }
-.cw-welcome-task-actions .cw-welcome-task-chat { grid-column: 3; justify-self: end; }
 .cw-welcome-primary { border: 1px solid transparent; background: var(--cw-control-accent); color: var(--cw-control-on-accent); }
 .cw-welcome-primary:hover:not(:disabled) { background: var(--cw-control-accent-hover); }
 .cw-welcome-secondary { border: 1px solid var(--settings-border); background: transparent; color: var(--settings-text); }
@@ -442,7 +463,6 @@ html[data-desktop-platform="win32"]:not([data-desktop-fullscreen]) .cw-welcome {
   .cw-welcome-task-card input { top: calc(50% - 8px); right: 8px; }
   .cw-welcome-task-feedback { margin: 12px 0 8px; }
   .cw-welcome-task-actions { grid-template-columns: 1fr auto; }
-  .cw-welcome-task-actions .cw-welcome-task-chat { grid-column: 1; grid-row: 2; justify-self: stretch; }
 }
 @media (max-width: 480px) {
   .cw-welcome-shell { width: calc(100% - 28px); }

@@ -1703,7 +1703,7 @@ try {
       localStorage.setItem("opendirector.locale.v1", "en-US");
       localStorage.setItem("opendirector.workspaceMode.v1", "canvas");
     });
-    await surface.goto(`${base}/projects/${fixture.id}?surfaceRefusal=1`);
+    await surface.goto(`${base}/projects/${fixture.id}?withoutModels=1`);
     await surface.locator(".react-flow__node").first().waitFor();
     if (await surface.getByRole("button", { name: "Edit in this window" }).count()) {
       await surface.getByRole("button", { name: "Edit in this window" }).click();
@@ -1734,15 +1734,9 @@ try {
         });
       },
     );
-    const surfaceCard = surfacePanel.locator(".cw-assistant-message.is-assistant").last()
-      .getByRole("group", { name: "Canvas link actions" });
     await surfaceLinks.last().evaluate((element) => element.click());
-    await surface.waitForTimeout(500);
-    assert.equal(await surfaceCard.count(), 0, "the first live focus waits for first-model setup");
-    await surfaceLinks.last().evaluate((element) => element.click());
-    await surfaceCard.getByRole("status").filter({
-      hasText: "Could not resolve this link. Try again.",
-    }).waitFor();
+    await surface.locator(`.react-flow__node.selected[data-id="${fixture.itemId}"]`).waitFor();
+    assert.equal(await surface.locator("#settings-dialog").isVisible(), false);
   } finally {
     await surface.close();
   }

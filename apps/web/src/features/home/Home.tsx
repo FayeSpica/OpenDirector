@@ -11,7 +11,6 @@ import {
 import { tNow } from "../../i18n/messages";
 import { useT, type Translate } from "../../i18n/I18nProvider";
 import { projectDisplayName } from "../canvas/projectDisplayName";
-import { needsFirstCanvasSetup } from "../providers/ModelSetup";
 import HomePage from "./HomePage";
 
 type Creation = "idea" | "blank" | "text";
@@ -68,7 +67,7 @@ async function openFromHome(action: Action, idea: string, t: Translate) {
       const node = document.nodes.find(item => item.id === entry.id);
       if (node?.type !== "text" || !node.data.backendAssetId || node.data.text !== idea)
         throw new Error(t("home.canvasConflict"));
-      if (!needsFirstCanvasSetup()) return document;
+      return document;
     }
     if (getEditingState(id)?.mode !== "edit") throw new Error(t("home.draftConflict"));
     const { conversation: stored, activeTurnId } = await conversation(id);

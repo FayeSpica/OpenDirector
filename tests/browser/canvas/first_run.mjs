@@ -394,6 +394,22 @@ try {
   await page.goto(`${url}?setup=welcome&from=onboarding`);
   await welcomeTitle.waitFor();
   await welcome.getByRole("alert").getByText("Could not read model configuration. Try again.").waitFor();
+  const editOnly = welcome.getByRole("button", { name: "Edit only", exact: true });
+  await editOnly.hover();
+  await welcome.getByRole("tooltip").filter({ hasText: "AI chat and generation require models" }).waitFor();
+  await editOnly.click();
+  await page.getByTestId("canvas-region").waitFor();
+  assert.equal(await page.locator("#settings-dialog").isVisible(), false);
+  assert.equal(await savedMode(), "canvas");
+  await page.reload();
+  await page.getByTestId("canvas-region").waitFor();
+  assert.equal(await welcome.isVisible(), false);
+  await page.evaluate(() => {
+    localStorage.removeItem("opendirector.workspaceMode.v1");
+    localStorage.removeItem("opendirector.modelSetup.v1");
+  });
+  await page.goto(url + "?setup=welcome&from=onboarding");
+  await welcome.getByRole("alert").waitFor();
   // The dev build can read the catalog twice before the user retries.
   failCatalog = false;
   await welcome.getByRole("button", { name: "Reload", exact: true }).click();
@@ -404,7 +420,6 @@ try {
   assert.equal(await assistantTitle.count(), 0);
   assert.equal(await canvasMode.count(), 0);
   const enter = welcome.getByRole("button", { name: "Enter canvas", exact: true });
-  const chatStart = welcome.getByRole("button", { name: "Create with chat instead", exact: true });
   assert.equal(await enter.count(), 0);
   assert.equal(await savedMode(), null);
   await page.setViewportSize({ width: 375, height: 640 });
@@ -464,10 +479,9 @@ try {
   assert.ok(await canvasMode.evaluate(button => button === document.activeElement));
   await canvasMode.click();
   await welcome.getByRole("heading", { name: "How would you like to start your canvas?" }).waitFor();
-  assert.ok(await enter.isDisabled());
-  assert.ok(await welcome.getByRole("button", { name: "Import media", exact: true }).isDisabled());
-  assert.ok(await welcome.getByRole("button", { name: "Open an example canvas", exact: true }).isDisabled());
-  assert.ok(await chatStart.isEnabled(), "The blocked canvas offers the chat route");
+  assert.ok(await enter.isEnabled());
+  assert.ok(await welcome.getByRole("button", { name: "Import media", exact: true }).isEnabled());
+  assert.ok(await welcome.getByRole("button", { name: "Open an example canvas", exact: true }).isEnabled());
   assert.equal(await savedMode(), null);
   await welcome.getByRole("button", { name: "Back" }).click();
   const languageAssistant = await page.request.get(base + projectPath + "/assistant", { headers: assistantHeaders });
@@ -607,7 +621,7 @@ try {
   assert.equal(configured.kind, "video");
   const videoPicker = welcome.getByRole("combobox", { name: "Choose a video model" });
   await videoPicker.waitFor();
-  assert.ok(await welcome.getByRole("button", { name: "Import media", exact: true }).isEnabled(), "One saved video model unlocks the canvas");
+  assert.ok(await welcome.getByRole("button", { name: "Import media", exact: true }).isEnabled(), "Import remains available with a saved video model");
   assert.ok(await videoTask.isChecked());
   const start = welcome.getByRole("button", { name: "Start creating" });
   assert.ok(await start.isDisabled());
@@ -769,7 +783,7 @@ try {
   await getStarted.click();
   await chooseHarness();
   await canvasMode.click();
-  assert.ok(await enter.isDisabled(), "A paused image model cannot unlock the canvas");
+  assert.ok(await enter.isEnabled(), "A paused image model does not prevent editing");
   await imageTask.check();
   const blocked = welcome.getByRole("listitem").filter({ hasText: "fixture-image" });
   await blocked.getByText("Service paused").waitFor();
@@ -791,7 +805,7 @@ try {
   await blocked.getByRole("button", { name: "Retry", exact: true }).click();
   await recheck;
   await welcome.getByRole("combobox", { name: "Choose a text-to-image model" }).waitFor();
-  assert.ok(await welcome.getByRole("button", { name: "Import media", exact: true }).isEnabled(), "One ready image model unlocks the canvas");
+  assert.ok(await welcome.getByRole("button", { name: "Import media", exact: true }).isEnabled(), "Import remains available after a retry");
 
   assert.equal(await welcome.getByRole("button", { name: "Set up a local image model" }).count(), 0,
     "A ready local image model already selected for the task does not offer a duplicate local setup entry");
@@ -834,7 +848,7 @@ try {
   await chat.waitFor();
   assert.equal(await canvasRegion.isVisible(), false);
   assert.equal(await savedMode(), "agent");
-  assert.equal(await dismissed(), "chat-ready");
+  assert.equal(await dismissed(), "dismissed");
   assert.equal(new URL(page.url()).search, "?from=mode-choice");
   await page.reload();
   await page.locator('.cw-workspace[aria-busy="false"][data-workspace-mode="agent"]').waitFor();
@@ -849,42 +863,41 @@ try {
   await getStarted.click();
   await chooseHarness();
   await canvasMode.click();
-  assert.ok(await chatStart.isEnabled(), "Only language models keep the canvas blocked");
+  assert.ok(await enter.isEnabled());
   await welcome.locator("#welcome-language").selectOption("zh-CN");
   const zhImage = welcome.getByRole("checkbox", { name: "生成一张图片" });
   await zhImage.check();
   await welcome.getByRole("button", { name: "部署本地图片模型" }).click();
   await page.getByRole("dialog", { name: "本地图片模型", exact: true }).getByRole("button", { name: "返回图片设置" }).click();
   await zhImage.uncheck();
-  const chatStartZh = welcome.getByRole("button", { name: "改用对话创作", exact: true });
-  await chatStartZh.waitFor();
+  await welcome.getByRole("button", { name: "进入画布", exact: true }).waitFor();
   await welcome.locator("#welcome-language").selectOption("en-US");
-  await chatStart.click();
+  await welcome.getByRole("button", { name: "Back", exact: true }).click();
+  await agentMode.click();
   await welcome.waitFor({ state: "hidden" });
   await chat.waitFor();
   assert.equal(await canvasRegion.isVisible(), false);
   assert.equal(await savedMode(), "agent");
-  assert.equal(await dismissed(), "chat-ready");
+  assert.equal(await dismissed(), "dismissed");
   const settings = page.locator("#settings-dialog");
   for (const locale of ["en-US", "zh-CN"]) {
     const zh = locale === "zh-CN";
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await page.getByTestId("workspace-mode-canvas").click();
-      const notice = settings.locator(".cw-settings-notice");
-      await notice.getByText(zh ? "首次进入画布前，请先配置一个图片或视频生成模型。" :
-        "Set up an image or video generation model before entering the canvas for the first time.").waitFor();
-      assert.ok(await notice.getByRole("button", { name: zh ? "进入画布" : "Enter canvas" }).isDisabled());
-      await notice.getByRole("button", { name: zh ? "回到对话" : "Back to chat" }).waitFor();
+      await canvasRegion.waitFor();
+      assert.equal(await settings.isVisible(), false);
+      await page.getByTestId("workspace-mode-agent").click();
+      await page.getByRole("button", { name: zh ? "设置" : "Settings", exact: true }).click();
+      await settings.locator(".cw-model-setup-row").nth(1).getByRole("button").click();
       const categories = settings.locator(".cw-model-categories");
       const bounds = await settings.locator(".cw-settings-body").boundingBox();
-      const message = await notice.boundingBox();
       for (const button of await categories.getByRole("button").all()) {
         const rect = await button.boundingBox();
-        assert.ok(rect && rect.y >= message.y + message.height &&
+        assert.ok(rect && rect.y >= bounds.y &&
           rect.x >= bounds.x && rect.x + rect.width <= bounds.x + bounds.width &&
           rect.y + rect.height <= bounds.y + bounds.height,
-          `${locale} ${width}px: ${await button.innerText()} must be fully inside settings and below the notice`);
+          `${locale} ${width}px: ${await button.innerText()} must be fully inside settings`);
         assert.ok(await button.evaluate(el => {
           const { x, y, width, height } = el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
@@ -910,20 +923,11 @@ try {
     }
   }
   assert.equal(await savedMode(), "agent");
-  await page.getByTestId("workspace-mode-canvas").click();
-  await settings.waitFor();
-  await settings.locator(".cw-settings-notice").getByRole("button", { name: "Back to chat" }).click();
-  await settings.waitFor({ state: "hidden" });
-  await page.locator('.cw-workspace[data-workspace-mode="agent"]').waitFor();
-  assert.equal(await dismissed(), "chat-ready");
-  assert.equal(await savedMode(), "agent");
-  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId("workspace-float-chat").click();
-  await settings.waitFor();
-  assert.equal(await dismissed(), "chat-ready");
-  await page.keyboard.press("Escape");
-  assert.equal(await chat.getAttribute("data-floating"), null);
-  await page.getByTestId("workspace-float-chat").click();
+  await canvasRegion.waitFor();
+  assert.equal(await settings.isVisible(), false);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await settings.locator(".cw-model-setup-row").nth(1).getByRole("button").click();
   await settings.getByRole("button", { name: "Add service", exact: true }).click();
   await settings.getByLabel("Service URL (Base URL)").fill("http://127.0.0.1:12345/v1");
   await settings.getByRole("button", { name: "Add manually", exact: true }).click();
@@ -934,7 +938,7 @@ try {
   const receiptFromSettings = await chatModelSaved;
   assert.ok(receiptFromSettings.ok());
   configuredIds.push(...(await receiptFromSettings.json()).map(model => model.id));
-  await settings.getByRole("button", { name: "Enter canvas" }).click();
+  await settings.locator(".cw-settings-close").click();
   await page.locator('.cw-workspace[data-workspace-mode="canvas"] #canvas-assistant[data-floating="true"]').waitFor();
   assert.equal(await dismissed(), "dismissed");
   onlyLanguage = false;

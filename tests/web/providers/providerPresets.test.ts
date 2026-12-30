@@ -46,7 +46,6 @@ import {
   newNodeGenerationSettings,
   resolveGenerationModel,
 } from "../../../apps/web/src/features/providers/modelResolution.ts";
-import { hasFirstCanvasModel } from "../../../apps/web/src/features/providers/firstRunModels.ts";
 import { mergeLoadedStorage } from "../../../apps/web/src/features/providers/modelStorage.ts";
 import type { ModelAvailability } from "../../../apps/web/src/contracts/generated.ts";
 import type { Translate } from "../../../apps/web/src/i18n/I18nProvider";
@@ -1136,13 +1135,7 @@ test("late image capabilities resolve catalog defaults without overriding other 
   }
 });
 
-test("Model Resolution — first canvas entry requires an image or supported video generator", () => {
-  // first canvas entry requires an image or supported video generator
-  {
-    assert.equal(hasFirstCanvasModel([config("agent", "chat"), config("audio", "speech"), vision]), false);
-    assert.equal(hasFirstCanvasModel([image]), true);
-    assert.equal(hasFirstCanvasModel([alpha]), true);
-  }
+test("Model Resolution — preserve configured models and choose deterministic defaults", () => {
   // a configured model that still exists is kept
   {
     const resolution = resolveGenerationModel(

@@ -80,9 +80,6 @@ export interface WorkspaceModalDialogsProps {
   rt: WorkspaceRuntime;
   settingsModelKind: SettingsModelKind | null;
   focusVideoLimit: boolean;
-  canvasEntryActive: boolean;
-  canvasModelReady: () => boolean;
-  onResolveCanvasEntry: (ready: boolean) => void;
   onClearFocusVideoLimit: () => void;
   onClearSettingsModelKind: () => void;
   exampleEntries: ExampleEntry[] | null;
@@ -93,9 +90,6 @@ export function WorkspaceModalDialogs({
   rt,
   settingsModelKind,
   focusVideoLimit,
-  canvasEntryActive,
-  canvasModelReady,
-  onResolveCanvasEntry,
   onClearFocusVideoLimit,
   onClearSettingsModelKind,
   exampleEntries,
@@ -122,22 +116,8 @@ export function WorkspaceModalDialogs({
             initialCategory={focusVideoLimit ? "general" : "models"}
             initialModelKind={settingsModelKind}
             focusVideoLimit={focusVideoLimit}
-            canvasEntry={
-              canvasEntryActive
-                ? {
-                    ready: canvasModelReady(),
-                    onContinue: () => {
-                      if (!canvasModelReady()) return;
-                      setSettingsOpen(false);
-                      onClearSettingsModelKind();
-                      onResolveCanvasEntry(true);
-                    },
-                  }
-                : undefined
-            }
             onClose={() => {
               onClearFocusVideoLimit();
-              onResolveCanvasEntry(false);
               onClearSettingsModelKind();
               setSettingsOpen(false);
             }}

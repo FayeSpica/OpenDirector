@@ -16,7 +16,7 @@ type DocumentPlacement = {
   text: string;
 };
 
-export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: () => boolean | Promise<boolean>) {
+export function useChatResultLocation(rt: WorkspaceRuntime) {
   const [destination, setDestination] = useState<{ projectId: string; itemId: string; assetId?: string; created?: boolean } | null>(null);
   const queue = useRef(Promise.resolve());
   const { doc, canvasVisible, workspaceMode } = rt;
@@ -55,7 +55,7 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
   const locate = async (asset: Asset, preferredId?: string | null) => {
     const active = () => rt.mounted.current && !rt.switchPending.current &&
       rt.doc.id === asset.projectId && rt.workspaceMode === workspaceMode;
-    if (!active() || !await requestCanvasEntry() || !active()) return;
+    if (!active()) return;
     const client = creationClient(asset.projectId);
     await rt.saveQueue.current?.wait();
     if (!active()) return;
@@ -79,13 +79,12 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
 
   const showOnCanvas = (itemId: string, assetId?: string, documentPlacement = false) => {
     rt.setPanel(null);
-    rt.changeWorkspaceMode("canvas", { preserveModelSetup: documentPlacement });
+    rt.changeWorkspaceMode("canvas");
     if (rt.assistantLayout.mobile) rt.setAssistantOpen(false);
     setDestination({ projectId: doc.id, itemId, assetId, created: documentPlacement });
   };
 
   const locateCanvasItem = async (itemId: string) => {
-    if (workspaceMode !== "canvas" && !await requestCanvasEntry()) return;
     if (!rt.mounted.current || rt.switchPending.current || rt.doc.id !== doc.id || rt.workspaceMode !== workspaceMode) return;
     const node = rt.doc.nodes.find(candidate => candidate.id === itemId);
     if (!node || (node.type !== "text" && node.type !== "group")) {
