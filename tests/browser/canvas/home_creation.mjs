@@ -36,7 +36,7 @@ async function checkDraft(id, text) {
   await page.waitForFunction(text => document.querySelector('#canvas-assistant [contenteditable="true"]')
     ?.innerText.includes(text), text);
   const saved = await read(projects + "/" + id + "/assistant");
-  assert.equal(saved.draft, carry ? "" : text);
+  assert.equal(saved.draft, text);
   assert.deepEqual(saved.messages, []);
 }
 
@@ -93,7 +93,7 @@ async function checkAdmission(button, text, carry = false) {
   await page.unroute(catalog, languageOnly);
   assert.equal(creates.length, prior + 1);
   const saved = await read(projects + "/" + creates.at(-1) + "/assistant");
-  assert.equal(saved.draft, text);
+  assert.equal(saved.draft, carry ? "" : text);
   assert.deepEqual(saved.messages, []);
   await page.locator(".cw-home").click();
   await input.waitFor();
