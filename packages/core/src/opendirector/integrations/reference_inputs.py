@@ -21,6 +21,7 @@ from opendirector.media.image_normalize import normalize_reference_image
 
 
 IMAGE_LABELS = {
+    'bailian-qwen35': '图{}',
     'vllm-omni-minimax-h3-image': '第{}张参考图',
     'comfyui-h3-image': '<Picture {}>',
     'comfyui-qwen-image': '<image{}>',
@@ -41,6 +42,19 @@ def image_type(data):
             'image/jpeg' if data.startswith(b'\xff\xd8\xff') else
             'image/gif' if data.startswith((b'GIF87a', b'GIF89a')) else
             'image/webp' if data[:4] == b'RIFF' and data[8:12] == b'WEBP' else None)
+
+
+def validate_qwen_reference(data):
+    try:
+        with Image.open(BytesIO(data)) as image:
+            short, long = sorted(image.size)
+            if long <= 8000 and long <= 10 * short:
+                image.verify()
+                return
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        pass
+    raise ProjectError('请使用边长不超过 8000 像素、宽高比在 1:10 至 10:1 之间的有效参考图。', 422,
+                       code='qwen_image_bounds')
 
 
 def letterbox_fasth3_reference(data, width, height):
@@ -395,6 +409,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             if mime is None:
                 raise ProjectError(f'“{meta["name"]}”不是已支持的参考图片格式。')
             width, height = meta.get('width'), meta.get('height')
+            if rules['profile'] == 'bailian-qwen35':
+                validate_qwen_reference(data)
             normalised = normalize_reference_image(
                 data, mime, width, height, rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
             if normalised is not None:

@@ -6,7 +6,8 @@ from opendirector.domain.rule_facts import (
 )
 
 CANONICAL_URL = f'https://{BAILIAN_CANONICAL_HOSTS[0]}/compatible-mode/v1'
-IMAGE_MODELS = ('qwen-image-3.0-pro', 'qwen-image-3.0', 'qwen-image-2.1-pro', 'qwen-image-2.1-turbo')
+QWEN35 = 'qwen-image-3.5'
+IMAGE_MODELS = (QWEN35, 'qwen-image-3.0-pro', 'qwen-image-3.0', 'qwen-image-2.1-pro', 'qwen-image-2.1-turbo')
 AUDIO_MODELS = ('qwen3-tts-flash',)
 DEFAULT_VOICE = 'Cherry'
 IMAGE_PROMPT_LIMIT = 8000
@@ -33,8 +34,25 @@ def is_bailian_url(url):
     return bailian_url_parts(url) is not None
 
 
-def validate_image_input(prompt, *, has_images=False):
-    if has_images:
+def image_parameters(options):
+    mode = options.get('mode', 'standard')
+    rewrite = options.get('rewrite', 'agent')
+    params = dict(n=1, response_format='b64_json', prompt_extend=rewrite != 'off')
+    if rewrite != 'off':
+        params.update(prompt_extend_mode=rewrite, enable_thinking=options.get('thinking', True))
+    if mode == 'consistent':
+        params['consistent_edit'] = True
+    if mode == 'rgba':
+        params['force_rgba'] = True
+    if options.get('seed') is not None:
+        params['seed'] = options['seed']
+    return params
+
+
+def validate_image_input(prompt, *, has_images=False, model=None, mode='standard'):
+    if mode == 'consistent' and not has_images:
+        raise ProjectError('持续编辑需要参考图，请连接上一轮结果或其他底图。', 422, code='qwen_edit_reference')
+    if has_images and model != QWEN35:
         raise ProjectError('阿里云百炼图片生成仅支持文本提示词，请移除参考图片。', 422,
                            code='bailian_image_reference')
     if not isinstance(prompt, str) or not prompt.strip():

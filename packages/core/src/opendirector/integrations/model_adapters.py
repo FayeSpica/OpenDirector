@@ -41,7 +41,7 @@ from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.request_constraints import constraint_failure
 from opendirector.integrations.generation_errors import checked, protocol_failure, provider_failure, transport_failure
 from opendirector.integrations.http_settings import MODEL_HTTP_HOOKS, auth_headers, trust_environment
-from opendirector.integrations.reference_inputs import data_uri, image_type, request_size
+from opendirector.integrations.reference_inputs import data_uri, image_type, request_size, validate_qwen_reference
 from opendirector.integrations.volcengine import DEFAULT_POLL_RETRY_DELAYS, VolcengineGeneration, bounded, endpoint, retry_poll
 from opendirector.media import processing as media
 from opendirector.media.async_work import blocking
@@ -199,11 +199,32 @@ class _BailianAdapter(ModelAdapter):
 class BailianImages(_BailianAdapter):
     capabilities = frozenset({'image.generate'})
 
-    async def image(self, config, request: ImageRequest, *, result_ready=None) -> MediaResult:
-        bailian.validate_image_input(request.prompt, has_images=request.image is not None or bool(request.references))
-        payload = {'model': config['modelId'],
-                   'input': {'messages': [{'role': 'user', 'content': [{'text': request.prompt}]}]},
-                   'parameters': {'size': f'{request.width}*{request.height}'}}
+    image_policy = None
+
+    async def image(self, config, request: ImageRequest, *, result_ready=None, images=(), options=None,
+                    watermark=False) -> MediaResult:
+        from opendirector.domain.creation.generation import QwenImageOptions
+        if config['modelId'] == bailian.QWEN35:
+            validate_image_request(request, self.image_policy or image_input_policy(config))
+            raw = ([request.image] if request.image is not None else []) + list(request.references)
+            if raw:
+                images = []
+                for data in raw:
+                    mime = image_type(data)
+                    if not mime:
+                        raise ProjectError('请使用边长不超过 8000 像素、宽高比在 1:10 至 10:1 之间的有效参考图。', 422, code='qwen_image_bounds')
+                    await blocking(validate_qwen_reference, data)
+                    images.append(data_uri(data, mime))
+        elif request.image is not None or request.references:
+            bailian.validate_image_input(request.prompt, has_images=True)
+        settings = QwenImageOptions.model_validate(options or {'seed': request.seed})
+        bailian.validate_image_input(request.prompt, has_images=bool(images), model=config['modelId'], mode=settings.mode)
+        parameters = {'size': f'{request.width}*{request.height}'}
+        if config['modelId'] == bailian.QWEN35:
+            parameters.update(bailian.image_parameters(settings.model_dump()), watermark=watermark)
+        content = [{'image': uri} for uri in images] + [{'text': request.prompt}]
+        payload = {'model': config['modelId'], 'input': {'messages': [{'role': 'user', 'content': content}]},
+                   'parameters': parameters}
         output = await self._submit(config, payload)
         try:
             choices = output['choices']
@@ -215,8 +236,14 @@ class BailianImages(_BailianAdapter):
             urls = [item['image'] for item in content if isinstance(item, dict) and 'image' in item]
             if len(urls) != 1:
                 raise protocol_failure('submit')
+            if config['modelId'] == bailian.QWEN35:
+                header, encoded = urls[0].split(',', 1)
+                if header not in {'data:image/png;base64', 'data:image/jpeg;base64', 'data:image/webp;base64'}:
+                    raise protocol_failure('submit')
+                data = await blocking(base64.b64decode, encoded, validate=True)
+                return MediaResult(await blocking(BigModelImages._png, data), 'png')
             url = _result_url(urls[0], 'submit')
-        except (KeyError, TypeError, IndexError):
+        except (KeyError, TypeError, IndexError, ValueError, AttributeError):
             raise protocol_failure('submit') from None
         if result_ready:
             await result_ready('png', url)
@@ -1293,8 +1320,12 @@ def adapter_for(config, transport=None, poll_interval=3, *, image_policy=None, l
         return OpenAIChat(transport, poll_interval)
     if profile == 'bigmodel-glm-image':
         return BigModelImages(transport, poll_interval)
-    if profile == 'bailian-image':
-        return BailianImages(transport, poll_interval)
+    if profile in {'bailian-image', 'bailian-qwen35'}:
+        adapter = BailianImages(transport, poll_interval)
+        if profile == 'bailian-qwen35':
+            adapter.capabilities = frozenset({'image.generate', 'image.edit'})
+            adapter.image_policy = policy
+        return adapter
     if profile == 'bailian-speech':
         return BailianSpeech(transport, poll_interval)
     if profile == 'minimax-h3-image':
