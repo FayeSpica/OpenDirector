@@ -51,7 +51,7 @@ def test_macos_bundled_pi_uses_background_helper(tmp_path, monkeypatch):
                                'demo', 'http://127.0.0.1:1234', [])
     assert args[:2] == [str(helper), str(native.pi_entry())]
     assert env['ELECTRON_RUN_AS_NODE'] == '1'
-    assert env['OPENDIRECTOR_DESKTOP_EXECUTABLE'] == str(desktop)
+    assert env['OPENDIRECTOR_DESKTOP_EXECUTABLE'] == str(launcher)
     helper.unlink()
     assert native.executable('default') == str(desktop)
     monkeypatch.delenv('OPENDIRECTOR_DESKTOP_EXECUTABLE')
