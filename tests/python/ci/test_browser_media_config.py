@@ -11,6 +11,34 @@ BROWSER_JOBS = {
     '.github/workflows/release-checks.yml': ('browser',),
     '.github/workflows/nightly.yml': ('browser-extended', 'browser-production'),
 }
+DESKTOP_FETCH = ROOT / 'apps/desktop/scripts/ffmpeg-win/fetch.ps1'
+DESKTOP_FFMPEG_ASSETS = {
+    'x64': (
+        'OpenDirector-v0.1.11-win-x64-unsigned.exe',
+        'app-64.7z',
+        '7ae4bc219cd822b6484c46dda61a2eec1a1bf590f273caa8f297260e358d59d0',
+    ),
+    'arm64': (
+        'OpenDirector-v0.1.11-win-arm64-unsigned.exe',
+        'app-arm64.7z',
+        '139134f2398b1e4f43c314c21ad03d123b3a81a0e2fd588a11f6be412d0ff27e',
+    ),
+}
+DESKTOP_FFMPEG_RUNTIME_FILES = (
+    'ffmpeg.exe',
+    'ffprobe.exe',
+    'avcodec-60.dll',
+    'avdevice-60.dll',
+    'avfilter-9.dll',
+    'avformat-60.dll',
+    'avutil-58.dll',
+    'postproc-57.dll',
+    'swresample-4.dll',
+    'swscale-7.dll',
+    'LICENSE.BtbN.txt',
+    'LICENSE.ffmpeg.txt',
+    'LICENSE.ffprobe.txt',
+)
 
 
 def browser_jobs():
@@ -69,9 +97,64 @@ def test_linux_media_verifies_ffmpeg_ffprobe_libx264_and_sha256():
 def test_ci_config_does_not_reintroduce_rotating_ffmpeg_builds_assets():
     paths = [
         path for path in (ROOT / '.github').rglob('*') if path.suffix in {'.yml', '.yaml'}
-    ] + [path for path in (ROOT / 'scripts/ci').rglob('*') if path.is_file()]
+    ] + [path for path in (ROOT / 'scripts/ci').rglob('*') if path.is_file()] + [
+        path for path in (ROOT / 'apps/desktop/scripts').rglob('*') if path.is_file()
+    ]
     assert paths
     for path in paths:
         text = path.read_text(encoding='utf-8', errors='ignore')
         assert 'FFmpeg-Builds/FFmpeg-Builds' not in text, path
+        assert 'BtbN/FFmpeg-Builds' not in text, path
         assert not re.search(r'autobuild-\d{4}-\d{2}-\d{2}', text), path
+
+
+def test_desktop_windows_ffmpeg_fetch_uses_pinned_project_release_assets():
+    script = DESKTOP_FETCH.read_text(encoding='utf-8')
+    assert 'https://github.com/ThinkFlowLab/OpenDirector/releases/download/v0.1.11/' in script
+    assert '$($selected.Asset)' in script
+    assert 'curl.exe' in script
+    assert 'Get-FileHash' in script
+    assert '-Algorithm SHA256' in script
+    assert 'ffmpeg-n6.1.2' not in script
+
+    blocks = {
+        match.group('arch'): match.group('body')
+        for match in re.finditer(
+            r'(?ms)^[ \t]*(?P<arch>x64|arm64)[ \t]*=[ \t]*@\{(?P<body>.*?)^[ \t]*\}',
+            script,
+        )
+    }
+    assert set(blocks) == {'x64', 'arm64'}
+    for arch, (asset, inner, sha256) in DESKTOP_FFMPEG_ASSETS.items():
+        body = blocks[arch]
+        asset_match = re.search(r"Asset\s*=\s*'([^']+)'", body)
+        inner_match = re.search(r"Inner\s*=\s*'([^']+)'", body)
+        sha_match = re.search(r"Sha256\s*=\s*'([0-9a-f]{64})'", body)
+        assert asset_match and asset_match.group(1) == asset, arch
+        assert inner_match and inner_match.group(1) == inner, arch
+        assert sha_match and sha_match.group(1) == sha256, arch
+
+
+def test_desktop_windows_ffmpeg_fetch_extracts_and_verifies_runtime():
+    script = DESKTOP_FETCH.read_text(encoding='utf-8')
+    assert '7z.exe' in script
+    assert 'PLUGINSDIR' in script
+    assert 'resources/runtime/bin' in script
+    assert 'Join-Path $destinationRoot ("bin.staging-' in script
+    assert 'Copy-Item -LiteralPath $sourceBin -Destination $stagingBin -Recurse -Force' in script
+    assert 'Move-Item -LiteralPath $targetBin -Destination $backupBin' in script
+    assert 'Move-Item -LiteralPath $stagingBin -Destination $targetBin' in script
+    assert '$path = Join-Path $targetBin $name' not in script
+    assert '$path = Join-Path $stagingBin $name' in script
+    for name in DESKTOP_FFMPEG_RUNTIME_FILES:
+        assert name in script, name
+    assert '-encoders' in script
+    assert 'libx264' in script
+    assert '-version' in script
+    assert (
+        script.index('Copy-Item -LiteralPath $sourceBin -Destination $stagingBin -Recurse -Force')
+        < script.index('foreach ($name in $requiredFiles)')
+        < script.index('-encoders')
+        < script.index('Move-Item -LiteralPath $targetBin -Destination $backupBin')
+        < script.index('Move-Item -LiteralPath $stagingBin -Destination $targetBin')
+    )
