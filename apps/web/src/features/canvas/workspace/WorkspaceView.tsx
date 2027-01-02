@@ -1054,7 +1054,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         }
       }}
       onKeyDownCapture={(event) => {
-        if (!readOnly || event.key === "Escape" ||
+        if (!readOnly || rt.firstEdit || event.key === "Escape" ||
             (!event.metaKey && !event.ctrlKey && ["h", "v"].includes(event.key.toLowerCase())))
           onWorkspaceKey(event);
       }}
@@ -1214,8 +1214,8 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
             onConnectEnd={onConnectEnd}
             connectOnClick={false}
             elementsSelectable={!spacePressed && !references.connecting}
-            nodesDraggable={!readOnly && !spacePressed}
-            nodesConnectable={!readOnly && !spacePressed}
+            nodesDraggable={(!readOnly || !!rt.firstEdit) && !spacePressed}
+            nodesConnectable={(!readOnly || !!rt.firstEdit) && !spacePressed}
             isValidConnection={(c) =>
               !lockedIds.has(c.source) &&
               !lockedIds.has(c.target) &&
@@ -1566,8 +1566,10 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         <CanvasToolRail
           readOnly={readOnly}
           libraryOpen={libraryOpen}
+          linkedMediaOpen={panel === "assets"}
           onCreate={(kind) => addNode(kind)}
           onAssets={() => setLibraryOpen(true)}
+          onLinkedMedia={rt.linkedMedia.enabled ? () => togglePanel("assets") : undefined}
           onUpload={() => openFilePicker()}
         />
         {!doc.nodes.length && ready && (
@@ -1881,6 +1883,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
             key={`${single.id}:${toolRevision}`}
             node={single}
             locked={readOnly || lockedIds.has(single.id)}
+            canRequestEdit={!!rt.firstEdit && !lockedIds.has(single.id)}
             style={{ maxWidth: selectionPresentation.toolbarMaxWidth }}
             onOutput={
               !readOnly && single.type === "timeline"
@@ -1952,6 +1955,15 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
               )
             }
             onEdit={(mode) => {
+              if (rt.firstEdit) {
+                rt.firstEdit([single.id], current => {
+                  const item = current.doc.nodes.find(node => node.id === single.id);
+                  if (!item || current.single?.id !== single.id) return;
+                  if (item.type === "text") current.setTextEditingId(item.id);
+                  else void current.openEditor(item, mode);
+                });
+                return;
+              }
               if (single.type === "text" && (!single.data.backendAssetId || single.data.assetState === "ready")) setTextEditingId(single.id);
               else if (single.type === "video") {
                 if (mode === "extract-audio")
@@ -2060,8 +2072,10 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
           onRun={() => void timelineOutput.run(single, () => persist(doc, false))} />
       )}
       <GenerationComposerDock
+        key={doc.id}
         rt={rt}
         readOnly={readOnly}
+        handoffPending={readOnly && editSession.working}
         currentDraft={currentDraft}
         assistantModel={assistantModel}
         optimizedPrompts={optimizedPrompts}
@@ -2272,6 +2286,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
           key={doc.id}
           documentId={doc.id}
           readOnly={readOnly}
+          firstEdit={rt.firstEdit}
           documentTitle={projectDisplayName(t, doc.title, doc.defaultNameIndex)}
           catalog={backendCatalog}
           nodes={[...doc.nodes, ...(doc.hiddenNodes ?? [])]}

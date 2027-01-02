@@ -12,6 +12,15 @@ MINIMAX_SPEECH_MODELS = frozenset({
 MINIMAX_SPEECH_TEXT_CHARACTERS = 3000
 
 
+def minimax_speech_emotions(model):
+    emotions = ['happy', 'sad', 'angry', 'fearful', 'disgusted', 'surprised', 'calm']
+    if model in {'speech-2.8-hd', 'speech-2.8-turbo', 'speech-2.6-hd', 'speech-2.6-turbo'}:
+        emotions.append('fluent')
+    if model in {'speech-2.6-hd', 'speech-2.6-turbo'}:
+        emotions.append('whisper')
+    return emotions
+
+
 def is_minimax_speech(config):
     # Mainland preset only; international and other MiniMax hosts are outside this adapter's scope.
     url = urlsplit(config.get('url', ''))

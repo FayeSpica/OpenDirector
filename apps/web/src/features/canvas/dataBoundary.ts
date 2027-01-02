@@ -37,6 +37,8 @@ const optionalString = (value: unknown) =>
 const uniqueIds = (items: readonly { id: string }[]) =>
   new Set(items.map((item) => item.id)).size === items.length;
 const SETTINGS_KEYS = [
+  "speechDeliveryMode",
+  "speechDelivery",
   "mode",
   "model",
   "aspectRatio",
@@ -74,6 +76,7 @@ const SETTINGS_KEYS = [
   "durationFromReference",
   "imagePreset",
   "faceEmphasis",
+  "qwenImage",
   "imageQuality",
   "modelConfigId",
 ] as const;
@@ -120,11 +123,21 @@ function validVoiceSelection(value: unknown): boolean {
   );
 }
 
+export function validSpeechDelivery(value: unknown): boolean {
+  if (!record(value)) return false;
+  return (value.emotion == null || ["happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm", "fluent", "whisper"].includes(String(value.emotion))) &&
+    finite(value.speed) && value.speed >= .5 && value.speed <= 2 &&
+    Number.isInteger(value.pitch) && Number(value.pitch) >= -12 && Number(value.pitch) <= 12 &&
+    finite(value.volume) && value.volume > 0 && value.volume <= 10;
+}
+
 export function isGenerationSettings(
   value: unknown,
 ): value is GenerationSettings {
   return (
     record(value) &&
+    (value.speechDeliveryMode === undefined || ["inherit", "override", "none"].includes(String(value.speechDeliveryMode))) &&
+    (value.speechDelivery === undefined || validSpeechDelivery(value.speechDelivery)) &&
     typeof value.mode === "string" &&
     ["image", "video", "audio"].includes(value.mode) &&
     typeof value.model === "string" &&
@@ -229,6 +242,16 @@ export function isGenerationSettings(
         /^[a-z0-9-]{1,40}$/.test(value.imagePreset))) &&
     (value.faceEmphasis === undefined ||
       typeof value.faceEmphasis === "boolean") &&
+    (value.qwenImage === undefined ||
+      (record(value.qwenImage) &&
+        typeof value.qwenImage.mode === "string" &&
+        ["standard", "consistent", "rgba"].includes(value.qwenImage.mode) &&
+        typeof value.qwenImage.rewrite === "string" &&
+        ["agent", "direct", "off"].includes(value.qwenImage.rewrite) &&
+        typeof value.qwenImage.thinking === "boolean" &&
+        (value.qwenImage.seed === null ||
+          (finite(value.qwenImage.seed) && Number.isInteger(value.qwenImage.seed) &&
+            value.qwenImage.seed >= 0 && value.qwenImage.seed <= 2147483647)))) &&
     (value.imageQuality === undefined ||
       value.imageQuality === "auto" ||
       value.imageQuality === "low" ||
@@ -251,6 +274,7 @@ export function copyGenerationSettings(
   if (next.magi2) next.magi2 = { ...next.magi2 };
   if (next.seedance) next.seedance = { ...next.seedance, arkMedia: [...next.seedance.arkMedia] };
   if (next.voiceSelection) next.voiceSelection = { ...next.voiceSelection };
+  if (next.speechDelivery) next.speechDelivery = { ...next.speechDelivery };
   // Documents written before the locale split stored the rendered "自动" label.
   if (next.aspectRatio === "自动") next.aspectRatio = "auto";
   if (next.resolution === "自动") next.resolution = "auto";
@@ -498,6 +522,8 @@ export function subjectError(value: unknown): string | null {
     )
   )
     return tNow("errors.data.subjectAuxiliary");
+  if (value.defaultSpeechDelivery !== undefined && !validSpeechDelivery(value.defaultSpeechDelivery))
+    return tNow("errors.data.subject");
   const speech = value.defaultSpeechVoice;
   if (speech !== undefined && (
     !record(speech) || !nonempty(speech.modelConfigId) || !nonempty(speech.voiceName) ||
@@ -550,6 +576,7 @@ export function subjectError(value: unknown): string | null {
 
 export function copySubject(value: SubjectData): SubjectData {
   return {
+    ...(value.defaultSpeechDelivery ? { defaultSpeechDelivery: { ...value.defaultSpeechDelivery } } : {}),
     description: value.description,
     category: value.category,
     ...(value.defaultSpeechVoice ? { defaultSpeechVoice: {
@@ -1108,6 +1135,12 @@ export const sameGenerationSettings = (
   b: GenerationSettings | undefined,
 ) =>
   sameOptional(a, b, (a, b) => SETTINGS_KEYS.every((key) =>
+    key === "voiceSelection" ? sameOptional(a.voiceSelection, b.voiceSelection, (a, b) =>
+      a.connectionId === b.connectionId && a.voiceId === b.voiceId && a.name === b.name &&
+      a.source === b.source && a.hasReferenceAudio === b.hasReferenceAudio &&
+      (a.embeddingDim ?? null) === (b.embeddingDim ?? null) &&
+      (a.refText ?? null) === (b.refText ?? null)) :
+    key === "speechDelivery" ? JSON.stringify(a[key]) === JSON.stringify(b[key]) :
     key === "seedance" || key === "magi2" ? JSON.stringify(a[key]) === JSON.stringify(b[key]) :
     key === "referenceMediaUrls"
       ? a[key] === b[key] || Boolean(a[key] && b[key] && a[key].length === b[key].length &&
@@ -1251,6 +1284,7 @@ export function sameNodeData(a: CanvasNodeData, b: CanvasNodeData): boolean {
         a.subject,
         b.subject,
         (a, b) =>
+          JSON.stringify(a.defaultSpeechDelivery ?? null) === JSON.stringify(b.defaultSpeechDelivery ?? null) &&
           a.description === b.description &&
           a.category === b.category &&
           sameOptional(a.defaultSpeechVoice, b.defaultSpeechVoice, (a, b) =>

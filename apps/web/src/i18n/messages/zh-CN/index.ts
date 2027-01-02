@@ -1,3 +1,4 @@
+import { speechDelivery } from "./speechDelivery.ts";
 import { updates } from "./updates.ts";
 import { workspaceModes } from "./workspaceModes.ts";
 import { localModels } from "./localModels.ts";
@@ -13,6 +14,7 @@ import { assistantQuestion } from "./assistantQuestion.ts";
 import { canvas } from "./canvas.ts";
 import { canvasNodes } from "./canvasNodes.ts";
 import { canvasShell } from "./canvasShell.ts";
+import { drama } from "./drama.ts";
 import { screenplay } from "./screenplay.ts";
 import { canvasWorkspace } from "./canvasWorkspace.ts";
 import { common } from "./common.ts";
@@ -28,6 +30,7 @@ import { tools } from "./tools.ts";
 
 /** Canonical copy. Every other locale must provide the same keys. */
 export const zhCN = {
+  ...speechDelivery,
   ...localModels,
   ...workshop,
   ...common,
@@ -42,6 +45,7 @@ export const zhCN = {
   ...canvas,
   ...canvasShell,
   ...screenplay,
+  ...drama,
   ...canvasNodes,
   ...canvasWorkspace,
   ...generation,

@@ -66,7 +66,7 @@ export function createVideoCapabilities(
       // derives itself; saving anything else would only fail at generation.
       const derived =
         (adapter === "magi2_base" && (resolution === "540P" || resolution === "720P")) ||
-        (adapter === "fasth3" || adapter === "fasth3_dual" || adapter === "minimax_h3") &&
+        (adapter === "h3" || adapter === "fasth3" || adapter === "fasth3_dual" || adapter === "minimax_h3") &&
         (resolution === "480P" || resolution === "768P");
       if (!derived)
         throw new Error(

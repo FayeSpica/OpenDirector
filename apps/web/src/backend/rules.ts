@@ -37,7 +37,7 @@ import type { ModelAvailability } from "../contracts/generated.ts";
 /** Model configurations and input rules published by the local API. */
 export type ModelKind = "agent" | "image" | "video" | "audio" | "vision";
 export type BackendVideoMode = "first_frame" | "reference" | "continuation" | "control" | "edit" | "extend";
-export type VideoAdapter = "auto" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
+export type VideoAdapter = "auto" | "h3" | "fasth3" | "fasth3_dual" | "minimax_h3" | "magi2_base" | "standard";
 export interface VideoCapabilities {
   outputs: {
     resolution: string;
@@ -50,7 +50,17 @@ export interface VideoCapabilities {
   dimensionStep: 1 | 2 | 8 | 16 | 32 | 64;
 }
 
+export type VideoInput = "text" | "image" | "video" | "audio" | "first" | "last" | "pair" | "continuation" | "control";
+export interface VideoInputs {
+  source: "service" | "preset" | "manual" | "pending";
+  interface: "auto" | "h3";
+  sampling: "default" | "eight";
+  modes: VideoInput[];
+}
+
 export interface InputRules {
+  videoInputs?: VideoInputs;
+  speechEmotions?: readonly string[];
   fractionalDuration?: boolean;
   profile: string;
   allowedKinds: string[];
@@ -521,6 +531,7 @@ export function backendVideoMode(
 ): BackendVideoMode {
   // Without media inputs a reference request is plain text-to-video.
   return effectiveVideoMode({
+    profile: config?.inputRules.profile,
     mode: settings.videoMode,
     allowedModes: config?.inputRules.videoModes ?? [],
     hasNonTextMedia: !!settings.seedance?.arkMedia.length || ((config?.protocol === "opendev_magi" || config?.protocol === "sandai_magi") && Boolean(settings.referenceMediaUrls?.length)) ||
@@ -667,18 +678,16 @@ export function serviceGenerationSettings(
   return next;
 }
 
-/** Drop a quality selection when the resolved service no longer supports it. */
 export function serviceImageSettings(
   settings: GenerationSettings,
   config: ModelConfig,
 ): GenerationSettings {
-  if (
-    settings.mode !== "image" ||
-    settings.imageQuality === undefined ||
-    config.inputRules.imageQualities?.includes(settings.imageQuality)
-  )
-    return settings;
-  return { ...settings, imageQuality: undefined };
+  if (settings.mode !== "image") return settings;
+  if (settings.qwenImage && config.inputRules.profile !== "bailian-qwen35")
+    settings = { ...settings, qwenImage: undefined };
+  if (settings.imageQuality && !config.inputRules.imageQualities?.includes(settings.imageQuality))
+    settings = { ...settings, imageQuality: undefined };
+  return settings;
 }
 
 /** Normalize a deliberate model/time change before persisting it to the canvas. */
@@ -859,6 +868,11 @@ export function backendBlocker(
         ? tNow("errors.rules.musicStyle")
         : tNow("errors.rules.speechText");
   const rules = config.inputRules;
+  if (settings.mode === "audio" && settings.speechDeliveryMode !== "none" && settings.speechDelivery) {
+    if (!rules.speechEmotions?.length) return tNow("speechDelivery.controlsUnsupported");
+    if (settings.speechDelivery.emotion && !rules.speechEmotions.includes(settings.speechDelivery.emotion))
+      return tNow("speechDelivery.emotionUnsupported");
+  }
   if (rules.referencesAllowed === false && (incoming.length || pinned.length))
     return tNow("errors.rules.referencesUnsupported");
   const voiceApplies = audioTask !== "dubbing" && audioTask !== "separation";
@@ -979,7 +993,24 @@ export function backendBlocker(
       !rules.videoModes.includes(backendVideoMode(settings, references, config))
     )
       return tNow("errors.rules.videoMode");
+    const enabled = rules.videoInputs?.modes;
+    if (enabled && settings.videoMode === "reference") {
+      const media = references.filter(item => item.node.data.kind !== "text");
+      if (!media.length && !enabled.includes("text")) return tNow("generation.mode.needsMedia");
+      if (media.some(item => !enabled.includes(item.node.data.kind as VideoInput)))
+        return tNow("generation.mode.unsupportedMedia");
+    }
     if (settings.videoMode === "first-last") {
+      if (enabled) {
+        const first = references.some(item => item.role === "firstFrame");
+        const last = references.some(item => item.role === "lastFrame");
+        if (!enabled.includes(first && last ? "pair" : first ? "first" : last ? "last" : "text"))
+          return tNow("generation.mode.unsupportedFrames");
+      }
+      if (config.videoAdapter === "fasth3_dual" &&
+          (!references.some((item) => item.role === "firstFrame") ||
+           !references.some((item) => item.role === "lastFrame")))
+        return tNow("generation.mode.dualHint");
       if (settings.lastFrameNodeId && !rules.frameRoles?.includes("last_frame"))
         return tNow("errors.rules.lastFrame");
       if (
@@ -1085,18 +1116,61 @@ export function referenceBudgetIssue(
   }
   if (total > (config.inputRules.requestBytes ?? Infinity))
     return tNow("errors.rules.referenceBudget");
-  const grouped = config.inputRules.profile === "magi2-base" && settings?.magi2?.conditions;
-  if (!grouped && config.inputRules.profile === "magi2-base" &&
-      (usable.filter((source) => source.type === "image").length > 50 ||
-       usable.filter((source) => source.type === "video").length > 10 ||
-       usable.filter((source) => source.type === "audio").length > 10))
-    return tNow("errors.rules.referenceCount");
-  if (!grouped && config.inputRules.profile === "magi2-base" &&
-      usable.some((source) => ["video", "audio"].includes(source.type ?? "") &&
-        (source.data.media?.durationSeconds ?? 0) > 30))
-    return tNow("errors.rules.referenceDuration", { minimum: 2, maximum: 30 });
   const maximumSeconds = config.inputRules.referenceMediaSeconds;
-  if (!grouped && maximumSeconds != null) {
+  if (config.inputRules.profile === "magi2-base") {
+    const limits = RULE_FACTS.magiLimits;
+    const invalid = () => tNow("errors.rules.magiGroups");
+    let options;
+    try {
+      options = JSON.parse(settings?.magi2?.conditions?.trim() || "{}");
+    } catch {
+      return invalid();
+    }
+    if (!options || typeof options !== "object" || Array.isArray(options) ||
+        Object.keys(options).some(k => k !== "first_frame" && k !== "reference_groups")) return invalid();
+    const images = usable.filter(n => n.type === "image");
+    const videos = usable.filter(n => n.type === "video");
+    const audios = usable.filter(n => n.type === "audio");
+    const locked = settings?.videoMode === "first-last" && images.length > 0;
+    const first = options.first_frame === undefined ? (locked ? 0 : false) : options.first_frame;
+    const slots = {image: images, video: videos, audio: audios};
+    const used = new Set<string>();
+    const paired = new Set<number>();
+    if (first !== false) {
+      if (!Number.isInteger(first) || !images[first]) return invalid();
+      used.add("image:" + first);
+    } else if (locked) return invalid();
+    if (options.reference_groups !== undefined) {
+      if (!Array.isArray(options.reference_groups)) return invalid();
+      for (const group of options.reference_groups) {
+        if (!group || typeof group !== "object" ||
+            !["image", "video", "audio", "audio,video"].includes(Object.keys(group).sort().join(","))) return invalid();
+        for (const kind of ["image", "video", "audio"] as const) {
+          if (!(kind in group)) continue;
+          const index = group[kind];
+          if (kind === "audio" && "video" in group) {
+            if (index === "track") continue;
+            paired.add(index);
+          }
+          if (!Number.isInteger(index) || !slots[kind][index]) return invalid();
+          const slot = kind + ":" + index;
+          if (used.has(slot)) return invalid();
+          used.add(slot);
+        }
+      }
+      if (used.size !== images.length + videos.length + audios.length) return invalid();
+    }
+    const standalone = audios.filter((_, i) => !paired.has(i));
+    if (images.length - Number(first !== false) > limits.images ||
+        videos.length > limits.videos || standalone.length > limits.audios)
+      return tNow("errors.rules.referenceCount");
+    for (const clips of [videos, standalone]) {
+      const seconds = clips.map(n => n.data.media?.durationSeconds ?? 0);
+      if (seconds.some(v => !Number.isFinite(v) || v < limits.minSeconds || v > limits.clipSeconds) ||
+          seconds.reduce((sum, v) => sum + v, 0) > limits.totalSeconds)
+        return tNow("errors.rules.magiDuration", limits);
+    }
+  } else if (maximumSeconds != null) {
     const minimumSeconds = config.inputRules.referenceMediaMinSeconds ?? 0;
     for (const kind of ["video", "audio"] as const) {
       const seconds = usable.filter((source) => source.type === kind)

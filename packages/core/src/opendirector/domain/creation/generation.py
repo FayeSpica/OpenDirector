@@ -31,7 +31,17 @@ class TextParameters(Contract):
     maxTokens: Annotated[int, Field(strict=True, ge=1, le=TEXT_MAX_TOKENS)] = Field(default=TEXT_DEFAULT_MAX_TOKENS, description='Maximum generated text tokens for API models. External Harnesses use this as a prompt target and may exceed it.')
 
 
+class QwenImageOptions(Contract):
+    mode: Literal['standard', 'consistent', 'rgba'] = Field(default='standard',
+        description='Consistent editing needs an RGB reference. RGBA requests transparent output.')
+    rewrite: Literal['agent', 'direct', 'off'] = Field(default='agent', description='Prompt enhancement method.')
+    thinking: bool = Field(default=True, strict=True, description='Enable thinking during prompt enhancement.')
+    seed: int | None = Field(default=None, strict=True, ge=0, le=2147483647, description='Optional generation seed.')
+
+
 class ImageParameters(Contract):
+    qwenImage: QwenImageOptions | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Qwen-Image 3.5 editing, rewrite and seed options.')
     quality: ImageQuality = Field(default='auto', exclude_if=lambda value: value == 'auto',
         description='Image rendering quality; auto leaves the provider request unchanged.')
     size: str = Field(default='auto', pattern=r'^(?:auto|2K|[1-9]\d{2,3}x[1-9]\d{2,3})$', description='Requested image dimensions or size preset.')
@@ -79,7 +89,7 @@ class Magi2Options(Contract):
     fps: Literal[25, 12.5] = Field(default=25, description='MAGI-2 Base frame rate.')
     steps: int = Field(default=16, strict=True, gt=0, description='Denoising steps.')
     conditions: str | None = Field(default=None, max_length=8388608, exclude_if=lambda v: v is None,
-        description='JSON object with first_frame, reference_groups, source_video/audio indices, video/audio_noise_mask, edit_region and edit_feather_px.')
+        description='JSON object with first_frame and reference_groups.')
 
 
 class VideoParameters(Contract):
@@ -128,7 +138,19 @@ class VoiceSelection(Contract):
     refText: str | None = Field(default=None, max_length=100000, description='Provider reference transcript, when available.')
 
 
+class SpeechDelivery(Contract):
+    emotion: Literal['happy', 'sad', 'angry', 'fearful', 'disgusted', 'surprised', 'calm', 'fluent', 'whisper'] | None = Field(
+        default=None, description='Explicit emotion; null lets the speech model decide.')
+    speed: Annotated[float, Field(strict=True, ge=0.5, le=2)] = Field(default=1.0, description='Speaking speed multiplier.')
+    pitch: Annotated[int, Field(strict=True, ge=-12, le=12)] = Field(default=0, description='Pitch adjustment in semitones.')
+    volume: Annotated[float, Field(strict=True, gt=0, le=10)] = Field(default=1.0, description='Speech volume multiplier.')
+
+
 class AudioParameters(Contract):
+    speechDeliveryMode: Literal['inherit', 'override', 'none'] = Field(default='inherit',
+        exclude_if=lambda value: value == 'inherit', description='Copy character speech controls on save, override, or use provider defaults.')
+    speechDelivery: SpeechDelivery | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Saved structured speech controls, independent of free-text directions.')
     creationType: Literal['audio', 'music'] = Field(default='audio', description='Speech or music creation mode.')
     mode: Literal['tts', 'unified'] = Field(default='tts', description='Operation mode within this contract variant.')
     voice: str | None = Field(default=None, max_length=200, description='Provider voice identifier or name; library voices retain provider naming.')
@@ -426,6 +448,8 @@ class VideoExecution(Contract):
 
 
 class ImageExecution(Contract):
+    qwenImage: QwenImageOptions | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Qwen-Image 3.5 editing, rewrite and seed options.')
     kind: Literal['image'] = Field(description='Business object or media type.')
     quality: ImageQuality = Field(default='auto', exclude_if=lambda value: value == 'auto',
         description='Image rendering quality fixed for this execution; auto omits the provider field.')
@@ -439,6 +463,8 @@ class ImageExecution(Contract):
 
 
 class AudioExecution(Contract):
+    speechDelivery: SpeechDelivery | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Structured speech controls frozen when this task was accepted.')
     kind: Literal['audio'] = Field(description='Business object or media type.')
     voice: str | None = Field(default=None, description='Provider voice identifier or name.')
     speaker: str | None = Field(default=None, description='Provider speaker identifier.')
@@ -631,7 +657,7 @@ def execution_spec(spec, references, rules):
         return spec
     mode = effective_video_mode({
         'mode': spec.parameters.videoMode,
-        'allowedModes': rules.videoModes,
+        'allowedModes': rules.videoModes, 'profile': rules.profile,
         'hasNonTextMedia': bool(spec.parameters.referenceMediaUrls or (spec.parameters.seedance and spec.parameters.seedance.arkMedia)) or any(
             ref.transmission != 'context_only' and ref.asset.kind != 'text' for ref in references),
         'configured': True,
@@ -680,6 +706,14 @@ def validate_keyframes(spec, rules, keyframes, *, has_reference):
 def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, references: tuple[ResolvedReference, ...] = (),
                         *, submitting: bool = False):
     """Pure shared validation; it never submits, uploads or changes a project."""
+    if spec.kind == 'audio' and spec.parameters.speechDelivery is not None:
+        delivery = spec.parameters.speechDelivery
+        if (spec.parameters.creationType != 'audio' or spec.parameters.mode != 'tts'
+                or not model.inputRules.speechEmotions):
+            raise ProjectError('当前模型不支持这些演绎设置，请更换模型或使用服务默认值。', 422,
+                               code='speech_delivery_unsupported')
+        if delivery.emotion is not None and delivery.emotion not in model.inputRules.speechEmotions:
+            raise ProjectError('当前模型不支持所选情绪，请重新选择。', 422, code='speech_emotion_unsupported')
     if spec.modelConfigId != model.id or model.kind != ('agent' if spec.kind == 'text' else spec.kind):
         raise ValueError('所选模型与生成类型不匹配。')
     if model.inputRules.profile == 'vllm-omni-segmentation':
@@ -747,10 +781,12 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         from opendirector.domain.providers.zhipu_speech import validate_zhipu_speech_input
         text = spec.prompt if spec.promptContent is None else ''.join(part.text for part in spec.promptContent if part.type == 'text')
         validate_zhipu_speech_input(text, spec.parameters.voice)
-    elif rules.profile == 'bailian-image':
+    elif rules.profile in {'bailian-image', 'bailian-qwen35'}:
         from opendirector.domain.providers import bailian
         text = spec.prompt if spec.promptContent is None else ''.join(part.text for part in spec.promptContent if part.type == 'text')
-        bailian.validate_image_input(text, has_images=any(ref.asset.kind == 'image' for ref in references))
+        bailian.validate_image_input(text, model=model.modelId,
+            mode=(spec.parameters.qwenImage or QwenImageOptions()).mode,
+            has_images=any(ref.asset.kind == 'image' and ref.transmission != 'context_only' for ref in references))
     elif rules.profile == 'bailian-speech':
         from opendirector.domain.providers import bailian
         text = spec.prompt if spec.promptContent is None else ''.join(part.text for part in spec.promptContent if part.type == 'text')
@@ -762,6 +798,7 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         raise ValueError('提示词引用了未解析的参考素材。')
     h3_segment = spec.parameters.h3Segment if spec.kind == 'video' else None
     guide_id = h3_segment.guideReferenceId if h3_segment else None
+    guide = None
     if h3_segment is not None:
         timeline_guides = rules.videoCapabilities is not None and rules.videoCapabilities.timelineGuides
         if not supports_h3_segments(rules.profile, timeline_guides) or spec.parameters.videoMode != 'reference':
@@ -789,7 +826,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
                  else rules.audioBytes if ref.asset.kind == 'audio' and rules.audioBytes is not None else rules.requestBytes)
         if ref.metadata.size > limit:
             raise ValueError('参考文件超过模型的单文件大小限制。')
-    kinds = [ref.asset.kind for ref in references if ref.transmission != 'context_only']
+    kinds = [ref.asset.kind for ref in references
+             if ref.transmission != 'context_only' and ref.referenceId != guide_id]
     if spec.kind == 'audio' and rules.profile == 'vllm-omni-music':
         # Count connected recordings even where the policy would leave them
         # unsent: a music piece silently ignoring its reference would mislead.
@@ -810,6 +848,8 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
             raise ValueError(f'{label}参考素材数量超过上限。')
     if spec.kind == 'image':
         from opendirector.domain.media.image_output import resolve_image_output
+        if spec.parameters.qwenImage is not None and rules.profile != 'bailian-qwen35':
+            raise ProjectError('这些参数仅适用于千问图像 3.5。', 422, code='qwen_image_model')
         if spec.parameters.quality != 'auto' and spec.parameters.quality not in (rules.imageQualities or ()):
             raise ProjectError('当前模型不支持所选图片质量，请选择自动或切换模型。', 422, code='image_quality_unsupported')
         # Only the legacy service-side preset is unsupported here.
@@ -902,6 +942,21 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
             ref.asset.kind != 'text' and ref.transmission == 'context_only' for ref in references):
         from opendirector.domain.providers.magi2_base import invalid
         raise invalid()
+    if submitting and rules.videoInputs:
+        enabled = set(rules.videoInputs.modes)
+        if params.videoMode == 'reference':
+            media = {ref.asset.kind for ref in transmitted if ref.asset.kind != 'text'}
+            if h3_segment is not None and rules.profile == 'vllm-omni-h3':
+                enabled.add('video')
+            if not media and 'text' not in enabled and guide is None:
+                raise ProjectError('Text-only generation is disabled. Add reference media.', 422, code='video_input_text')
+            if media.difference(enabled):
+                raise ProjectError('This reference type is disabled for this model.', 422, code='video_input_media')
+        if params.videoMode == 'first_frame':
+            roles = {ref.role for ref in transmitted if ref.asset.kind == 'image'}
+            choice = 'pair' if len(roles) > 1 else 'last' if 'last_frame' in roles else 'first' if roles else 'text'
+            if choice not in enabled:
+                raise ProjectError('This frame combination is disabled. Check the service settings.', 422, code='video_input_frames')
     if submitting and model.videoAdapter == 'fasth3_dual' and params.videoMode == 'first_frame':
         # Both anchors are the point of this adapter; a lone anchor or a
         # text-to-video request belongs to another adapter or mode. Auxiliary
@@ -950,11 +1005,15 @@ def validate_generation(spec: GenerationSpec, model: ModelConfigPublic, referenc
         minimum = 2 if kind == 'audio' or rules.profile == 'minimax-h3-official' else 0
         minimum = rules.referenceMediaMinSeconds if rules.referenceMediaMinSeconds is not None else minimum
         maximum = rules.referenceMediaSeconds if rules.referenceMediaSeconds is not None else REFERENCE_MEDIA_SECONDS
-        if rules.profile == 'magi2-base' and params.magi2 and params.magi2.conditions:
-            continue
-        if rules.profile == 'magi2-base' and (any(v is None or not 2 <= v <= 30 for v in seconds) or sum(seconds) > 60):
-            from opendirector.domain.providers.magi2_base import invalid
-            raise invalid()
+        if rules.profile == 'magi2-base':
+            from opendirector.domain.providers.magi2_base import invalid, parse_conditions
+            from opendirector.domain.rule_facts import MAGI_LIMITS
+            groups = parse_conditions(params.magi2.conditions if params.magi2 else None).get('reference_groups')
+            if kind == 'audio' and groups:
+                # External soundtracks are validated with their paired videos during preparation.
+                continue
+            if any(v is None or not minimum <= v <= MAGI_LIMITS['clipSeconds'] for v in seconds) or sum(seconds) > maximum:
+                raise invalid()
         if any(value is None or value < minimum or value <= 0 for value in seconds) or sum(seconds) > maximum:
             label = '视频' if kind == 'video' else '音频'
             if rules.profile == 'happywan':

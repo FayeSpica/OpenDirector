@@ -161,6 +161,7 @@ export const assistant = {
     other: "Show {count} earlier steps",
   },
   "assistant.reply.arguments": "Call arguments",
+  "assistant.reply.terminal": "Terminal command",
   "assistant.reply.result": "Result",
   "assistant.result.editorChanged": "The project changed while the editor was opening. Check the result and try again.",
   "assistant.result.editMedia": "Edit media",
@@ -184,6 +185,7 @@ export const assistant = {
   "assistant.reply.task": "Task: ",
   "assistant.reply.plan": "Plan",
   "assistant.reply.empty": "This reply produced no content.",
+  "assistant.workbuddy.login": "WorkBuddy is signed out or its credentials were rejected. Run codebuddy in a terminal on the computer running OpenDirector and enter /login. If you use an API key, check the key. Then select WorkBuddy Code in the Agent menu and click Check again.",
   "assistant.codex.login": "Codex is signed out or its credentials were rejected. Run codex login in a terminal on the computer running OpenDirector. If you use a custom provider, check its credentials.",
   "assistant.codex.configuration": "Codex could not read its configuration. Run codex login status on the computer running OpenDirector, correct config.toml as shown in the terminal, then check again.",
   "assistant.codex.model": "Codex cannot use the selected model. Choose another available model or use the CLI default.",
@@ -209,6 +211,8 @@ export const assistant = {
     "The Agent CLI returned output this app cannot read, so this turn has no reply. Check its version and this turn's trace, or choose another runtime.",
   "assistant.failure.budget":
     "This turn's context is over the request budget. Shorten the current message or remove some attachments or references; alternatively, start a new conversation or clear archived conversations, then retry.",
+  "assistant.failure.budgetOverhead":
+    "Runtime instructions and reserved context already use the request budget. Increase the request budget (OPENDIRECTOR_CONTEXT_BUDGET_BYTES), then retry.",
   "assistant.failure.compaction":
     "Pi failed to compact the conversation context repeatedly, so this turn was stopped. Start a new conversation or switch to a model with larger context and output limits, then try again.",
   "assistant.reply.copy": "Copy",
@@ -378,6 +382,7 @@ export const assistant = {
   "assistant.error.draft": "Could not save the draft. {detail}",
   "assistant.draft.conflict": "The saved draft changed. Compare it in the composer with the local draft below.",
   "assistant.draft.olderBackup": "This local draft is an older backup. Later edits may be missing. Compare it with the saved draft in the composer.",
+  "assistant.draft.unapplied": "This text wasn’t saved. Copy it to keep it or edit the message to retry.",
   "assistant.draft.local": "Local draft",
   "assistant.draft.restore": "Use local changes",
   "assistant.draft.discard": "Discard local changes",

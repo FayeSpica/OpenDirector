@@ -70,6 +70,9 @@ export interface ChatTool {
     statuses?: Record<string, number>;
     status?: string;
   };
+  invocationId?: string;
+  commandHash?: string;
+  tolerated?: boolean;
 }
 export interface ConversationSummary {
   id: string;
@@ -112,6 +115,8 @@ export interface ChatMessage {
   sources?: ChatSource[];
   plan?: ChatPlanEntry[];
   runtime?: AgentRuntime;
+  author?: string;
+  summaryRef?: { id: string; throughTurnId: string | null; turnCount: number };
   tools?: ChatTool[];
   id: string;
   role: "user" | "assistant";
@@ -155,6 +160,9 @@ export interface ChatAsset {
   type: string;
   size: number;
   fingerprint: string;
+  revision?: number;
+  kind?: string;
+  assetRef?: { assetId: string; revision: number; fingerprint: string; kind: string };
 }
 export interface ChatDraft {
   conversationId?: string;
@@ -304,13 +312,34 @@ export const deleteConversation = (projectId: string, id: string) =>
     items: ConversationSummary[];
     cleanupPending: string[];
   }>(path(projectId) + `/conversations/${id}`, { method: "DELETE" });
-const runtimeStatuses = new Map<AgentRuntime, { value: RuntimeInfo; expires: number }>();
+type RuntimeDiscovery =
+  | { value: RuntimeInfo; expires: number; loginFailed?: false }
+  | { value?: RuntimeInfo; loginFailed: true };
+const runtimeStatuses = new Map<AgentRuntime, RuntimeDiscovery>();
 const discoveryTtlMs = 30_000;
 
-export async function chatRuntimeStatus(id: string, runtime: AgentRuntime, signal?: AbortSignal, refresh = false) {
+function discoveryResult(value: RuntimeInfo, cached: RuntimeDiscovery): RuntimeInfo {
+  return cached.loginFailed ? { ...value, status: "needs_login" } : value;
+}
+
+export function recordRuntimeLoginFailure(runtime: AgentRuntime) {
+  runtimeStatuses.set(runtime, {
+    value: runtimeStatuses.get(runtime)?.value, loginFailed: true,
+  });
+}
+
+export async function chatRuntimeStatus(
+  id: string, runtime: AgentRuntime, signal?: AbortSignal, refresh: boolean | "background" = false,
+) {
   const cached = runtimeStatuses.get(runtime);
-  if (!refresh && cached && cached.expires > Date.now()) return cached.value;
+  if (cached?.value && (cached.loginFailed ? refresh !== true : !refresh && cached.expires > Date.now())) {
+    return discoveryResult(cached.value, cached);
+  }
   const value = await request<RuntimeInfo>(path(id) + `/runtimes/${runtime}/status`, { signal });
+  const latest = runtimeStatuses.get(runtime);
+  if (latest?.loginFailed && (latest !== cached || refresh !== true || value.status !== "ready" || signal?.aborted)) {
+    return discoveryResult(value, latest);
+  }
   runtimeStatuses.set(runtime, { value, expires: Date.now() + discoveryTtlMs });
   return value;
 }
@@ -319,7 +348,8 @@ export async function chatRuntimeInventory(id: string, signal?: AbortSignal) {
   const rows = await request<RuntimeInfo[]>(path(id) + "/runtimes?probe=false", { signal });
   return rows.map((item) => {
     const cached = runtimeStatuses.get(item.id);
-    return item.status === "checking" && cached && cached.expires > Date.now() ? cached.value : item;
+    if (item.status !== "checking" || !cached || (!cached.loginFailed && cached.expires <= Date.now())) return item;
+    return discoveryResult(cached.value ?? item, cached);
   });
 }
 /** The saved conversation, plus the turn still running for it, if any. */

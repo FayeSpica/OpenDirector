@@ -29,6 +29,25 @@ import { deleteOpenProject } from "../../../apps/web/src/features/canvas/project
 // Canvas Workspace Entry
 setActiveLocale("zh-CN");
 
+test("audio upload compares copied voice selections by value and retains edit protection", () => {
+  const voiceSelection = { connectionId: "connection", voiceId: "voice", name: "Narrator",
+    source: "builtin" as const, hasReferenceAudio: false };
+  const draft = createNode("audio", undefined, { settings: {
+    ...generationDefaults("audio"), voiceSelection,
+  } });
+  const saved = { ...draft, data: { ...draft.data, settings: { ...draft.data.settings!,
+    voiceSelection: { refText: null, embeddingDim: null, ...voiceSelection },
+  } } };
+  assert.equal(uploadTargetUnchanged(saved, draft), true);
+  assert.equal(uploadTargetUnchanged(draft, saved), true);
+  for (const patch of [{ voiceId: "other" }, { connectionId: "other" }, { name: "Other" },
+    { source: "uploaded" as const }, { hasReferenceAudio: true }, { embeddingDim: 256 }, { refText: "New reference" }]) {
+    assert.equal(uploadTargetUnchanged({ ...saved, data: { ...saved.data, settings: {
+      ...saved.data.settings, voiceSelection: { ...saved.data.settings.voiceSelection, ...patch },
+    } } }, draft), false, JSON.stringify(patch));
+  }
+});
+
 test("Canvas Workspace Entry — image defaults from save receipts preserve upload and edit identity", () => {
   // image defaults from save receipts preserve upload and edit identity
   {

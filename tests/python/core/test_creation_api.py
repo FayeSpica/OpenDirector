@@ -838,6 +838,7 @@ def test_idle_claim_is_local_web_only(tmp_path):
             path, _, _ = create(client, name='LAN' if 'lan_access' in options else 'Desktop')
             assert client.get(path + '/edit-session').json() == {'mode': 'preview'}
             assert client.post(path + '/edit-session/claim-if-free').status_code == 404
+            assert client.post(path + '/edit-session/first-edit').status_code == 404
             assert client.get(path + '/edit-session/handoffs/unknown').status_code == 404
             opted = {'X-OpenDirector-Allow-Preview': 'true', 'X-OpenDirector-Handoff': '1'}
             assert client.post(path + '/open', headers=opted).is_success
@@ -1310,6 +1311,60 @@ def test_browser_edit_handoff_survives_reopening_a_released_project(api, endpoin
     assert client.post(path + '/commands', json=rename(command), headers=owner).json()['status'] == 'applied'
 
 
+def test_first_edit_handoff_never_evicts_an_unprepared_editor(api):
+    client, _ = api
+    path, _, _ = create(client)
+    owner = {'X-OpenDirector-Session': str(uuid4()), 'X-OpenDirector-Client-Partition': 'legacy', 'X-OpenDirector-Page': 'legacy'}
+    assert client.post(path + '/open-canvas', headers=owner).is_success
+    requester = {'X-OpenDirector-Session': str(uuid4()), 'X-OpenDirector-Page': 'second',
+                 'X-OpenDirector-Client-Partition': 'browser'}
+    response = client.post(path + '/edit-session/first-edit', headers=requester)
+    assert response.status_code == 409 and response.json()['code'] == 'project_open_elsewhere'
+    assert client.get(path + '/edit-session', headers=owner).json()['mode'] == 'edit'
+
+
+def test_first_edit_handoff_cancellation_preserves_owner(api):
+    client, _ = api
+    path, _, _ = create(client)
+    owner, requester = _open_preview_pair(client, path)
+    state = client.post(path + '/edit-session/first-edit', headers=requester).json()
+    assert state['mode'] == 'preview'
+    url = path + '/edit-session/handoffs/' + state['handoff']['id']
+    assert client.delete(url, headers=requester).is_success
+    _poll_handoff(client, path, state['handoff'], requester, 'rejected')
+    assert client.get(path + '/edit-session', headers=owner).json()['mode'] == 'edit'
+
+
+@pytest.mark.parametrize('reconnect', [False, True])
+def test_offline_handoff_requires_explicit_recovery_and_rechecks_owner(api, reconnect):
+    client, local = api
+    path, command, _ = create(client)
+    owner, requester = _open_preview_pair(client, path)
+    session = owner['X-OpenDirector-Session']
+    handoff = _start_handoff(client, path, requester)['handoff']
+    recover = path + f'/edit-session/handoffs/{handoff["id"]}/recover'
+    _poll_handoff(client, path, handoff, requester)
+    assert client.post(recover, headers=requester).status_code == 409
+    with local.transaction() as db:
+        db.execute('UPDATE sessions SET detached_at=0 WHERE id=?', (session,))
+    assert _poll_handoff(client, path, handoff, requester, 'rejected')['reason'] == 'disconnected'
+    assert client.get(path + '/edit-session', headers=owner).json()['mode'] == 'edit'
+    for key in ('Session', 'Page', 'Client-Partition'):
+        other = {**requester, 'X-OpenDirector-' + key: str(uuid4())}
+        assert client.post(recover, headers=other).status_code == 409
+    if reconnect:
+        assert local.attach_stream(session, command['projectId'], owner['X-OpenDirector-Page'])
+        assert client.post(recover, headers=requester).status_code == 409
+        assert client.get(path + '/edit-session', headers=owner).json()['mode'] == 'edit'
+        return
+    assert client.post(recover, headers=requester).json() == {'mode': 'edit'}
+    assert client.get(path + '/edit-session', headers=owner).json()['mode'] == 'preview'
+    late = dict(type='asset.writeText', commandId=str(uuid4()), projectId=command['projectId'],
+                payload=dict(name='late.txt', text='late'))
+    assert client.post(path + '/commands', json=late, headers=owner).json()['code'] == 'session_expired'
+    assert client.post(path + '/commands', json=late, headers=requester).json()['status'] == 'applied'
+
+
 def test_browser_edit_handoff_waits_for_old_editor_and_rejects_late_writes(api):
     client, local = api
     path, command, _ = create(client)
@@ -1459,6 +1514,7 @@ def test_browser_edit_handoff_active_polling_survives_slow_save(api, monkeypatch
     client, local = api
     path, command, _ = create(client)
     owner, requester = _open_preview_pair(client, path)
+    assert local.attach_stream(owner['X-OpenDirector-Session'], command['projectId'], owner['X-OpenDirector-Page'])
     now = [local_projects.time.time()]
     monkeypatch.setattr(local_projects.time, 'time', lambda: now[0])
     handoff = _start_handoff(client, path, requester)['handoff']
@@ -1485,6 +1541,7 @@ def test_browser_edit_handoff_repeated_post_and_stopped_polling_expire(api, monk
     client, local = api
     path, command, _ = create(client)
     owner, requester = _open_preview_pair(client, path)
+    assert local.attach_stream(owner['X-OpenDirector-Session'], command['projectId'], owner['X-OpenDirector-Page'])
     now = [local_projects.time.time()]
     monkeypatch.setattr(local_projects.time, 'time', lambda: now[0])
     started = now[0]

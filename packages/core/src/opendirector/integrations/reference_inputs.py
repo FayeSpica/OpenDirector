@@ -21,6 +21,7 @@ from opendirector.media.image_normalize import normalize_reference_image
 
 
 IMAGE_LABELS = {
+    'bailian-qwen35': '图{}',
     'vllm-omni-minimax-h3-image': '第{}张参考图',
     'comfyui-h3-image': '<Picture {}>',
     'comfyui-qwen-image': '<image{}>',
@@ -41,6 +42,26 @@ def image_type(data):
             'image/jpeg' if data.startswith(b'\xff\xd8\xff') else
             'image/gif' if data.startswith((b'GIF87a', b'GIF89a')) else
             'image/webp' if data[:4] == b'RIFF' and data[8:12] == b'WEBP' else None)
+
+
+def prepare_qwen_reference(data, *, consistent=False):
+    try:
+        with Image.open(BytesIO(data)) as image:
+            short, long = sorted(image.size)
+            if long <= 8000 and long <= 10 * short:
+                if consistent and image.mode != 'RGB':
+                    rgba = ImageOps.exif_transpose(image).convert('RGBA')
+                    rgb = Image.new('RGB', rgba.size, 'white')
+                    rgb.paste(rgba, mask=rgba.getchannel('A'))
+                    with BytesIO() as stream:
+                        rgb.save(stream, format='PNG')
+                        return stream.getvalue()
+                image.verify()
+                return data
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        pass
+    raise ProjectError('请使用边长不超过 8000 像素、宽高比在 1:10 至 10:1 之间的有效参考图。', 422,
+                       code='qwen_image_bounds')
 
 
 def letterbox_fasth3_reference(data, width, height):
@@ -270,7 +291,11 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     content = task.get('promptContent')
     prompt = project_content(content, speech=kind == 'audio')[0] if content is not None and not image_label else task['prompt']
     result = {'prompt': prompt, 'images': [], 'imageRoles': [], 'audios': [], 'videos': [], 'videoUrls': [], 'manifest': [], 'subtitle': None, 'rules': rules, 'adjustments': [], 'uploads': [], 'continueFrom': None, 'continueSize': None, 'control': None, 'guides': [], 'videoDurationMs': None}
-    grouped = rules['profile'] == 'magi2-base' and task.get('parameters', {}).get('conditions')
+    grouped = False
+    if rules['profile'] == 'magi2-base':
+        from opendirector.domain.providers.magi2_base import invalid, parse_conditions
+        from opendirector.domain.rule_facts import MAGI_LIMITS
+        grouped = bool(parse_conditions(task.get('parameters', {}).get('conditions')).get('reference_groups'))
     media_seconds = rules.get('referenceMediaSeconds') or REFERENCE_MEDIA_SECONDS
     ark_video = kind == 'video' and rules['profile'] in {'seedance-2.0', 'seedance-2.5', 'seedance-2.6'}
     ark_assets = task.get('arkReferenceAssetIds', {}) if ark_video else {}
@@ -302,7 +327,10 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             rules['profile'], (rules.get('videoCapabilities') or {}).get('timelineGuides'))):
         raise unsupported_h3_segment()
     segment_video_limit = 1 if segment else rules.get('maxVideos', 0)
-    dual_frames = kind == 'video' and mode == 'first_frame' and config.get('videoAdapter') == 'fasth3_dual'
+    single_frame = (config.get('videoAdapter') == 'h3' and mode == 'first_frame'
+                    and not any(item['role'] == 'last_frame' for item in task.get('referenceRoles') or ()))
+    dual_frames = (not single_frame and kind == 'video' and mode == 'first_frame' and rules['profile'] == 'fasth3-omni'
+                   and (config.get('videoAdapter') == 'fasth3_dual' or bool(rules.get('videoInputs'))))
     total_audio_ms, total_video_ms, media_bytes = 0, 0, 0
     media_limit = rules['requestBytes'] if rules['profile'] == 'magi2-base' else 100 * 1024 * 1024
 
@@ -333,9 +361,8 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             result['manifest'].append(entry)
             continue
         count_media(len(data))
-        if (not grouped and rules['profile'] == 'magi2-base' and source_kind in {'audio', 'video'}
-                and not 2000 <= (meta.get('durationMs') or 0) <= 30000):
-            from opendirector.domain.providers.magi2_base import invalid
+        if (rules['profile'] == 'magi2-base' and (source_kind == 'video' or source_kind == 'audio' and not grouped)
+                and not rules['referenceMediaMinSeconds'] * 1000 <= (meta.get('durationMs') or 0) <= MAGI_LIMITS['clipSeconds'] * 1000):
             raise invalid()
         if source_kind == 'video' and kind == 'video' and mode == 'control':
             # The structure video travels as control_reference: no <Video N> tag, and its length is the output's.
@@ -405,6 +432,13 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
             if mime is None:
                 raise ProjectError(f'“{meta["name"]}”不是已支持的参考图片格式。')
             width, height = meta.get('width'), meta.get('height')
+            if rules['profile'] == 'bailian-qwen35':
+                consistent = (task.get('parameters') or {}).get('qwenImage', {}).get('mode') == 'consistent'
+                prepared = prepare_qwen_reference(data, consistent=consistent)
+                if prepared is not data:
+                    media_bytes += len(prepared) - len(data)
+                    data, mime = prepared, 'image/png'
+                    entry['adjustment'] = 'rgb_white_background'
             normalised = normalize_reference_image(
                 data, mime, width, height, rules.get('referenceImageEdges'), max_bytes=rules['imageBytes'])
             if normalised is not None:
@@ -511,7 +545,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     # first frame stay at one.
     frame_limit = 2 if 'last_frame' in (rules.get('frameRoles') or ()) else 1
     maximum = frame_limit if kind == 'video' and mode == 'first_frame' else rules['maxImages']
-    if dual_frames:
+    if dual_frames and result['images']:
         # The service takes the anchors in first/last order whatever order the
         # canvas listed them, and records which upload is the tail anchor.
         order = [i for i, role in enumerate(result['imageRoles']) if role == 'first_frame']
@@ -537,7 +571,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
         raise ProjectError(f'最多指定 {rules.get("maxKeyframes", 0)} 个关键帧。', 422, code='keyframe_count')
     if segment and (len(result['videos']) > segment_video_limit or complete and not result['videos']):
         raise ProjectError('H3 分段生成必须且只能引用一段源视频。', 422, code='h3_timeline_guides_source_limit')
-    if len(result['videos']) > segment_video_limit or (not grouped and total_video_ms > media_seconds * 1000):
+    if len(result['videos']) > segment_video_limit or total_video_ms > media_seconds * 1000:
         raise ProjectError(f'视频参考最多 {segment_video_limit} 段，总时长不超过 {media_seconds} 秒。')
     if rules['profile'] == 'fasth3-omni' and len(result['images']) + len(result['videos']) + len(result['audios']) > FASTH3_MEDIA_REFERENCE_LIMIT:
         raise ProjectError(f'FastH3-Omni 的图片、视频和音频参考合计最多 {FASTH3_MEDIA_REFERENCE_LIMIT} 项。')
@@ -546,7 +580,7 @@ def generation_references(store, task, config, *, complete=True, overrides=None)
     if rules['profile'] == 'magi2-base':
         from opendirector.integrations.magi2_base import prepare
         prepare(task, result, text_context)
-    if rules['profile'] == 'fasth3-omni' and not dual_frames:
+    if rules['profile'] == 'fasth3-omni' and not dual_frames and not single_frame:
         from opendirector.integrations.fasth3 import native_prompt
         result['prompt'] = native_prompt(task, source_metadata) + ''.join(text_context)
     if image_label and content is not None:

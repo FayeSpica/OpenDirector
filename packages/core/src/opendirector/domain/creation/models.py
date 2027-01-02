@@ -63,7 +63,17 @@ class ReferenceImageEdges(Contract):
         return self
 
 
+class VideoInputs(Contract):
+    source: Literal['service', 'manual', 'preset', 'pending'] = Field(description='Origin of the video input selection.')
+    interface: Literal['auto', 'h3'] = Field(description='Selected interface family.')
+    sampling: Literal['default', 'eight'] = Field(default='default', description='Sampling preset for this deployment.')
+    modes: tuple[Literal['text', 'image', 'video', 'audio', 'first', 'last', 'pair', 'continuation', 'control'], ...] = Field(min_length=1, max_length=9, description='Supported input combinations.')
+
+
 class InputRules(Contract):
+    videoInputs: VideoInputs | None = Field(description='Per-model video input settings.', default=None, exclude_if=lambda value: value is None)
+    speechEmotions: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value,
+        description='Supported structured speech emotions; omitted when structured delivery is unsupported.')
     fractionalDuration: bool = Field(default=False, exclude_if=lambda value: not value, description="Accept fractional video seconds within each output duration range.")
     profile: str = Field(min_length=1, max_length=100, description='Model capability profile.')
     voiceLibrary: VoiceLibraryCapabilities | None = Field(default=None, exclude_if=lambda value: value is None,

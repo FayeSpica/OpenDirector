@@ -38,6 +38,67 @@ const mediaExtensions: Readonly<Record<string, string>> = {
 /** Missing/generic browser MIME may fall back to the filename; explicit types win.
  * This classifies an import, not its validity: the media decoder still validates it.
  */
+export function shouldLinkInPlace(opts: {
+  enabled: boolean; copy: boolean; pasted: boolean; waitForSave: boolean; hasUploadTarget: boolean;
+}) {
+  return opts.enabled && !opts.copy && !opts.pasted && !opts.waitForSave && !opts.hasUploadTarget;
+}
+
+export function partitionOriginals(files: File[]) {
+  const originals: { file: File; index: number }[] = [];
+  const managed: { file: File; index: number }[] = [];
+  for (let index = 0; index < files.length; index += 1) {
+    const file = files[index]!;
+    const { kind } = classifyImportFile(file);
+    (kind === "image" || kind === "video" || kind === "audio" ? originals : managed).push({ file, index });
+  }
+  return { originals, managed };
+}
+
+export function splitOriginals(files: File[]) {
+  const { originals, managed } = partitionOriginals(files);
+  return { originals: originals.map((item) => item.file), managed: managed.map((item) => item.file) };
+}
+
+export async function runMixedDesktopImport<T>(opts: {
+  files: File[];
+  project: string;
+  refTarget: string | null;
+  signal?: AbortSignal;
+  isCurrent: () => boolean;
+  startOriginals: (
+    originals: { file: File; index: number }[],
+    context: { project: string; refTarget: string | null; signal?: AbortSignal },
+  ) => Promise<T>;
+  importManaged: (
+    managed: { file: File; index: number }[],
+    context: { project: string; refTarget: string | null; signal?: AbortSignal },
+  ) => Promise<T>;
+}): Promise<T | undefined> {
+  if (opts.signal?.aborted || !opts.isCurrent()) return undefined;
+  const { originals, managed } = partitionOriginals(opts.files);
+  const context = { project: opts.project, refTarget: opts.refTarget, signal: opts.signal };
+  if (originals.length) {
+    const started = await opts.startOriginals(originals, context);
+    if (!managed.length || opts.signal?.aborted || !opts.isCurrent()) return started;
+  }
+  return opts.importManaged(managed, context);
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
+
+export function nextLinkedSelection(
+  current: readonly string[],
+  initial: readonly string[],
+  batch: readonly string[],
+  added: readonly string[],
+): string[] | null {
+  if (!added.length) return null;
+  if (!sameIds(current, initial) && !sameIds(current, batch)) return null;
+  return [...new Set([...batch, ...added])];
+}
+
 export function classifyImportFile(file: Pick<File, "name" | "type">): {
   kind: CanvasResource["kind"];
   mimeType: string;

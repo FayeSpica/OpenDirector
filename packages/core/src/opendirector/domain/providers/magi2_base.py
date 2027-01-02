@@ -1,4 +1,6 @@
 """MAGI-2 Base on vLLM-Omni. Sizes are trained buckets, not rounded ratios."""
+import json
+
 from opendirector.domain.projects import ProjectError
 
 PROFILE = 'magi2-base'
@@ -9,7 +11,7 @@ SIZES = {
 
 
 def invalid():
-    return ProjectError('请检查 MAGI-2 Base 的输出规格、参考分组、源素材和遮罩。', 422, code='magi2_base_options')
+    return ProjectError('请检查 MAGI-2 Base 的输出规格和参考分组。', 422, code='magi2_base_options')
 
 
 def capabilities():
@@ -22,3 +24,15 @@ def output_size(resolution, ratio):
         return SIZES[resolution][ratio or '16:9']
     except KeyError:
         raise invalid() from None
+
+
+def parse_conditions(raw):
+    try:
+        options = json.loads((raw or '').strip() or '{}')
+    except (ValueError, RecursionError):
+        raise invalid() from None
+    if not isinstance(options, dict) or options.keys() - {'first_frame', 'reference_groups'}:
+        raise invalid()
+    if not isinstance(options.get('reference_groups', []), list):
+        raise invalid()
+    return options

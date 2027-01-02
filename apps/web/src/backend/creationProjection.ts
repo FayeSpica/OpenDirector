@@ -529,6 +529,7 @@ export class CreationProjection {
           subject: {
             description: doc.data.description,
             category: doc.data.category,
+            ...(doc.data.defaultSpeechDelivery ? { defaultSpeechDelivery: doc.data.defaultSpeechDelivery } : {}),
             ...(doc.data.defaultSpeechVoice ? { defaultSpeechVoice: doc.data.defaultSpeechVoice } : {}),
             ...(doc.data.librarySource
               ? { librarySource: { ...doc.data.librarySource } }
@@ -1022,6 +1023,7 @@ export class CreationProjection {
                         : spec.parameters.size,
                     imagePreset: spec.parameters.preset,
                     faceEmphasis: spec.parameters.faceEmphasis === true,
+                    qwenImage: spec.parameters.qwenImage ?? undefined,
                     imageQuality: spec.parameters.quality ?? "auto",
                   }
                 : {}),
@@ -1056,6 +1058,8 @@ export class CreationProjection {
               ...(spec.kind === "audio"
                 ? {
                     speechSubjectId: spec.parameters.speechSubjectId ?? undefined,
+                    speechDeliveryMode: spec.parameters.speechDeliveryMode ?? "inherit",
+                    speechDelivery: spec.parameters.speechDelivery ?? undefined,
                     voiceName: spec.parameters.voice ?? undefined,
                     voiceSelection: spec.parameters.voiceSelection ?? undefined,
                     audioCreationType: spec.parameters.creationType,
@@ -1320,6 +1324,7 @@ export class CreationProjection {
             ...(node.data.settings?.faceEmphasis
               ? { faceEmphasis: true }
               : {}),
+            ...(node.data.settings?.qwenImage ? { qwenImage: node.data.settings.qwenImage } : {}),
             ...(node.data.settings?.imageQuality &&
             node.data.settings.imageQuality !== "auto"
               ? { quality: node.data.settings.imageQuality }
@@ -1335,6 +1340,8 @@ export class CreationProjection {
           kind: "audio",
           parameters: {
             voice: node.data.settings?.voiceName ?? null,
+            speechDeliveryMode: node.data.settings?.speechDeliveryMode ?? "inherit",
+            speechDelivery: node.data.settings?.speechDelivery ?? null,
             ...(node.data.settings?.speechSubjectId
               ? { speechSubjectId: node.data.settings.speechSubjectId }
               : {}),
@@ -1605,6 +1612,7 @@ export class CreationProjection {
             category: data.category,
             librarySource: data.librarySource ?? null,
             defaultSpeechVoice: data.defaultSpeechVoice ?? null,
+            defaultSpeechDelivery: data.defaultSpeechDelivery ?? null,
             main: data.main ? await ref(data.main) : null,
             auxiliaries: await Promise.all(data.auxiliaries.map(ref)),
             voice: data.voice ? await ref(data.voice) : null,
@@ -2249,7 +2257,28 @@ export class CreationProjection {
       operations.push({ type: "canvas.move", payload: { items: moves } });
     for (const { id } of this.baseline.nodes)
       if (!document.nodes.some((n) => n.id === id)) {
-        const item = items.get(id)!;
+        const item = items.get(id);
+        if (!item) {
+          if (this.client.snapshot.canvasItems.some((candidate) => candidate.id === id))
+            throw new CreationCommandError({
+              commandId: "",
+              projectId: this.client.id,
+              inputFingerprint: "",
+              status: "rejected",
+              changed: [],
+              jobIds: [],
+              issues: [
+                {
+                  code: "revision_conflict",
+                  message: tNow("errors.backend.saveConflict"),
+                  objectId: id,
+                  field: null,
+                },
+              ],
+              eventCursor: this.client.snapshot.eventCursor,
+            });
+          continue;
+        }
         expect("canvas_item", item);
         operations.push({ type: "canvas.hide", payload: { itemId: id } });
       }

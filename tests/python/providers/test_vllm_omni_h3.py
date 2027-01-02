@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -17,8 +18,8 @@ import pytest
 
 from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.application.media_tools.creation_tool_assets import CreationToolAssets
-from opendirector.application.providers.model_availability import ModelAvailability
-from generation_helpers import new_project, command as generation_command, prepared as prepare_command, tasks
+from opendirector.application.providers.model_availability import ModelAvailability, generation_request
+from generation_helpers import new_project, command as generation_command, prepared as prepare_command, settled, tasks
 from opendirector.domain.input_rules import input_rules
 from opendirector.domain.creation.commands import parse_command
 from opendirector.domain.creation.generation import H3Segment
@@ -26,10 +27,11 @@ from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector.infrastructure.model_configs import ModelConfigs
 from opendirector.integrations.providers import GenerationProviders
+from opendirector.integrations.reference_inputs import generation_references
 from opendirector.integrations.capability_probe import CapabilityProbe
 from opendirector.integrations.vllm_omni import VllmOmniGeneration, generation_fields, video_frame_parameters
 from opendirector.integrations.volcengine import VolcengineGeneration
-from test_model_availability import document
+from test_model_availability import NOW, document
 from test_creation_canvas_service import send, ver
 from opendirector_api.main import create_app
 from opendirector_api.localization import localized_error_for_language
@@ -89,6 +91,84 @@ def test_seconds_convert_to_requested_frames():
 
 def prepared(images=(), audios=(), continue_from=None, size=None):
     return {'prompt': '画面', 'images': list(images), 'audios': list(audios), 'continueFrom': continue_from, 'continueSize': size}
+
+
+def test_discovered_alias_uses_saved_native_payload(tmp_path):
+    from opendirector.application.providers.model_catalog import declared_inputs
+    alias = 'custom-h3'
+    flags = declared_inputs({'id': alias, 'videoInputCapabilities': {'reference': {'image': True}, 'firstFrame': True}})
+    plan = dict(source='service', interface='h3', sampling='default', modes=sorted(k for k, v in flags.items() if v))
+    saved = ModelConfigs(tmp_path).save('video', H3['url'], alias, 'token', connection_type='self_hosted',
+        protocol='vllm_omni', video_adapter='minimax_h3', video_inputs=plan, inputs_supplied=True)
+    config = ModelConfigs(tmp_path).resolve(saved['id'], 'video')
+    assert input_rules(config)['profile'] == 'vllm-omni-h3'
+    assert set(input_rules(config)['videoInputs']['modes']) == {'image', 'first'}
+    task = {'videoMode': 'first_frame', 'parameters': {'duration': 5}}
+    fields, files = VllmOmniGeneration(None).form(config, task, prepared([data_uri(png(), 'image/png')]))
+    assert fields['model'] == alias
+    assert json.loads(fields['extra_params']) == {'task': 'fl2va'}
+    assert [key for key, _ in files] == ['input_reference']
+
+
+@pytest.mark.parametrize("modes", [["text"], ["text", "image"], ["text", "first"]])
+def test_native_text_request_keeps_ratio_independent_of_frame_slots(modes):
+    plan = dict(source='manual', interface='auto', sampling='default', modes=modes)
+    config = dict(H3, videoAdapter='minimax_h3', videoInputs=plan)
+    mode = 'first_frame' if 'first_frame' in input_rules(config)['videoModes'] else 'reference'
+    parameters = {'duration': 5, 'ratio': '9:16'}
+    spec = SimpleNamespace(kind='video', parameters=SimpleNamespace(videoMode=mode))
+    request = generation_request(config, spec, [], parameters=parameters)
+    task = {'videoMode': mode, 'parameters': parameters}
+    fields, files = VllmOmniGeneration(None).form(config, task, prepared())
+    assert request.profile == 'text_to_video'
+    assert files == []
+    expected = {'task': 't2va', 'aspect_ratio': '9:16'}
+    assert json.loads(fields['extra_params']) == expected
+    assert dict(request.parameters).items() >= expected.items()
+
+
+def test_native_segment_with_a_source_video_stays_on_reference_task():
+    segment = H3Segment()
+    spec = SimpleNamespace(kind='video', parameters=SimpleNamespace(videoMode='reference', h3Segment=segment))
+    source = SimpleNamespace(asset=SimpleNamespace(kind='video'), transmission='content', role='reference')
+    request = generation_request(H3, spec, [source], parameters={})
+    refs = dict(prepared(), videos=[data_uri(b'video', 'video/mp4')])
+    fields, files = VllmOmniGeneration(None).form(H3, {'videoMode': 'reference', 'parameters': {}}, refs)
+    assert request.profile == 'video_to_video'
+    assert dict(request.parameters)['task'] == json.loads(fields['extra_params'])['task'] == 'ref2va'
+    assert [(key, upload[0]) for key, upload in files] == [('input_references', 'video_1.mp4')]
+
+
+def test_native_keyframe_is_not_a_text_only_request():
+    spec = SimpleNamespace(kind='video', parameters=SimpleNamespace(videoMode='reference'))
+    guide = SimpleNamespace(asset=SimpleNamespace(kind='image'), transmission='content', role='keyframe', frameTimeMs=0)
+    request = generation_request(H3, spec, [guide], parameters={})
+    refs = dict(prepared(), guides=[dict(frame=0, name='guide.png', data=png(), mime='image/png')])
+    fields, files = VllmOmniGeneration(None).form(H3, {'videoMode': 'reference', 'parameters': {}}, refs)
+    assert dict(request.parameters)['task'] == json.loads(fields['extra_params'])['task'] == 'ref2va'
+    assert files[0][0] == 'guide_files'
+
+
+def test_configured_native_first_frame_matches_original_form():
+    plan = dict(source='service', interface='auto', sampling='default', modes=['first'])
+    config = dict(H3, videoAdapter='minimax_h3', videoInputs=plan)
+    rules = input_rules(config)
+    assert rules['profile'] == 'vllm-omni-h3'
+    assert rules['videoModes'] == ['first_frame']
+    asset = dict(id=str(uuid4()), kind='image', name='anchor.png', type='image/png', fingerprint='fixture')
+    data = png()
+    store = SimpleNamespace(asset=lambda owner, key: (data, asset))
+    task = dict(kind='video', projectId='owner', prompt='Animate', videoMode='first_frame',
+                parameters={'duration': 5}, referenceIds=[asset['id']],
+                referenceRoles=[{'assetId': asset['id'], 'role': 'first_frame'}])
+    original = generation_references(store, task, H3)
+    configured = generation_references(store, task, config)
+    assert 'anchor.png' in original['prompt']
+    assert configured['prompt'] == original['prompt']
+    assert 'frameIndices' not in configured
+    assert configured['manifest'] == original['manifest']
+    provider = VllmOmniGeneration(store)
+    assert provider.form(config, task, configured) == provider.form(H3, task, original)
 
 
 def test_request_form_per_mode():
@@ -158,10 +238,15 @@ def test_canvas_continues_a_previous_h3_clip_by_its_job_id(project, tmp_path):
     server = FakeOmni(clip.read_bytes())
     configs = ModelConfigs(store.local.repository)
     config = configs.save('video', H3['url'], H3['modelId'], 'token', connection_type='self_hosted', protocol='vllm_omni', auth_mode='bearer')
-    declaration = document('video_generation', 'text_to_video', '/v1/videos', 'video', model=H3['modelId'])
+    declaration = document('video_generation', 'text_to_video', '/v1/videos', 'video', model=H3['modelId'], now=NOW)
     operation = declaration['models'][0]['operations']['video_generation']
     operation['profiles'].append({'id': 'video_to_video', 'support': 'unsupported'})
-    probe = CapabilityProbe(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=declaration)))
+
+    def fresh_probe():
+        return CapabilityProbe(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=declaration)),
+                               wall_clock=lambda: NOW)
+
+    probe = fresh_probe()
     availability = ModelAvailability(configs, probe)
 
     async def generate(inputs):
@@ -185,7 +270,7 @@ def test_canvas_continues_a_previous_h3_clip_by_its_job_id(project, tmp_path):
         declaration['routes'][0]['exposure'] = 'disabled'
         command = generation_command((store, value['id'], session), config,
             prompt='关闭接口时接续', parameters={'videoMode': 'continuation'}, references=[first['assetId']])
-        api_probe = CapabilityProbe(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=declaration)))
+        api_probe = fresh_probe()
         try:
             app = create_app(store.local, generation_provider=manager.provider, capability_probe=api_probe)
             with TestClient(app, headers={'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': session}) as client:
@@ -520,21 +605,16 @@ def check_h3_segments_require_a_source_before_dispatch_but_allow_incomplete_prev
     assert not loaded and not server.posts and not accepted
 
 
-@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='media fixtures require ffmpeg')
-def test_guide_only_submission_is_rejected_before_accepting_a_job(project):
+def guided_request(project, config, *sources):
     store, value, session, canvas = project
     fixture = Path(__file__).parents[3] / 'feature-assets/fasth3-segment-guide/fixture.mp4'
     asset = canvas.import_file(value['id'], str(uuid4()), 'guide.mp4', fixture.read_bytes(), session)
-    configs = ModelConfigs(store.local.repository)
-    fast = {**H3, 'modelId': 'FastH3-Omni'}
-    config = configs.save('video', fast['url'], fast['modelId'], 'token',
-        connection_type='self_hosted', protocol='vllm_omni', capability_auto_check=False,
-        video_capabilities={**input_rules(fast)['videoCapabilities'], 'timelineGuides': True})
     request = generation_command((store, value['id'], session), config,
-        parameters={'videoMode': 'reference', 'h3Segment': {}}, references=[asset['id']])
+        parameters={'videoMode': 'reference', 'h3Segment': {}, 'durationSeconds': 5}, references=[asset['id'], *sources])
     snapshot = store.snapshot(value['id'])
     spec = next(item for item in snapshot.generationSpecs if item.id == request.payload.specId)
-    reference = next(item for item in snapshot.references if item.targetSpecId == spec.id)
+    reference = next(item for item in snapshot.references
+                     if item.targetSpecId == spec.id and str(item.source.assetId) == str(asset['id']))
     updated = spec.model_copy(update={'parameters': spec.parameters.model_copy(update={
         'h3Segment': H3Segment(guideReferenceId=reference.id, sourceFrames=(0, 21))})})
     assert send(store, value['id'], 'generationSpec.update', session=session,
@@ -542,9 +622,48 @@ def test_guide_only_submission_is_rejected_before_accepting_a_job(project):
     snapshot = store.snapshot(value['id'])
     spec = next(item for item in snapshot.generationSpecs if item.id == spec.id)
     item = next(item for item in snapshot.canvasItems if item.id == request.payload.originItemId)
-    request = parse_command(dict(commandId=uuid4(), projectId=value['id'], type='generation.submit',
+    return parse_command(dict(commandId=uuid4(), projectId=value['id'], type='generation.submit',
         expectedVersions=[ver('generation_spec', spec), ver('canvas_item', item)],
         payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=item.id)))
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='media fixtures require ffmpeg')
+def test_native_segment_transmits_source_and_guide_with_saved_input_plan(project, tmp_path):
+    store, value, session, canvas = project
+    clip = tmp_path / 'source.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=24:d=2', str(clip)], check=True)
+    source = canvas.import_file(value['id'], str(uuid4()), clip.name, clip.read_bytes(), session)
+    configs = ModelConfigs(store.local.repository)
+    config = configs.save('video', H3['url'], H3['modelId'], 'token', connection_type='self_hosted',
+        protocol='vllm_omni', auth_mode='bearer', capability_auto_check=False, video_adapter='minimax_h3', inputs_supplied=True,
+        video_inputs=dict(source='manual', interface='h3', modes=['image', 'audio']))
+    request = guided_request(project, config, source['id'])
+    manager = CreationGeneration(store, configs)
+    server = FakeOmni(clip.read_bytes())
+    manager.provider = GenerationProviders(manager.store, transport=httpx.MockTransport(server), poll_interval=0)
+
+    async def run():
+        receipt = await manager.execute(request, session=session)
+        assert receipt.status == 'accepted', receipt.issues
+        await settled(manager)
+
+    asyncio.run(run())
+    job, = store.snapshot(value['id']).jobs
+    assert job.status == 'succeeded' and job.adopted
+    (fields, files), = server.posts
+    assert json.loads(fields['extra_params'])['task'] == 'ref2va'
+    assert [name for _, name, _ in files] == ['video_1.mp4', 'guide_0.png', 'guide_1.png']
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg'), reason='media fixtures require ffmpeg')
+def test_guide_only_submission_is_rejected_before_accepting_a_job(project):
+    store, value, session, _ = project
+    configs = ModelConfigs(store.local.repository)
+    fast = {**H3, 'modelId': 'FastH3-Omni'}
+    config = configs.save('video', fast['url'], fast['modelId'], 'token',
+        connection_type='self_hosted', protocol='vllm_omni', capability_auto_check=False,
+        video_capabilities={**input_rules(fast)['videoCapabilities'], 'timelineGuides': True})
+    request = guided_request(project, config)
     manager = CreationGeneration(store, configs)
     server = FakeOmni(b'result-video')
     manager.provider = GenerationProviders(manager.store, transport=httpx.MockTransport(server), poll_interval=0)

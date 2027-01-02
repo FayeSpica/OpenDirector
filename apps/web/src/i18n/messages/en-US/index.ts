@@ -1,3 +1,4 @@
+import { speechDelivery } from "./speechDelivery.ts";
 import { updates } from "./updates.ts";
 import { workspaceModes } from "./workspaceModes.ts";
 import { localModels } from "./localModels.ts";
@@ -14,6 +15,7 @@ import { assistantQuestion } from "./assistantQuestion.ts";
 import { canvas } from "./canvas.ts";
 import { canvasNodes } from "./canvasNodes.ts";
 import { canvasShell } from "./canvasShell.ts";
+import { drama } from "./drama.ts";
 import { screenplay } from "./screenplay.ts";
 import { canvasWorkspace } from "./canvasWorkspace.ts";
 import { common } from "./common.ts";
@@ -31,6 +33,7 @@ type ZhCatalog = typeof import("../zh-CN/index.ts").zhCN;
 
 /** `Record<keyof ZhCatalog, ...>` makes a missing English key a compile error. */
 export const enUS: Record<keyof ZhCatalog, MessageEntry> = {
+  ...speechDelivery,
   ...localModels,
   ...workshop,
   ...common,
@@ -45,6 +48,7 @@ export const enUS: Record<keyof ZhCatalog, MessageEntry> = {
   ...canvas,
   ...canvasShell,
   ...screenplay,
+  ...drama,
   ...canvasNodes,
   ...canvasWorkspace,
   ...generation,

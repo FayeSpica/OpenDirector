@@ -176,7 +176,7 @@ test("Provider Presets — MiniMax chat presets offer M4 and M3.1 Flash on both 
     assert.deepEqual(preset.kinds, ["agent", "image", "video", "audio"]);
     assert.deepEqual(preset.modelsByKind, {
       agent: ["qwen3.8-max"],
-      image: ["qwen-image-3.0-pro", "qwen-image-3.0", "qwen-image-2.1-pro", "qwen-image-2.1-turbo"],
+      image: ["qwen-image-3.5", "qwen-image-3.0-pro", "qwen-image-3.0", "qwen-image-2.1-pro", "qwen-image-2.1-turbo"],
       video: ["happywan", "happywan-prime"],
       audio: ["qwen3-tts-flash"],
     });
@@ -1088,6 +1088,17 @@ const config = (
 
 const zeta = config("video", "zeta-video");
 const alpha = config("video", "alpha-video");
+
+test("first run accepts single frame video inputs without universal references", () => {
+  const model = (modes: NonNullable<typeof alpha.inputRules.videoInputs>["modes"]): typeof alpha => ({
+    ...alpha,
+    inputRules: { ...alpha.inputRules, profile: "fasth3-omni", maxImages: 2,
+      videoModes: ["first_frame"], frameRoles: ["first_frame", "last_frame"],
+      videoInputs: { source: "manual" as const, interface: "h3" as const, sampling: "default" as const, modes } },
+  });
+  for (const input of ["first", "last"] as const) assert.ok(hasFirstCanvasModel([model([input])]));
+  assert.equal(hasFirstCanvasModel([model(["pair"])]), false);
+});
 const image = config("image", "alpha-image");
 const vision: ModelConfig = config("vision", "sam", { protocol: "openai" });
 

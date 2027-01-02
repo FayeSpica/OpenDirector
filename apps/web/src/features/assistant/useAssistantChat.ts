@@ -1,6 +1,6 @@
 import { availabilityBlocker } from "../../backend/availability.ts";
-import { codexFailure } from "./assistantFailure";
-import { canReviewPlan } from "./assistantActivity.ts";
+import { codexFailure, workbuddyLoginFailed } from "./assistantFailure";
+import { canReviewPlan, requestKey } from "./assistantActivity.ts";
 import { assistantTurnId } from "./assistantResults.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { assistantModelSelection, mediaPreference, rememberAgentSelection, rememberMediaSelection, restoreAgentSelection, separateApiModelSelection } from "./agentPreferences";
@@ -22,6 +22,7 @@ import {
   type ConversationSummary,
   chatRuntimeInventory,
   chatRuntimeStatus,
+  recordRuntimeLoginFailure,
   type AgentRuntime,
   type RuntimeInfo,
   streamChat,
@@ -42,9 +43,10 @@ import {
   adjustTaskPlan,
 } from "../../backend/chat";
 import {
-  chatDraftConflictMessage, chatDraftMemoryOnly, conflictingChatDraft, draftOf, flushChatDraft, markDraftSubmitted, primeChatDraft,
+  chatDraftConflict, chatDraftConflictMessage, chatDraftMemoryOnly, conflictingChatDraft, draftOf, flushChatDraft, markDraftSubmitted, primeChatDraft,
   rememberChat, resolveChatDraft,
 } from "../../backend/chatDrafts";
+import { readFirstEditText, saveFirstEditText } from "../../backend/firstEditDrafts.ts";
 import { getActiveLocale } from "../../i18n/messages.ts";
 import type { BackendModels } from "../../backend/models";
 import { loadNodeReferences } from "../../backend/referenceCatalog.ts";
@@ -195,7 +197,17 @@ export function useAssistantChat(
   t: Translate,
   open: boolean,
   readOnly = false,
+  firstEdit?: import("../canvas/workspace/firstEdit.ts").FirstEdit,
 ) {
+  const [unapplied, setUnapplied] = useState(() => readFirstEditText(projectId, "Chat"));
+  const [copyFailed, setCopyFailed] = useState(false);
+  const checkpoint = useCallback((text: string) => {
+    setCopyFailed(!saveFirstEditText(projectId, "Chat", text) && !!text);
+  }, [projectId]);
+  const recover = useCallback((text: string) => {
+    checkpoint(text);
+    setUnapplied(text);
+  }, [checkpoint]);
   const [savedValue, setValue] = useState<Conversation>(empty);
   const value = useMemo(() => separateApiModelSelection(savedValue, catalog.models), [savedValue, catalog.models]);
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
@@ -255,6 +267,7 @@ export function useAssistantChat(
   const uploading = useRef(false);
   const turnId = useRef<string | null>(null);
   const resume = useRef<(turn: string) => Promise<void>>(async () => {});
+  const staged = useRef<{ value: Conversation; accepted: boolean; prior: string } | null>(null);
   const current = useRef(value);
   current.current = value;
   const syncTaskMode = (task?: LogicalTaskRecord | null) => {
@@ -281,31 +294,51 @@ export function useAssistantChat(
     rememberChat(projectId, next);
     setValue(previous => ({ ...previous, ...patch }));
   };
-  const setContent = (
+  const contentPatch = (
     content: ReferenceContent,
     added: ReferenceAsset[] = [],
   ) => {
-    if (!canWrite.current) return;
     added.forEach((asset) => knownAssets.current.set(asset.id, asset));
     const assets = referenceIds(content).map((id) => {
       const asset = knownAssets.current.get(id);
       if (!asset) throw new Error(t("assistant.error.referenceMissing"));
       return attachment(asset);
     });
-    updateComposer({
+    return {
       draft: contentText(content, false, t),
       draftContent: content,
       skills: content.flatMap(part => part.type === "skill" ? [part.name] : []),
       assets,
-    });
+    };
+  };
+  const setContent = (content: ReferenceContent, added?: ReferenceAsset[]) => {
+    if (canWrite.current) updateComposer(contentPatch(content, added));
+  };
+  const editContent = (content: ReferenceContent, added?: ReferenceAsset[]) => {
+    if (!firstEdit && !staged.current) return setContent(content, added);
+    const patch = contentPatch(content, added);
+    const input = staged.current ?? {
+      value: current.current, accepted: false, prior: unapplied === current.current.draft ? "" : unapplied,
+    };
+    input.value = { ...input.value, ...patch };
+    checkpoint(patch.draft);
+    setValue(previous => ({ ...previous, ...patch }));
+    if (staged.current) return;
+    staged.current = input;
+    const settle = () => {
+      if (staged.current !== input || input.accepted) return;
+      staged.current = null;
+      recover(input.value.draft);
+    };
+    if (!firstEdit?.([], () => { input.accepted = true; }, settle)) settle();
   };
   const onEnd = useRef(onTurnEnd);
   onEnd.current = onTurnEnd;
 
   useLayoutEffect(() => watchPendingInput(projectId,
-    () => uploading.current || switching.current), [projectId]);
+    () => uploading.current || switching.current || !!staged.current), [projectId]);
   const canWrite = useRef(!readOnly);
-  canWrite.current = !readOnly && !draftConflict;
+  canWrite.current = !readOnly && !draftConflict && !staged.current;
   const refreshConversations = useCallback(async (saveDraft = false) => {
     listController.current?.abort();
     const abort = new AbortController();
@@ -381,17 +414,30 @@ export function useAssistantChat(
       .then(({ conversation: saved, activeTurnId }) => {
         if (cancelled) return;
         const server = restoreConversation(projectId, saved);
+        const input = staged.current;
+        staged.current = null;
+        const accepted = input?.accepted && mode === "edit" && server.conversationId === input.value.conversationId;
+        if (accepted) rememberChat(projectId, input.value);
         current.current = primeChatDraft(projectId, server);
+        if (input) {
+          const text = input.value.draft;
+          const retained = accepted && current.current.draft === text &&
+            !chatDraftConflict(projectId) && !chatDraftMemoryOnly(projectId);
+          const prior = input.prior === text ? "" : input.prior;
+          recover(retained ? prior : text);
+        }
         setValue(current.current);
         setTaskMode(restoredTaskMode(current.current));
         setLoadedMode(mode);
         setReattach(activeTurnId);
       })
       .catch((reason) => {
-        if (!cancelled)
-          setError(
-            t("assistant.error.conversation", { detail: errorMessage(reason) }),
-          );
+        if (cancelled) return;
+        if (staged.current) {
+          recover(staged.current.value.draft);
+          staged.current = null;
+        }
+        setError(t("assistant.error.conversation", { detail: errorMessage(reason) }));
       });
     return () => {
       cancelled = true;
@@ -411,7 +457,7 @@ export function useAssistantChat(
       uploadController.current?.abort();
       listController.current?.abort();
     };
-  }, [projectId, loadAttempt, refreshConversations, mode]);
+  }, [projectId, loadAttempt, refreshConversations, mode, recover]);
 
   const peerRunning = !sending && value.messages.some((message) => message.status === "streaming");
   const poll = peerRunning || value.tasks?.some(needsJobRefresh);
@@ -1131,7 +1177,7 @@ export function useAssistantChat(
               messages: previous.messages.map((message) => {
                 if (message.id !== assistantId) return message;
                 const tools = [...(message.tools ?? [])];
-                const index = tools.findIndex((item) => item.id === tool.id);
+                const index = tools.findIndex((item) => requestKey(item) === requestKey(tool));
                 if (index < 0) tools.push(tool);
                 else tools[index] = tool;
                 return { ...message, tools };
@@ -1172,7 +1218,11 @@ export function useAssistantChat(
             }
             if (event.nextTurnId) turnId.current = event.nextTurnId;
             const reply = saved?.messages.at(-1);
-            if (event.error && !reply?.errorWorkspace && reply?.errorCode !== "agent_cli_cleanup_failed" && !codexFailure(reply)) {
+            if (workbuddyLoginFailed(reply)) {
+              recordRuntimeLoginFailure("workbuddy");
+              setRuntimes((items) => items.map((item) =>
+                item.id === "workbuddy" ? { ...item, status: "needs_login" } : item));
+            } else if (event.error && !reply?.errorWorkspace && reply?.errorCode !== "agent_cli_cleanup_failed" && !codexFailure(reply)) {
               setError(displayError(event.error));
             }
           }
@@ -1402,6 +1452,10 @@ export function useAssistantChat(
         modelSelections: { ...previous.modelSelections, [kind]: id } });
     },
     setContent,
+    editContent,
+    staging: !!staged.current,
+    unapplied: staged.current ? "" : unapplied,
+    dismissUnapplied: () => recover(""),
     stalePlan,
     referenceAssets: [...knownAssets.current.values()],
     loaded,
@@ -1435,7 +1489,7 @@ export function useAssistantChat(
       setValue(previous => ({ ...previous, ...fields }));
     },
     draftError,
-    memoryOnly,
+    memoryOnly: memoryOnly || copyFailed,
     saveDraft,
     renameThread,
     deleteThread,

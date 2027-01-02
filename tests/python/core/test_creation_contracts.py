@@ -509,6 +509,22 @@ def check_video_capabilities_and_reference_rules_reuse_existing_profiles():
         validate_generation(video_spec(), config, (image,))
 
 
+def test_native_segment_source_does_not_enable_ordinary_video_or_text():
+    from opendirector.domain.creation.generation import H3Segment, ResolvedReference
+    from opendirector.domain.projects import ProjectError
+    service = model('video', videoAdapter='minimax_h3').model_dump(exclude={'inputRules'})
+    service['videoInputs'] = dict(source='manual', interface='h3', modes=['image', 'audio'])
+    config = ModelConfigPublic.from_service(service, input_rules(service))
+    source = ResolvedReference(**resolved('video'))
+    spec = video_spec(videoMode='reference', durationSeconds=5)
+    segment = video_spec(videoMode='reference', durationSeconds=5, h3Segment=H3Segment())
+    validate_generation(segment, config, (source,), submitting=True)
+    with pytest.raises(ValueError, match='视频参考素材数量超过上限'):
+        validate_generation(spec, config, (source,), submitting=True)
+    with pytest.raises(ProjectError, match='Text-only generation is disabled'):
+        validate_generation(spec, config, (), submitting=True)
+
+
 def check_transmitted_text_reference_implicitly_supplies_a_blank_prompt():
     from opendirector.domain.creation.generation import ResolvedReference
     config = model('video', videoAdapter='minimax_h3')

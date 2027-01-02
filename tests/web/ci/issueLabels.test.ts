@@ -3,8 +3,8 @@ import test from "node:test";
 import classifier from "../../../scripts/github/issue-labels.cjs";
 import autoLabels from "../../../scripts/github/auto-labels.cjs";
 import { validate } from "../../../scripts/github/auto-labels.cjs";
-import { readFileSync } from "node:fs";
-import routing from "../../../scripts/github/reviewer-routing.cjs";
+import { existsSync, readFileSync } from "node:fs";
+import syncLabels from "../../../scripts/github/sync-labels.cjs";
 
 // Issue Labels
 {
@@ -108,116 +108,63 @@ import routing from "../../../scripts/github/reviewer-routing.cjs";
   });
 }
 
-// Reviewer Routing
 {
-  const { selectReviewers, run } = routing;
-
-  test("Reviewer Routing — reviewer workflow action references use full 40-character commit pins", () => {
-    // reviewer workflow action references use full 40-character commit pins
-    {
-      const workflow = readFileSync(new URL('../../../.github/workflows/reviewer-routing.yml', import.meta.url), 'utf8');
-      const pins = [...workflow.matchAll(/uses:\s+actions\/[\w-]+@(\S+)/g)];
-      assert.equal(pins.length, 3);
-      for (const [, pin] of pins) assert.match(pin, /^[0-9a-f]{40}$/);
-    }
-    // requests every matched label owner, with case-insensitive deduplication
-    {
-      assert.deepEqual(selectReviewers({labels: ['area:canvas', 'area:timeline'], author: 'someone'}),
-        ['allendyu', 'Probiotics5333']);
-      assert.deepEqual(selectReviewers({labels: ['area:ci', 'area:desktop'], author: 'WANGTIANCE'}),
-        ['yenuo26', 'david6666666']);
-    }
-    // preserves existing requests and completed reviews
-    {
-      assert.deepEqual(selectReviewers({labels: ['area:agent'], author: 'someone',
-        requested: ['fayespica'], reviewed: ['WUZHF9']}), []);
-    }
-    // uses all fallback owners only when no label matches
-    {
-      assert.deepEqual(selectReviewers({labels: ['type:docs'], author: 'someone'}),
-        ['hsliuustc0106', 'princepride']);
-      assert.deepEqual(selectReviewers({labels: ['area:performance'], author: 'kunkunblueberry'}), []);
-    }
+  const { run } = syncLabels;
+  const root = new URL('../../../', import.meta.url);
+  test('PR labels workflow is independent of reviewer assignment', () => {
+    assert.equal(existsSync(new URL('.github/workflows/reviewer-routing.yml', root)), false);
+    assert.equal(existsSync(new URL('scripts/github/reviewer-routing.cjs', root)), false);
+    const workflow = readFileSync(new URL('.github/workflows/pr-labels.yml', root), 'utf8');
+    const pins = [...workflow.matchAll(/uses:\s+actions\/[\w-]+@(\S+)/g)];
+    assert.equal(pins.length, 3);
+    for (const [, pin] of pins) assert.match(pin, /^[0-9a-f]{40}$/);
+    assert.match(workflow, /types: \[opened, synchronize, ready_for_review\]/);
+    assert.match(workflow, /pull-requests: read/);
+    assert.doesNotMatch(workflow, /pull-requests: write|reviewer-routing|requestReviewers/);
+    assert.ok(workflow.includes('github.event.pull_request.base.sha || github.sha'));
+    assert.match(workflow, /persist-credentials: false/);
+    assert.ok(workflow.includes("github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'"));
+    assert.ok(workflow.includes("if: github.event_name == 'pull_request_target'"));
+    assert.ok(workflow.includes("if: github.event_name != 'pull_request_target'"));
+    assert.ok(workflow.includes("require('./scripts/github/auto-labels.cjs')"));
+    assert.ok(workflow.includes("require('./scripts/github/sync-labels.cjs')"));
   });
-  type FixturePr = {
-    state?: string;
-    draft?: boolean;
-    user?: { login: string };
-    requested_reviewers?: { login: string }[];
-    labels?: { name: string }[];
-  };
-  function fixture(pr: FixturePr) {
-    const calls: string[] = [];
-    const summary = {addHeading(){return this;}, addRaw(){return this;}, addTable(){return this;}, async write(){}};
-    return {calls, args: {context: {eventName: 'pull_request_target', repo: {owner:'o',repo:'r'},
-      payload: {action: 'opened', pull_request:{number: 1}}}, core: {info(){}, warning(){}, summary}, github: {
-        paginate: async () => [], rest: {
-        issues: {
-          getLabel: async (_request: {name: string}): Promise<void> => {},
-          createLabel: async (_request: {name: string}): Promise<void> => {},
-        }, pulls: {
-          get: async () => ({data: pr}), listReviews: {},
-          requestReviewers: async (request: {reviewers: string[]}) => { calls.push(request.reviewers[0]);
-            if (request.reviewers[0] === 'yenuo26') throw Object.assign(new Error('unavailable'), {status:422}); },
-        }},
-      }}};
-  }
-  test("Reviewer Routing — fixture / run", async () => {
-    // uses fresh labels and continues after an unavailable reviewer
-    {
-      const f = fixture({state:'open', draft:false, user:{login:'someone'}, requested_reviewers:[], labels:[{name:'area:ci'}]});
-      await run(f.args);
-      assert.deepEqual(f.calls, ['yenuo26', 'wangtiance']);
-    }
-    // draft PRs do not send invitations
-    {
-      const f = fixture({state:'open', draft:true});
-      await run(f.args);
-      assert.deepEqual(f.calls, []);
-    }
-    // label sync creates only missing labels and preserves existing ones
-    {
-      const f = fixture({});
-      f.args.context.eventName = 'push';
-      const created: string[] = [];
-      f.args.github.rest.issues = {
-        getLabel: async ({name}) => {
+  function fixture(eventName = 'push') {
+    const created: {name: string; color: string; description: string}[] = [];
+    const read: string[] = [];
+    const summary = {addHeading(){return this;}, addRaw(){return this;}, async write(){}};
+    return {created, read, args: {context: {eventName, repo: {owner:'o',repo:'r'}}, core: {summary}, github: {
+      rest: {issues: {
+        getLabel: async ({name}: {name: string}) => {
+          read.push(name);
           if (name !== 'area:docs') throw Object.assign(new Error('missing'), {status:404});
         },
-        createLabel: async ({name}) => { created.push(name); },
-      };
+        createLabel: async (label: {name: string; color: string; description: string}) => {created.push(label);},
+      }},
+    }}};
+  }
+  test('catalog sync creates only missing labels on push or dispatch', async () => {
+    const catalog = JSON.parse(readFileSync(new URL('.github/pr-labels.json', root), 'utf8'));
+    assert.deepEqual(catalog.map((label: {name: string}) => label.name), ['area:performance', 'area:docs', 'area:desktop', 'area:ux']);
+    for (const event of ['push', 'workflow_dispatch']) {
+      const f = fixture(event);
       await run(f.args);
-      assert.deepEqual(created, ['area:performance', 'area:desktop', 'area:ux']);
-      assert.deepEqual(f.calls, []);
+      assert.deepEqual(f.read, catalog.map((label: {name: string}) => label.name));
+      assert.deepEqual(f.created, catalog.filter((label: {name: string}) => label.name !== 'area:docs').map((label: object) => ({owner:'o',repo:'r',...label})));
     }
-    // permission errors remain failures instead of silently dropping reviewers
-    {
-      const f = fixture({state:'open', draft:false, user:{login:'someone'}, requested_reviewers:[], labels:[{name:'area:performance'}]});
-      f.args.github.rest.pulls.requestReviewers = async () => { throw Object.assign(new Error('forbidden'), {status:403}); };
-      await assert.rejects(run(f.args), /forbidden/);
-    }
-    // removing the last mapped label does not invite fallback reviewers
-    {
-      const f = fixture({state:'open', draft:false, user:{login:'someone'}, requested_reviewers:[{login:'wangtiance'}], labels:[{name:'type:ci'}]});
-      f.args.context.payload.action = 'unlabeled';
-      await run(f.args);
-      assert.deepEqual(f.calls, []);
-    }
+    const pr = fixture('pull_request_target');
+    await run(pr.args);
+    assert.deepEqual(pr.read, []);
+    assert.deepEqual(pr.created, []);
   });
-  test("Reviewer Routing — label removal still routes remaining mapped labels", async () => {
-    // label removal still routes remaining mapped labels
-    {
-      const f = fixture({state:'open', draft:false, user:{login:'someone'}, requested_reviewers:[], labels:[{name:'area:performance'}]});
-      f.args.context.payload.action = 'unlabeled';
-      await run(f.args);
-      assert.deepEqual(f.calls, ['kunkunblueberry']);
-    }
-    // opening an unmapped PR still invites all fallback reviewers
-    {
-      const f = fixture({state:'open', draft:false, user:{login:'someone'}, requested_reviewers:[], labels:[]});
-      await run(f.args);
-      assert.deepEqual(f.calls, ['hsliuustc0106', 'princepride']);
-    }
+  test('catalog sync surfaces permission errors without mutating labels', async () => {
+    const f = fixture();
+    f.args.github.rest.issues.getLabel = async () => {throw Object.assign(new Error('forbidden'), {status:403});};
+    await assert.rejects(run(f.args), /forbidden/);
+    assert.deepEqual(f.created, []);
+    const missing = fixture();
+    missing.args.github.rest.issues.createLabel = async () => {throw new Error('create forbidden');};
+    await assert.rejects(run(missing.args), /create forbidden/);
   });
 }
 

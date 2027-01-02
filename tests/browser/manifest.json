@@ -1,6 +1,11 @@
 {
   "scripts": [
     {
+      "file": "creation/minimax_delivery.mjs",
+      "lanes": ["manual"],
+      "note": "Run with minimax_delivery_server.py and Vite. Bilingual character emotion/speed/pitch defaults, advanced volume, line overrides and reset, save/reopen, exact mocked MiniMax HTTP and frozen job execution. No real TTS."
+    },
+    {
       "file": "providers/live_folders.mjs",
       "lanes": ["manual"],
       "note": "Release checks run tests/browser/providers/live_folders.py separately on isolated shard 1/6. Real storage, canvas, draft and wizard, simulated Windows hardware and switch refusal in zh-CN and en-US."
@@ -1084,6 +1089,14 @@
         "gate"
       ],
       "note": "Deterministic revision advance between helper read and command write verifies one rejected history.undo retries with fresh revision while preserving viewport, selection and focus."
+    },
+    {
+      "file": "agent/asset_reference_delete.mjs",
+      "fixture": true,
+      "lanes": [
+        "extendedFixture"
+      ],
+      "note": "Needs --assistant-fixture services. A chat-referenced asset remains deletable, the confirmation hides nonblocking conversation references, and reload confirms asset absence while the persisted frozen chat reference remains; selector tests cover tombstone rendering."
     }
   ]
 }

@@ -7,9 +7,10 @@ import {
   type ComponentProps,
   type ElementType,
 } from "react";
-import type {} from "../../desktop.ts";
+import { nextWholeFileSource, resolvePlaybackMedia } from "../../desktop.ts";
 import { parseAssetSource } from "../../backend/assetSource.ts";
-import { creationClient, MEDIA_PRIORITY } from "../../backend/creationClient.ts";
+import { request } from "../../backend/api.ts";
+import { creationClient, creationPath, MEDIA_PRIORITY } from "../../backend/creationClient.ts";
 
 export type AssetMediaState = "loading" | "ready" | "failed";
 type Rendition = "original" | "canvas-thumbnail" | "playback";
@@ -77,22 +78,29 @@ export function useAssetMedia(
     const signal = controller.signal;
     const desktop = window.opendirectorDesktop;
     const stream = desktop?.videoPlayback;
-    const current = rendition === "playback" && stream && wholeFileSource !== source
+    const current = rendition === "playback" && stream
       ? client.snapshot?.assets.find((value) => value.id === assetId) : undefined;
-    const pinned = stream && current && current.kind === "video" &&
-      current.metadata.size >= LARGE_VIDEO_BYTES &&
-      ["video/mp4", "video/webm"].includes(current.metadata.mimeType) ? current : undefined;
-    const read = async () => {
-      if (pinned && stream) {
-        const src = await stream(projectId, assetId, pinned.revision).catch(() => undefined);
+    const pinned = stream && current && (
+      (desktop.selectLinkedMedia && (current.kind === "video" || current.kind === "audio")) ||
+      (current.kind === "video" && current.metadata.size >= LARGE_VIDEO_BYTES &&
+        ["video/mp4", "video/webm"].includes(current.metadata.mimeType))) ? current : undefined;
+    const read = () => resolvePlaybackMedia({
+      pinned: Boolean(pinned && stream),
+      linkedEnabled: Boolean(desktop?.selectLinkedMedia),
+      wholeFile: wholeFileSource === source,
+      stream: async () => {
+        const src = await stream!(projectId, assetId, pinned!.revision).catch(() => undefined);
         signal.throwIfAborted();
-        if (src) return { src, streaming: true };
-      }
-      const src = rendition === "canvas-thumbnail"
-        ? await client.thumbnailUrl(assetId, signal, "canvas")
-        : await client.mediaUrl(assetId, { signal, priority: MEDIA_PRIORITY.visible });
-      return { src, streaming: false };
-    };
+        return src;
+      },
+      isLinked: async () => {
+        const links = await request<{ assetId: string }[]>(creationPath(projectId) + "/linked-media", { signal });
+        return links.some((link) => link.assetId === assetId);
+      },
+      wholeFileUrl: () => rendition === "canvas-thumbnail"
+        ? client.thumbnailUrl(assetId, signal, "canvas")
+        : client.mediaUrl(assetId, { signal, priority: MEDIA_PRIORITY.visible }),
+    });
     void read().then((value) => {
         if (!signal.aborted) setLoaded({ source: source!, rendition, ...value });
       })
@@ -103,7 +111,7 @@ export function useAssetMedia(
     return () => controller.abort();
   }, [source, projectId, assetId, enabled, attempt, rendition, wholeFileSource]);
   const retry = useCallback((useWholeFile = false) => {
-    if (useWholeFile && source) setWholeFileSource(source);
+    setWholeFileSource(nextWholeFileSource(useWholeFile, source));
     setLoaded(undefined);
     setAttempt((value) => value + 1);
   }, [source]);
@@ -158,7 +166,7 @@ export function AssetMedia<Tag extends MediaTag>({
   src,
   ...props
 }: { as: Tag; src?: string } & Omit<ComponentProps<Tag>, "src">) {
-  const media = useAssetMedia(src);
+  const media = useAssetMedia(src, undefined, as === "video" || as === "audio" ? "playback" : "original");
   const Element = as as ElementType;
   return <Element {...props} src={media.state === "failed" ? src : media.src} />;
 }

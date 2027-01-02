@@ -230,7 +230,93 @@ def test_dual_h3_frame_slots_bind_actual_multipart():
         check_dual_h3_frame_slots_bind_actual_multipart(slots, indices)
 
 
-def check_dual_h3_frame_slots_bind_actual_multipart(slots, indices):
+def test_configured_fast_first_frame_keeps_indexed_upload():
+    check_dual_h3_frame_slots_bind_actual_multipart(('first_frame',), [0], configured=True)
+
+
+def test_h3_first_frame_negotiates_once_and_remembers_only_accepted_jobs():
+    from opendirector.integrations.providers import GenerationProviders
+
+    asset = source('image', 'sky.png', fingerprint='fixture')
+    store = SimpleNamespace(asset=lambda *_: (b'\x89PNG\r\n\x1a\nfixture', asset))
+    config = dict(kind='video', protocol='vllm_omni', url='http://localhost:18091/v1',
+                  modelId='custom', videoAdapter='h3', apiKey='', authMode='none',
+                  videoInputs=dict(source='manual', interface='h3', sampling='default', modes=['first']))
+    task = dict(kind='video', projectId='owner', prompt='Drift', videoMode='first_frame',
+                referenceIds=[asset['id']], referenceRoles=[dict(assetId=asset['id'], role='first_frame')],
+                parameters={'duration': 4})
+    calls, accepted, replies = [], [], []
+    missing = {'detail': [{'loc': ['body', 'input_references'], 'type': 'missing'}]}
+    rejected = {'error': {'param': 'input_references', 'code': 'unsupported_parameter'}}
+    success = (200, {'id': 'job'})
+
+    def handle(request):
+        if request.method == 'GET':
+            if request.url.path.endswith('/content'):
+                return httpx.Response(200, content=b'video')
+            return httpx.Response(200, json={'status': 'completed'})
+        indexed = b'name="input_references"' in request.content
+        assert indexed == (b'"frame_indices": [0]' in request.content)
+        assert indexed != (b'name="input_reference"' in request.content)
+        calls.append(indexed)
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return httpx.Response(reply[0], json=reply[1])
+
+    async def submitted(value):
+        accepted.append(value)
+
+    provider = GenerationProviders(store, httpx.MockTransport(handle), poll_interval=0)
+
+    def run(*responses):
+        calls.clear()
+        replies.extend(responses)
+        asyncio.run(provider.generate(config, task, submitted))
+        assert not replies
+
+    run((422, missing), success)
+    assert calls == [False, True]
+    run(success)
+    assert calls == [True]
+    config['modelId'] = 'other'
+    run(success)
+    assert calls == [False]
+    config['modelId'] = 'custom'
+    run((400, rejected), success)
+    assert calls == [True, False]
+    with pytest.raises(GenerationError):
+        run((422, missing), (400, rejected))
+    assert calls == [False, True]
+    for response in [(401, missing), (500, missing), (429, missing), (422, dict(missing, id='job')),
+                     (400, {'detail': 'invalid image'}), (200, {}), httpx.ReadTimeout('timeout'),
+                     httpx.ConnectTimeout('timeout')]:
+        with pytest.raises(GenerationError):
+            run(response)
+        assert calls == [False]
+    store.allows_indexed_frame = lambda _: False
+    with pytest.raises(GenerationError):
+        run((422, missing))
+    assert calls == [False]
+    assert accepted == ['job'] * 4
+
+
+def test_h3_uses_server_sampling_for_text_and_references():
+    from opendirector.integrations.fasth3 import generation_fields
+    for text_only, task in [(True, 't2va'), (False, 'ref2va')]:
+        fields, extra = generation_fields({'duration': 4}, unified=True, text_only=text_only)
+        assert extra['task'] == task
+        assert not {'guidance_scale', 'num_inference_steps'} & fields.keys()
+        assert not {'frame_indices', 'sampler', 'audio_flow_shift'} & extra.keys()
+
+
+def test_h3_uses_single_first_frame_and_indexes_tail_and_pair():
+    for slots, indices in [(('first_frame',), [0]), (('last_frame',), [-1]),
+                           (('last_frame', 'first_frame'), [0, -1])]:
+        check_dual_h3_frame_slots_bind_actual_multipart(slots, indices, unified=True)
+
+
+def check_dual_h3_frame_slots_bind_actual_multipart(slots, indices, configured=False, unified=False):
     import asyncio
     from email.parser import BytesParser
     from email.policy import default
@@ -247,6 +333,15 @@ def check_dual_h3_frame_slots_bind_actual_multipart(slots, indices):
     config = {'kind': 'video', 'protocol': 'vllm_omni', 'url': 'http://localhost:18091/v1',
               'modelId': 'FastH3-Omni-INT8', 'videoAdapter': 'fasth3_dual', 'apiKey': '', 'authMode': 'none'}
 
+    single = unified and indices == [0]
+    if unified:
+        config.update(videoAdapter='h3', modelId='Pika-Labs/Pika-H3-Flex',
+                      videoInputs=dict(source='service', interface='auto', sampling='default',
+                                       modes=['first', 'last', 'pair']))
+    if configured:
+        config.update(videoAdapter='fasth3', videoInputs=dict(source='service', interface='auto',
+                      sampling='eight', modes=['first']))
+
     def handle(request):
         if request.method == 'POST':
             prefix = 'Content-Type: ' + request.headers['content-type'] + '\r\n\r\n'
@@ -256,17 +351,32 @@ def check_dual_h3_frame_slots_bind_actual_multipart(slots, indices):
                 field = part.get_param('name', header='content-disposition')
                 payload = part.get_payload(decode=True)
                 if part.get_filename():
-                    assert field == 'input_references'
+                    assert field == ('input_reference' if single else 'input_references')
                     uploads.append((part.get_filename(), payload.split(b'\n')[-1].decode()))
                 else:
                     fields[field] = payload
             # The uploaded filename states the slot, so it must agree with the
             # frame index recorded in extra_params, including a lone tail anchor.
             assert uploads == [(role + '.png', role) for role in ('first_frame', 'last_frame') if role in slots]
-            assert fields['prompt'] == b'Animate the transition'
-            assert fields['num_inference_steps'] == b'20'
+            if single:
+                assert fields['prompt'].startswith(b'Animate the transition')
+                assert b'first_frame.png' in fields['prompt']
+            else:
+                assert fields['prompt'] == b'Animate the transition'
+            if unified:
+                from opendirector.integrations.generation_capability_parameters import generation_capability_parameters
+                checked = generation_capability_parameters(config, 'video', task['parameters'],
+                    video_mode='first_frame', has_images=True, frame_indices=indices)
+                assert checked['task'] == 'fl2va'
+                assert checked.get('frame_indices') == (None if single else tuple(indices))
+                assert 'num_inference_steps' not in checked
+                assert 'num_inference_steps' not in fields
+            else:
+                assert fields['num_inference_steps'] == (b'8' if configured else b'20')
             extra = json.loads(fields['extra_params'])
-            assert (extra['task'], extra['frame_indices'], extra['sampler']) == ('fl2va', indices, 'res_multistep')
+            assert extra['task'] == 'fl2va'
+            assert extra.get('frame_indices') == (None if single else indices)
+            assert extra.get('sampler') == (None if configured or unified else 'res_multistep')
             return httpx.Response(200, json={'id': 'verified-frame-job'})
         if request.url.path.endswith('/content'):
             return httpx.Response(200, content=b'generated')
@@ -342,6 +452,38 @@ def frame_reference(role, kind='image', duration=None):
     return ResolvedReference(referenceId=uuid4(), role=role,
         asset=AssetRef(assetId=uuid4(), revision=1, fingerprint='sha256:' + '0' * 64, kind=kind),
         metadata=MediaMetadata(mimeType='image/png', size=10, width=32, height=24, durationSeconds=duration))
+
+
+def test_dual_text_prompt_uses_reference_without_anchors():
+    from opendirector.domain.creation.generation import execution_spec
+    model = dual_model()
+    spec = execution_spec(dual_spec(model, 'reference'), (), model.inputRules)
+    assert spec.parameters.videoMode == 'reference'
+    validate_generation(spec, model, (), submitting=True)
+
+
+def test_pika_flex_auto_respects_manual_override():
+    config = dict(kind='video', protocol='vllm_omni', modelId='Pika-Labs/Pika-H3-Flex', url='https://example.test/v1')
+    assert input_rules(config)['profile'] == 'standard-video'
+    assert input_rules({**config, 'videoAdapter': 'standard'})['profile'] == 'standard-video'
+
+
+def test_configurable_h3_frames_and_service_defaults():
+    from opendirector.integrations.fasth3 import generation_fields
+    plan = dict(source='service', interface='auto', sampling='default', modes=['last', 'pair'])
+    config = dict(kind='video', protocol='vllm_omni', modelId='Pika-Labs/Pika-H3-Flex',
+                  videoInputs=plan, videoAdapter='fasth3', authMode='none', connectionType='self_hosted', url='https://example.test/v1')
+    rules = input_rules(config)
+    assert rules['videoModes'] == ['first_frame']
+    model = ModelConfigPublic(id=uuid4(), inputRules=rules, **{k:v for k,v in config.items() if k != 'videoInputs'})
+    validate_generation(dual_spec(model), model, (frame_reference('last_frame'),), submitting=True)
+    from opendirector.domain.projects import ProjectError
+    with pytest.raises(ProjectError, match='frame combination'):
+        validate_generation(dual_spec(model), model, (frame_reference('first_frame'),), submitting=True)
+    fields, extra = generation_fields({}, plan=plan, frame_indices=[-1])
+    assert extra == {'task': 'fl2va', 'frame_indices': (-1,)}
+    assert 'num_inference_steps' not in fields
+    assert generation_fields({}, plan=plan, text_only=True)[1]['task'] == 't2va'
 
 
 def test_dual_h3_requires_both_anchors_at_submission():

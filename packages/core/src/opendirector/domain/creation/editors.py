@@ -11,7 +11,7 @@ from opendirector.domain.rule_facts import (
 
 from .assets import AssetRef
 from .character_workshop import CharacterWorkshopData
-from .generation import VoiceSelection
+from .generation import VoiceSelection, SpeechDelivery
 from .base import Contract, Identifier, NonNegative, Number, Point, Positive, PositiveInt, ProjectEntity, unique
 
 Color = Annotated[str, Field(pattern=r'^#[0-9a-fA-F]{6}$')]
@@ -217,6 +217,8 @@ class SubjectSpeechVoice(Contract):
 
 
 class SubjectData(Contract):
+    defaultSpeechDelivery: SpeechDelivery | None = Field(default=None, exclude_if=lambda value: value is None,
+        description='Structured speech controls copied into new dialogue.')
     defaultSpeechVoice: SubjectSpeechVoice | None = Field(default=None, exclude_if=lambda value: value is None,
         description='Default synthesized voice for new dialogue using this project subject.')
     description: str = Field(default='', max_length=20000,

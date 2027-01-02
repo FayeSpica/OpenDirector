@@ -174,19 +174,26 @@ export function WorkspaceTopbar({
             <button
               type="button"
               className="cw-edit-request"
-              disabled={editSession.working}
-              onClick={() => void editSession.request()}
+              disabled={editSession.working && !editSession.cancel}
+              onClick={editSession.cancel ?? editSession.request}
             >
-              {t("canvas.workspace.preview.request")}
+              {t(editSession.cancel ? "common.cancel" : "canvas.workspace.preview.request")}
             </button>
             {editSession.working && (
               <span
                 className="cw-handoff-status"
                 role="status"
-                title={t("canvas.workspace.handoff.preparing")}
+                title={t("canvas.workspace.handoff.waiting")}
               >
-                <span>{t("canvas.workspace.handoff.preparing")}</span>
+                <span>{t("canvas.workspace.handoff.waiting")}</span>
               </span>
+            )}
+            {editSession.recover && (
+              <button type="button" className="cw-edit-request" onClick={() => {
+                if (window.confirm(t("canvas.workspace.handoff.recoverConfirm"))) void editSession.recover?.();
+              }}>
+                {t("canvas.workspace.handoff.recover")}
+              </button>
             )}
             {editSession.error && <span className="cw-handoff-error" role="alert">{editSession.error}</span>}
           </>

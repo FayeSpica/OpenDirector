@@ -295,6 +295,18 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                                       report_idle=local_web and x_opendirector_idle_claim, page_id=x_opendirector_page)
 
     if local_web:
+        @router.post('/projects/{project_id}/edit-session/first-edit')
+        def first_edit(project_id: UUID, x_opendirector_session: UUID = Header(),
+                       x_opendirector_client_partition: str = Header(min_length=1, max_length=64),
+                       x_opendirector_page: str = Header(min_length=1, max_length=64)):
+            state = projects.take_edit_ownership(
+                project_id, str(x_opendirector_session), handoff=True, require_handoff=True,
+                client_partition=x_opendirector_client_partition, page_id=x_opendirector_page,
+            )
+            if state['mode'] == 'edit':
+                hub.publish_edit_session(project_id)
+            return state
+
         @router.post('/projects/{project_id}/edit-session/claim-if-free')
         def claim_idle_project(project_id: UUID, x_opendirector_session: UUID = Header(),
                                x_opendirector_handoff: bool = Header(default=False),
@@ -333,6 +345,16 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
             if announce:
                 hub.publish_edit_session(project_id)
             return JSONResponse(state, headers={'Cache-Control': 'no-store'})
+
+        @router.post('/projects/{project_id}/edit-session/handoffs/{handoff_id}/recover')
+        def recover_edit_handoff(project_id: UUID, handoff_id: str, x_opendirector_session: UUID = Header(),
+                                 x_opendirector_page: str = Header(min_length=1, max_length=64),
+                                 x_opendirector_client_partition: str = Header(min_length=1, max_length=64)):
+            state = projects.take_edit_ownership(
+                project_id, str(x_opendirector_session), page_id=x_opendirector_page,
+                client_partition=x_opendirector_client_partition, recovery_id=handoff_id)
+            hub.publish_edit_session(project_id)
+            return state
 
         @router.post('/projects/{project_id}/edit-session/handoffs/{handoff_id}/confirm')
         def confirm_edit_handoff(project_id: UUID, handoff_id: str, value: EditHandoffDecision,
@@ -764,6 +786,13 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
     @router.get('/projects/{project_id}/assets/{asset_id}/text')
     def read_asset_text(project_id: UUID, asset_id: UUID, canvas: bool = False, csvPage: str | None = None):
         return assets.read_text(project_id, asset_id, canvas=canvas, csv_page=csvPage)
+
+    @router.get('/projects/{project_id}/cover')
+    def canvas_cover(project_id: UUID):
+        poster = assets.canvas_cover(project_id)
+        if poster is None:
+            return Response(status_code=204, headers={'Cache-Control': 'no-store'})
+        return thumbnail_response(*poster)
 
     @router.get('/projects/{project_id}/assets/{asset_id}/thumbnail')
     def thumbnail(project_id: UUID, asset_id: UUID):

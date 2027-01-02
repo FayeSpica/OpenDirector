@@ -315,6 +315,6 @@
 
 # maintainers 治理文件
 /.github/CODEOWNERS             @hsliuustc0106 @princepride
-/.github/reviewer-routing.json  @hsliuustc0106 @princepride
+/.github/pr-labels.json         @hsliuustc0106 @princepride
 /AGENTS.md                      @hsliuustc0106 @princepride
 /LICENSE                        @hsliuustc0106 @princepride

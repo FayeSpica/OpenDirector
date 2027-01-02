@@ -3,6 +3,10 @@ import re
 from pydantic_core import PydanticCustomError
 
 CONTRACT_MESSAGES = {
+    'video_input_frames': ('当前模型不支持这个首尾帧组合，请检查服务能力设置。', 'This frame combination is disabled. Check the service settings.'),
+    'video_input_media': ('该模型未启用所选参考素材类型。', 'This reference type is disabled for this model.'),
+    'video_input_text': ('该模型未启用纯文字生成，请添加参考素材。', 'Text-only generation is disabled. Add reference media.'),
+    'video_input_modes': ('原生视频配置至少需要一种可用输入方式。', 'Native H3 configuration needs at least one supported input mode.'),
     'preview_expired': (
         '项目或方案已更改，请重新预览并确认后再提交。',
         'The project or plan changed. Preview again and confirm the new version before submitting.',
@@ -50,6 +54,50 @@ CONTRACT_MESSAGES = {
     'csv_record_limit': (
         '单条记录超出分页容量。请拆分过长的记录后重试。',
         'A single CSV record exceeds the page limit. Split the long record and retry.',
+    ),
+    'storyboard_l5_blocked': (
+        '请先处理分镜质检清单中的阻断项，再放置或生成。',
+        'Resolve blocking storyboard checks before placing or generating.',
+    ),
+    'storyboard_asset_reference': (
+        '分镜引用的角色、场景或道具键未在素材清单中定义，或关联的工程素材无效。',
+        'A character, scene, or prop key referenced by a shot is missing from the asset manifest, or its linked project asset is invalid.',
+    ),
+    'storyboard_segment_missing': (
+        '无法定位所选段落，请刷新分镜后重试。',
+        'The selected segment could not be identified. Refresh the storyboard and try again.',
+    ),
+    'storyboard_table_mixed_sources': (
+        '每次只能导入一张 10 列导演分镜表。请将其他剧本文本、表格或工作表分开导入。',
+        'Import one 10-column director storyboard table at a time. Submit other script text, tables or worksheets separately.',
+    ),
+    'storyboard_source_conflict': (
+        '请选择一种剧本来源，使用已登记的素材或直接提供剧本文本。',
+        'Choose one script source, either registered assets or script text.',
+    ),
+    'storyboard_script_empty': (
+        '请提供已上传的剧本文档素材 ID 或非空的剧本文本。',
+        'Supply an uploaded script asset ID or nonblank script text.',
+    ),
+    'storyboard_shot_key_duplicate': (
+        '分镜方案中存在重复或截断后冲突的镜头标识，请确保每镜标识唯一。',
+        'Duplicate or colliding effective shotKey values were found in the storyboard. Ensure every shot key is unique.',
+    ),
+    'storyboard_llm_unconfigured': (
+        '未找到已配置的语言模型。请先在设置中配置对话/文本模型，或切换为规则快速拆镜。',
+        'No configured language model was found. Configure a chat/text model in Settings or switch to rule-based breakdown.',
+    ),
+    'storyboard_llm_invalid_model': (
+        '所选拆镜语言模型不存在或不是对话/文本模型，请重新选择可用的语言模型。',
+        'The selected breakdown language model does not exist or is not a chat/text model. Choose an available language model.',
+    ),
+    'storyboard_llm_failed': (
+        '导演模型（{model}）拆镜调用或连戏与溯源校验未通过：{reason}。请重试、切换其他语言模型或改用规则快速拆镜。',
+        'AI director model ({model}) failed to complete or pass continuity and source validation: {reason}. Retry, choose another language model, or switch to rule-based breakdown.',
+    ),
+    'command_conflict': (
+        '同一操作 ID 不能用于不同参数的请求，请使用新的操作 ID。',
+        'The same operationId cannot be reused with different request parameters. Supply a new operationId.',
     ),
     'csv_encoding': (
         '文件编码不受支持。请另存为 UTF-8 编码的逗号分隔文件后重试。',

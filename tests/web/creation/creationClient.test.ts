@@ -302,6 +302,32 @@ test("creationClient — empty", async () => {
   }
 });
 
+test("history after a handoff rejects a newer target before its event arrives", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const redo of [false, true]) {
+      const prior = empty();
+      const client = new CreationClient(prior.project.id);
+      client.install(prior);
+      let latest = prior;
+      const sent: string[] = [];
+      globalThis.fetch = async (url) => {
+        if (String(url).endsWith("/history")) {
+          latest = { ...prior, eventCursor: prior.eventCursor + 1 };
+          return Response.json([{ commandId: crypto.randomUUID(), state: redo ? "undone" : "applied" }]);
+        }
+        if (String(url).endsWith("/commands")) sent.push(String(url));
+        return Response.json(latest);
+      };
+      await assert.rejects(client.undo(redo, prior.eventCursor));
+      assert.deepEqual(sent, []);
+      assert.equal(client.snapshot.eventCursor, prior.eventCursor + 1);
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("creationClient — rapid undo gestures choose consecutive targets and fresh revisions in the command queue", async () => {
   // rapid undo gestures choose consecutive targets and fresh revisions in the command queue
   {
@@ -3465,4 +3491,87 @@ test("linked send consent gates replay of the same command without changing its 
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }
+});
+
+test("background asset-only project events allow canvas save basis to advance while non-asset events block", async (t) => {
+  const { client, projection, document, basis, item, node } = presentationFixture();
+  let cursor = basis.eventCursor;
+  const emitEvent = async (objectType: "asset" | "canvas_item", nextCursor: number) => {
+    await (client as unknown as {
+      handleProjectEvent: (event: Record<string, unknown>) => Promise<void>;
+    }).handleProjectEvent({
+      schemaVersion: 1,
+      projectId: basis.project.id,
+      cursor: nextCursor,
+      commandId: null,
+      source: "background",
+      changed: [{ version: { objectType, id: crypto.randomUUID(), revision: 1 }, change: "created" }],
+      jobIds: [],
+    });
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ snapshot: { ...basis, eventCursor: cursor }, edges: [] }),
+  );
+  t.mock.method(client, "batch", async () => {
+    const committed = ++cursor;
+    const afterAsset = ++cursor;
+    client.install({ ...basis, eventCursor: afterAsset, canvasItems: [{ ...item, revision: committed }] });
+    await emitEvent("asset", afterAsset);
+    return {
+      status: "applied",
+      eventCursor: committed,
+      changed: [{ objectType: "canvas_item", id: item.id, revision: committed }],
+    };
+  });
+  await emitEvent("asset", ++cursor);
+  await projection.save(
+    { ...document, nodes: [{ ...node, position: { x: 40, y: 30 } }] },
+    { saveView: false },
+  );
+  assert.equal(projection.basis, client.snapshot);
+  const saved = client.snapshot;
+  await emitEvent("canvas_item", ++cursor);
+  t.mock.method(client, "batch", async () => {
+    const committed = ++cursor;
+    client.install({ ...basis, eventCursor: committed, canvasItems: [{ ...item, revision: committed }] });
+    return {
+      status: "applied",
+      eventCursor: committed,
+      changed: [{ objectType: "canvas_item", id: item.id, revision: committed }],
+    };
+  });
+  await projection.save(
+    { ...document, nodes: [{ ...node, position: { x: 50, y: 30 } }] },
+    { saveView: false },
+  );
+  assert.equal(projection.basis, saved);
+  assert.notEqual(projection.basis, client.snapshot);
+  client.close();
+});
+
+test("hiding a baseline node missing from a lagging basis skips absent items and rejects newer remote items", async (t) => {
+  const { client, projection, document, basis, item } = presentationFixture();
+  const laggingBasis = { ...basis, canvasItems: [] };
+  projection.basis = laggingBasis;
+  projection.baseline = document;
+  client.install(laggingBasis);
+  const absentPrepared = await projection.prepare({ ...document, nodes: [] });
+  assert.equal(absentPrepared.operations.some((op) => op.type === "canvas.hide"), false);
+
+  const remoteItem = { ...item, revision: 2, position: { x: 240, y: 180 } };
+  client.install({ ...basis, eventCursor: 2, canvasItems: [remoteItem] });
+  let batchCalled = false;
+  t.mock.method(client, "batch", async () => {
+    batchCalled = true;
+    return undefined;
+  });
+  await assert.rejects(
+    () => projection.save({ ...document, nodes: [] }, { saveView: false }),
+    (error: unknown) =>
+      error instanceof CreationCommandError &&
+      error.receipt.issues[0]?.code === "revision_conflict",
+  );
+  assert.equal(batchCalled, false);
+  assert.deepEqual(client.snapshot.canvasItems[0], remoteItem);
+  client.close();
 });

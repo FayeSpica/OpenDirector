@@ -141,6 +141,10 @@ export async function smokeWindow({ window, host, getLocale }) {
     const current = await window.webContents.executeJavaScript('document.documentElement.lang');
     if (current !== language || getLocale() !== language) throw new Error('Desktop locale synchronization failed');
     if (!(await window.webContents.executeJavaScript('!!document.querySelector(".react-flow") && !!document.querySelector(".cw-save-status i.saved")'))) throw new Error('Canvas was lost during language switching');
+    await window.webContents.executeJavaScript("document.querySelector('.cw-rail-button[data-rail-action=\"linked-media\"]').click()");
+    await waitFor(() => window.webContents.executeJavaScript(`!!document.querySelector('.cw-linked') && document.querySelector('.cw-side-panel h2')?.textContent === ${JSON.stringify(language === 'en-US' ? 'Linked media' : '原位引用素材')} && document.querySelector('.cw-rail-button[data-rail-action="linked-media"]')?.getAttribute('aria-expanded') === 'true'`), 'Linked media panel did not open from rail');
+    await window.webContents.executeJavaScript("document.querySelector('.cw-rail-button[data-rail-action=\"linked-media\"]').click()");
+    await waitFor(() => window.webContents.executeJavaScript("!document.querySelector('.cw-linked') && document.querySelector('.cw-rail-button[data-rail-action=\"linked-media\"]')?.getAttribute('aria-expanded') === 'false'"), 'Linked media panel did not close from rail');
     const settingsStyle = await window.webContents.executeJavaScript(`(() => {
       const button = document.querySelector('.od-sidebar-settings .cw-icon-button');
       return button && getComputedStyle(button).visibility === 'visible' && button.querySelector('svg') && !button.textContent.trim();
@@ -366,19 +370,49 @@ async function smokeVideoFullscreen(window) {
       "document.querySelector('.cw-workspace')?.dataset.assistantOpen === 'false' && Math.round(document.querySelector('.react-flow').getBoundingClientRect().right) >= innerWidth - 2",
     ), 'Assistant panel did not collapse before video fullscreen');
   }
+  const closedPanel = await webContents.executeJavaScript(`(() => {
+    const close = document.querySelector('.cw-side-panel .cw-panel-heading button');
+    if (!close) return false;
+    close.click();
+    return true;
+  })()`);
+  if (closedPanel) {
+    await waitFor(() => webContents.executeJavaScript("!document.querySelector('.cw-side-panel')"),
+      'Side panel did not close before video fullscreen');
+  }
   const video = 'video.cw-video-preview';
   try {
-    const point = await waitFor(() => webContents.executeJavaScript(`(async () => {
-      const video = document.querySelector('${video}');
-      if (!video?.poster) return null;
-      const { x, y, width, height } = video.getBoundingClientRect();
-      const point = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
-      if (document.elementFromPoint(point.x, point.y) !== video) return null;
-      const poster = new Image();
-      poster.src = video.poster;
-      await poster.decode();
-      return poster.naturalWidth > 0 ? point : null;
-    })()`), 'The dropped video poster did not render in the canvas viewport');
+    let posterState;
+    let point;
+    try {
+      point = await waitFor(async () => {
+        posterState = await webContents.executeJavaScript(`(async () => {
+          const video = document.querySelector('${video}');
+          if (!video) return { ok: false, reason: 'no-video', viewport: [innerWidth, innerHeight, devicePixelRatio] };
+          const vr = video.getBoundingClientRect();
+          const pt = { x: Math.round(vr.x + vr.width / 2), y: Math.round(vr.y + vr.height / 2) };
+          const hit = document.elementFromPoint(pt.x, pt.y);
+          const base = {
+            ok: false,
+            hasPoster: Boolean(video.poster),
+            point: pt,
+            viewport: [innerWidth, innerHeight, devicePixelRatio],
+            videoRect: [Math.round(vr.left), Math.round(vr.top), Math.round(vr.right), Math.round(vr.bottom)],
+            hit: hit ? { tag: hit.tagName, className: String(hit.className ?? '') } : null,
+            sidePanel: Boolean(document.querySelector('.cw-side-panel')),
+          };
+          if (!video.poster) return { ...base, reason: 'no-poster' };
+          if (hit !== video) return { ...base, reason: 'occluded' };
+          const poster = new Image();
+          poster.src = video.poster;
+          const decoded = await poster.decode().then(() => true, () => false);
+          return decoded && poster.naturalWidth > 0 ? { ...base, ok: true } : { ...base, reason: 'empty-poster' };
+        })()`);
+        return posterState?.ok ? posterState.point : null;
+      }, 'The dropped video poster did not render in the canvas viewport');
+    } catch (error) {
+      throw new Error(`${error.message}: ${JSON.stringify(posterState)}`, { cause: error });
+    }
     webContents.sendInputEvent({ type: 'mouseMove', ...point });
     await waitFor(() => webContents.executeJavaScript(
       `Boolean(document.querySelector('${video}')?.videoWidth)`),

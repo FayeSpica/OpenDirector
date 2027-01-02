@@ -70,17 +70,23 @@ The default GitHub labels `bug`, `enhancement` and `documentation` were retired 
 
 ## Automatic reviewer requests / 自动邀请审查人
 
-Edit [`.github/reviewer-routing.json`](.github/reviewer-routing.json) to maintain label-to-reviewer mappings and the fallback list. Open, ready-for-review, reopened and label-change events invite **all** owners of all matching labels, deduplicated. The PR author, already requested reviewers and people who submitted a review are excluded. With no matching label, all fallback reviewers are considered; a matched label whose only owner is the author does not activate fallback. Drafts are skipped. Existing invitations are never removed, including after label removal. Removing a label never adds fallback reviewers when no mapped labels remain. New commits do not re-request review. Existing PRs need a label change or reopening to trigger routing after installation.
+GitHub automatically requests reviews from the code owners of the changed files, as defined by [`.github/CODEOWNERS`](.github/CODEOWNERS) on the target branch. The last matching rule for each path applies. Owners need repository write access; draft PRs do not request code-owner reviews until marked ready. Labels classify issues and PRs; they do not assign reviewers or trigger review requests. Preserve existing manual invitations and review history. Use GitHub's Reviewers control to request additional expertise when needed.
 
-修改 [`.github/reviewer-routing.json`](.github/reviewer-routing.json) 维护标签与审查人的映射及默认名单。PR 创建、转为可审查、重开或标签变化时，邀请所有匹配标签的全部负责人并去重，排除作者、已邀请及已提交审查的人。无标签匹配时使用全部默认候选；匹配标签的唯一负责人是作者时，不启用默认名单。草稿跳过，已有邀请始终保留，移除标签也不撤回邀请；移除后无匹配标签时不追加默认审查人，新提交不重复邀请。功能安装后，已有 PR 需修改标签或重开才能触发。
+GitHub 根据目标分支 [`.github/CODEOWNERS`](.github/CODEOWNERS) 中修改文件对应的负责人自动邀请审查，每条路径采用最后匹配的规则。负责人须具有仓库写权限；草稿 PR 转为可审查后才会邀请代码负责人。标签仅用于分类 Issue 和 PR，不分配审查人，也不触发审查邀请。保留已有人工邀请与审查记录；需补充专业审查时，使用 GitHub 的 Reviewers 控件。
 
-The same configuration's `labels` list declares new labels. A push to main affecting the routing files, or a manual workflow dispatch, creates missing labels without updating or deleting existing ones. To change an existing label's color or description, use GitHub's Labels page. Reviewer accounts must be eligible for review requests in this repository; an unavailable account produces a warning while remaining candidates are still requested. API permission failures fail the job. No live review invitations are sent by local tests.
+The [`.github/pr-labels.json`](.github/pr-labels.json) catalog declares additional repository labels. The `PR labels` workflow creates missing catalog labels on a matching main push or manual dispatch on main, without updating or deleting existing ones. To change an existing label's color or description, use GitHub's Labels page. The workflow checks out only the trusted base commit for PR events, never the contributor's head.
 
-配置中的 `labels` 列表声明新增标签。路由文件合入 main 或手动运行工作流后，补建缺少的标签，不修改或删除已有标签。修改已有标签的颜色或说明请使用 GitHub Labels 页面。候选账号必须具有仓库审查邀请资格；无法邀请的账号会产生警告，其余候选继续处理；API 权限错误使任务失败。本地测试不发送真实邀请。
+[`.github/pr-labels.json`](.github/pr-labels.json) 声明补充的仓库标签。`PR labels` 工作流在相关文件合入 main 或在 main 手动运行时补建缺少的标签，不修改或删除已有标签。修改已有标签的颜色与说明请使用 GitHub Labels 页面。PR 事件只检出可信目标提交，不执行贡献者分支代码。
 
-The privileged workflow only checks out the PR base commit, never the contributor's head, and executes no PR-supplied code. Validate changes with `node --test tests/reviewerRouting.test.ts`.
+## Review-first CI pilot
 
-具有写权限的工作流只检出 PR 的目标分支提交，不检出或执行贡献者分支代码。修改后运行 `node --test tests/reviewerRouting.test.ts` 验证。
+For new feature and bug-fix PRs targeting `main` that need full Release checks, prefer a branch named `ci-review-first/<short-description>` (for example, `ci-review-first/fix-canvas-save`). Create it from up-to-date upstream `main` before starting work, then push to your normal contribution remote and open a PR targeting `main`. This convention applies to human and AI-assisted contributions. Existing PRs do not need to change branches; ordinary branches retain their existing CI behavior. Only a nonempty diff entirely within the current [documentation-only CI allowlist](docs/development/validation.md#pr-前轻量静态检查--lightweight-checks-before-a-pr) (root `README.md`, `README.zh-CN.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, or Markdown/PNG/JPEG/GIF/WebP under `docs/`) can skip heavy Release checks. `AGENTS.md`, skills and `.github/` files are not on that allowlist; mixed or uncertain scope retains the applicable full gate.
+
+The pilot runs static checks first. For a non-draft PR whose current merge candidate passes static checks and needs heavy Release checks, an independent reviewer with repository write access submits a GitHub Review (not a conversation comment) whose first line is `PRECHECK PASS <full current head SHA>` if there are no actionable findings. The dispatcher automatically resumes the applicable heavy checks in the existing Release run. An aggregate waiting for pre-review is expected, not a successful full CI result or a reason to manually rerun the workflow. If the candidate changes, fresh static evidence and review are required. After full CI, the existing final PASS and merge conditions still apply. CodeQL, DSH, and Nightly keep their existing triggers. See the [validation guide](docs/development/validation.md#预审优先试点--review-first-pilot) and [review skill](.agents/skills/opendirector-review/SKILL.md#preliminary-review-for-the-review-first-ci-pilot) for the authoritative details.
+
+新建面向 `main`、需要全面 Release 检查的功能或 Bug 修复 PR 时，优先使用 `ci-review-first/<简短描述>` 分支，例如 `ci-review-first/fix-canvas-save`。从最新上游 `main` 创建分支后再开发，推送到自己的正常贡献远端，并向 `main` 提交 PR。人工和 Agent 开发均遵循此约定；已有 PR 无需改分支，普通分支仍保留现有 CI 行为。只有非空差异全部属于当前纯文档 CI 白名单（根目录 `README.md`、`README.zh-CN.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，或 `docs/` 下的 Markdown、PNG/JPEG/GIF/WebP）才可跳过 Release 重检查。`AGENTS.md`、技能和 `.github/` 文件不在白名单内；混合或范围不明确的变更保留适用的完整门禁。
+
+试点先做静态检查；非草稿 PR 的当前合并候选静态检查通过且需要重检查时，具有仓库写权限的独立审查者确认不存在待修改的问题后，提交 GitHub Review（不是普通评论），首行为 `PRECHECK PASS <完整当前 head SHA>`。调度器自动继续原 Release run 的适用重检查。汇总等待预审属于预期状态，不表示全面 CI 已通过，也无需因此手工重跑。候选变化需重新取得静态证据和预审；全面 CI 通过后仍遵循最终 PASS 及原合入条件。CodeQL、DSH、Nightly 触发方式不变，详细规则见上述验证指南和审查技能。
 
 ## Pull request checklist
 
@@ -103,20 +109,20 @@ Each run makes at most one model request (60 seconds, 1500 output tokens), witho
 
 每次运行最多一次模型请求（60秒、1500输出token），不自动重试。缺少凭据、无效响应或服务失败时只按保守中英关键词补领域，不兜底猜测优先级。不创建或删除标签，不修改类型、流程标签或负责人；手动标签变动不触发分类。写入前复查标题、正文、状态、更新时间和标签，内容变化或关闭时跳过过期结果；写入API失败使任务失败。不记录原始响应、Issue正文或服务错误详情。工作流只运行可信默认分支代码，合入后生效；已有Issue需编辑或重开，不批量追溯打标。
 
-Validate with `node --test tests/issueLabels.test.ts tests/autoLabels.test.ts tests/reviewerRouting.test.ts`, `npm run check:i18n` and `npm run build`. Tests use model/API doubles and do not establish live model-service availability or real repository mutation behavior.
+Validate with `node --test tests/web/ci/issueLabels.test.ts`, `npm run check:i18n` and `npm run build`. Tests use model/API doubles and do not establish live model-service availability or real repository mutation behavior.
 
 使用上述测试、双语检查及构建命令验证；测试使用模型/API替身，不代表已验证真实模型服务或真实仓库写入。
 
 ## Model-assisted PR labels / 大模型自动标签
 
-The reviewer workflow classifies open, non-draft PRs on opened, synchronize and ready-for-review events before requesting reviewers. Title, body, filenames and bounded patches are sent to the configured model service; familiar sensitive-file patterns omit patches, but this is not a guarantee of secret detection. Do not include credentials in PRs.
+The `PR labels` workflow classifies open, non-draft PRs on opened, synchronize and ready-for-review events, independently of reviewer assignment. Title, body, filenames and bounded patches are sent to the configured model service; familiar sensitive-file patterns omit patches, but this is not a guarantee of secret detection. Do not include credentials in PRs.
 
-审查工作流在PR创建、新提交和转为可审查时，先分类再邀请审查人，跳过草稿。标题、正文、文件名和限量diff会发送给配置的模型服务；常见敏感文件名不发送patch，但不保证自动识别所有秘密，PR中不得包含凭据。
+`PR labels` 工作流在PR创建、新提交和转为可审查时分类，跳过草稿，与审查人分配独立。标题、正文、文件名和限量diff会发送给配置的模型服务；常见敏感文件名不发送patch，但不保证自动识别所有秘密，PR中不得包含凭据。
 
-Only existing `type:*`, `area:*`, `modality:*` and `provider:*` labels from the allowed catalog may be added. The classifier cannot set priority, ready or process-status labels, create labels, remove manual labels or replace an existing type. Invalid responses, missing credentials and provider failures use conservative path rules; unmatched changes retain normal fallback reviewer routing. New commits may add labels but do not remove earlier labels or reviewer requests. Manual label changes do not call the model or immediately re-add removed labels.
+Only existing `type:*`, `area:*`, `modality:*` and `provider:*` labels from the allowed catalog may be added. The classifier cannot set priority, ready or process-status labels, create labels, remove manual labels or replace an existing type. Invalid responses, missing credentials and provider failures use conservative path rules; unmatched changes add no labels. New commits may add labels but do not remove earlier labels. Manual label changes do not call the model or immediately re-add removed labels.
 
-只添加白名单内已存在的类型、领域、媒体和服务商标签；不设置优先级、ready及流程状态，不创建标签、不删除人工标签、不替换已有type。响应无效、未配置Secret或服务失败时使用保守路径规则，仍无匹配时沿用默认审查人。新提交可追加标签，不撤销旧标签或邀请；人工标签变化不调用模型，也不会立即补回被移除标签。
+只添加白名单内已存在的类型、领域、媒体和服务商标签；不设置优先级、ready及流程状态，不创建标签、不删除人工标签、不替换已有type。响应无效、未配置Secret或服务失败时使用保守路径规则，仍无匹配时不添加标签。新提交可追加标签，不撤销旧标签；人工标签变化不调用模型，也不会立即补回被移除标签。
 
-One bounded model request (60 seconds, 1500 output tokens) is made per eligible run, with no automatic inference retry or cross-run cache. Repeated eligible events can incur additional API usage. File context is limited to 200 files and 32000 patch characters; partial context may reduce classification accuracy. Before mutation, a changed head SHA, label set, draft or closed state causes the stale result to be skipped. The privileged workflow executes only trusted base-commit scripts, never PR-head code. Model errors and raw responses are not logged. Additions and fallback mode appear in Actions summary. Validate with `node --test tests/autoLabels.test.ts tests/reviewerRouting.test.ts` and `npm run build`; mocked tests do not establish live API availability. The workflow becomes active after merging into main.
+One bounded model request (60 seconds, 1500 output tokens) is made per eligible run, with no automatic inference retry or cross-run cache. Repeated eligible events can incur additional API usage. File context is limited to 200 files and 32000 patch characters; partial context may reduce classification accuracy. Before mutation, a changed head SHA, label set, draft or closed state causes the stale result to be skipped. The privileged workflow executes only trusted base-commit scripts, never PR-head code. Model errors and raw responses are not logged. Additions and fallback mode appear in Actions summary. Validate with `node --test tests/web/ci/issueLabels.test.ts` and `npm run build`; mocked tests do not establish live API availability. The workflow becomes active after merging into main.
 
 每次符合条件的运行最多一次模型请求（60秒、1500输出token），无自动推理重试或跨运行缓存；重复事件可能产生额外费用。最多提供200个文件及32000字符patch，上下文截断可能影响准确性。写入前复查head SHA、标签和PR状态，变化时跳过过期结果。具有写权限的工作流只运行可信base提交脚本，不执行PR分支代码；不记录模型错误正文或原始响应，Actions摘要显示添加标签和兜底方式。运行上述测试及完整构建；模拟测试不代表真实API可用。合入main后生效。

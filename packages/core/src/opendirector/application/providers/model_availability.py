@@ -61,6 +61,11 @@ def requests_for(config, *, inputs=None):
         base = bailian.compatible_api_base(config['url'])
         return [RequestOperation('chat', 'text_response', urlsplit(endpoint(base, '/chat/completions')).path, 'text',
                                  inputs=frozenset(inputs) if inputs is not None else None)]
+    if kind == 'image' and protocol == 'bailian_image' and config.get('modelId') == bailian.QWEN35:
+        path = urlsplit(endpoint(bailian.native_api_base(config['url']), '/services/aigc/multimodal-generation/generation')).path
+        return [RequestOperation(operation, profile, path, 'image',
+                                 inputs=frozenset(inputs) if inputs is not None else None)
+                for operation, profile in [('image_generation', 'text_to_image'), ('image_edit', 'image_to_image')]]
     if kind == 'image' and protocol == 'openai':
         return [request('image_generation', 'text_to_image', '/images/generations', 'image'),
                 request('image_edit', 'image_to_image', '/images/edits', 'image')]
@@ -137,14 +142,14 @@ def generation_request(config, spec, references, *, parameters=None):
     continuation = next((item for item in references if item.transmission == 'latent'), None)
     metadata = getattr(continuation, 'metadata', None)
     frame_indices = None
-    if spec.kind == 'video' and config.get('videoAdapter') == 'fasth3_dual' and mode == 'first_frame':
+    if spec.kind == 'video' and (config.get('videoAdapter') == 'fasth3_dual' or config.get('videoInputs')) and mode == 'first_frame':
         # The adapter sends first anchors before last anchors, including one
         # asset used in both slots. Counts describe uploads, not unique assets.
         frame_indices = (0,) * roles['first_frame'] + (-1,) * roles['last_frame']
     actual = generation_capability_parameters(config, spec.kind, parameters, has_images='image' in kinds,
-        video_mode=mode if spec.kind == 'video' else 'first_frame', has_audio='audio' in kinds,
+        video_mode=mode if spec.kind == 'video' else 'first_frame', has_audio='audio' in kinds, has_videos='video' in kinds,
         continue_size=(metadata.width, metadata.height) if metadata is not None else None,
-        frame_indices=frame_indices,
+        frame_indices=frame_indices or None, text_only=not (kinds - {'text'}) and continuation is None,
         guide_frames=[keyframe_frame(item.frameTimeMs) for item in references
                       if item.transmission == 'content' and getattr(item, 'role', None) == 'keyframe'],
         ) if parameters is not None else {}

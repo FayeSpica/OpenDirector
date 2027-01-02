@@ -175,15 +175,37 @@ import { sameJsonValue } from "../../../apps/web/src/backend/sameJsonValue.ts";
     assert.ok(backendBlocker(extend, [...videos, media("video")], [muse]));
   });
 
+  test("MAGI-2 checks empty options, explicit groups and standalone audio budgets", () => {
+    const base = config("video", {profile: "magi2-base", maxImages: 51, maxVideos: 10, maxAudios: 20,
+      audioReferenceStandalone: true, referenceMediaMinSeconds: 2, referenceMediaSeconds: 60});
+    const clip = (n: number, kind: "video" | "audio" = "video") =>
+      createNode(kind, undefined, {src: "clip", media: {durationSeconds: n}});
+    const issue = (inputs: CanvasNode[], conditions: string) => referenceBudgetIssue(inputs, base,
+      {...DEFAULT_SETTINGS, mode: "video", videoMode: "reference", magi2: {conditions, fps: 25, steps: 16}});
+    for (const options of ["{}", '{"first_frame":false}', ""]) {
+      assert.ok(issue([clip(31)], options));
+      assert.ok(issue([clip(1)], options));
+      assert.ok(issue([clip(30), clip(30), clip(2)], options));
+      assert.ok(issue(Array.from({length: 11}, () => clip(2, "audio")), options));
+      assert.equal(issue([clip(30), clip(30)], options), null);
+    }
+    const paired = '{"reference_groups":[{"video":0,"audio":0}]}';
+    assert.equal(issue([clip(3), clip(0.5, "audio")], paired), null);
+    assert.ok(issue([clip(31), clip(3, "audio")], paired));
+    assert.ok(issue([clip(3)], paired));
+    assert.ok(issue([clip(3)], '{"reference_groups":[]}'));
+    assert.ok(issue([clip(3)], '{"source_video":0,"video_noise_mask":0}'));
+  });
+
   test("MAGI-2 Base admits exactly 100 MiB of mixed references", () => {
     const mib = 1024 * 1024;
     const base = config("video", {
       profile: "magi2-base", maxVideos: 11, maxAudios: 21,
       videoBytes: 50 * mib, audioBytes: 15 * mib, requestBytes: 100 * mib,
     });
-    const inputs = [createNode("video", undefined, { src: "v1", byteSize: 45 * mib }),
-      createNode("video", undefined, { src: "v2", byteSize: 45 * mib }),
-      createNode("audio", undefined, { src: "a1", byteSize: 10 * mib })];
+    const inputs = [createNode("video", undefined, { src: "v1", media: {durationSeconds: 5}, byteSize: 45 * mib }),
+      createNode("video", undefined, { src: "v2", media: {durationSeconds: 5}, byteSize: 45 * mib }),
+      createNode("audio", undefined, { src: "a1", media: {durationSeconds: 5}, byteSize: 10 * mib })];
     assert.equal(referenceBudgetIssue(inputs, base), null);
     inputs[2].data.byteSize = 10 * mib + 1;
     assert.ok(referenceBudgetIssue(inputs, base));
@@ -515,6 +537,16 @@ import { sameJsonValue } from "../../../apps/web/src/backend/sameJsonValue.ts";
       const settings = video({ videoMode: "reference" });
       assert.equal(backendVideoMode(settings, [], fast), "reference");
       assert.equal(backendBlocker(settings, [], [fast]), null);
+      const dual: ModelConfig = {
+        ...fast, videoAdapter: "fasth3_dual",
+        inputRules: { ...fast.inputRules, profile: "fasth3-omni",
+          frameRoles: ["first_frame", "last_frame"], videoModes: ["reference", "first_frame"] },
+      };
+      assert.equal(backendVideoMode(settings, [], dual), "reference");
+      assert.equal(backendBlocker(settings, [], [dual]), null);
+      const frames = video({ videoMode: "first-last" });
+      assert.equal(backendVideoMode(frames, [], dual), "first_frame");
+      assert.ok(backendBlocker(frames, [], [dual]));
     }
     // reading service keeps unsupported kinds distinct from unused allowed references
     {

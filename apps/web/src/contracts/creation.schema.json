@@ -1311,6 +1311,18 @@
       "AudioExecution": {
         "additionalProperties": false,
         "properties": {
+          "speechDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured speech controls frozen when this task was accepted."
+          },
           "kind": {
             "const": "audio",
             "description": "Business object or media type.",
@@ -1695,6 +1707,29 @@
       "AudioParameters": {
         "additionalProperties": false,
         "properties": {
+          "speechDeliveryMode": {
+            "default": "inherit",
+            "description": "Copy character speech controls on save, override, or use provider defaults.",
+            "enum": [
+              "inherit",
+              "override",
+              "none"
+            ],
+            "title": "Speechdeliverymode",
+            "type": "string"
+          },
+          "speechDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Saved structured speech controls, independent of free-text directions."
+          },
           "creationType": {
             "default": "audio",
             "description": "Speech or music creation mode.",
@@ -5814,6 +5849,10 @@
               "zhipu_speech_text",
               "zhipu_speech_voice",
               "zhipu_speech_reference",
+              "qwen_edit_reference",
+              "qwen_image_model",
+              "qwen_image_bounds",
+              "qwen_image_ratio",
               "bailian_connection",
               "bailian_model",
               "bailian_image_prompt",
@@ -9429,6 +9468,18 @@
       "ImageExecution": {
         "additionalProperties": false,
         "properties": {
+          "qwenImage": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/QwenImageOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Qwen-Image 3.5 editing, rewrite and seed options."
+          },
           "kind": {
             "const": "image",
             "description": "Business object or media type.",
@@ -9832,6 +9883,18 @@
       "ImageParameters": {
         "additionalProperties": false,
         "properties": {
+          "qwenImage": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/QwenImageOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Qwen-Image 3.5 editing, rewrite and seed options."
+          },
           "quality": {
             "default": "auto",
             "description": "Image rendering quality; auto leaves the provider request unchanged.",
@@ -9899,6 +9962,27 @@
       "InputRules": {
         "additionalProperties": false,
         "properties": {
+          "videoInputs": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/VideoInputs"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Per-model video input settings."
+          },
+          "speechEmotions": {
+            "default": [],
+            "description": "Supported structured speech emotions; omitted when structured delivery is unsupported.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Speechemotions",
+            "type": "array"
+          },
           "fractionalDuration": {
             "default": false,
             "description": "Accept fractional video seconds within each output duration range.",
@@ -11281,7 +11365,7 @@
               }
             ],
             "default": null,
-            "description": "JSON object with first_frame, reference_groups, source_video/audio indices, video/audio_noise_mask, edit_region and edit_feather_px.",
+            "description": "JSON object with first_frame and reference_groups.",
             "title": "Conditions"
           }
         },
@@ -12103,6 +12187,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -12308,6 +12393,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -12500,6 +12586,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -12709,6 +12796,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -16240,6 +16328,56 @@
         "title": "QueryBase",
         "type": "object"
       },
+      "QwenImageOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "standard",
+            "description": "Consistent editing needs an RGB reference. RGBA requests transparent output.",
+            "enum": [
+              "standard",
+              "consistent",
+              "rgba"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "rewrite": {
+            "default": "agent",
+            "description": "Prompt enhancement method.",
+            "enum": [
+              "agent",
+              "direct",
+              "off"
+            ],
+            "title": "Rewrite",
+            "type": "string"
+          },
+          "thinking": {
+            "default": true,
+            "description": "Enable thinking during prompt enhancement.",
+            "title": "Thinking",
+            "type": "boolean"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional generation seed.",
+            "title": "Seed"
+          }
+        },
+        "title": "QwenImageOptions",
+        "type": "object"
+      },
       "ReceiptQuery": {
         "additionalProperties": false,
         "properties": {
@@ -19270,6 +19408,61 @@
         "title": "SpecWrite",
         "type": "object"
       },
+      "SpeechDelivery": {
+        "additionalProperties": false,
+        "properties": {
+          "emotion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "happy",
+                  "sad",
+                  "angry",
+                  "fearful",
+                  "disgusted",
+                  "surprised",
+                  "calm",
+                  "fluent",
+                  "whisper"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Explicit emotion; null lets the speech model decide.",
+            "title": "Emotion"
+          },
+          "speed": {
+            "default": 1.0,
+            "description": "Speaking speed multiplier.",
+            "maximum": 2,
+            "minimum": 0.5,
+            "title": "Speed",
+            "type": "number"
+          },
+          "pitch": {
+            "default": 0,
+            "description": "Pitch adjustment in semitones.",
+            "maximum": 12,
+            "minimum": -12,
+            "title": "Pitch",
+            "type": "integer"
+          },
+          "volume": {
+            "default": 1.0,
+            "description": "Speech volume multiplier.",
+            "exclusiveMinimum": 0,
+            "maximum": 10,
+            "title": "Volume",
+            "type": "number"
+          }
+        },
+        "title": "SpeechDelivery",
+        "type": "object"
+      },
       "StackCanvasItem": {
         "additionalProperties": false,
         "properties": {
@@ -19809,6 +20002,18 @@
       "SubjectData": {
         "additionalProperties": false,
         "properties": {
+          "defaultSpeechDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured speech controls copied into new dialogue."
+          },
           "defaultSpeechVoice": {
             "anyOf": [
               {
@@ -22660,6 +22865,69 @@
           "kind"
         ],
         "title": "VideoGenerationSpec",
+        "type": "object"
+      },
+      "VideoInputs": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "description": "Origin of the video input selection.",
+            "enum": [
+              "service",
+              "manual",
+              "preset",
+              "pending"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "interface": {
+            "description": "Selected interface family.",
+            "enum": [
+              "auto",
+              "h3"
+            ],
+            "title": "Interface",
+            "type": "string"
+          },
+          "sampling": {
+            "default": "default",
+            "description": "Sampling preset for this deployment.",
+            "enum": [
+              "default",
+              "eight"
+            ],
+            "title": "Sampling",
+            "type": "string"
+          },
+          "modes": {
+            "description": "Supported input combinations.",
+            "items": {
+              "enum": [
+                "text",
+                "image",
+                "video",
+                "audio",
+                "first",
+                "last",
+                "pair",
+                "continuation",
+                "control"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "minItems": 1,
+            "title": "Modes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "interface",
+          "modes"
+        ],
+        "title": "VideoInputs",
         "type": "object"
       },
       "VideoOutput": {
@@ -26523,6 +26791,18 @@
       "AudioExecution": {
         "additionalProperties": false,
         "properties": {
+          "speechDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured speech controls frozen when this task was accepted."
+          },
           "kind": {
             "const": "audio",
             "description": "Business object or media type.",
@@ -26917,6 +27197,29 @@
       "AudioParameters": {
         "additionalProperties": false,
         "properties": {
+          "speechDeliveryMode": {
+            "default": "inherit",
+            "description": "Copy character speech controls on save, override, or use provider defaults.",
+            "enum": [
+              "inherit",
+              "override",
+              "none"
+            ],
+            "title": "Speechdeliverymode",
+            "type": "string"
+          },
+          "speechDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Saved structured speech controls, independent of free-text directions."
+          },
           "creationType": {
             "default": "audio",
             "description": "Speech or music creation mode.",
@@ -31156,6 +31459,10 @@
               "zhipu_speech_text",
               "zhipu_speech_voice",
               "zhipu_speech_reference",
+              "qwen_edit_reference",
+              "qwen_image_model",
+              "qwen_image_bounds",
+              "qwen_image_ratio",
               "bailian_connection",
               "bailian_model",
               "bailian_image_prompt",
@@ -34900,6 +35207,18 @@
       "ImageExecution": {
         "additionalProperties": false,
         "properties": {
+          "qwenImage": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/QwenImageOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Qwen-Image 3.5 editing, rewrite and seed options."
+          },
           "kind": {
             "const": "image",
             "description": "Business object or media type.",
@@ -35322,6 +35641,18 @@
       "ImageParameters": {
         "additionalProperties": false,
         "properties": {
+          "qwenImage": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/QwenImageOptions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Qwen-Image 3.5 editing, rewrite and seed options."
+          },
           "quality": {
             "default": "auto",
             "description": "Image rendering quality; auto leaves the provider request unchanged.",
@@ -35396,6 +35727,27 @@
       "InputRules": {
         "additionalProperties": false,
         "properties": {
+          "videoInputs": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/VideoInputs"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Per-model video input settings."
+          },
+          "speechEmotions": {
+            "default": [],
+            "description": "Supported structured speech emotions; omitted when structured delivery is unsupported.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Speechemotions",
+            "type": "array"
+          },
           "fractionalDuration": {
             "default": false,
             "description": "Accept fractional video seconds within each output duration range.",
@@ -36819,7 +37171,7 @@
               }
             ],
             "default": null,
-            "description": "JSON object with first_frame, reference_groups, source_video/audio indices, video/audio_noise_mask, edit_region and edit_feather_px.",
+            "description": "JSON object with first_frame and reference_groups.",
             "title": "Conditions"
           }
         },
@@ -37673,6 +38025,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -37869,6 +38222,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -38067,6 +38421,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -38280,6 +38635,7 @@
             "description": "Provider-specific video adapter.",
             "enum": [
               "auto",
+              "h3",
               "fasth3",
               "fasth3_dual",
               "minimax_h3",
@@ -41926,6 +42282,62 @@
         "title": "QueryBase",
         "type": "object"
       },
+      "QwenImageOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "standard",
+            "description": "Consistent editing needs an RGB reference. RGBA requests transparent output.",
+            "enum": [
+              "standard",
+              "consistent",
+              "rgba"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "rewrite": {
+            "default": "agent",
+            "description": "Prompt enhancement method.",
+            "enum": [
+              "agent",
+              "direct",
+              "off"
+            ],
+            "title": "Rewrite",
+            "type": "string"
+          },
+          "thinking": {
+            "default": true,
+            "description": "Enable thinking during prompt enhancement.",
+            "title": "Thinking",
+            "type": "boolean"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "maximum": 2147483647,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional generation seed.",
+            "title": "Seed"
+          }
+        },
+        "required": [
+          "mode",
+          "rewrite",
+          "thinking",
+          "seed"
+        ],
+        "title": "QwenImageOptions",
+        "type": "object"
+      },
       "ReceiptQuery": {
         "additionalProperties": false,
         "properties": {
@@ -45039,6 +45451,67 @@
         "title": "SpecWrite",
         "type": "object"
       },
+      "SpeechDelivery": {
+        "additionalProperties": false,
+        "properties": {
+          "emotion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "happy",
+                  "sad",
+                  "angry",
+                  "fearful",
+                  "disgusted",
+                  "surprised",
+                  "calm",
+                  "fluent",
+                  "whisper"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Explicit emotion; null lets the speech model decide.",
+            "title": "Emotion"
+          },
+          "speed": {
+            "default": 1.0,
+            "description": "Speaking speed multiplier.",
+            "maximum": 2,
+            "minimum": 0.5,
+            "title": "Speed",
+            "type": "number"
+          },
+          "pitch": {
+            "default": 0,
+            "description": "Pitch adjustment in semitones.",
+            "maximum": 12,
+            "minimum": -12,
+            "title": "Pitch",
+            "type": "integer"
+          },
+          "volume": {
+            "default": 1.0,
+            "description": "Speech volume multiplier.",
+            "exclusiveMinimum": 0,
+            "maximum": 10,
+            "title": "Volume",
+            "type": "number"
+          }
+        },
+        "required": [
+          "emotion",
+          "speed",
+          "pitch",
+          "volume"
+        ],
+        "title": "SpeechDelivery",
+        "type": "object"
+      },
       "StackCanvasItem": {
         "additionalProperties": false,
         "properties": {
@@ -45607,6 +46080,18 @@
       "SubjectData": {
         "additionalProperties": false,
         "properties": {
+          "defaultSpeechDelivery": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SpeechDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured speech controls copied into new dialogue."
+          },
           "defaultSpeechVoice": {
             "anyOf": [
               {
@@ -48589,6 +49074,70 @@
           "parameters"
         ],
         "title": "VideoGenerationSpec",
+        "type": "object"
+      },
+      "VideoInputs": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "description": "Origin of the video input selection.",
+            "enum": [
+              "service",
+              "manual",
+              "preset",
+              "pending"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "interface": {
+            "description": "Selected interface family.",
+            "enum": [
+              "auto",
+              "h3"
+            ],
+            "title": "Interface",
+            "type": "string"
+          },
+          "sampling": {
+            "default": "default",
+            "description": "Sampling preset for this deployment.",
+            "enum": [
+              "default",
+              "eight"
+            ],
+            "title": "Sampling",
+            "type": "string"
+          },
+          "modes": {
+            "description": "Supported input combinations.",
+            "items": {
+              "enum": [
+                "text",
+                "image",
+                "video",
+                "audio",
+                "first",
+                "last",
+                "pair",
+                "continuation",
+                "control"
+              ],
+              "type": "string"
+            },
+            "maxItems": 9,
+            "minItems": 1,
+            "title": "Modes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "interface",
+          "sampling",
+          "modes"
+        ],
+        "title": "VideoInputs",
         "type": "object"
       },
       "VideoOutput": {

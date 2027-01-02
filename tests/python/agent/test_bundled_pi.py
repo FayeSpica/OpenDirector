@@ -31,6 +31,36 @@ PI = Path(
 ).resolve()
 
 
+def test_macos_bundled_pi_uses_background_helper(tmp_path, monkeypatch):
+    monkeypatch.setattr(native.sys, 'platform', 'darwin')
+    monkeypatch.setattr(native, 'BUNDLED', tmp_path / 'bundle')
+    native.pi_entry().parent.mkdir(parents=True)
+    native.pi_entry().touch()
+    contents = tmp_path / 'OpenDirector.app/Contents'
+    desktop = contents / 'MacOS/OpenDirector'
+    desktop.parent.mkdir(parents=True)
+    desktop.touch()
+    (contents / 'Resources/runtime').mkdir(parents=True)
+    helper = contents / 'Frameworks/OpenDirector Helper.app/Contents/MacOS/OpenDirector Helper'
+    helper.parent.mkdir(parents=True)
+    helper.touch(mode=0o755)
+    launcher = contents / 'Resources/runtime/../../MacOS/OpenDirector'
+    monkeypatch.setenv('OPENDIRECTOR_DESKTOP_EXECUTABLE', str(launcher))
+    work = tmp_path / 'work'
+    work.mkdir()
+    args, env = native.command('default', work, str(tmp_path / 'socket'), 'token',
+                               'demo', 'http://127.0.0.1:1234', [])
+    assert args[:2] == [str(helper), str(native.pi_entry())]
+    assert env['ELECTRON_RUN_AS_NODE'] == '1'
+    assert env['OPENDIRECTOR_DESKTOP_EXECUTABLE'] == str(launcher)
+    helper.unlink()
+    assert native.executable('default') == str(launcher)
+    monkeypatch.delenv('OPENDIRECTOR_DESKTOP_EXECUTABLE')
+    monkeypatch.setenv('OPENDIRECTOR_PI_NODE', str(desktop))
+    helper.touch(mode=0o755)
+    assert native.executable('default') == str(desktop)
+
+
 def test_bundled_pi_does_not_modify_local_pi_or_persist_gateway_token(tmp_path):
     user = tmp_path / 'local'
     user.mkdir()

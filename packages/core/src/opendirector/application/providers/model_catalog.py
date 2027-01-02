@@ -4,6 +4,7 @@ A saved credential is reused only for the address it belongs to. These
 probes never write configuration. Tool setup saves only after discovery.
 """
 import asyncio
+from dataclasses import replace
 import time
 from urllib.parse import urlsplit
 
@@ -184,6 +185,36 @@ class ModelCatalog:
             raise ProjectError('现有模型的适配器不支持此能力，请在设置中检查。', 409, code='tool_adapter_conflict')
         return saved
 
+    async def video_inputs(self, url, model_id, api_key, config_id, *, connection_type, auth_mode, proxy_mode):
+        config = _draft('video', url, model_id or 'discovery', api_key, connection_type,
+                        'vllm_omni', auth_mode, proxy_mode, _capability_namespace='draft')
+        config = await self._with_saved_key(config, config_id, 'video', require_key=True, threaded=True)
+        try:
+            rows = await read_service_models(config)
+        except ProjectError:
+            if not model_id:
+                raise
+            rows = []
+        await asyncio.to_thread(self.availability.probe.query, config, manual=True)
+        models = {row['id']: row for row in rows}
+        ids = [model_id] if model_id else list(models)
+        profiles = {request.profile: request for request in requests_for(config)}
+        candidates = {
+            'text': replace(profiles['text_to_video'], inputs=frozenset({'text'})),
+            'first': replace(profiles['image_to_video'], inputs=frozenset({'text', 'image', 'first_frame'}),
+                             required_roles=frozenset({'first_frame'})),
+        }
+        inputs = {}
+        for key in ids:
+            flags = declared_inputs(models.get(key, {}))
+            selected = {**config, 'modelId': key}
+            for mode, candidate in candidates.items():
+                status = self.availability.decision(selected, candidate)['declaration']['status']
+                if status != 'unknown':
+                    flags[mode] = status == 'available'
+            inputs[key] = flags
+        return {'models': ids, 'inputs': inputs}
+
     async def discover(self, kind, url, model_id, api_key, config_id=None, *, connection_type='api', protocol=None,
                        auth_mode=None, proxy_mode=None):
         config = _draft(kind, url, model_id or 'discovery', api_key, connection_type, protocol, auth_mode, proxy_mode)
@@ -225,3 +256,19 @@ class ModelCatalog:
             return input_rules(config).get('videoCapabilities')
         config = await self._with_saved_key(config, config_id, 'video', require_key=False, threaded=False)
         return await read_video_capabilities(config)
+
+
+def declared_inputs(row):
+    data = row.get('videoInputCapabilities')
+    flags = {}
+    if isinstance(data, dict):
+        for field, mode in [('textToVideo', 'text'), ('firstFrame', 'first'), ('lastFrame', 'last'),
+                            ('firstLastFrame', 'pair'), ('continuation', 'continuation'), ('control', 'control')]:
+            if isinstance(data.get(field), bool):
+                flags[mode] = data[field]
+        reference = data.get('reference')
+        if isinstance(reference, dict):
+            for mode in ('image', 'video', 'audio'):
+                if isinstance(reference.get(mode), bool):
+                    flags[mode] = reference[mode]
+    return flags

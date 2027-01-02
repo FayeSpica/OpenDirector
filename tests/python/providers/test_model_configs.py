@@ -1984,3 +1984,92 @@ def test_save_response_does_not_restore_stale_harness_verification(api, monkeypa
     save_result = client.put(endpoint, json={'runtime': 'codex', 'capabilities': ['agent', 'image']}).raise_for_status().json()
     assert save_result['connections'][0]['verified'] == []
     assert save_result['models'] == []
+
+
+@pytest.mark.parametrize("adapter", ["fasth3", "h3"])
+def test_custom_continuation_only_service_survives_reload(tmp_path, adapter):
+    from opendirector.application.providers.model_catalog import declared_inputs
+    model_id = "my-deployed-model"
+    assert declared_inputs({"id": model_id, "videoInputCapabilities": {"continuation": True}}) == {"continuation": True}
+    plan = dict(source="service", interface="auto", sampling="default", modes=["continuation"])
+    with make_api_case(tmp_path) as (client, _):
+        config = payload("video", modelId=model_id, protocol="vllm_omni", connectionType="self_hosted",
+                         videoAdapter=adapter, videoInputs=plan)
+        response = client.post("/api/model-configs", json=config)
+        assert response.is_success, response.text
+    with make_api_case(tmp_path) as (client, _):
+        saved = client.get("/api/model-configs").json()[0]
+        assert saved["videoAdapter"] == adapter
+        rules = saved["inputRules"]
+        assert rules["videoInputs"] == plan
+        assert rules["videoModes"] == ["continuation"]
+
+
+def test_native_h3_plan_is_normalized_to_effective_modes_on_save(tmp_path):
+    plan = dict(source="manual", interface="h3", sampling="default",
+                modes=["text", "image", "video", "audio", "first", "last", "pair", "continuation", "control"])
+    with make_api_case(tmp_path) as (client, _):
+        config = payload("video", modelId="MiniMaxAI/MiniMax-H3", protocol="vllm_omni",
+                         connectionType="self_hosted", videoAdapter="minimax_h3", videoInputs=plan)
+        response = client.post("/api/model-configs", json=config)
+        assert response.is_success, response.text
+        modes = response.json()["inputRules"]["videoInputs"]["modes"]
+        assert modes == ["text", "image", "audio", "first", "continuation"]
+        assert response.json()["inputRules"]["videoModes"] == ["reference", "first_frame", "continuation"]
+    with make_api_case(tmp_path) as (client, _):
+        saved = client.get("/api/model-configs").json()[0]
+        assert saved["inputRules"]["videoInputs"]["modes"] == ["text", "image", "audio", "first", "continuation"]
+
+
+def test_reject_audio_only_video_selection(tmp_path):
+    with make_api_case(tmp_path) as (client, _):
+        plan = dict(source="manual", interface="h3", sampling="default", modes=["audio"])
+        options = dict(videoAdapter="h3", videoInputs=plan)
+        model = "custom-h3"
+        config = payload("video", modelId=model, protocol="vllm_omni", connectionType="self_hosted")
+        single = client.post("/api/model-configs", json={**config, **options})
+        assert single.status_code == 422
+        batch = dict(config, modelIds=[model], modelOptions={model: options})
+        assert client.post("/api/model-configs/batch", json=batch).status_code == 422
+        assert not client.get("/api/model-configs").json()
+        plan["modes"].append("image")
+        assert client.post("/api/model-configs/batch", json=batch).is_success
+
+
+@pytest.mark.parametrize("modes", [["audio", "video"], ["audio", "pair"]])
+def test_native_h3_rejects_audio_only_after_mode_normalization(tmp_path, modes):
+    with make_api_case(tmp_path) as (client, _):
+        plan = dict(source="manual", interface="h3", sampling="default", modes=modes)
+        options = dict(videoAdapter="minimax_h3", videoInputs=plan)
+        model = "MiniMaxAI/MiniMax-H3"
+        config = payload("video", modelId=model, protocol="vllm_omni", connectionType="self_hosted")
+
+        single = client.post("/api/model-configs", json={**config, **options})
+        assert single.status_code == 422
+        assert single.json()["code"] == "video_input_modes"
+
+        batch = dict(config, modelIds=[model], modelOptions={model: options})
+        failed = client.post("/api/model-configs/batch", json=batch)
+        assert failed.status_code == 422
+        assert failed.json()["code"] == "video_input_modes"
+        assert not client.get("/api/model-configs").json()
+
+
+def test_batch_video_inputs_inherit_override_and_clear(api):
+    from opendirector.integrations.generation_capability_parameters import generation_capability_parameters
+    client, store = api
+    default = dict(source="manual", interface="h3", modes=["first"])
+    config = payload("video", protocol="vllm_omni", connectionType="self_hosted", videoAdapter="h3",
+                     modelIds=["inherited", "fast", "cleared"], videoInputs=default, modelOptions={
+                         "fast": dict(videoAdapter="fasth3", videoInputs={**default, "modes": ["text"]}),
+                         "cleared": dict(videoInputs=None)})
+    response = client.post("/api/model-configs/batch", json=config)
+    assert response.is_success, response.text
+    configs = ModelConfigs(store.repository)
+    saved = {row["modelId"]: configs.resolve(row["id"], "video") for row in configs.list()}
+    params = generation_capability_parameters(saved["fast"], "video", {"duration": 5},
+                                              video_mode="reference", text_only=True)
+    assert params["task"] == "t2va" and "num_inference_steps" not in params
+    assert saved["fast"]["videoInputs"]["sampling"] == "default"
+    assert saved["inherited"]["videoInputs"] == {**default, "sampling": "default"}
+    assert not saved["cleared"].get("videoInputs")

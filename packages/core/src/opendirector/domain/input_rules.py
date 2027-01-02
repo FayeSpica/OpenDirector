@@ -7,8 +7,9 @@ from opendirector.domain.providers.video_capabilities import capability_fields, 
 from .providers import bailian, happywan, openrouter
 from .providers.moss_image import MOSS_IMAGE_PROMPT_CHARACTERS, is_moss_image
 from .providers.moss_speech import is_moss_speech
-from .providers.minimax_speech import MINIMAX_SPEECH_MODELS, MINIMAX_SPEECH_TEXT_CHARACTERS, is_minimax_speech
+from .providers.minimax_speech import MINIMAX_SPEECH_MODELS, MINIMAX_SPEECH_TEXT_CHARACTERS, is_minimax_speech, minimax_speech_emotions
 from .projects import ProjectError
+from .creation.contract_messages import contract_text
 from .providers.higgsfield import AUDIO_BYTES, IMAGE_BYTES, VIDEO_BYTES, PROFILE, RATIOS, validate_model
 from .providers import higgsfield, opendev_magi, runninghub_models
 from .providers.kling_models import KLING_MODELS, KLING_RATIOS, PREVIEW, PREVIEW_RATIOS, kling_capabilities
@@ -20,6 +21,20 @@ VideoMode = Literal['first_frame', 'reference', 'continuation', 'edit', 'extend'
 H3_KEYFRAMES = 8
 H3_REFERENCE_IMAGE_EDGES = {'min': 256, 'max': 5760}
 H3_IMAGE_PROFILES = frozenset({'minimax-h3-image', 'vllm-omni-minimax-h3-image', 'comfyui-h3-image'})
+NATIVE_H3_INPUT_MODES = frozenset({'text', 'image', 'audio', 'first', 'continuation'})
+
+
+def normalize_video_inputs(config, *, profile=None):
+    plan = config.get('videoInputs')
+    if not plan:
+        return plan
+    plan = {'sampling': 'default', **plan}
+    if (profile or _adapter_rules(config)['profile']) != 'vllm-omni-h3':
+        return plan
+    modes = [mode for mode in plan['modes'] if mode in NATIVE_H3_INPUT_MODES]
+    if not modes or set(modes) == {'audio'}:
+        raise ProjectError(contract_text('video_input_modes'), 422, code='video_input_modes')
+    return {**plan, 'modes': modes}
 
 
 def _adapter_rules(config):
@@ -95,6 +110,9 @@ def _adapter_rules(config):
         bailian.validate_connection(kind, config)
         rules.update(profile='bailian-image', allowedKinds=['text'], maxImages=0,
                      maxPromptCharacters=bailian.IMAGE_PROMPT_LIMIT)
+        if config['modelId'] == bailian.QWEN35:
+            rules.update(profile='bailian-qwen35', allowedKinds=['text', 'image'], maxImages=10,
+                         imageBytes=10 * 1024 * 1024, requestBytes=141_000_000)
         return rules
     if is_bigmodel_image(config):
         rules.update(profile='bigmodel-glm-image', allowedKinds=['text'], maxImages=0)
@@ -142,6 +160,7 @@ def _adapter_rules(config):
         if config['modelId'] not in MINIMAX_SPEECH_MODELS:
             raise ProjectError('不支持该 MiniMax 语音型号，请选择预设中的型号。', 422, code='minimax_speech_model')
         rules.update(profile='minimax-speech', allowedKinds=[], maxImages=0, voiceRequired=True,
+                     speechEmotions=minimax_speech_emotions(config['modelId']),
                      referencesAllowed=False, maxPromptCharacters=MINIMAX_SPEECH_TEXT_CHARACTERS)
         return rules
     if is_zhipu_speech(config):
@@ -238,7 +257,7 @@ def _adapter_rules(config):
                      outputResolutions=['480P', '768P'], maxKeyframes=H3_KEYFRAMES,
                      referenceImageEdges=H3_REFERENCE_IMAGE_EDGES)
         return rules
-    if kind == 'video' and config.get('protocol') == 'vllm_omni' and adapter in {'fasth3', 'fasth3_dual'}:
+    if kind == 'video' and config.get('protocol') == 'vllm_omni' and adapter in {'h3', 'fasth3', 'fasth3_dual'}:
         rules.update(profile='fasth3-omni', allowedKinds=['text', 'image', 'video', 'audio'],
                      maxImages=9, maxVideos=3, maxAudios=3, imageBytes=30 * 1024 * 1024,
                      requestBytes=160 * 1024 * 1024, videoModes=['reference', 'control', 'continuation'],
@@ -250,10 +269,13 @@ def _adapter_rules(config):
     if kind == 'video' and config.get('protocol') == 'vllm_omni':
         if adapter == 'magi2_base':
             from .providers.magi2_base import SIZES
+            from .rule_facts import MAGI_LIMITS as limits
             rules.update(profile='magi2-base', allowedKinds=['text', 'image', 'video', 'audio'],
-                         maxImages=51, maxVideos=11, maxAudios=21, audioReferenceStandalone=True,
+                         maxImages=limits['images'] + 1, maxVideos=limits['videos'],
+                         maxAudios=limits['audios'] + limits['videos'], audioReferenceStandalone=True,
                          imageBytes=30 * 1024**2, videoBytes=50 * 1024**2, audioBytes=15 * 1024**2,
-                         requestBytes=100 * 1024**2, referenceMediaMinSeconds=2, referenceMediaSeconds=60,
+                         requestBytes=100 * 1024**2, referenceMediaMinSeconds=limits['minSeconds'],
+                         referenceMediaSeconds=limits['totalSeconds'],
                          videoModes=['reference', 'first_frame'], aspectRatios=list(SIZES['720P']),
                          generateAudioOptions=[True])
             return rules
@@ -345,6 +367,19 @@ def _adapter_rules(config):
 
 def model_input_rules(config):
     rules = _adapter_rules(config)
+    if rules['profile'] in {'fasth3-omni', 'vllm-omni-h3'} and config.get('videoInputs'):
+        plan = normalize_video_inputs(config, profile=rules['profile'])
+        modes = set(plan['modes'])
+        slots = [role for key, role in [('first', 'first_frame'), ('last', 'last_frame')]
+                 if key in modes or 'pair' in modes]
+        allowed = ['reference'] if modes.intersection({'text', 'image', 'video', 'audio'}) else []
+        if slots:
+            allowed.append('first_frame')
+        allowed.extend(key for key in ('continuation', 'control') if key in modes)
+        rules.update(videoInputs=plan, videoModes=allowed, frameRoles=slots,
+                     maxImages=9 if 'image' in modes else len(slots),
+                     maxVideos=3 if 'video' in modes else int('control' in modes),
+                     maxAudios=3 if 'audio' in modes else 0)
     if config['kind'] == 'video':
         rules.setdefault('generateAudioOptions', [True, False] if config.get('protocol') in {'volcengine', 'bigmodel_video', 'higgsfield_open'} else [True])
     if config['kind'] == 'image' and rules['profile'] != 'vllm-omni-segmentation':

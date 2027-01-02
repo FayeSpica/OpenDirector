@@ -13,6 +13,7 @@ import { creationClient, CreationCommandError, itemSpec } from "../../../backend
 import { rebaseCanvasDocument } from "../../../backend/canvasRebase.ts";
 import { getPendingRebase, setPendingRebase } from "./canvasConflictStore.ts";
 import { fingerprint } from "../../../backend/generation.ts";
+import { saveFirstEditText } from "../../../backend/firstEditDrafts.ts";
 
 import { getEditingState, isHandoffLocked } from "../../../backend/editSession.ts";
 import { openBackendProject } from "../../../backend/projects.ts";
@@ -23,7 +24,6 @@ import { fingerprintMatches } from "../../assistant/chatReferenceContent.ts";
 import { referenceIssueText, referenceIssue } from "../connectionPolicy";
 
 import { projectFrameCommand, referenceContentCommand } from "../generationReferenceEdit.ts";
-import type { GenerationReferenceControls } from "../GenerationReferenceEditor";
 import { lockedNodeIds } from "../hierarchy";
 import { beginTransaction, commitTransaction, createHistory, executeCommand, recordChange, sameCanvasContent } from "../history";
 import { type CanvasCommand, type CanvasDocument, type CanvasNode } from "../../providers/model";
@@ -99,6 +99,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
   const workshopOpen = editing?.type === "character_workshop";
 
   const autosaveEpoch = useRef(0);
+  const canvasCommitting = useRef(0);
   const invalidateScheduledAutosave = useCallback(() => {
     autosaveEpoch.current++;
   }, []);
@@ -107,9 +108,15 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
     current: () => historyRef.current.present,
   };
 
-  const generationReferenceControls = (
-    target: CanvasNode,
-  ): GenerationReferenceControls => ({
+  const acceptedPrompt = useRef<{ projectId: string; nodeId: string; text: string } | null>(null);
+  const confirmPrompt = (snapshot: CanvasDocument) => {
+    const copy = acceptedPrompt.current;
+    if (!copy || copy.projectId !== snapshot.id ||
+        snapshot.nodes.find(node => node.id === copy.nodeId)?.data.prompt !== copy.text) return;
+    saveFirstEditText(snapshot.id, "Prompt", "");
+    acceptedPrompt.current = null;
+  };
+  const generationReferenceControls: WorkspaceRuntime["generationReferenceControls"] = (target, firstEditPrompt) => ({
     projectId: doc.id,
     nodes: [...doc.nodes, ...(doc.hiddenNodes ?? [])],
     visibleNodes: doc.nodes,
@@ -197,6 +204,8 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         presetEdited,
       );
       command(edit);
+      if (firstEditPrompt)
+        acceptedPrompt.current = { projectId: doc.id, nodeId: target.id, text: firstEditPrompt };
     },
     removeReference: (source) => {
       const ids = historyRef.current.present.edges
@@ -238,6 +247,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
   const storageFailed = useRef(false);
   const backUp = (snapshot: CanvasDocument, baseline: CanvasDocument, submitted?: CanvasDocument) => {
     const failed = !writeCanvasDraft(snapshot.id, snapshot, baseline, submitted);
+    if (!failed) confirmPrompt(snapshot);
     if (failed && !storageFailed.current) notify(t("canvas.workspace.draft.canvasStorageFailed"));
     storageFailed.current = failed;
   };
@@ -257,6 +267,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         saveError.current = "";
         const current = historyRef.current.present;
         if (current === snapshot) {
+          confirmPrompt(snapshot);
           if (getPendingRebase()?.projectId !== snapshot.id) clearCanvasDraft(snapshot.id);
           setSaveStatus({ state: "saved" });
         } else if (savingCurrent && current.id === snapshot.id && !historyRef.current.transaction &&
@@ -301,12 +312,18 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
   const commitCanvasCommand = async (value: CanvasCommand, failureMessage: string) => {
     const current = historyRef.current;
     const next = executeCommand(current, value, frameCapabilities.current).present;
-    await saveAndPublishCanvas(rt, next, () => command(value), failureMessage, false);
+    canvasCommitting.current += 1;
+    try {
+      await saveAndPublishCanvas(rt, next, () => command(value), failureMessage, false);
+    } finally {
+      canvasCommitting.current -= 1;
+    }
   };
 
-  const replayHistory = (forward = false) => {
+  const replayHistory = (forward = false, expectedCursor?: number) => {
     if (editingBlocked()) return;
     if (historyReplayQueue.current) {
+      if (expectedCursor !== undefined) return notify(t("canvas.workspace.handoff.changed"));
       historyReplayQueue.current.push(forward);
       return;
     }
@@ -315,11 +332,12 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
     setHistoryReplaying(true);
     const projectId = historyRef.current.present.id;
     void (async () => {
-      if (!(await persist(historyRef.current.present, false))) return;
+      if (expectedCursor === undefined && !(await persist(historyRef.current.present, false))) return;
       for (const redo of requests) {
         if (switchPending.current || historyRef.current.present.id !== projectId)
           return;
-        await creationClient(projectId).undo(redo);
+        await creationClient(projectId).undo(redo, expectedCursor);
+        expectedCursor = undefined;
       }
     })()
       .catch((error) => notify(errorMessage(error)))
@@ -597,7 +615,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
           epoch,
           doc,
           autosaveState,
-          switchPending.current || editorSaving.current || isHandoffLocked(doc.id),
+          switchPending.current || editorSaving.current || Boolean(canvasCommitting.current) || isHandoffLocked(doc.id),
         )
       )
         void persist(doc, true, true);
@@ -612,6 +630,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
     const submitted = saveQueue.current?.activeSave?.snapshot;
     if (submitted || !sameCanvasContent(doc, baseline)) backUp(doc, baseline, submitted);
     else {
+      confirmPrompt(doc);
       clearCanvasDraft(doc.id);
       storageFailed.current = false;
     }
@@ -641,7 +660,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         return;
       }
       const current = historyRef.current.present;
-      if (editorSaving.current || historyRef.current.transaction || getPendingRebase()?.projectId === doc.id) return;
+      if (editorSaving.current || canvasCommitting.current || historyRef.current.transaction || getPendingRebase()?.projectId === doc.id) return;
       const baseline = projection.baseline;
       if (baseline && !sameCanvasContent(current, baseline)) {
         const snapshot = client.snapshot;
@@ -650,7 +669,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
         queue.runWhenIdle(async () => {
           try {
             const next = await projection.read(snapshot);
-            if (!active || ticket !== token || queue.hasQueuedSave || editorSaving.current ||
+            if (!active || ticket !== token || queue.hasQueuedSave || editorSaving.current || canvasCommitting.current ||
               historyRef.current.transaction || historyWriteVersion.current !== historyRenderVersion ||
               current !== historyRef.current.present || client.snapshot !== snapshot ||
               projection.baseline !== baseline) return;
@@ -696,11 +715,12 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
             historyWriteVersion.current !== historyRenderVersion ||
             ticket !== token ||
             editorSaving.current ||
+            canvasCommitting.current ||
             client.snapshot !== snapshot ||
             historyRef.current.present !== current
           )
             return;
-          if (next.title === current.title && sameCanvasContent(next, current)) {
+          if (next.title === current.title && next.defaultNameIndex === current.defaultNameIndex && sameCanvasContent(next, current)) {
             projection.baseline = current;
             projection.basis = snapshot;
             return;

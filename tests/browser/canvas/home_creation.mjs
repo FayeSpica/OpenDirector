@@ -184,7 +184,7 @@ async function checkReadOnlyResume(id) {
   try {
     await preview.goto(base + "/?home");
     await preview.locator(".od-home-side .od-home-canvases").click();
-    await preview.locator('.od-home-project[data-project-id="' + id + '"]').click();
+    await preview.locator('.od-home-project[data-project-id="' + id + '"] .od-library-open').click();
     const canvas = preview.locator('[data-edit-mode="preview"][data-workspace-mode="canvas"]');
     await canvas.waitFor();
     await canvas.locator(".cw-text-display").filter({ hasText: brief }).waitFor();
@@ -200,6 +200,35 @@ async function checkReadOnlyResume(id) {
   }
 }
 
+async function checkCanvasCovers(id) {
+  const opened = opens.length;
+  const card = projectId => home.locator(`.od-canvas-start-project[data-project-id="${projectId}"]`);
+  await home.locator(".od-home-modes button").first().click();
+  const sample = await home.locator(".od-home-example img").first().evaluate(img => img.src);
+  const poster = await page.request.get(sample);
+  await page.route(`**/projects/${id}/cover`, route => route.fulfill({ response: poster }), { times: 1 });
+  await home.locator(".od-home-modes button").last().click();
+  const cover = card(id).locator(".od-canvas-cover");
+  await cover.waitFor();
+  await cover.evaluate(img => img.decode());
+  await home.locator(".od-home-modes button").first().click();
+  const empty = page.waitForResponse(response => response.url().endsWith(`/projects/${id}/cover`));
+  await home.locator(".od-home-modes button").last().click();
+  assert.equal((await empty).status(), 204);
+  assert.equal(await cover.count(), 0);
+  await home.locator(".od-home-modes button").first().click();
+  await page.route(`**/projects/${id}/cover`, route => route.fulfill({ status: 503 }), { times: 1 });
+  const unavailable = page.waitForResponse(response => response.url().endsWith(`/projects/${id}/cover`));
+  await home.locator(".od-home-modes button").last().click();
+  assert.equal((await unavailable).status(), 503);
+  await card(id).locator(".od-canvas-art > svg").waitFor();
+  assert.equal(opens.length, opened);
+  await card(id).click();
+  await page.waitForURL(base + "/projects/" + id);
+  await page.locator(".cw-home").click();
+  await input.waitFor();
+}
+
 async function checkCanvasEntry() {
   const modes = home.locator(".od-home-modes button");
   const canvases = home.locator(".od-home-side .od-home-canvases");
@@ -207,8 +236,10 @@ async function checkCanvasEntry() {
   const before = creates.length;
   const opened = opens.length;
   await input.fill(text);
-  await modes.last().click();
-  await modes.first().click();
+  await modes.first().press("ArrowRight");
+  assert.equal(await modes.last().getAttribute("aria-pressed"), "true");
+  await modes.last().press("ArrowLeft");
+  assert.equal(await modes.first().getAttribute("aria-pressed"), "true");
   await modes.last().click();
   assert.equal(await input.inputValue(), text);
   await home.locator(".od-home-language button").last().click();
@@ -267,7 +298,16 @@ async function checkCanvasEntry() {
     ? route.fulfill({ status: 503, json: { detail: "Save unavailable" } })
     : route.continue();
   await page.route("**/commands", rejectMove);
-  await node.dragTo(node, { sourcePosition: { x: 50, y: 45 }, targetPosition: { x: 130, y: 110 } });
+  await node.hover();
+  const box = await node.boundingBox();
+  await page.mouse.move(box.x + 50, box.y + 45);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 130, box.y + 110, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForFunction(({ id, x }) => {
+    const element = document.querySelector('.react-flow__node[data-id="' + id + '"] .cw-text-display');
+    return element && element.getBoundingClientRect().x > x + 20;
+  }, { id: item.id, x: box.x });
   await page.locator(".cw-home").click();
   await page.getByText("当前画布保存失败，未切换项目。").first().waitFor();
   assert.equal(page.url(), base + "/projects/" + id);
@@ -293,7 +333,7 @@ async function checkCanvasEntry() {
   await home.locator(".od-home-project").first().waitFor();
   const more = home.locator(".od-home-more");
   while (!(await card.count()) && await more.isVisible()) await more.click();
-  await card.click();
+  await card.locator(".od-library-open").click();
   await page.waitForURL(base + "/projects/" + id);
   await page.locator('[data-workspace-mode="canvas"]').waitFor();
   await node.filter({ hasText: brief }).waitFor();
@@ -302,9 +342,13 @@ async function checkCanvasEntry() {
   await checkReference(path, moved, text);
   await page.locator(".cw-home").click();
   await input.waitFor();
+  await checkCanvasCovers(id);
   await modes.last().click();
   await input.fill("");
-  await home.getByRole("button", { name: "新建空白画布", exact: true }).click();
+  assert.ok(await create.isDisabled());
+  const newCanvas = home.locator(".od-canvas-start-blank");
+  assert.equal(await newCanvas.innerText(), "新建空白画布");
+  await newCanvas.click();
   await page.locator('[data-workspace-mode="canvas"][data-edit-mode="edit"]').waitFor();
   assert.equal(creates.length, before + 3);
   const ordinaryPath = projects + "/" + creates.at(-1);
@@ -343,6 +387,39 @@ async function checkLayout() {
   await input.waitFor();
 }
 
+async function failNextDraftSave(afterSave = false) {
+  await page.evaluate(afterSave => {
+    const original = window.fetch.bind(window);
+    const failure = { requests: [], forwardedStatus: null };
+    window.__homeDraftFailure = failure;
+    window.fetch = async (...args) => {
+      const [input, init] = args;
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      if (failure.requests.length || method !== "PUT" || url.origin !== location.origin ||
+          !/^\/api\/creation\/projects\/[^/]+\/assistant\/draft$/.test(url.pathname))
+        return original(...args);
+      failure.requests.push({ method, path: url.pathname });
+      if (afterSave) {
+        const response = await original(...args);
+        failure.forwardedStatus = response.status;
+        if (!response.ok) return response;
+      }
+      return Response.json({ detail: afterSave ? "Response lost" : "Unavailable" }, { status: 503 });
+    };
+  }, afterSave);
+}
+
+async function checkFailedDraft(id, savedText) {
+  assert.deepEqual(await page.evaluate(() => window.__homeDraftFailure), {
+    requests: [{ method: "PUT", path: "/api/" + projects + "/" + id + "/assistant/draft" }],
+    forwardedStatus: savedText ? 200 : null,
+  });
+  const saved = await read(projects + "/" + id + "/assistant");
+  assert.equal(saved.draft, savedText);
+  assert.deepEqual(saved.messages, []);
+}
+
 async function checkLostResponse(stage) {
   const count = (await read(projects)).projects.length;
   const prior = creates.length;
@@ -351,15 +428,19 @@ async function checkLostResponse(stage) {
     assert.ok(response.ok());
     await route.fulfill({ status: 503, json: { detail: "Response lost" } });
   };
-  const path = stage === "create" ? "**/commands" : "**/assistant/draft";
   const receipt = "**/receipts/*";
-  if (stage === "create") await page.route(receipt, route => route.fulfill({ status: 503, json: {} }));
-  await page.route(path, lost, { times: 1 });
+  if (stage === "create") {
+    await page.route(receipt, route => route.fulfill({ status: 503, json: {} }));
+    await page.route("**/commands", lost, { times: 1 });
+  } else {
+    await failNextDraftSave(true);
+  }
   await input.fill(brief);
   await create.click();
   await home.getByRole("alert").waitFor();
   if (stage === "create") await page.unroute(receipt);
   const id = creates[prior];
+  if (stage !== "create") await checkFailedDraft(id, brief);
   assert.ok((await read(projects)).projects.some(project => project.id === id));
   await page.reload();
   await input.waitFor();
@@ -420,11 +501,12 @@ try {
   await checkHover();
   const text = "给冷萃咖啡拍一支广告，最后一秒出现品牌名。";
   await input.fill(text);
-  await page.route("**/assistant/draft", route => route.fulfill({ status: 503, json: { detail: "Unavailable" } }), { times: 1 });
+  await failNextDraftSave();
   await home.locator(".od-home-create").dblclick();
   await home.getByRole("alert").waitFor();
   assert.equal(await input.inputValue(), text);
   assert.equal(creates.length, 1);
+  await checkFailedDraft(creates[0], "");
   await page.reload();
   await home.getByRole("alert").getByRole("button", { name: "重试" }).click();
   const [id] = creates;
@@ -460,7 +542,7 @@ try {
   await home.locator(".od-home-project").first().waitFor();
   const more = home.locator(".od-home-more");
   while (!(await original.count()) && await more.isVisible()) await more.click();
-  await original.click();
+  await original.locator(".od-library-open").click();
   await page.waitForURL(base + "/projects/" + id);
   await composer.filter({ hasText: text }).waitFor();
   await page.reload();

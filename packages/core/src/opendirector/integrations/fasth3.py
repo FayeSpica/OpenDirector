@@ -7,9 +7,13 @@ from opendirector.domain.references import project_content
 from opendirector.domain.providers.video_capabilities import FASTH3_LONG_VIDEO_MAX_SECONDS, H3_STANDARD_VIDEO_SECONDS
 
 
-def generation_fields(parameters, *, frame_indices=None, continue_from=None, continue_size=None):
+def generation_fields(parameters, *, frame_indices=None, continue_from=None, continue_size=None,
+                      plan=None, text_only=False, unified=False, first_frame=False):
     """Prepare the same FastH3 fields for capability checks and HTTP submission."""
     from opendirector.integrations.vllm_omni import FPS, video_frame_parameters
+    if unified and first_frame:
+        from opendirector.integrations.vllm_omni import generation_fields as native_fields
+        return native_fields(parameters, 'first_frame', has_images=True)
     fields = {}
     duration = None
     if any(key in parameters for key in ('duration', 'seconds', 'num_frames')):
@@ -40,6 +44,17 @@ def generation_fields(parameters, *, frame_indices=None, continue_from=None, con
     width, height = continue_size or (None, None)
     if width and height:
         fields['size'] = f'{width}x{height}'
+    if unified or plan:
+        if text_only:
+            extra.update(task='t2va', aspect_ratio=parameters.get('ratio') or '16:9')
+        if unified or plan.get('sampling', 'default') == 'default':
+            for key in ('num_inference_steps', 'guidance_scale'):
+                fields.pop(key, None)
+            for key in ('sampler', 'audio_flow_shift'):
+                extra.pop(key, None)
+        else:
+            fields['num_inference_steps'] = 8
+            extra.pop('sampler', None)
     return fields, extra
 
 

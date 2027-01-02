@@ -88,18 +88,12 @@ def plan(kinds, **options):
     return result
 
 
-def test_mixed_conditions_and_edit():
+def test_mixed_conditions():
     groups = [dict(video=0, audio='track'), dict(image=1), dict(video=1, audio=0), dict(audio=1)]
     assert plan(['image','video','audio','video','image','audio'], first_frame=0,
                 reference_groups=groups)['magiExtra'] == dict(first_frame=0, reference_groups=groups)
     assert plan(['audio'])['magiExtra']['reference_groups'] == [dict(audio=0)]
     assert plan(['video'])['magiExtra']['reference_groups'] == [dict(video=0)]
-    edit = plan(['video','audio','image'], source_video=0, source_audio=0,
-                video_noise_mask={'noise': 1, 'alpha': [[0,1]]}, audio_noise_mask=[0]*176,
-                edit_region=[0,0,64,64], edit_feather_px=4)
-    assert [k for k, _ in edit['magiFiles']] == ['source_video','source_audio','input_references',
-                                                 'video_noise_mask','audio_noise_mask']
-    assert edit['magiExtra']['edit_region'] == [0,0,64,64]
 
 
 @pytest.mark.parametrize('options', [
@@ -109,46 +103,6 @@ def test_mixed_conditions_and_edit():
 def test_invalid_groups_and_edits(options):
     with pytest.raises(ProjectError):
         plan(['image'], **options)
-
-
-def test_edit_source_real_file_and_precheck(tmp_path):
-    from test_tool_tasks import mp4
-    project = new_project(tmp_path)
-    projects, owner, session = project
-    configs = ModelConfigs(tmp_path)
-    model = configs.save('video', 'http://localhost:19000/v1', 'local', '',
-                         connection_type='self_hosted', video_adapter='magi2_base')
-    payload = mp4(seconds=3)
-    asset = CreationToolAssets(projects).import_file(owner, uuid4(), 'edit.mp4', payload, session)
-    runner = CreationGeneration(projects, configs)
-    for index in [1, 0]:
-        options = dict(source_video=index, video_noise_mask=[[0, 1], [0, 0]])
-        args = dict(parameters=dict(videoMode='reference', magi2=dict(conditions=json.dumps(options))),
-                    references=[asset['id']])
-        if index:
-            with pytest.raises(ProjectError):
-                prepared(runner, project, model, **args)
-            continue
-        task, _, config = prepared(runner, project, model, **args)
-        from opendirector.integrations.reference_inputs import generation_references
-        result = generation_references(runner.store, task, config)
-        source, mask = result['magiFiles']
-        assert source[0] == 'source_video' and source[1][1] == payload
-        assert mask[0] == 'video_noise_mask' and json.loads(mask[1][1]) == options['video_noise_mask']
-        assert task['parameters']['size'] == '1280x720'
-        assert task['parameters']['duration'] == 10
-
-
-@pytest.mark.parametrize('opts', [
-    dict(source_video=0, video_noise_mask=[[1], [0, 0]]),
-    dict(source_video=0, video_noise_mask=True),
-    dict(source_video=0, video_noise_mask=0, edit_region=[1000,0,320,100]),
-    dict(source_video=0, audio_noise_mask=[0]*175),
-    dict(source_video=0, video_noise_mask=0, first_frame=0),
-])
-def test_invalid_masks(opts):
-    with pytest.raises(ProjectError):
-        plan(['video', 'image'], **opts)
 
 
 def test_per_kind_indices_and_paired_audio_limits():
@@ -170,16 +124,16 @@ def test_reference_limits(kind):
         plan([kind] * (51 if kind == 'image' else 11))
 
 
-def test_large_reference_fields_and_edit_source():
+def test_large_reference_fields():
     uploads = [dict(kind=k, assetId=str(i), name=str(i), mime=k, data=b'x', durationMs=6000)
-               for i, k in enumerate(['image'] * 50 + ['video'] * 11 + ['audio'] * 10)]
+               for i, k in enumerate(['image'] * 50 + ['video'] * 10 + ['audio'] * 10)]
     result = dict(uploads=uploads, images=list(map(str, range(50))),
-                  videos=list(map(str, range(11))), audios=list(map(str, range(10))))
+                  videos=list(map(str, range(10))), audios=list(map(str, range(10))))
     task = dict(prompt='Scene', parameters=dict(fps=25, duration=30, size='1280x720',
-                conditions=json.dumps(dict(source_video=0, video_noise_mask=0))))
+                conditions='{}'))
     prepare(task, result, [])
-    assert [key for key, _ in result['magiFiles']] == ['source_video', 'video_noise_mask']
-    assert json.loads(result['magiFields']['video_reference']) == [{'video_url': str(i)} for i in range(1, 11)]
+    assert [key for key, _ in result['magiFiles']] == []
+    assert json.loads(result['magiFields']['video_reference']) == [{'video_url': str(i)} for i in range(10)]
     assert len(result['magiExtra']['reference_groups']) == 70
     result['images'][0] = 'x' * 1024**2
     with pytest.raises(ProjectError) as exc:
@@ -270,7 +224,7 @@ def test_mixed_upload_budget(tmp_path, monkeypatch):
             assert encoded == [len(clip), len(clip), 10 * mib]
 
 
-def test_grouped_audio_edit_and_saved_remote_job(tmp_path):
+def test_grouped_audio_and_saved_remote_job(tmp_path):
     import subprocess
     from test_creation_artifacts import wav
     from test_tool_tasks import mp4
@@ -283,12 +237,12 @@ def test_grouped_audio_edit_and_saved_remote_job(tmp_path):
     movie = tmp_path / 'track.mp4'
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=64x48:r=25',
                     '-f', 'lavfi', '-i', 'anullsrc', '-t', '3', '-c:v', 'mpeg4', '-c:a', 'aac', str(movie)], check=True)
-    files = {'track.mp4': movie.read_bytes(), 'silent.mp4': mp4(3), 'sound.wav': wav(3), 'source.mp4': mp4(4)}
+    files = {'track.mp4': movie.read_bytes(), 'silent.mp4': mp4(3), 'sound.wav': wav(3)}
     assets = CreationToolAssets(projects)
     ids = [assets.import_file(owner, uuid4(), name, data, session)['id'] for name, data in files.items()]
     runner = CreationGeneration(projects, configs)
     groups = [dict(video=0, audio='track'), dict(video=1, audio=0)]
-    opts = dict(reference_groups=groups, source_video=2, video_noise_mask=0)
+    opts = dict(reference_groups=groups)
     parameters = dict(videoMode='reference', durationSeconds=4, magi2=dict(conditions=json.dumps(opts)))
     with pytest.raises(ProjectError, match='音轨'):
         prepared(runner, project, model, references=[ids[1], ids[0], *ids[2:]], parameters=parameters)
@@ -304,12 +258,10 @@ def test_grouped_audio_edit_and_saved_remote_job(tmp_path):
                      for p in message.iter_parts()]
             form = dict(parts)
             assert [v for k, v in parts if k == 'input_references'] == list(files.values())[:3]
-            assert form['source_video'] == files['source.mp4']
-            assert json.loads(form['video_noise_mask']) == 0
             assert json.loads(form['extra_params']) == dict(first_frame=False, reference_groups=groups)
             return httpx.Response(200, json={'id': 'grouped'})
         if request.url.path.endswith('/content'):
-            return httpx.Response(200, content=files['source.mp4'])
+            return httpx.Response(200, content=files['track.mp4'])
         assert request.url.path == '/v1/videos/grouped'
         return httpx.Response(200, json={'status': 'completed'})
 
@@ -322,7 +274,14 @@ def test_grouped_audio_edit_and_saved_remote_job(tmp_path):
         await provider.generate(config, task, submitted)
         restored = runner.task(runner.get_job(owner, task['id']))
         assert restored['externalTaskId'] == 'grouped'
-        assert await provider.generate(config, restored, submitted) == ('mp4', files['source.mp4'])
+        assert await provider.generate(config, restored, submitted) == ('mp4', files['track.mp4'])
         assert calls == ['POST', 'GET', 'GET', 'GET', 'GET']
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('options', [{}, {'first_frame': False}, {'reference_groups': [{'video': 0}]}])
+def test_clip_budget_applies_with_and_without_groups(options):
+    result = dict(uploads=[dict(kind='video', name='v', assetId='v', mime='video/mp4', data=b'x', durationMs=30001)])
+    with pytest.raises(ProjectError):
+        prepare(dict(videoMode='reference', prompt='Scene', parameters=dict(conditions=json.dumps(options))), result, [])

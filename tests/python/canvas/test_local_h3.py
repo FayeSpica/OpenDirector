@@ -576,6 +576,8 @@ def test_stop_all_clears_state_and_stops_orphans(tmp_path, monkeypatch):
                                               encoding='utf-8')
     supervisor = module.Supervisor(installer, port=18188)
     monkeypatch.setattr(supervisor, 'healthy', lambda port, timeout=2: False)
+    monkeypatch.setattr(module, '_pid_on_port', lambda port: 0)
+    monkeypatch.setattr(module, '_pid_exists', lambda pid: False)
     killed = []
     monkeypatch.setattr(supervisor, 'runtime_pids', lambda: [] if killed else [4242])
     monkeypatch.setattr(module, '_terminate', lambda pid: killed.append(pid))

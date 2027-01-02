@@ -162,6 +162,7 @@ export const assistant = {
     other: "显示更早的 {count} 段",
   },
   "assistant.reply.arguments": "调用参数",
+  "assistant.reply.terminal": "终端命令",
   "assistant.reply.result": "返回结果",
   "assistant.result.editorChanged": "打开编辑器期间项目已更新。请核对结果后重试。",
   "assistant.result.editMedia": "编辑媒体",
@@ -185,6 +186,7 @@ export const assistant = {
   "assistant.reply.task": "任务：",
   "assistant.reply.plan": "计划",
   "assistant.reply.empty": "本次回复未生成内容。",
+  "assistant.workbuddy.login": "WorkBuddy 未登录或凭据被拒绝。请在运行 OpenDirector 的电脑上打开终端，运行 codebuddy 后输入 /login。使用 API 密钥时请检查密钥。然后在 Agent 菜单中选择 WorkBuddy Code，点击“重新检查”。",
   "assistant.codex.login": "Codex 未登录或凭据被拒绝。请在运行 OpenDirector 的电脑上打开终端，执行 codex login。使用自定义服务时，请检查该服务的凭据。",
   "assistant.codex.configuration": "Codex 无法读取配置。请在运行 OpenDirector 的电脑上执行 codex login status，按终端提示修正 config.toml 后重新检查。",
   "assistant.codex.model": "Codex 无法使用所选模型。请选择其他可用模型或改用 CLI 默认模型。",
@@ -210,6 +212,8 @@ export const assistant = {
     "Agent 命令行返回了无法识别的内容，本轮没有回复：请检查其版本与本轮轨迹，或改用其他运行时。",
   "assistant.failure.budget":
     "本轮上下文超过请求预算：请先精简当前消息，或移除部分附件或引用；也可新建对话或清理已归档对话后重试。",
+  "assistant.failure.budgetOverhead":
+    "运行时系统说明与预留空间已达到请求预算上限：请提高请求预算（OPENDIRECTOR_CONTEXT_BUDGET_BYTES）后重试。",
   "assistant.failure.compaction":
     "Pi 多次压缩上下文失败，已停止本轮。请新建对话，或切换到上下文和输出上限更大的模型后重试。",
   "assistant.reply.copy": "复制",
@@ -368,6 +372,7 @@ export const assistant = {
   "assistant.error.draft": "草稿保存失败。{detail}",
   "assistant.draft.conflict": "已保存的草稿有更新。请对比输入框中的已保存版本和下方的本地草稿。",
   "assistant.draft.olderBackup": "下方的本地草稿是较早的备份，可能缺少后续修改。请与输入框中的已保存版本对比。",
+  "assistant.draft.unapplied": "这段文字尚未保存。你可以复制保留，或继续编辑消息重试。",
   "assistant.draft.local": "本地草稿",
   "assistant.draft.restore": "使用本地修改",
   "assistant.draft.discard": "放弃本地修改",

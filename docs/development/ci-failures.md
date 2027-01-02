@@ -70,6 +70,14 @@ The OpenCode hang tracked as #162 is unrelated and was not verified here.
 
 Issue #1417 的线上日志确认了等待 `owner.reload()` 进入画布时超时并停在 `App.tsx` 加载页的现象，但不能证明具体 pending 模块。本地在受支持 Node v24.22.1（前 10 轮达到 3 次失败上限）与容器 Node v22.24.0（3/20）上，使用 Playwright 1.58.2 自带 Chromium 145.0.7632.6 headless shell 复现（系统 Chromium 156.0.8078.149 未复现）：一次性 `owner.route(..., { times: 1 })` 在 reload 期间被移除时，个别 Vite 模块请求会停留在 CDP pending 状态且不被 Playwright request 事件报告；移除拦截或改用 `addInitScript` 延迟 `fetch("/open-canvas")` 后连续多轮通过。该机制说明测试环境的失败类型，不等同于证明所有历史线上超时均由同一批 pending 请求导致。
 
+## Home draft-save failure injection / 首页草稿写入故障注入
+
+[Release run 52701179518, isolated shard 3/6](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/52701179518/job/163128277789) timed out waiting for the Home error alert after a synthetic draft-save HTTP 503. The screen remained on “Opening canvas…”. Local replay of the unchanged test on PR #1493 head `923eb75b` with Playwright 1.58.2 and Chromium 147 reproduced the same failure: exactly one `PUT /assistant/draft` was intercepted and returned 503; the subsequent session-release DELETE was observed by Playwright but remained pending for nearly 30 seconds, without a matching completion in the isolated server log. The Home code waits for release before presenting the error. This is consistent with the route-removal failure mechanism established for #1417, but does not prove the precise cause of every hosted timeout.
+
+Keep the browser interception configuration unchanged: inject the one failure through the page fetch wrapper, scoped to the intended same-origin draft PUT, not another verb or endpoint. Distinguish a save rejected before reaching the server from a successful save whose response was lost. Assert the intercepted project path, actual persisted draft (empty or saved), and absence of messages before reload. Preserve the alert, retry, original project ID and no-duplicate assertions, and the later conflict test that preserves the existing draft while creating a separate project. Do not hide a product error or merely extend the locator timeout.
+
+线上首页在模拟草稿写入 HTTP 503 后等待错误提示超时，仍显示“正在打开画布…”。本地在相同 PR 提交复现：目标 PUT 被拦截并返回 503，后续释放会话的 DELETE 被 Playwright 记录但近 30 秒无响应，隔离服务端日志无对应完成记录。此现象与 #1417 已验证的单次路由移除竞态一致，不据此断定所有线上超时原因。通过页面 fetch 包装器仅对同源目标 PUT 注入一次失败，分别检查未写入和写入成功但响应丢失的服务端草稿；保留错误提示、刷新、重试、原工程不重复创建及冲突保护等验证。
+
 ## Workspace keyboard upload / 工作区键盘上传
 
 [Nightly #34](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47300922130/job/144931968554)
@@ -145,6 +153,12 @@ The toolbar top-bar test timed out on both main and PR #689 at 50% zoom. The cen
 
 The core shard failed on both main and PR #698 because the Ark availability test was missing from the shard manifest. Register each new test module in one shard and run the existing inventory test. [Main run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47460479983/job/145484772476) · [PR run](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/47484854000/job/145564214390)
 
+## Markdown resize after history replay / Markdown 尺寸历史回放
+
+[Issue #776](https://github.com/ThinkFlowLab/OpenDirector/issues/776) tracks intermittent rollback-size assertions in Nightly and Release checks. A controlled delay of the browser's snapshot refresh after redo reproduced the outside-release timeout while the server already had the resized dimensions. Before taking a new grip position, wait for the persisted size, the rendered node size and the history control to become available. Retain the cancellation no-write assertions and the single-write outside-release assertion. The controlled reproduction does not establish a production rollback defect or explain every earlier cancellation failure.
+
+[Issue #776](https://github.com/ThinkFlowLab/OpenDirector/issues/776) 记录了 Nightly 与 Release checks 中偶发的尺寸回退断言。受控延迟重做后的浏览器快照刷新，在服务端已保存新尺寸时复现了拖出手柄后释放的等待超时。重新获取手柄位置前，同时确认持久化尺寸、画布渲染尺寸及历史操作控件可用。保留取消不写入和拖出手柄释放仅写入一次的断言。这一复现不能证明产品存在尺寸回退缺陷，也不能解释此前所有取消失败。
+
 ## Running generation and assistant drafts
 
 PR #741's auxiliary-panels browser test saw the generation job become
@@ -189,7 +203,19 @@ A successful analysis means GitHub processed the results. Also check the open al
 
 分析成功表示 GitHub 已处理扫描结果。还要检查 PR 合并引用上仍开启的告警。[PR #750](https://github.com/ThinkFlowLab/OpenDirector/pull/750) 的迁移检测接口在工作流通过时仍有两条异常信息暴露告警。接口应从固定目录返回错误代码，并测试检测整体失败与单个工程问题这两条路径。
 
+## Local H3 stale runtime test depends on host PIDs / 本地 H3 过期运行时测试依赖宿主 PID
+
+[PR #1422 creation job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/52081414706/job/161039399416) failed `test_stop_all_clears_state_and_stops_orphans`: the fixture writes a legacy record with PID 999 and port 18998, and `_classify_record` treats a live PID or listener for an unmatched record as `foreign`, so `_forget()` preserves the state file. Stub `_pid_on_port` and `_pid_exists` in the test so the record is deterministically stale regardless of host state.
+
+[PR #1422 的 creation job](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/52081414706/job/161039399416) 在 `test_stop_all_clears_state_and_stops_orphans` 失败：夹具写入 PID 999、端口 18998 的旧格式记录，而 `_classify_record` 会在无法匹配归属时把仍存活的 PID 或监听进程视为 `foreign`，因此 `_forget()` 保留状态文件。测试应桩掉 `_pid_on_port` 与 `_pid_exists`，让记录在任意宿主状态下都稳定判定为过期。
+
 ## 历史注记
 
 - 2026-11-07 前，Release checks 为单 job 顺序执行：Python 套件失败会静默跳过后续的契约检查、生产构建、wheel 验证与浏览器阶段（#158 之前，run 42224427798 印证）。现各步骤独立运行，失败不再互相掩盖。
 - Release checks 现为可复用工作流 [`release-checks.yml`](../../.github/workflows/release-checks.yml)，由 [`ci.yml`](../../.github/workflows/ci.yml) 与 nightly 共用；修改检查内容时两处入口自动一致。
+
+## Home canvas search fixture token collision / 首页画布搜索测试词元碰撞
+
+[PR #1480 browser shard 5/6](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/52701256480/job/163101398643) observed two results while the fixture expected one. Search matches all whitespace-separated terms by substring, so a random hexadecimal project-name prefix containing `10` matches the query `<prefix> 10` for both `<prefix> 2` and `<prefix> 10`. Force a prefix containing `10` to reproduce the ambiguity. Encode the random prefix with letters only, retaining its entropy, and wait for the exact intended project ID before asserting the result set. Wait for the empty-state marker before asserting zero results. The hosted log did not record the prefix, so the controlled collision does not prove the cause of that particular run.
+
+[PR #1480 浏览器第 5/6 分片](https://github.com/ThinkFlowLab/OpenDirector/actions/runs/52701256480/job/163101398643) 记录了预期一项结果却出现两项。搜索按空白分隔词元并匹配子串，因此随机十六进制工程名前缀包含 `10` 时，查询 `<prefix> 10` 会同时匹配 `<prefix> 2` 和 `<prefix> 10`。强制前缀包含 `10` 可复现歧义；将随机前缀编码为纯字母并保持其随机性，等待精确的工程 ID 再断言结果集，等待空状态后再断言无结果。线上日志未记录前缀，此受控复现不证明那一次运行的具体原因。

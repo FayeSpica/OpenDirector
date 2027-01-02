@@ -20,7 +20,7 @@ from opendirector.domain.creation.commands import (
 )
 from opendirector.domain.creation.generation import FollowingSource, ResolvedReference, ResultFeedback
 from opendirector.domain.creation.harness_sources import HARNESS_CONFIG_KINDS
-from opendirector.domain.creation.canvas import CanvasReferenceSources, canvas_origin, FollowingReferenceSource, PinnedReferenceSource, media_card_size, node_capabilities, TimelineCanvasItem, VideoCanvasItem
+from opendirector.domain.creation.canvas import CanvasReferenceSources, canvas_origin, visible_item_ids, FollowingReferenceSource, PinnedReferenceSource, media_card_size, node_capabilities, TimelineCanvasItem, VideoCanvasItem
 from opendirector.domain.creation.models import ModelConfigPublic
 from opendirector.domain.creation.history import owned_assets
 from opendirector.domain.creation.project import ProjectSnapshot, asset_references
@@ -70,21 +70,6 @@ def prompt_projection(data, spec):
             source = items.get(ref['source']['id']) if ref['binding'] == 'follow_current' else assets.get(ref['source']['assetId'])
             result.append('@' + ((source.get('title') or source.get('name') or '参考') if source else '参考'))
     return ''.join(result)
-
-
-def visible_item_ids(snapshot):
-    items = {item.id: item for item in snapshot.canvasItems}
-    states = {}
-    for item in snapshot.canvasItems:
-        chain, current = [], item
-        while current is not None and current.id not in states:
-            chain.append(current)
-            current = items.get(current.parentId)
-        visible = states[current.id] if current else True
-        for value in reversed(chain):
-            visible = visible and value.visible
-            states[value.id] = visible
-    return {key for key, visible in states.items() if visible}
 
 
 def asset_ref(asset):
@@ -765,11 +750,25 @@ class CreationCanvas:
         for value in resolve_reference(snapshot, reference):
             self._available(next(asset for asset in snapshot.assets if asset.id == value.asset.assetId))
 
-    def _inherit_character_voice(self, data, spec):
+    def _inherit_character_speech(self, data, spec, previous=None):
         if spec['kind'] != 'audio':
             return
         parameters = spec['parameters']
         subject_id = parameters.get('speechSubjectId')
+        delivery_mode = parameters.get('speechDeliveryMode', 'inherit')
+        if delivery_mode == 'none':
+            parameters.pop('speechDelivery', None)
+        elif delivery_mode == 'inherit' and (previous is None
+                or previous['parameters'].get('speechSubjectId') != subject_id
+                or previous['parameters'].get('speechDeliveryMode', 'inherit') != 'inherit'):
+            item = next((item for item in data['canvasItems'] if item['id'] == subject_id
+                         and item['kind'] == 'subject' and item['binding']['role'] == 'editor'), None)
+            document = self._get(data, 'editor_document', item['binding']['objectRef']['id']) if item else None
+            delivery = document['data'].get('defaultSpeechDelivery') if document else None
+            if delivery is not None:
+                parameters['speechDelivery'] = dict(delivery)
+            else:
+                parameters.pop('speechDelivery', None)
         if (not subject_id or parameters['creationType'] != 'audio' or parameters['mode'] != 'tts'
                 or parameters.get('voice') or parameters.get('voiceSelection')):
             return
@@ -868,7 +867,7 @@ class CreationCanvas:
             if key == 'spec' and obj['currentResultId'] is not None:
                 raise ContractError('invalid_input', '新配置不能指定生成结果。')
             if key == 'spec':
-                self._inherit_character_voice(data, obj)
+                self._inherit_character_speech(data, obj)
             data[collection].append(obj)
         elif kind in {'generationSpec.update', 'editor.save'}:
             key, object_type = ('spec', 'generation_spec') if kind.startswith('generation') else ('document', 'editor_document')
@@ -879,7 +878,7 @@ class CreationCanvas:
                 raise ContractError('role_restricted', '配置编辑不能修改对象角色或结果选择。', UUID(obj['id']))
             self.require_editable_owner(data, obj['id'])
             if key == 'spec':
-                self._inherit_character_voice(data, obj)
+                self._inherit_character_speech(data, obj, previous=old)
             old.update(obj)
         elif kind in {'canvas.layoutRuns', 'canvas.layoutPipelines'}:
             pass  # The commit arranges the authoritative canvas after validating edits.
@@ -1612,7 +1611,8 @@ class CreationCanvas:
             return history.asset_list(query.projectId, text=query.text, offset=query.offset, limit=query.limit)
         if query.type == 'asset.usage':
             assets = [a for a in snapshot.assets if query.objectId is None or a.id == query.objectId]
-            return [history.usage(snapshot, a.id) for a in assets[query.offset:query.offset+query.limit]]
+            page = assets[query.offset:query.offset+query.limit]
+            return history.usage_many(snapshot, [a.id for a in page])
         if query.type == 'result.feedback':
             return self.result_feedback(snapshot, query)
         def find(state):

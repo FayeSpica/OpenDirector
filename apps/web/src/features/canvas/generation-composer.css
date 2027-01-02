@@ -919,3 +919,37 @@
   opacity: .55;
   cursor: default;
 }
+.cw-speech-delivery {
+  display: grid;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 4px 0 0;
+  padding: 10px;
+  border: 1px solid var(--border-color, #555);
+  border-radius: 8px;
+  max-height: clamp(140px, 22vh, 220px);
+  overflow-y: auto;
+}
+.cw-composer:has(.cw-speech-delivery) .cw-composer-body {
+  min-height: 64px;
+  flex-shrink: 0;
+}
+.cw-speech-delivery label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.cw-speech-delivery small,
+.cw-speech-delivery p {
+  margin: 0;
+  line-height: 1.5;
+  opacity: .8;
+}
+
+.cw-speech-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; padding: 8px 0; }
+.cw-speech-controls-advanced { grid-column: 1 / -1; }
+.cw-speech-controls input[type="range"] { width: 100%; }
+.cw-speech-controls-actions { display: flex; flex-wrap: wrap; gap: 8px; }

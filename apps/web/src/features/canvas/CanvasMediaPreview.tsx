@@ -108,7 +108,8 @@ export function CanvasVideoPreview({
   const [manualPlay, setManualPlay] = useState(false);
   const [hoverReady, setHoverReady] = useState(false);
   const resolved = useAssetMedia(
-    props.src, !posterFirst || requested, posterFirst ? "playback" : "original",
+    props.src, !posterFirst || requested,
+    posterFirst || globalThis.window?.opendirectorDesktop?.selectLinkedMedia ? "playback" : "original",
   );
   const [streamResult, setStreamResult] = useState<{ src: string; failed: boolean }>();
   const streamFailed = !!resolved.streaming && streamResult?.src === resolved.src && !!streamResult?.failed;
@@ -221,6 +222,10 @@ export function CanvasVideoPreview({
   const retryOriginal = () => {
     if (streamFailed && requestedSeek.current === undefined && currentTime > 0)
       requestedSeek.current = currentTime;
+    if (streamFailed && element.current) {
+      element.current.removeAttribute("src");
+      element.current.load();
+    }
     setStreamResult(undefined);
     setPlaybackError(false);
     resolved.retry(streamFailed);
